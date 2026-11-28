@@ -16,6 +16,7 @@
 //                  the release job checks every committed prebuilt it is about to publish.
 //   (d) host-paths every shipped native file is free of absolute home-directory
 //                  paths (ASCII and UTF-16LE), see scripts/host-path-scan.mjs.
+//   (e) gha-scrub  reject hosted CI workspace prefixes in shipped native files.
 //
 //   node scripts/check-prebuilts.mjs [--all-present]
 import { spawnSync } from 'node:child_process';
@@ -132,6 +133,15 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     results.nativeCi = existsSync(WORKFLOW_DIR) ? checkNativeCi() : (console.log('[ghostty-vt] no .github/workflows next to this package (npm install); skipped'), true);
     console.log('── (d) shipped native files carry no host paths');
     results.hostPaths = printHostPathReport(scanHostPaths());
+    console.log('── (e) official GHA runner /work/ prefixes scrubbed from shipped natives');
+    {
+        const check = spawnSync(process.execPath, [join(PACKAGE_DIR, 'scripts', 'scrub-gha-workspace-paths.mjs'), '--check'], {
+            cwd: PACKAGE_DIR, encoding: 'utf8', windowsHide: true,
+        });
+        const ok = check.status === 0;
+        console.log(`  ${ok ? '✓' : '✗'} scrub-gha-workspace-paths --check: ${(check.stdout || check.stderr || '').trim().split('\n').pop()}`);
+        results.ghaScrub = ok;
+    }
     const failed = Object.entries(results).filter(([, ok]) => !ok).map(([name]) => name);
     if (failed.length) {
         console.error(`✗ ghostty-vt-node prebuilt gate failed: ${failed.join(', ')}`);

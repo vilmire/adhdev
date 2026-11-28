@@ -19,16 +19,16 @@
   },
   "files": {
     "ghostty_vt_node.node": {
-      "sha256": "dc33247d1de680b96e451a27e1103407e7ba9fb70a0a1fe3cba17c5aa34b458f",
-      "size": 100536
+      "sha256": "f123534ed51344b5135fc2d16100ddba30e1a1d322c54bd7d14998cb63ead2a2",
+      "size": 118096
     },
     "libghostty-vt.0.1.0.dylib": {
-      "sha256": "8b270a58ffd6125741f3d87d5e6e47be66129f9067236330c996e7c7cc24b547",
-      "size": 1531560
+      "sha256": "24e5faa28c66ea03a2bc5de824ad2eb4532f1d49826c4047cfc93be45e0c15c7",
+      "size": 1418912
     },
     "libghostty-vt.dylib": {
-      "sha256": "8b270a58ffd6125741f3d87d5e6e47be66129f9067236330c996e7c7cc24b547",
-      "size": 1531560
+      "sha256": "24e5faa28c66ea03a2bc5de824ad2eb4532f1d49826c4047cfc93be45e0c15c7",
+      "size": 1418912
     }
   }
 }
