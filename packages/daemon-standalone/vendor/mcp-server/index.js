@@ -39649,44 +39649,13 @@ child.on('exit', () => process.exit(0));
       }
       return windowFromPercent(record8.usedPercent, windowMinutes3, record8.resetsAt);
     }
-    function accountChangedNearCapture(changedAt, capturedAt) {
-      return changedAt !== null && changedAt > capturedAt - ACCOUNT_CHANGE_SAFETY_MARGIN_MS;
-    }
-    function observedAccountPath(env2) {
-      return path14.join(adhdevHome(env2), "quota", "claude-account-observed.json");
-    }
-    function observeClaudeAccount(overrides2, current5) {
-      if (current5.kind !== "account") return null;
-      const env2 = overrides2.env ?? process.env;
-      const file = observedAccountPath(env2);
-      const now = overrides2.now?.() ?? Date.now();
-      let stored = null;
-      try {
-        stored = JSON.parse(fs8.readFileSync(file, "utf8"));
-      } catch {
-      }
-      const storedKey = typeof stored?.key === "string" ? stored.key : null;
-      const storedChangedAt = typeof stored?.changedAt === "number" ? stored.changedAt : null;
-      if (storedKey === current5.key) return storedChangedAt;
-      const changedAt = storedKey === null ? null : now;
-      try {
-        fs8.mkdirSync(path14.dirname(file), { recursive: true, mode: 448 });
-        fs8.writeFileSync(file, JSON.stringify({ key: current5.key, changedAt }), { encoding: "utf8", mode: 384 });
-      } catch {
-      }
-      return changedAt;
-    }
     async function fetchClaudeQuota(overrides2 = {}) {
       const before = readClaudeQuotaAccountLineage(overrides2);
       const quota = await readClaudeSnapshotQuota(overrides2);
       const after = readClaudeQuotaAccountLineage(overrides2);
-      const changedAt = observeClaudeAccount(overrides2, after);
       if (!quota.session && !quota.weekly) return settleAccountQuota(quota, before, after);
       const producer = quotaAccountLineage(quota.metadata?.accountLineage);
       if (sameQuotaAccount(producer, before) && sameQuotaAccount(producer, after)) return quota;
-      if (producer.kind === "unknown" && before.kind === "account" && sameQuotaAccount(before, after) && !accountChangedNearCapture(changedAt, quota.updatedAt)) {
-        return withQuotaAccountLineage(quota, before);
-      }
       const switched = isConfirmedAccountSwitch(producer, before) || isConfirmedAccountSwitch(producer, after) || isConfirmedAccountSwitch(before, after);
       return unconfirmedQuotaReading(quota, producer, { retainDisplay: !switched, switched });
     }
@@ -39818,7 +39787,6 @@ child.on('exit', () => process.exit(0));
     var path14;
     var STALE_AFTER_MS;
     var SOURCE;
-    var ACCOUNT_CHANGE_SAFETY_MARGIN_MS;
     var CLAUDE_QUOTA_AUTHORITY;
     var CLAUDE_ACCOUNT_ISSUER;
     var init_claude = __esm2({
@@ -39834,11 +39802,9 @@ child.on('exit', () => process.exit(0));
         init_refresh_command_hint();
         init_track_identity();
         init_config_dir();
-        init_paths();
         init_account_lineage();
         STALE_AFTER_MS = 10 * 60 * 1e3;
         SOURCE = "statusline";
-        ACCOUNT_CHANGE_SAFETY_MARGIN_MS = 60 * 60 * 1e3;
         CLAUDE_QUOTA_AUTHORITY = "claude-code:statusline-rate-limits";
         CLAUDE_ACCOUNT_ISSUER = "claude-code:oauthAccount";
       }
@@ -182751,8 +182717,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           if ((0, import_fs29.existsSync)(bundledCli)) resolvedCli = bundledCli;
         }
         if (!resolvedCli && appPath && os53 === "win32") {
-          const { dirname: dirname80 } = await import("path");
-          const appDir = dirname80(appPath);
+          const { dirname: dirname79 } = await import("path");
+          const appDir = dirname79(appPath);
           const candidates = [
             `${appDir}\\\\bin\\\\${def.cli}.cmd`,
             `${appDir}\\\\bin\\\\${def.cli}`,
@@ -210908,8 +210874,8 @@ ${marker2}`,
             normalizeRepoMeshDeclarativeConfig: normalizeRepoMeshDeclarativeConfig2,
             MESH_JSON_CONFIG_LOCATIONS: MESH_JSON_CONFIG_LOCATIONS2
           } = await Promise.resolve().then(() => (init_mesh_json_config(), mesh_json_config_exports));
-          const { mkdirSync: mkdirSync83, writeFileSync: writeFileSync67 } = await import("fs");
-          const { dirname: dirname80, join: join196 } = await import("path");
+          const { mkdirSync: mkdirSync82, writeFileSync: writeFileSync66 } = await import("fs");
+          const { dirname: dirname79, join: join196 } = await import("path");
           const scaffold = buildMeshJsonConfigScaffold2(mesh);
           const scaffoldJson = serializeMeshJsonConfigScaffold2(scaffold);
           const relativePath = MESH_JSON_CONFIG_LOCATIONS2[0];
@@ -210949,8 +210915,8 @@ ${marker2}`,
               note: "Dry-run: nothing written. Re-run with write=true to persist to the repo (commit target). meshes.json is untouched."
             };
           }
-          mkdirSync83(dirname80(absolutePath), { recursive: true });
-          writeFileSync67(absolutePath, `${scaffoldJson}
+          mkdirSync82(dirname79(absolutePath), { recursive: true });
+          writeFileSync66(absolutePath, `${scaffoldJson}
 `, "utf-8");
           return {
             success: true,
@@ -211018,8 +210984,8 @@ ${marker2}`,
             normalizeRepoMeshDeclarativeConfig: normalizeRepoMeshDeclarativeConfig2,
             MESH_JSON_CONFIG_LOCATIONS: MESH_JSON_CONFIG_LOCATIONS2
           } = await Promise.resolve().then(() => (init_mesh_json_config(), mesh_json_config_exports));
-          const { existsSync: existsSync152, readFileSync: readFileSync136, mkdirSync: mkdirSync83, writeFileSync: writeFileSync67 } = await import("fs");
-          const { dirname: dirname80, join: join196 } = await import("path");
+          const { existsSync: existsSync152, readFileSync: readFileSync136, mkdirSync: mkdirSync82, writeFileSync: writeFileSync66 } = await import("fs");
+          const { dirname: dirname79, join: join196 } = await import("path");
           const yaml3 = await Promise.resolve().then(() => (init_js_yaml(), js_yaml_exports));
           const relativePath = MESH_JSON_CONFIG_LOCATIONS2[0];
           let baseDoc = { version: 1 };
@@ -211083,8 +211049,8 @@ ${marker2}`,
               note: "Dry-run: nothing written. Re-run with write=true to persist. Only the providerDefaults zone is merged; other repo zones are preserved."
             };
           }
-          mkdirSync83(dirname80(absolutePath), { recursive: true });
-          writeFileSync67(absolutePath, serialized, "utf-8");
+          mkdirSync82(dirname79(absolutePath), { recursive: true });
+          writeFileSync66(absolutePath, serialized, "utf-8");
           return {
             success: true,
             written: true,
@@ -212928,8 +212894,8 @@ ${ptyResult.output.slice(-2e3)}`);
             workspace
           };
         }
-        const { existsSync: existsSync152, readFileSync: readFileSync136, writeFileSync: writeFileSync67, mkdirSync: mkdirSync83 } = await import("fs");
-        const { dirname: dirname80 } = await import("path");
+        const { existsSync: existsSync152, readFileSync: readFileSync136, writeFileSync: writeFileSync66, mkdirSync: mkdirSync82 } = await import("fs");
+        const { dirname: dirname79 } = await import("path");
         const mcpConfigPath = cliType === "claude-cli" ? resolveClaudeCoordinatorMcpConfigPath({ configPath: coordinatorSetup.configPath, workspace, meshId: meshId2, configDir: getConfigDir2() }) : coordinatorSetup.configPath;
         let mcpServerEnv;
         if (args?.inlineMesh) {
@@ -212957,7 +212923,7 @@ ${ptyResult.output.slice(-2e3)}`);
           }
         } else {
           try {
-            mkdirSync83(dirname80(mcpConfigPath), { recursive: true });
+            mkdirSync82(dirname79(mcpConfigPath), { recursive: true });
           } catch (error) {
             const message = `Could not prepare MCP config path for automatic setup: ${error?.message || error}`;
             LOG.error("MeshCoordinator", message);
@@ -212994,11 +212960,11 @@ ${ptyResult.output.slice(-2e3)}`);
             if (nextMcpConfigText !== existingMcpConfigText) {
               if (hadExistingMcpConfig) {
                 const backupDir = (0, import_path39.join)(getConfigDir2(), "mcp-config-backups");
-                mkdirSync83(backupDir, { recursive: true });
+                mkdirSync82(backupDir, { recursive: true });
                 const backupName = `${mcpConfigPath.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/^_+/, "")}.${Date.now()}`;
-                writeFileSync67((0, import_path39.join)(backupDir, backupName), existingMcpConfigText, "utf-8");
+                writeFileSync66((0, import_path39.join)(backupDir, backupName), existingMcpConfigText, "utf-8");
               }
-              writeFileSync67(mcpConfigPath, nextMcpConfigText, "utf-8");
+              writeFileSync66(mcpConfigPath, nextMcpConfigText, "utf-8");
             }
           } catch (error) {
             const message = `Could not write MCP config for automatic setup: ${error?.message || error}`;
