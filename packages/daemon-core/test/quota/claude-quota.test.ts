@@ -130,7 +130,8 @@ describe('fetchClaudeQuota', () => {
         }
     });
 
-    it('keeps an unknown snapshot from an A → B → A transition unconfirmed', async () => {
+    it('does not attribute a stale unknown snapshot to the restored current account', async () => {
+        // Place the stale snapshot on disk while fixture account B is configured, then restore A before fetching.
         writeCurrentAccount('fixture-account-b');
         writeSnapshot({ accountLineage: undefined, capturedAt: NOW - STALE_AFTER_MS - 1 });
         writeCurrentAccount();
