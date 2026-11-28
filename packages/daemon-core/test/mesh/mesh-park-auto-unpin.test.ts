@@ -52,6 +52,7 @@ import {
   PARK_AUTO_UNPIN_REASON,
   taskIsParked,
 } from '../../src/mesh/mesh-task-parking.js'
+import { seedMeshAttempt } from '../helpers/turn-attempt-seed.js'
 import { drainPendingMeshCoordinatorEvents } from '../helpers/pending-notices.js'
 import { withMeshRouter } from './helpers/mesh-router-stub.js'
 
@@ -195,6 +196,49 @@ describe('parked pin auto-unpins after the bound', () => {
 
       // Any eligible session may now claim it (the pinned one included).
       expect(claimNextTask(meshId, NODE_ID, 'some-other-session', [])?.id).toBe(t.id)
+    } finally { cleanup(meshId) }
+  })
+
+  it.each(['consumed', 'delivered', 'prior-generation consumption', 'completion', 'operator cancellation'] as const)('holds an overdue pin with %s evidence even when the attempt closed', async (evidence) => {
+    const meshId = `mesh_unpin_evidence_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, { targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess', ageMs: AGE_OVER, parkedAgeMs: AGE_OVER })
+      const stage = evidence === 'completion' ? 'completed' : evidence === 'operator cancellation' ? 'cancelled' : 'failed'
+      const attempt = seedMeshAttempt({ meshId, taskId: t.id, sessionId: 'remote-sess', stage })
+      if (evidence !== 'consumed') {
+        const prevGeneration = evidence === 'prior-generation consumption' ? { sessionId: 'previous-sess', consumed: true } : null
+        MeshRuntimeStore.getInstance().turnStore().upsertAttempt({
+          ...attempt, generation: prevGeneration ? 1 : 0, prevGeneration, consumedAt: null,
+          deliveredAt: evidence === 'delivered' ? attempt.deliveredAt : null,
+        }, Date.now())
+      }
+      await triggerMeshQueue(createComponents([]), meshId)
+
+      const after = task(meshId, t.id)!
+      expect(after.status).toBe('pending')
+      expect(taskIsParked(after)).toBe(true)
+      expect(after.targetSessionId).toBe('remote-sess')
+      expect(after.targetNodeId).toBe(REMOTE_NODE_ID)
+      expect(unpinNotices(meshId, t.id)).toHaveLength(0)
+    } finally { cleanup(meshId) }
+  })
+
+  it('unpins rewritten instructions when only the previous message was consumed', async () => {
+    const meshId = `mesh_unpin_rewritten_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, { targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess', ageMs: AGE_OVER, parkedAgeMs: AGE_OVER })
+      seedMeshAttempt({ meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'failed', nowMs: Date.now() - 1000 })
+      MeshRuntimeStore.getInstance().updateQueueEntry({ ...task(meshId, t.id)!, message: 'rewritten instruction' })
+      await triggerMeshQueue(createComponents([]), meshId)
+
+      const after = task(meshId, t.id)!
+      expect(taskIsParked(after)).toBe(false)
+      expect(after.targetSessionId).toBeUndefined()
+      expect(after.targetNodeId).toBeUndefined()
+      expect(after.message).toBe('rewritten instruction')
+      expect(unpinNotices(meshId, t.id)).toHaveLength(1)
     } finally { cleanup(meshId) }
   })
 

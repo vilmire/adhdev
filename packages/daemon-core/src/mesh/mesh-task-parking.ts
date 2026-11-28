@@ -54,15 +54,16 @@ export function __resetTargetPinClearedMetricsForTests(): void {
 // 2026-08-19 rule "never re-home a delta to another session" left work waiting up
 // to 24h for a coordinator that was busy. The default is now: a pin-derived park
 // (PARK_REASON_PIN_EXPIRED, or `owner_hard_pin_unavailable:*`) that nobody
-// resolved within {@link PARK_AUTO_UNPIN_MS} is UNPINNED by the reconcile scan and
-// returned to the claimable pool, with one coordinator notice saying so. Parking
+// resolved within {@link PARK_AUTO_UNPIN_MS} is unpinned if the current instructions
+// have no delivery evidence. The task returns to the claimable pool with a
+// coordinator notice. Parking
 // itself is unchanged and still gives the coordinator that window to re-target,
 // re-word or cancel first. The unpin does not spend the retry budget. Parks that
 // are not pin-derived (spawn-cap / dispatch-failure-cap) are NOT auto-unpinned:
 // they mean launching itself is broken and re-opening them would just loop.
 //
 // So the expiry now moves the row to PARKED: still durable, still addressed,
-// but claimable by nobody until the coordinator decides. Parking preserves the
+// but unclaimable while parked. Parking preserves the
 // original address (targetSessionId / targetNodeId are KEPT on the row, and
 // mirrored into `parked` so they survive a later re-target), the reason, and
 // the moment it happened.
@@ -407,5 +408,5 @@ export function settleParkedQueueTask(
 export function logTaskParked(meshId: string, taskId: string, reason: string, targetSessionId?: string): void {
     LOG.warn('MeshQueue', `PIN-PARKING: task ${taskId} (mesh ${meshId}) PARKED (${reason})`
         + `${targetSessionId ? ` — original addressee session ${targetSessionId}` : ''}`
-        + '; it is claimable by nobody until the coordinator re-targets, edits, or cancels it.');
+        + '; it is unclaimable while parked.');
 }

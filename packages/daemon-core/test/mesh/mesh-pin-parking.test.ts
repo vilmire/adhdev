@@ -490,7 +490,7 @@ describe('(c) a registered actionable skip reason survives to a delivered coordi
       // must name the tools that get the coordinator out of parking.
       expect(msg).toMatch(/mesh_queue_requeue/)
       expect(msg).toMatch(/mesh_queue_cancel/)
-      expect(msg).toMatch(/claimable by NOBODY/i)
+      expect(msg).toMatch(/currently unclaimable while parked/i)
     } finally {
       cleanup(meshId)
     }

@@ -57651,7 +57651,7 @@ The instruction it carried was never delivered to anyone. If it still matters, r
       return "held";
     }
     function logTaskParked(meshId2, taskId, reason, targetSessionId) {
-      LOG.warn("MeshQueue", `PIN-PARKING: task ${taskId} (mesh ${meshId2}) PARKED (${reason})${targetSessionId ? ` \u2014 original addressee session ${targetSessionId}` : ""}; it is claimable by nobody until the coordinator re-targets, edits, or cancels it.`);
+      LOG.warn("MeshQueue", `PIN-PARKING: task ${taskId} (mesh ${meshId2}) PARKED (${reason})${targetSessionId ? ` \u2014 original addressee session ${targetSessionId}` : ""}; it is unclaimable while parked.`);
     }
     var targetPinClearedByReason;
     var PARKED_TASK_RETENTION_MS;
@@ -67312,6 +67312,7 @@ CREATE TABLE IF NOT EXISTS sq_archive (
       findOpenQueueAttempt: () => findOpenQueueAttempt,
       rebindRefusedClaimToOpenAttempt: () => rebindRefusedClaimToOpenAttempt,
       requeueRefusalResponse: () => requeueRefusalResponse,
+      resolveTaskDeliveryEvidence: () => resolveTaskDeliveryEvidence,
       retireOpenQueueAttemptForRequeue: () => retireOpenQueueAttemptForRequeue
     });
     function findOpenQueueAttempt(turns, meshId2, taskId) {
@@ -67321,6 +67322,22 @@ CREATE TABLE IF NOT EXISTS sq_archive (
     function findInjectionClosedQueueAttempt(turns, meshId2, taskId) {
       const open = findOpenQueueAttempt(turns, meshId2, taskId);
       return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
+    }
+    function resolveTaskDeliveryEvidence(meshId2, taskId, instruction) {
+      const lastEdit = instruction?.revisionHistory?.reduce(
+        (at, rev) => rev.before.message !== instruction.message ? rev.at : at,
+        void 0
+      );
+      const editedAt = instruction?.instructionUpdatedAt ?? (lastEdit ? Date.parse(lastEdit) || 0 : 0);
+      try {
+        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId).filter((attempt) => attempt.acceptedAt >= editedAt);
+        if (instruction && attempts.some((attempt) => attempt.terminal?.reason === "operator_cancel")) return "stopped";
+        if (attempts.some((attempt) => attempt.consumedAt !== null || instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed"))) return "consumed";
+        if (attempts.some((attempt) => attempt.deliveredAt !== null)) return "delivered";
+        return "never_dispatched";
+      } catch {
+        return "unknown";
+      }
     }
     function retireOpenQueueAttemptForRequeue(meshId2, taskId, opts) {
       const store5 = MeshRuntimeStore.getInstance();
@@ -71671,6 +71688,13 @@ ${env2.envelopes.join("\n\n")}${tail}`;
         if (!opts?.force && isTaskDispatchInFlight(meshId2, taskId)) {
           LOG.warn("MeshQueue", `Refusing to requeue task ${taskId} on mesh ${meshId2}: it is actively dispatched/generating (single-flight in-flight). Requeueing now would open a duplicate second dispatch into another session. Pass force to override.`);
           return { entry, cascaded: [], missionAffected: false };
+        }
+        if (opts?.reason === PARK_AUTO_UNPIN_REASON) {
+          const boundMs = resolveParkAutoUnpinMs();
+          const age = parkedAgeMs(entry);
+          if (entry.status !== "pending" || boundMs === 0 || age === null || age < boundMs || !parkReasonIsAutoUnpinnable(entry.parked?.reason) || resolveTaskDeliveryEvidence(meshId2, taskId, entry) !== "never_dispatched") {
+            return null;
+          }
         }
         const retirement = retireOpenQueueAttemptForRequeue(meshId2, taskId, { force: opts?.force === true });
         if (retirement.kind === "refused") {
@@ -93672,16 +93696,6 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
         LOG.warn("MeshQueue", `Failed to retract stale dispatch-blocked event for task ${taskId} (mesh ${meshId2}): ${e?.message || e}`);
       }
     }
-    function resolveTaskDeliveryEvidence(meshId2, taskId) {
-      try {
-        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId);
-        if (attempts.some((a) => a.consumedAt !== null)) return "consumed";
-        if (attempts.some((a) => a.deliveredAt !== null)) return "delivered";
-      } catch {
-        return "delivered";
-      }
-      return "never_dispatched";
-    }
     function resolveSpawnCapCause(task) {
       const dispatchFailures = typeof task?.autoLaunchDispatchFailedCount === "number" && task.autoLaunchDispatchFailedCount > 0 ? task.autoLaunchDispatchFailedCount : 0;
       const spentOnSessions = typeof task?.autoLaunchUnclaimedCount === "number" && task.autoLaunchUnclaimedCount > 0 ? task.autoLaunchUnclaimedCount : 0;
@@ -93745,14 +93759,22 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
         };
       }
       if (reason === PARKED_SKIP_REASON) {
-        const base = "it was pinned to a specific session, that pin went stale, and the task is now PARKED \u2014 deliberately held for you rather than re-homed onto another session, because a delta written for one session's context becomes a context-free instruction anywhere else";
+        const base = "it was pinned to a specific session, that pin went stale, and the task is now PARKED";
+        if (evidence === "stopped") return {
+          summary: `${base}. The ledger records an explicit operator cancellation for this instruction`,
+          nextAction: "Do NOT re-send it. Check the stop record and clear the parked row with mesh_queue_cancel."
+        };
         if (evidence === "consumed") return {
-          summary: `${base}. The delivery record shows the addressed session DID receive and start acting on this message, so the parked row is a bookkeeping remnant, not a lost delta`,
-          nextAction: "Do NOT re-send it. Confirm with mesh_read_chat / mesh_read_terminal that the work is under way, then clear the park with mesh_queue_cancel (or requeue it only if you genuinely want it run again)."
+          summary: `${base}. The ledger shows this instruction was acted on, so the parked row is a bookkeeping remnant`,
+          nextAction: "Do NOT re-send it. Confirm the work with mesh_read_chat / mesh_read_terminal, then clear the parked row with mesh_queue_cancel."
         };
         if (evidence === "delivered") return {
           summary: `${base}. The message WAS handed to that session's transport but no turn start was echoed, so whether it acted on it is unconfirmed`,
           nextAction: "Check the session (mesh_read_chat / mesh_read_terminal) before acting. If it is already handling it, cancel the parked row; if not, mesh_queue_requeue with target_session_id=<live session> \u2014 and pass message=<rewritten instruction> if the situation moved on while it waited."
+        };
+        if (evidence === "unknown") return {
+          summary: `${base}. Delivery records could not be verified`,
+          nextAction: "Check the session with mesh_read_chat / mesh_read_terminal before deciding whether to cancel or requeue."
         };
         return {
           summary: `${base}. No delivery to that session was ever recorded, so the message did not reach it and the worker is still acting on its previous instructions`,
@@ -93764,7 +93786,7 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
           summary: "it was pinned to a specific session and the pin TTL expired before the queue row was claimed \u2014 but the delivery record shows this session DID receive and start acting on the message (a turn was started for it), so the queue row lagging is a bookkeeping gap, not a lost delta",
           nextAction: "Do NOT re-send it \u2014 the session already has this message and re-sending would run the same instruction twice. Check its current output (mesh_read_chat / mesh_read_terminal) to confirm the work is under way."
         };
-        if (evidence === "delivered") return {
+        if (evidence === "delivered" || evidence === "unknown") return {
           summary: "it was pinned to a specific session and the pin TTL expired before the queue row was claimed; the message WAS handed to that session's transport, but the session never echoed a turn start, so whether it acted on it is unconfirmed",
           nextAction: "Verify before re-sending: check the session with mesh_read_chat / mesh_read_terminal. Re-send only if its output shows no sign of this message \u2014 it may already be acting on it, and re-sending would duplicate the instruction."
         };
@@ -93805,12 +93827,29 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
       const targetCoordinatorDaemonId = readText(getMachineId());
       const targetCoordinatorSessionId = readText(task?.sourceCoordinatorSessionId);
       const nodeLabel = readText(nodeId) || readText(task?.targetNodeId);
-      const evidence = reason === "target_session_pin_expired" || reason === PARKED_SKIP_REASON ? resolveTaskDeliveryEvidence(meshId2, taskId) : void 0;
+      const evidence = reason === PARKED_SKIP_REASON ? resolveTaskDeliveryEvidence(meshId2, taskId, task) : reason === "target_session_pin_expired" ? resolveTaskDeliveryEvidence(meshId2, taskId) : void 0;
       const spawnCap = reason === SPAWN_CAP_PARK_REASON ? resolveSpawnCapCause(task) : void 0;
       const { summary, nextAction } = actionableSkipGuidance(reason, evidence, spawnCap);
       const providerAvailabilityResult = reason.startsWith("provider") || reason === "missing_provider_priority";
       const reachabilityResult = reason.startsWith("remote_auto_launch");
-      const closing = reason === PARKED_SKIP_REASON || reason === SPAWN_CAP_PARK_REASON || reason === DISPATCH_FAILURE_CAP_PARK_REASON ? `This task is claimable by NOBODY until you act on it \u2014 no session will pick it up and no timer will re-home it. It is held for ${Math.round(PARKED_TASK_RETENTION_MS / 36e5)}h and then failed (with another notification), so it is never silently discarded. Parked rows are listed under parkedTasks in mesh_view_queue, and any mesh_queue_requeue unparks it \u2014 including one that only rewrites its message.` : reason === "target_session_pin_expired" ? "The stale pin has already been cleared, so the task is now claimable by any compatible session \u2014 the action above is about the session it was originally addressed to." : providerAvailabilityResult ? "This result needs action if it persists: a later provider-status refresh or an already-starting usable session can clear it, but a genuinely missing, disabled, or misconfigured provider will keep the task pending until you fix that configuration." : reachabilityResult ? "This result needs action if it persists: the node reconnecting (or re-registering its daemon id) clears it on its own, but a node that stays unreachable will keep the task pending until you bring it back or re-target the task." : "This is an actionable blocker \u2014 it will NOT clear on its own; the task stays pending until you resolve it.";
+      const retentionHours = PARKED_TASK_RETENTION_MS / 36e5;
+      let pinParkClosing = "";
+      if (reason === PARKED_SKIP_REASON) {
+        const boundMs = resolveParkAutoUnpinMs();
+        if (boundMs === 0) {
+          pinParkClosing = " Auto-unpin is disabled.";
+        } else if (evidence === "stopped") {
+          pinParkClosing = " The recorded operator cancellation prevents auto-unpin.";
+        } else if (evidence === "consumed" || evidence === "delivered") {
+          pinParkClosing = " Delivery evidence prevents auto-unpin.";
+        } else if (evidence === "unknown") {
+          pinParkClosing = " Auto-unpin requires readable delivery records.";
+        } else if (task && parkReasonIsAutoUnpinnable(task.parked?.reason) && parkedAgeMs(task) !== null && boundMs < PARKED_TASK_RETENTION_MS) {
+          const delay3 = boundMs % 6e4 === 0 ? `${boundMs / 6e4} minute${boundMs === 6e4 ? "" : "s"}` : `${boundMs} ms`;
+          pinParkClosing = ` The queue can auto-unpin after ${delay3} in parking and make the task claimable by any compatible session.`;
+        }
+      }
+      const closing = reason === PARKED_SKIP_REASON ? `The task is currently unclaimable while parked.${pinParkClosing} If still parked after ${retentionHours}h, it is failed with another notification. See parkedTasks in mesh_view_queue.` : reason === SPAWN_CAP_PARK_REASON || reason === DISPATCH_FAILURE_CAP_PARK_REASON ? `This task is claimable by NOBODY until you act on it \u2014 no session will pick it up and no timer will re-home it. It is held for ${retentionHours}h and then failed (with another notification), so it is never silently discarded. Parked rows are listed under parkedTasks in mesh_view_queue, and any mesh_queue_requeue unparks it \u2014 including one that only rewrites its message.` : reason === "target_session_pin_expired" ? "The stale pin has already been cleared, so the task is now claimable by any compatible session \u2014 the action above is about the session it was originally addressed to." : providerAvailabilityResult ? "This result needs action if it persists: a later provider-status refresh or an already-starting usable session can clear it, but a genuinely missing, disabled, or misconfigured provider will keep the task pending until you fix that configuration." : reachabilityResult ? "This result needs action if it persists: the node reconnecting (or re-registering its daemon id) clears it on its own, but a node that stays unreachable will keep the task pending until you bring it back or re-target the task." : "This is an actionable blocker \u2014 it will NOT clear on its own; the task stays pending until you resolve it.";
       const coordinatorMessage = `[System] A queued mesh task${nodeLabel ? ` for node ${nodeLabel}` : ""} is not being dispatched because ${summary}. ${nextAction} ${closing}`;
       try {
         notifyMeshCoordinator({
@@ -93845,7 +93884,7 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
         "use strict";
         init_logger();
         init_mesh_work_queue();
-        init_mesh_runtime_store();
+        init_mesh_queue_attempt_guard();
         init_dist();
         init_deliver();
         init_worktree_bootstrap_config();
@@ -97989,8 +98028,8 @@ ${continuationNotice}` } : dispatchTask,
           if (task.targetSessionId) {
             const deadTarget = resolveDeadTargetVerdict(components, meshId2, mesh, task);
             if (deadTarget.dead) {
-              parkTaskTargetPin(meshId2, task.id, { reason: `owner_hard_pin_unavailable:${deadTarget.reason}` });
-              markAutoLaunch(meshId2, task.id, { status: "skipped", reason: "owner_hard_pin_unavailable" });
+              const parked = parkTaskTargetPin(meshId2, task.id, { reason: `owner_hard_pin_unavailable:${deadTarget.reason}` });
+              if (parked) markAutoLaunch(meshId2, task.id, { status: "skipped", reason: PARKED_SKIP_REASON });
               continue;
             }
             if (parkExpiredTargetPin(meshId2, task, resolveTargetPinTtlVerdict(components, task), TARGET_SESSION_PIN_TTL_MS, (m, t, r) => parkTaskTargetPin(m, t, { reason: r }))) {
@@ -100148,6 +100187,9 @@ ${continuationNotice}` } : dispatchTask,
               entry.revision = (persisted?.revision ?? 0) + 1;
               const now = (/* @__PURE__ */ new Date()).toISOString();
               entry.updatedAt = now;
+              if (persisted) {
+                entry.instructionUpdatedAt = persisted.message === entry.message ? persisted.instructionUpdatedAt : Date.parse(now);
+              }
               this.db.prepare(`
                 UPDATE mesh_queue SET
                     status = @status,
@@ -145032,6 +145074,11 @@ ${tail}` : ""
       err2.refusal = { code, ...extra };
       throw err2;
     }
+    function requireReusableSuccessor(successor) {
+      if (successor?.status === "failed" || successor?.status === "cancelled") {
+        refuse5("integration_successor_terminal", { successorTaskId: successor.id, successorStatus: successor.status });
+      }
+    }
     function requireOwnerAnswer(store5, source2, host) {
       const item = store5.missionItems().getItem(source2.meshId, host.ownerDecisionId);
       const decision = item?.decision;
@@ -145174,7 +145221,8 @@ ${tail}` : ""
       const subs = Object.keys(ws.submoduleBases);
       if (candidate.integrationTaskId) {
         const existing = store5.findQueueEntryById(req.meshId, candidate.integrationTaskId);
-        if (existing && existing.status !== "cancelled" && existing.status !== "failed") {
+        requireReusableSuccessor(existing);
+        if (existing) {
           const plan2 = {
             sourceTaskId: before.id,
             successorTaskId: existing.id,
@@ -145190,6 +145238,8 @@ ${tail}` : ""
           return { plan: plan2, source: before, successor: existing };
         }
       }
+      const successorTaskId = `${before.id}:integration:1`;
+      requireReusableSuccessor(store5.findQueueEntryById(req.meshId, successorTaskId));
       if (otherActiveWriter(store5, req.meshId, before.id, ws.path)) refuse5("active_writer_on_workspace");
       if (!before.ownedPaths?.paths?.length) refuse5("workspace_unproven", { detail: "owned_paths_required" });
       const attested = await attestWorkspaceAgainstCandidate(ws.path, candidate, subs);
@@ -145203,7 +145253,7 @@ ${tail}` : ""
       });
       const plan = {
         sourceTaskId: before.id,
-        successorTaskId: `${before.id}:integration:1`,
+        successorTaskId,
         lightWorkspaceId: ws.workspaceId,
         lightWorkspacePath: ws.path,
         phase: "integration",
@@ -145241,19 +145291,21 @@ ${tail}` : ""
         const cand = fresh.lightResult?.sourceCandidate;
         if (!cand) refuse5("source_candidate_required");
         if (cand.integrationTaskId) {
-          const existing = store5.findQueueEntryById(req.meshId, cand.integrationTaskId);
-          if (existing && existing.status !== "cancelled" && existing.status !== "failed") {
+          const existing2 = store5.findQueueEntryById(req.meshId, cand.integrationTaskId);
+          requireReusableSuccessor(existing2);
+          if (existing2) {
             return {
-              plan: { ...plan, successorTaskId: existing.id, idempotent: true, dryRun: false },
+              plan: { ...plan, successorTaskId: existing2.id, idempotent: true, dryRun: false },
               source: fresh,
-              successor: existing
+              successor: existing2
             };
           }
         }
         if (otherActiveWriter(store5, req.meshId, fresh.id, ws.path)) refuse5("active_writer_on_workspace");
         const successorId = plan.successorTaskId;
-        if (store5.findQueueEntryById(req.meshId, successorId)) {
-          const existing = store5.findQueueEntryById(req.meshId, successorId);
+        const existing = store5.findQueueEntryById(req.meshId, successorId);
+        requireReusableSuccessor(existing);
+        if (existing) {
           cand.integrationTaskId = existing.id;
           if (fresh.lightResult) fresh.lightResult = { ...fresh.lightResult, sourceCandidate: { ...cand } };
           store5.updateQueueEntry(fresh);

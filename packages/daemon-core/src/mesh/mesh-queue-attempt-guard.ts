@@ -42,6 +42,33 @@ export function findInjectionClosedQueueAttempt(turns: Pick<TurnStore, 'findLate
     return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
 }
 
+export type TaskDeliveryEvidence = 'consumed' | 'delivered' | 'stopped' | 'never_dispatched' | 'unknown';
+
+export function resolveTaskDeliveryEvidence(
+    meshId: string,
+    taskId: string,
+    instruction?: Pick<MeshWorkQueueEntry, 'instructionUpdatedAt' | 'message' | 'revisionHistory'>,
+): TaskDeliveryEvidence {
+    // Older rows may have recorded a message edit in revision history. A
+    // status, pin or retry update alone does not supersede delivery evidence.
+    const lastEdit = instruction?.revisionHistory?.reduce<string | undefined>(
+        (at, rev) => rev.before.message !== instruction.message ? rev.at : at, undefined,
+    );
+    const editedAt = instruction?.instructionUpdatedAt ?? (lastEdit ? (Date.parse(lastEdit) || 0) : 0);
+    try {
+        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId, taskId)
+            .filter(attempt => attempt.acceptedAt >= editedAt);
+        if (instruction && attempts.some(attempt => attempt.terminal?.reason === 'operator_cancel')) return 'stopped';
+        if (attempts.some(attempt => attempt.consumedAt !== null || (instruction && (
+            attempt.prevGeneration?.consumed || attempt.terminal?.outcome === 'completed'
+        )))) return 'consumed';
+        if (attempts.some(attempt => attempt.deliveredAt !== null)) return 'delivered';
+        return 'never_dispatched';
+    } catch {
+        return 'unknown';
+    }
+}
+
 export type QueueAttemptRetirementRefusal = 'attempt_open' | 'no_ledger' | 'not_owner' | 'cancel_not_applied';
 
 export type QueueAttemptRetirement =

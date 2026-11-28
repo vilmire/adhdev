@@ -81,6 +81,8 @@ export interface MeshWorkQueueEntry {
     id: string;
     meshId: string;
     message: string;
+    /** Epoch milliseconds of the last instruction rewrite, independent of queue bookkeeping revisions. */
+    instructionUpdatedAt?: number;
     /**
      * MESH-IMAGE-DISPATCH: the structured envelope (e.g. a screenshot) the task was
      * enqueued with. Rides in the payload JSON (no column). Delivered verbatim by
