@@ -99,53 +99,47 @@ describe('fetchClaudeQuota', () => {
         ['legacy', undefined],
         ['unknown', { version: 1, kind: 'unknown' }],
         ['malformed', { version: 1, kind: 'account', key: 'not-a-digest' }],
-    ])('binds a %s-producer snapshot to the stable current account (real usage counts)', async (_label, accountLineage) => {
+    ])('keeps the %s-producer snapshot unconfirmed under a stable current account', async (_label, accountLineage) => {
         writeSnapshot({ accountLineage });
         const quota = await fetch();
-        expect(quota.status).toBe('ok');
-        expect(quota.session?.usedPercent).toBe(23.5);
-        expect(quota.weekly?.usedPercent).toBe(41.2);
-        expect(quota.metadata?.lineageUncertain).toBeUndefined();
-        expect(quota.metadata?.unconfirmedReading).toBeUndefined();
-        expect(quota.metadata?.accountLineage).toEqual(statuslineProducerLineage(PRODUCER_ENV));
-        expect(quotaGate(quota)).not.toBeNull();
-    });
-
-    it('binds a stale unknown-producer snapshot too, as a retained last-good reading', async () => {
-        writeSnapshot({ accountLineage: undefined, capturedAt: NOW - STALE_AFTER_MS - 1 });
-        const quota = await fetch();
-        expect(quota.status).toBe('error');
-        expect(quota.metadata?.lastGoodWindows).toBe(true);
-        expect(quota.metadata?.lineageUncertain).toBeUndefined();
-        expect(quota.session?.usedPercent).toBe(23.5);
-    });
-
-    it('refuses to bind an unknown-producer snapshot captured within 1h of an observed account change', async () => {
-        const TEN_MIN = 10 * 60_000;
-        writeCurrentAccount('fixture-account-b');
-        await fetch(NOW - 3 * 3_600_000); // daemon observes account B
-        writeCurrentAccount('fixture-account-a');
-        await fetch(NOW - TEN_MIN); // daemon observes the change to A, 10 min before capture
-        writeSnapshot({ accountLineage: undefined });
-        const quota = await fetch();
+        expect(quota.metadata?.accountLineage).toEqual({ version: 1, kind: 'unknown' });
         expect(quota.metadata?.lineageUncertain).toBe(true);
         expect(quota.session).toBeNull();
         expect(quota.weekly).toBeNull();
+        expect(quota.metadata?.unconfirmedReading).toEqual({
+            measuredAt: NOW,
+            session: { usedPercent: 23.5, windowMinutes: 300, resetsAt: 1786337423000 },
+            weekly: { usedPercent: 41.2, windowMinutes: 10080, resetsAt: 1786857600000 },
+        });
         expect(quotaGate(quota)).toBeNull();
-        expect(quota.metadata?.unconfirmedReading?.session).toBeTruthy();
-        expect(quota.metadata?.accountSwitched).toBeUndefined();
     });
 
-    it('binds once the observed account change is more than 1h older than the capture', async () => {
-        writeCurrentAccount('fixture-account-b');
-        await fetch(NOW - 4 * 3_600_000);
-        writeCurrentAccount('fixture-account-a');
-        await fetch(NOW - 2 * 3_600_000); // change observed 2h before capture
+    it('keeps an unchanged unknown snapshot display-only through the one-hour window', async () => {
         writeSnapshot({ accountLineage: undefined });
+        for (const elapsed of [0, STALE_AFTER_MS + 1, 3_600_000, 3_600_001]) {
+            const quota = await fetch(NOW + elapsed);
+            expect(quota.updatedAt).toBe(NOW);
+            expect(quota.metadata?.accountLineage).toEqual({ version: 1, kind: 'unknown' });
+            expect(quota.metadata?.lastGoodWindows).toBeUndefined();
+            expect(quota.metadata?.unconfirmedReading).toMatchObject({
+                measuredAt: NOW,
+                session: { usedPercent: 23.5 },
+                weekly: { usedPercent: 41.2 },
+            });
+            expect(quotaGate(quota)).toBeNull();
+        }
+    });
+
+    it('does not attribute a stale unknown snapshot to the restored current account', async () => {
+        // Place the stale snapshot on disk while fixture account B is configured, then restore A before fetching.
+        writeCurrentAccount('fixture-account-b');
+        writeSnapshot({ accountLineage: undefined, capturedAt: NOW - STALE_AFTER_MS - 1 });
+        writeCurrentAccount();
         const quota = await fetch();
-        expect(quota.status).toBe('ok');
-        expect(quota.session?.usedPercent).toBe(23.5);
-        expect(quotaGate(quota)).not.toBeNull();
+        expect(quota.metadata?.accountLineage).toEqual({ version: 1, kind: 'unknown' });
+        expect(quota.metadata?.unconfirmedReading?.session?.usedPercent).toBe(23.5);
+        expect(quota.metadata?.lastGoodWindows).toBeUndefined();
+        expect(quotaGate(quota)).toBeNull();
     });
 
     it('never binds when the account changes while the snapshot is read', async () => {
@@ -174,7 +168,7 @@ describe('fetchClaudeQuota', () => {
         writeSnapshot({ accountLineage: undefined });
         await fetch();
         writeCurrentAccount('fixture-account-b');
-        const quota = await fetch(); // change observed now; capture is not older than it by 1h
+        const quota = await fetch();
         expect(quota.session).toBeNull();
         expect(quotaGate(quota)).toBeNull();
     });
