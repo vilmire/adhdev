@@ -57515,6 +57515,239 @@ ${line}`;
         DISPATCH_FAILURE_CAP_PARK_REASON = "auto_launch_dispatch_failure_cap_parked";
       }
     });
+    function dispatchMessageId(task) {
+      return `task:${task.id}:n${task.dispatchNonce ?? 0}`;
+    }
+    function queueAttemptId(meshId2, taskId, attemptNo) {
+      return `mesh_queue:${meshId2}:${taskId}:${attemptNo}`;
+    }
+    function openOrResumeQueueAttempt(ledger, args) {
+      const latest = ledger.store.findLatestAttemptForTask(args.meshId, args.task.id);
+      if (latest && !latest.terminal) {
+        if (INJECTION_CLOSED_STATES.has(latest.state)) return { refused: latest };
+        const ref3 = { attemptId: latest.attemptId, generation: latest.generation };
+        rebindResumedAttempt(ledger, latest, ref3, args);
+        return { ref: ref3 };
+      }
+      const attemptNo = latest ? latest.attemptNo + 1 : 0;
+      const attemptId = queueAttemptId(args.meshId, args.task.id, attemptNo);
+      const coordinatorDaemonId = args.coordinatorDaemonId;
+      const coordinatorSessionId = typeof args.task.sourceCoordinatorSessionId === "string" ? args.task.sourceCoordinatorSessionId.trim() : "";
+      const ref2 = { attemptId, generation: 0 };
+      const baseEventId = `dispatch:${attemptId}`;
+      const at = args.now ?? Date.now();
+      let eventId = baseEventId;
+      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
+      const result = ledger.observe({
+        eventId,
+        at,
+        source: "dispatch",
+        sessionId: args.sessionId,
+        attemptRef: ref2,
+        // The attempt's task binding: R1's open_dispatch reads the envelope taskId
+        // (the queue_status / task_terminal effects key on it).
+        taskId: args.task.id,
+        observedBy: coordinatorDaemonId || "local",
+        kind: "dispatch_accepted",
+        scope: "mesh_queue",
+        messageId: dispatchMessageId(args.task),
+        meshId: args.meshId,
+        nodeId: args.nodeId,
+        providerType: args.providerType,
+        attemptNo,
+        ...typeof args.task.dispatchNonce === "number" ? { dispatchNonce: args.task.dispatchNonce } : {},
+        consumeProfile: args.consumeProfile,
+        maxTaskRetries: args.maxTaskRetries,
+        ...coordinatorDaemonId ? {
+          coordinator: {
+            daemonId: coordinatorDaemonId,
+            // The coordinator run id is not known on the claim path (contracts.ts
+            // notes the same gap for every emit site); the daemon id stands in.
+            coordinatorRunId: coordinatorDaemonId,
+            ...coordinatorSessionId ? { sessionId: coordinatorSessionId } : {}
+          }
+        } : {}
+      });
+      if (result.verdict === "rejected") throw new Error(`dispatch_accepted rejected (${result.rejection ?? "unknown"})`);
+      if (result.verdict !== "applied") throw new Error(`dispatch_accepted not applied (${result.verdict})`);
+      return { ref: ref2 };
+    }
+    function rebindResumedAttempt(ledger, latest, ref2, args) {
+      if (latest.state !== "accepted") return;
+      const nonce = typeof args.task.dispatchNonce === "number" ? args.task.dispatchNonce : null;
+      if (sessionIdsEquivalent(latest.sessionId, args.sessionId) && latest.providerType === args.providerType && meshNodeIdMatches7({ id: latest.nodeId ?? void 0 }, args.nodeId) && (nonce === null || latest.dispatchNonce === nonce)) return;
+      const baseEventId = `dispatch:${ref2.attemptId}:g${ref2.generation}:n${nonce ?? "x"}:${args.sessionId}`;
+      let eventId = baseEventId;
+      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
+      const result = ledger.observe({
+        eventId,
+        at: args.now ?? Date.now(),
+        source: "dispatch",
+        sessionId: args.sessionId,
+        attemptRef: ref2,
+        taskId: args.task.id,
+        observedBy: args.coordinatorDaemonId || "local",
+        kind: "dispatch_accepted",
+        scope: "mesh_queue",
+        messageId: dispatchMessageId(args.task),
+        meshId: args.meshId,
+        nodeId: args.nodeId,
+        providerType: args.providerType,
+        ...nonce !== null ? { dispatchNonce: nonce } : {}
+      });
+      if (result.verdict !== "applied") throw new Error(`resumed dispatch rebind not applied (${result.rejection ?? result.verdict})`);
+    }
+    var INJECTION_CLOSED_STATES;
+    var init_mesh_queue_dispatch_evidence = __esm2({
+      "src/mesh/mesh-queue-dispatch-evidence.ts"() {
+        "use strict";
+        init_dist();
+        INJECTION_CLOSED_STATES = /* @__PURE__ */ new Set(["consumed", "generating", "suspended", "finalizing", "stopping"]);
+      }
+    });
+    var mesh_queue_attempt_guard_exports = {};
+    __export2(mesh_queue_attempt_guard_exports, {
+      CLAIM_REFUSAL_BACKOFF_BASE_MS: () => CLAIM_REFUSAL_BACKOFF_BASE_MS,
+      CLAIM_REFUSAL_BACKOFF_MAX_MS: () => CLAIM_REFUSAL_BACKOFF_MAX_MS,
+      findInjectionClosedQueueAttempt: () => findInjectionClosedQueueAttempt,
+      findOpenQueueAttempt: () => findOpenQueueAttempt,
+      rebindRefusedClaimToOpenAttempt: () => rebindRefusedClaimToOpenAttempt,
+      requeueRefusalResponse: () => requeueRefusalResponse,
+      resolveTaskDeliveryEvidence: () => resolveTaskDeliveryEvidence,
+      retireOpenQueueAttemptForRequeue: () => retireOpenQueueAttemptForRequeue
+    });
+    function findOpenQueueAttempt(turns, meshId2, taskId) {
+      const latest = turns.findLatestAttemptForTask(meshId2, taskId);
+      return latest && !latest.terminal && latest.scope === "mesh_queue" ? latest : null;
+    }
+    function findInjectionClosedQueueAttempt(turns, meshId2, taskId) {
+      const open = findOpenQueueAttempt(turns, meshId2, taskId);
+      return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
+    }
+    function attemptShowsDelivery(attempt, instruction) {
+      if (instruction && attempt.terminal?.reason === "operator_cancel") return true;
+      if (attempt.consumedAt !== null) return true;
+      if (instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed")) return true;
+      if (attempt.deliveredAt !== null) return true;
+      return false;
+    }
+    function classifyDeliveryEvidence(attempts, instruction) {
+      if (instruction && attempts.some((attempt) => attempt.terminal?.reason === "operator_cancel")) return "stopped";
+      if (attempts.some((attempt) => attempt.consumedAt !== null || instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed"))) return "consumed";
+      if (attempts.some((attempt) => attempt.deliveredAt !== null)) return "delivered";
+      return "never_dispatched";
+    }
+    function resolveTaskDeliveryEvidence(meshId2, taskId, instruction) {
+      const lastEdit = instruction?.revisionHistory?.reduce(
+        (at, rev) => rev.before.message !== instruction.message ? rev.at : at,
+        void 0
+      );
+      const stampedBoundary = instruction?.instructionUpdatedAt ?? (lastEdit ? Date.parse(lastEdit) || 0 : 0);
+      try {
+        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId);
+        if (stampedBoundary > 0) {
+          return classifyDeliveryEvidence(
+            attempts.filter((attempt) => attempt.acceptedAt >= stampedBoundary),
+            instruction
+          );
+        }
+        const requeuedAt = instruction?.requeuedAt ? Date.parse(instruction.requeuedAt) || 0 : 0;
+        if (instruction && requeuedAt > 0) {
+          const priorDelivery = attempts.some(
+            (attempt) => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction)
+          );
+          if (priorDelivery) {
+            const afterRequeue = attempts.filter((attempt) => attempt.acceptedAt >= requeuedAt);
+            if (afterRequeue.some((attempt) => attemptShowsDelivery(attempt, instruction))) {
+              return classifyDeliveryEvidence(afterRequeue, instruction);
+            }
+            return "unknown";
+          }
+        }
+        return classifyDeliveryEvidence(attempts, instruction);
+      } catch {
+        return "unknown";
+      }
+    }
+    function retireOpenQueueAttemptForRequeue(meshId2, taskId, opts) {
+      const store5 = MeshRuntimeStore.getInstance();
+      const open = findOpenQueueAttempt(store5.turnStore(), meshId2, taskId);
+      if (!open) return { kind: "none" };
+      if (open.state === "stopping" || !opts.force && INJECTION_CLOSED_STATES.has(open.state)) return { kind: "refused", attempt: open, reason: "attempt_open" };
+      const ledger = getActiveTurnLedger();
+      if (!ledger) return { kind: "refused", attempt: open, reason: "no_ledger" };
+      if (open.ownerDaemonId && !daemonIdsEquivalent5(open.ownerDaemonId, ledger.selfDaemonId)) {
+        return { kind: "refused", attempt: open, reason: "not_owner", detail: `owned by ${open.ownerDaemonId}` };
+      }
+      const at = Date.now();
+      const result = ledger.observe({
+        eventId: `requeue_supersede:${open.attemptId}:g${open.generation}:${at}`,
+        at,
+        source: opts.force ? "operator" : "scheduler",
+        sessionId: open.sessionId,
+        observedBy: ledger.selfDaemonId,
+        attemptRef: { attemptId: open.attemptId, generation: open.generation },
+        kind: "cancel",
+        reason: "superseded"
+      });
+      if (result.verdict !== "applied" || !result.attempt?.terminal) {
+        return { kind: "refused", attempt: open, reason: "cancel_not_applied", detail: `${result.verdict}${result.rejection ? ` (${result.rejection})` : ""}` };
+      }
+      afterBridgeCommit(store5.db, () => expireWorkerTaskTokensForAttempt(meshId2, taskId, open.attemptId));
+      LOG.info("MeshQueue", `Requeue of task ${taskId} (mesh ${meshId2}) retired its open attempt ${open.attemptId} g${open.generation} (${open.state} on ${open.sessionId}) \u2014 the next claim opens a fresh attempt`);
+      return { kind: "closed", attempt: open };
+    }
+    function requeueRefusalResponse(taskId, refusal2, task) {
+      const { attempt, reason } = refusal2;
+      const why = reason === "attempt_open" ? attempt.state === "stopping" ? "unknown, cannot prove dead: the owning host has not confirmed session absence or writer quiescence. Ownership remains retained." : "Pass force:true to request verified retirement and requeue, or cancel and re-enqueue." : reason === "not_owner" ? `The attempt is owned by daemon ${attempt.ownerDaemonId}; requeue it there.` : reason === "no_ledger" ? "No turn ledger is active on this daemon to retire it." : `The turn ledger did not apply the retirement${refusal2.detail ? ` (${refusal2.detail})` : ""}.`;
+      return {
+        success: false,
+        error: `Task '${taskId}' was not requeued: its turn attempt ${attempt.attemptId} is still ${attempt.state} on session ${attempt.sessionId} (${reason}). ${why}`,
+        code: "requeue_refused_attempt_open",
+        refusalReason: reason,
+        attemptId: attempt.attemptId,
+        attemptState: attempt.state,
+        task
+      };
+    }
+    function rebindRefusedClaimToOpenAttempt(meshId2, taskId, attempt, now = Date.now()) {
+      const store5 = MeshRuntimeStore.getInstance();
+      return store5.transaction(() => {
+        const entry = store5.findQueueEntryById(meshId2, taskId);
+        if (!entry || entry.status !== "assigned") return entry;
+        entry.assignedSessionId = attempt.sessionId;
+        if (attempt.nodeId) entry.assignedNodeId = attempt.nodeId;
+        else delete entry.assignedNodeId;
+        if (attempt.providerType) entry.assignedProviderType = attempt.providerType;
+        delete entry.assignedModel;
+        delete entry.assignedTranscriptProfile;
+        entry.attemptId = attempt.attemptId;
+        entry.dispatchNonce = Math.max(0, (entry.dispatchNonce || 0) - 1);
+        entry.dispatchTimestamp = new Date(attempt.deliveredAt ?? attempt.acceptedAt).toISOString();
+        const refusals = (entry.claimRefusedCount || 0) + 1;
+        entry.claimRefusedCount = refusals;
+        const backoffMs = Math.min(CLAIM_REFUSAL_BACKOFF_BASE_MS * Math.pow(2, refusals - 1), CLAIM_REFUSAL_BACKOFF_MAX_MS);
+        entry.notBefore = new Date(now + backoffMs).toISOString();
+        store5.updateQueueEntry(entry);
+        return entry;
+      });
+    }
+    var CLAIM_REFUSAL_BACKOFF_BASE_MS;
+    var CLAIM_REFUSAL_BACKOFF_MAX_MS;
+    var init_mesh_queue_attempt_guard = __esm2({
+      "src/mesh/mesh-queue-attempt-guard.ts"() {
+        "use strict";
+        init_logger();
+        init_mesh_runtime_store();
+        init_mesh_queue_dispatch_evidence();
+        init_worker_bridge_transaction();
+        init_worker_mcp_isolation();
+        init_dist();
+        init_active_ledger();
+        CLAIM_REFUSAL_BACKOFF_BASE_MS = 2e3;
+        CLAIM_REFUSAL_BACKOFF_MAX_MS = 6e4;
+      }
+    });
     function noteTargetPinCleared(reason) {
       targetPinClearedByReason[reason] = (targetPinClearedByReason[reason] ?? 0) + 1;
     }
@@ -57559,9 +57792,11 @@ ${line}`;
       const addressee = readText(task.parked?.targetSessionId);
       const hours = Math.round(PARKED_TASK_RETENTION_MS / 36e5);
       const parkCause = task.parked?.reason === SPAWN_CAP_PARK_REASON ? "it exhausted its auto-launch spawn budget: every session launched for it failed to claim it (a launch/claim mismatch), so launching was stopped to break the loop" : task.parked?.reason === DISPATCH_FAILURE_CAP_PARK_REASON ? "it exhausted its auto-launch dispatch-failure budget: every launch attempt for it died inside the coordinator's own transport layer before a session was ever created, so launching was stopped to break the loop" : `its delta was addressed to session '${addressee || "(unknown)"}' and that pin went stale`;
+      const evidence = task.parked?.reason === SPAWN_CAP_PARK_REASON || task.parked?.reason === DISPATCH_FAILURE_CAP_PARK_REASON ? "never_dispatched" : resolveTaskDeliveryEvidence(meshId2, taskId, task);
+      const deliveryClosing = evidence === "stopped" ? `An operator cancellation is recorded for this instruction \u2014 do NOT re-enqueue or re-send it. The failed row is the audit record; clear leftovers with mesh_queue_cancel if needed.` : evidence === "consumed" ? `Delivery evidence shows this instruction was already acted on \u2014 do NOT re-enqueue or re-send it (that would duplicate execution). Confirm with mesh_read_chat / mesh_read_terminal; the failed row remains as the audit record.` : evidence === "delivered" ? `The message was handed to the session transport but turn start was unconfirmed \u2014 do NOT blindly re-enqueue. Verify with mesh_read_chat / mesh_read_terminal before deciding whether a fresh enqueue is still needed.` : evidence === "unknown" ? `Delivery records for the current instruction could not be verified safely \u2014 do NOT re-enqueue or cancel based on an assumed miss. Inspect mesh_read_chat / mesh_read_terminal and the failed row before acting.` : `The instruction it carried was never delivered to anyone. If it still matters, re-enqueue it (mesh_enqueue_task) against a live session; the failed row remains in the queue as the audit record.`;
       const coordinatorMessage = `[System] A PARKED mesh task was dropped after ${hours}h with no coordinator decision.
 Task ${taskId} was parked because ${parkCause}. It was held \u2014 claimable by nobody \u2014 waiting for you to re-target, rewrite, or cancel it. That never happened, so it is now marked FAILED (${PARK_RETENTION_EXPIRED_REASON}) and any dependent tasks have been unblocked.
-The instruction it carried was never delivered to anyone. If it still matters, re-enqueue it (mesh_enqueue_task) against a live session; the failed row remains in the queue as the audit record. To avoid this next time, check parkedTasks in mesh_view_queue \u2014 parked rows are surfaced there from the moment they park.`;
+${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue \u2014 parked rows are surfaced there from the moment they park.`;
       const nodeLabel = readText(task.targetNodeId) || readText(task.parked?.targetNodeId) || meshId2;
       try {
         const targetCoordinatorDaemonId = readText(getMachineId());
@@ -57669,6 +57904,7 @@ The instruction it carried was never delivered to anyone. If it still matters, r
         init_config();
         init_mesh_autolaunch_spawn_cap();
         init_mesh_autolaunch_dispatch_cap();
+        init_mesh_queue_attempt_guard();
         init_dist();
         targetPinClearedByReason = {};
         PARKED_TASK_RETENTION_MS = 24 * 60 * 6e4;
@@ -67214,210 +67450,6 @@ CREATE TABLE IF NOT EXISTS sq_archive (
         init_mesh_record();
       }
     });
-    function dispatchMessageId(task) {
-      return `task:${task.id}:n${task.dispatchNonce ?? 0}`;
-    }
-    function queueAttemptId(meshId2, taskId, attemptNo) {
-      return `mesh_queue:${meshId2}:${taskId}:${attemptNo}`;
-    }
-    function openOrResumeQueueAttempt(ledger, args) {
-      const latest = ledger.store.findLatestAttemptForTask(args.meshId, args.task.id);
-      if (latest && !latest.terminal) {
-        if (INJECTION_CLOSED_STATES.has(latest.state)) return { refused: latest };
-        const ref3 = { attemptId: latest.attemptId, generation: latest.generation };
-        rebindResumedAttempt(ledger, latest, ref3, args);
-        return { ref: ref3 };
-      }
-      const attemptNo = latest ? latest.attemptNo + 1 : 0;
-      const attemptId = queueAttemptId(args.meshId, args.task.id, attemptNo);
-      const coordinatorDaemonId = args.coordinatorDaemonId;
-      const coordinatorSessionId = typeof args.task.sourceCoordinatorSessionId === "string" ? args.task.sourceCoordinatorSessionId.trim() : "";
-      const ref2 = { attemptId, generation: 0 };
-      const baseEventId = `dispatch:${attemptId}`;
-      const at = args.now ?? Date.now();
-      let eventId = baseEventId;
-      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
-      const result = ledger.observe({
-        eventId,
-        at,
-        source: "dispatch",
-        sessionId: args.sessionId,
-        attemptRef: ref2,
-        // The attempt's task binding: R1's open_dispatch reads the envelope taskId
-        // (the queue_status / task_terminal effects key on it).
-        taskId: args.task.id,
-        observedBy: coordinatorDaemonId || "local",
-        kind: "dispatch_accepted",
-        scope: "mesh_queue",
-        messageId: dispatchMessageId(args.task),
-        meshId: args.meshId,
-        nodeId: args.nodeId,
-        providerType: args.providerType,
-        attemptNo,
-        ...typeof args.task.dispatchNonce === "number" ? { dispatchNonce: args.task.dispatchNonce } : {},
-        consumeProfile: args.consumeProfile,
-        maxTaskRetries: args.maxTaskRetries,
-        ...coordinatorDaemonId ? {
-          coordinator: {
-            daemonId: coordinatorDaemonId,
-            // The coordinator run id is not known on the claim path (contracts.ts
-            // notes the same gap for every emit site); the daemon id stands in.
-            coordinatorRunId: coordinatorDaemonId,
-            ...coordinatorSessionId ? { sessionId: coordinatorSessionId } : {}
-          }
-        } : {}
-      });
-      if (result.verdict === "rejected") throw new Error(`dispatch_accepted rejected (${result.rejection ?? "unknown"})`);
-      if (result.verdict !== "applied") throw new Error(`dispatch_accepted not applied (${result.verdict})`);
-      return { ref: ref2 };
-    }
-    function rebindResumedAttempt(ledger, latest, ref2, args) {
-      if (latest.state !== "accepted") return;
-      const nonce = typeof args.task.dispatchNonce === "number" ? args.task.dispatchNonce : null;
-      if (sessionIdsEquivalent(latest.sessionId, args.sessionId) && latest.providerType === args.providerType && meshNodeIdMatches7({ id: latest.nodeId ?? void 0 }, args.nodeId) && (nonce === null || latest.dispatchNonce === nonce)) return;
-      const baseEventId = `dispatch:${ref2.attemptId}:g${ref2.generation}:n${nonce ?? "x"}:${args.sessionId}`;
-      let eventId = baseEventId;
-      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
-      const result = ledger.observe({
-        eventId,
-        at: args.now ?? Date.now(),
-        source: "dispatch",
-        sessionId: args.sessionId,
-        attemptRef: ref2,
-        taskId: args.task.id,
-        observedBy: args.coordinatorDaemonId || "local",
-        kind: "dispatch_accepted",
-        scope: "mesh_queue",
-        messageId: dispatchMessageId(args.task),
-        meshId: args.meshId,
-        nodeId: args.nodeId,
-        providerType: args.providerType,
-        ...nonce !== null ? { dispatchNonce: nonce } : {}
-      });
-      if (result.verdict !== "applied") throw new Error(`resumed dispatch rebind not applied (${result.rejection ?? result.verdict})`);
-    }
-    var INJECTION_CLOSED_STATES;
-    var init_mesh_queue_dispatch_evidence = __esm2({
-      "src/mesh/mesh-queue-dispatch-evidence.ts"() {
-        "use strict";
-        init_dist();
-        INJECTION_CLOSED_STATES = /* @__PURE__ */ new Set(["consumed", "generating", "suspended", "finalizing", "stopping"]);
-      }
-    });
-    var mesh_queue_attempt_guard_exports = {};
-    __export2(mesh_queue_attempt_guard_exports, {
-      CLAIM_REFUSAL_BACKOFF_BASE_MS: () => CLAIM_REFUSAL_BACKOFF_BASE_MS,
-      CLAIM_REFUSAL_BACKOFF_MAX_MS: () => CLAIM_REFUSAL_BACKOFF_MAX_MS,
-      findInjectionClosedQueueAttempt: () => findInjectionClosedQueueAttempt,
-      findOpenQueueAttempt: () => findOpenQueueAttempt,
-      rebindRefusedClaimToOpenAttempt: () => rebindRefusedClaimToOpenAttempt,
-      requeueRefusalResponse: () => requeueRefusalResponse,
-      resolveTaskDeliveryEvidence: () => resolveTaskDeliveryEvidence,
-      retireOpenQueueAttemptForRequeue: () => retireOpenQueueAttemptForRequeue
-    });
-    function findOpenQueueAttempt(turns, meshId2, taskId) {
-      const latest = turns.findLatestAttemptForTask(meshId2, taskId);
-      return latest && !latest.terminal && latest.scope === "mesh_queue" ? latest : null;
-    }
-    function findInjectionClosedQueueAttempt(turns, meshId2, taskId) {
-      const open = findOpenQueueAttempt(turns, meshId2, taskId);
-      return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
-    }
-    function resolveTaskDeliveryEvidence(meshId2, taskId, instruction) {
-      const lastEdit = instruction?.revisionHistory?.reduce(
-        (at, rev) => rev.before.message !== instruction.message ? rev.at : at,
-        void 0
-      );
-      const editedAt = instruction?.instructionUpdatedAt ?? (lastEdit ? Date.parse(lastEdit) || 0 : 0);
-      try {
-        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId).filter((attempt) => attempt.acceptedAt >= editedAt);
-        if (instruction && attempts.some((attempt) => attempt.terminal?.reason === "operator_cancel")) return "stopped";
-        if (attempts.some((attempt) => attempt.consumedAt !== null || instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed"))) return "consumed";
-        if (attempts.some((attempt) => attempt.deliveredAt !== null)) return "delivered";
-        return "never_dispatched";
-      } catch {
-        return "unknown";
-      }
-    }
-    function retireOpenQueueAttemptForRequeue(meshId2, taskId, opts) {
-      const store5 = MeshRuntimeStore.getInstance();
-      const open = findOpenQueueAttempt(store5.turnStore(), meshId2, taskId);
-      if (!open) return { kind: "none" };
-      if (open.state === "stopping" || !opts.force && INJECTION_CLOSED_STATES.has(open.state)) return { kind: "refused", attempt: open, reason: "attempt_open" };
-      const ledger = getActiveTurnLedger();
-      if (!ledger) return { kind: "refused", attempt: open, reason: "no_ledger" };
-      if (open.ownerDaemonId && !daemonIdsEquivalent5(open.ownerDaemonId, ledger.selfDaemonId)) {
-        return { kind: "refused", attempt: open, reason: "not_owner", detail: `owned by ${open.ownerDaemonId}` };
-      }
-      const at = Date.now();
-      const result = ledger.observe({
-        eventId: `requeue_supersede:${open.attemptId}:g${open.generation}:${at}`,
-        at,
-        source: opts.force ? "operator" : "scheduler",
-        sessionId: open.sessionId,
-        observedBy: ledger.selfDaemonId,
-        attemptRef: { attemptId: open.attemptId, generation: open.generation },
-        kind: "cancel",
-        reason: "superseded"
-      });
-      if (result.verdict !== "applied" || !result.attempt?.terminal) {
-        return { kind: "refused", attempt: open, reason: "cancel_not_applied", detail: `${result.verdict}${result.rejection ? ` (${result.rejection})` : ""}` };
-      }
-      afterBridgeCommit(store5.db, () => expireWorkerTaskTokensForAttempt(meshId2, taskId, open.attemptId));
-      LOG.info("MeshQueue", `Requeue of task ${taskId} (mesh ${meshId2}) retired its open attempt ${open.attemptId} g${open.generation} (${open.state} on ${open.sessionId}) \u2014 the next claim opens a fresh attempt`);
-      return { kind: "closed", attempt: open };
-    }
-    function requeueRefusalResponse(taskId, refusal2, task) {
-      const { attempt, reason } = refusal2;
-      const why = reason === "attempt_open" ? attempt.state === "stopping" ? "unknown, cannot prove dead: the owning host has not confirmed session absence or writer quiescence. Ownership remains retained." : "Pass force:true to request verified retirement and requeue, or cancel and re-enqueue." : reason === "not_owner" ? `The attempt is owned by daemon ${attempt.ownerDaemonId}; requeue it there.` : reason === "no_ledger" ? "No turn ledger is active on this daemon to retire it." : `The turn ledger did not apply the retirement${refusal2.detail ? ` (${refusal2.detail})` : ""}.`;
-      return {
-        success: false,
-        error: `Task '${taskId}' was not requeued: its turn attempt ${attempt.attemptId} is still ${attempt.state} on session ${attempt.sessionId} (${reason}). ${why}`,
-        code: "requeue_refused_attempt_open",
-        refusalReason: reason,
-        attemptId: attempt.attemptId,
-        attemptState: attempt.state,
-        task
-      };
-    }
-    function rebindRefusedClaimToOpenAttempt(meshId2, taskId, attempt, now = Date.now()) {
-      const store5 = MeshRuntimeStore.getInstance();
-      return store5.transaction(() => {
-        const entry = store5.findQueueEntryById(meshId2, taskId);
-        if (!entry || entry.status !== "assigned") return entry;
-        entry.assignedSessionId = attempt.sessionId;
-        if (attempt.nodeId) entry.assignedNodeId = attempt.nodeId;
-        else delete entry.assignedNodeId;
-        if (attempt.providerType) entry.assignedProviderType = attempt.providerType;
-        delete entry.assignedModel;
-        delete entry.assignedTranscriptProfile;
-        entry.attemptId = attempt.attemptId;
-        entry.dispatchNonce = Math.max(0, (entry.dispatchNonce || 0) - 1);
-        entry.dispatchTimestamp = new Date(attempt.deliveredAt ?? attempt.acceptedAt).toISOString();
-        const refusals = (entry.claimRefusedCount || 0) + 1;
-        entry.claimRefusedCount = refusals;
-        const backoffMs = Math.min(CLAIM_REFUSAL_BACKOFF_BASE_MS * Math.pow(2, refusals - 1), CLAIM_REFUSAL_BACKOFF_MAX_MS);
-        entry.notBefore = new Date(now + backoffMs).toISOString();
-        store5.updateQueueEntry(entry);
-        return entry;
-      });
-    }
-    var CLAIM_REFUSAL_BACKOFF_BASE_MS;
-    var CLAIM_REFUSAL_BACKOFF_MAX_MS;
-    var init_mesh_queue_attempt_guard = __esm2({
-      "src/mesh/mesh-queue-attempt-guard.ts"() {
-        "use strict";
-        init_logger();
-        init_mesh_runtime_store();
-        init_mesh_queue_dispatch_evidence();
-        init_worker_bridge_transaction();
-        init_worker_mcp_isolation();
-        init_dist();
-        init_active_ledger();
-        CLAIM_REFUSAL_BACKOFF_BASE_MS = 2e3;
-        CLAIM_REFUSAL_BACKOFF_MAX_MS = 6e4;
-      }
-    });
     function reasonCodeOf(reason) {
       if (typeof reason !== "string") return "unspecified";
       const m = /^[a-z][a-z0-9_]{0,63}/.exec(reason.trim());
@@ -71674,6 +71706,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       const next = message.trim();
       if (!next || next === entry.message) return;
       entry.message = next;
+      entry.instructionUpdatedAt = Date.now();
     }
     function applyRequeueRequiredTags(entry, tags) {
       if (!Array.isArray(tags)) return;

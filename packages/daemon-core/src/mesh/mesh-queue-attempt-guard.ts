@@ -44,26 +44,69 @@ export function findInjectionClosedQueueAttempt(turns: Pick<TurnStore, 'findLate
 
 export type TaskDeliveryEvidence = 'consumed' | 'delivered' | 'stopped' | 'never_dispatched' | 'unknown';
 
+function attemptShowsDelivery(attempt: TurnAttempt, instruction?: Pick<MeshWorkQueueEntry, 'message'>): boolean {
+    if (instruction && attempt.terminal?.reason === 'operator_cancel') return true;
+    if (attempt.consumedAt !== null) return true;
+    if (instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === 'completed')) return true;
+    if (attempt.deliveredAt !== null) return true;
+    return false;
+}
+
+function classifyDeliveryEvidence(
+    attempts: TurnAttempt[],
+    instruction?: Pick<MeshWorkQueueEntry, 'message'>,
+): TaskDeliveryEvidence {
+    if (instruction && attempts.some(attempt => attempt.terminal?.reason === 'operator_cancel')) return 'stopped';
+    if (attempts.some(attempt => attempt.consumedAt !== null || (instruction && (
+        attempt.prevGeneration?.consumed || attempt.terminal?.outcome === 'completed'
+    )))) return 'consumed';
+    if (attempts.some(attempt => attempt.deliveredAt !== null)) return 'delivered';
+    return 'never_dispatched';
+}
+
+/**
+ * Bound attempts to the CURRENT instruction when a durable rewrite boundary exists
+ * (`instructionUpdatedAt` or a revisionHistory message edit). Pre-upgrade
+ * `mesh_queue_requeue` rewrites only assigned `message` + `requeuedAt` — without a
+ * boundary those rows would otherwise attribute a prior instruction's delivery to
+ * the rewritten text. When a requeue sits after prior delivery and no boundary can
+ * be recovered, report `unknown` instead of claiming the new text was consumed.
+ */
 export function resolveTaskDeliveryEvidence(
     meshId: string,
     taskId: string,
-    instruction?: Pick<MeshWorkQueueEntry, 'instructionUpdatedAt' | 'message' | 'revisionHistory'>,
+    instruction?: Pick<MeshWorkQueueEntry, 'instructionUpdatedAt' | 'message' | 'revisionHistory' | 'requeuedAt'>,
 ): TaskDeliveryEvidence {
-    // Older rows may have recorded a message edit in revision history. A
-    // status, pin or retry update alone does not supersede delivery evidence.
     const lastEdit = instruction?.revisionHistory?.reduce<string | undefined>(
         (at, rev) => rev.before.message !== instruction.message ? rev.at : at, undefined,
     );
-    const editedAt = instruction?.instructionUpdatedAt ?? (lastEdit ? (Date.parse(lastEdit) || 0) : 0);
+    const stampedBoundary = instruction?.instructionUpdatedAt
+        ?? (lastEdit ? (Date.parse(lastEdit) || 0) : 0);
     try {
-        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId, taskId)
-            .filter(attempt => attempt.acceptedAt >= editedAt);
-        if (instruction && attempts.some(attempt => attempt.terminal?.reason === 'operator_cancel')) return 'stopped';
-        if (attempts.some(attempt => attempt.consumedAt !== null || (instruction && (
-            attempt.prevGeneration?.consumed || attempt.terminal?.outcome === 'completed'
-        )))) return 'consumed';
-        if (attempts.some(attempt => attempt.deliveredAt !== null)) return 'delivered';
-        return 'never_dispatched';
+        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId, taskId);
+        if (stampedBoundary > 0) {
+            return classifyDeliveryEvidence(
+                attempts.filter(attempt => attempt.acceptedAt >= stampedBoundary),
+                instruction,
+            );
+        }
+        const requeuedAt = instruction?.requeuedAt ? (Date.parse(instruction.requeuedAt) || 0) : 0;
+        if (instruction && requeuedAt > 0) {
+            const priorDelivery = attempts.some(
+                attempt => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction),
+            );
+            if (priorDelivery) {
+                const afterRequeue = attempts.filter(attempt => attempt.acceptedAt >= requeuedAt);
+                if (afterRequeue.some(attempt => attemptShowsDelivery(attempt, instruction))) {
+                    return classifyDeliveryEvidence(afterRequeue, instruction);
+                }
+                // Legacy rewrite (or indistinguishable re-target): do not treat prior
+                // delivery as evidence for the current instruction, and do not claim
+                // never_dispatched either — that would license resend/auto-unpin.
+                return 'unknown';
+            }
+        }
+        return classifyDeliveryEvidence(attempts, instruction);
     } catch {
         return 'unknown';
     }

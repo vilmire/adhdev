@@ -629,6 +629,10 @@ function applyRequeueMessageEdit(entry: MeshWorkQueueEntry, message?: string): v
     const next = message.trim();
     if (!next || next === entry.message) return;
     entry.message = next;
+    // Durable rewrite boundary for delivery-evidence scoping. updateQueueEntry also
+    // stamps this when the persisted message differs; set it here so requeue rows
+    // never rely on the pre-upgrade "message only" shape again.
+    entry.instructionUpdatedAt = Date.now();
 }
 
 /**
