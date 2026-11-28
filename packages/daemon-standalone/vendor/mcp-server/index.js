@@ -57642,7 +57642,10 @@ ${line}`;
         (at, rev) => rev.before.message !== instruction.message ? rev.at : at,
         void 0
       );
-      const stampedBoundary = instruction?.instructionUpdatedAt ?? (lastEdit ? Date.parse(lastEdit) || 0 : 0);
+      const inferredHistoryBoundary = lastEdit ? Date.parse(lastEdit) || 0 : 0;
+      const explicitBoundary = instruction?.instructionUpdatedAt ?? 0;
+      const requeuedAt = instruction?.requeuedAt ? Date.parse(instruction.requeuedAt) || 0 : 0;
+      const stampedBoundary = explicitBoundary > 0 ? explicitBoundary : inferredHistoryBoundary > 0 && !(requeuedAt > inferredHistoryBoundary) ? inferredHistoryBoundary : 0;
       try {
         const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId);
         if (stampedBoundary > 0) {
@@ -57651,7 +57654,6 @@ ${line}`;
             instruction
           );
         }
-        const requeuedAt = instruction?.requeuedAt ? Date.parse(instruction.requeuedAt) || 0 : 0;
         if (instruction && requeuedAt > 0) {
           const priorDelivery = attempts.some(
             (attempt) => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction)

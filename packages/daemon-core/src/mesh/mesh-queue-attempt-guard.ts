@@ -65,12 +65,16 @@ function classifyDeliveryEvidence(
 }
 
 /**
- * Bound attempts to the CURRENT instruction when a durable rewrite boundary exists
- * (`instructionUpdatedAt` or a revisionHistory message edit). Pre-upgrade
- * `mesh_queue_requeue` rewrites only assigned `message` + `requeuedAt` — without a
- * boundary those rows would otherwise attribute a prior instruction's delivery to
- * the rewritten text. When a requeue sits after prior delivery and no boundary can
- * be recovered, report `unknown` instead of claiming the new text was consumed.
+ * Bound attempts to the CURRENT instruction when a durable rewrite boundary exists.
+ *
+ * `instructionUpdatedAt` is authoritative. A revisionHistory entry whose
+ * `before.message` differs from the current message is only a *candidate*
+ * boundary — metadata-only revisions also snapshot `before.message`, so after a
+ * pre-upgrade requeue rewrites A→B (message + requeuedAt only, history preserved)
+ * an older metadata rev of A falsely looks like the A→B edit time and would
+ * attribute A's delivery to B. When there is no explicit `instructionUpdatedAt`
+ * and `requeuedAt` is newer than that inferred history stamp, ignore the
+ * inference and fall through to the requeue ambiguity check.
  */
 export function resolveTaskDeliveryEvidence(
     meshId: string,
@@ -80,8 +84,16 @@ export function resolveTaskDeliveryEvidence(
     const lastEdit = instruction?.revisionHistory?.reduce<string | undefined>(
         (at, rev) => rev.before.message !== instruction.message ? rev.at : at, undefined,
     );
-    const stampedBoundary = instruction?.instructionUpdatedAt
-        ?? (lastEdit ? (Date.parse(lastEdit) || 0) : 0);
+    const inferredHistoryBoundary = lastEdit ? (Date.parse(lastEdit) || 0) : 0;
+    const explicitBoundary = instruction?.instructionUpdatedAt ?? 0;
+    const requeuedAt = instruction?.requeuedAt ? (Date.parse(instruction.requeuedAt) || 0) : 0;
+    // Prefer an explicit stamp. An inferred history stamp that is older than a
+    // later requeue is not proof the requeue kept the same instruction.
+    const stampedBoundary = explicitBoundary > 0
+        ? explicitBoundary
+        : (inferredHistoryBoundary > 0 && !(requeuedAt > inferredHistoryBoundary)
+            ? inferredHistoryBoundary
+            : 0);
     try {
         const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId, taskId);
         if (stampedBoundary > 0) {
@@ -90,7 +102,6 @@ export function resolveTaskDeliveryEvidence(
                 instruction,
             );
         }
-        const requeuedAt = instruction?.requeuedAt ? (Date.parse(instruction.requeuedAt) || 0) : 0;
         if (instruction && requeuedAt > 0) {
             const priorDelivery = attempts.some(
                 attempt => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction),

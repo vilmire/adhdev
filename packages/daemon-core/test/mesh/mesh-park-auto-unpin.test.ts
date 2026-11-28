@@ -318,6 +318,56 @@ describe('parked pin auto-unpins after the bound', () => {
     } finally { cleanup(meshId) }
   })
 
+  it('legacy rewrite keeps unknown when older metadata revisionHistory still names A', async () => {
+    // Metadata-only revisions snapshot before.message=A. After a pre-upgrade requeue
+    // rewrites to B (preserving history), before.message!==B looks like a rewrite
+    // boundary at t1 and would otherwise attribute A's consumed attempt to B.
+    const meshId = `mesh_unpin_legacy_revhist_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t0 = Date.now()
+      const t = insertPendingTask(meshId, {
+        targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess',
+        ageMs: AGE_OVER, parkedAgeMs: AGE_OVER, message: 'instruction A',
+      })
+      seedMeshAttempt({
+        meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'failed',
+        nowMs: t0 - 60_000,
+      })
+      const store = MeshRuntimeStore.getInstance()
+      const row = store.findQueueEntryById(meshId, t.id)!
+      const legacy = {
+        ...row,
+        message: 'instruction B',
+        requeuedAt: new Date(t0 - 30_000).toISOString(),
+        revisionHistory: [{
+          revision: 1,
+          at: new Date(t0 - 120_000).toISOString(),
+          actor: 'test',
+          before: { message: 'instruction A', difficulty: 'medium' },
+        }],
+      }
+      delete legacy.instructionUpdatedAt
+      store.db.prepare('UPDATE mesh_queue SET payload = ? WHERE id = ? AND mesh_id = ?')
+        .run(JSON.stringify(legacy), t.id, meshId)
+
+      expect(resolveTaskDeliveryEvidence(meshId, t.id, store.findQueueEntryById(meshId, t.id)!)).toBe('unknown')
+
+      await triggerMeshQueue(createComponents([]), meshId)
+      const after = task(meshId, t.id)!
+      expect(taskIsParked(after)).toBe(true)
+      expect(after.message).toBe('instruction B')
+
+      const events = drainPendingMeshCoordinatorEvents(meshId, COORDINATOR_DAEMON_ID) as any[]
+      const hit = (events || []).find(e => e?.metadataEvent?.taskId === t.id && e?.metadataEvent?.reason === PARKED_SKIP_REASON)
+      const msg = String(hit?.coordinatorMessage || '')
+      expect(msg).toMatch(/could not be verified|Delivery records could not be verified/i)
+      expect(msg).not.toMatch(/already acted on/i)
+      expect(msg).not.toMatch(/Do NOT re-send it\. Confirm the work/i)
+      expect(msg).not.toMatch(/mesh_queue_cancel/)
+    } finally { cleanup(meshId) }
+  })
+
   it('retention drop after a held consumed park withholds re-enqueue advice', () => {
     const meshId = `mesh_retention_held_${randomUUID().slice(0, 8)}`
     try {
