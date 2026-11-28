@@ -24,11 +24,15 @@ import {
 // (check:boundaries); a type import is the contract this field is typed against.
 import { validateMeshTaskModeRequest, buildMeshTaskModeViolationError } from './mesh-task-mode-guardrail.js';
 import {
+    PARK_AUTO_UNPIN_REASON,
     PARK_REASON_PIN_EXPIRED,
     PARK_RETENTION_EXPIRED_REASON,
     PARKED_TASK_RETENTION_MS,
     buildParkingRecord,
     logTaskParked,
+    parkedAgeMs,
+    parkReasonIsAutoUnpinnable,
+    resolveParkAutoUnpinMs,
     parkedTaskRetentionExpired,
     taskIsParked,
 } from './mesh-task-parking.js';
@@ -126,7 +130,7 @@ export {
 // Used by the cancel / requeue / stranded-reclaim paths below, and re-exported
 // with the rest of the direct-dispatch surface at the bottom of this file.
 import { terminalizeSiblingDispatch } from './mesh-direct-dispatch.js';
-import { retireOpenQueueAttemptForRequeue, type QueueAttemptRetirementRefusal } from './mesh-queue-attempt-guard.js';
+import { resolveTaskDeliveryEvidence, retireOpenQueueAttemptForRequeue, type QueueAttemptRetirementRefusal } from './mesh-queue-attempt-guard.js';
 import type { TurnAttempt } from './turn-ledger/types.js';
 import { getActiveTurnLedger } from './turn-ledger/active-ledger.js';
 export { terminalizeSiblingDispatch };
@@ -625,6 +629,10 @@ function applyRequeueMessageEdit(entry: MeshWorkQueueEntry, message?: string): v
     const next = message.trim();
     if (!next || next === entry.message) return;
     entry.message = next;
+    // Durable rewrite boundary for delivery-evidence scoping. updateQueueEntry also
+    // stamps this when the persisted message differs; set it here so requeue rows
+    // never rely on the pre-upgrade "message only" shape again.
+    entry.instructionUpdatedAt = Date.now();
 }
 
 /**
@@ -723,6 +731,15 @@ export function requeueTaskWithOutcome(
             LOG.warn('MeshQueue', `Refusing to requeue task ${taskId} on mesh ${meshId}: it is actively dispatched/generating (single-flight in-flight). Requeueing now would open a duplicate second dispatch into another session. Pass force to override.`);
             // No status change → no mission aggregate change; nothing to re-check.
             return { entry, cascaded: [] as MeshWorkQueueEntry[], missionAffected: false };
+        }
+        if (opts?.reason === PARK_AUTO_UNPIN_REASON) {
+            const boundMs = resolveParkAutoUnpinMs();
+            const age = parkedAgeMs(entry);
+            if (entry.status !== 'pending' || boundMs === 0 || age === null || age < boundMs
+                || !parkReasonIsAutoUnpinnable(entry.parked?.reason)
+                || resolveTaskDeliveryEvidence(meshId, taskId, entry) !== 'never_dispatched') {
+                return null;
+            }
         }
         // The ledger is the authority on whether the task is still running (the
         // in-flight mark above is process-local). Close its open attempt, or refuse:

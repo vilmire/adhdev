@@ -141,6 +141,52 @@ describe('light source → integration continuation (Contract A)', () => {
     expect(store.getQueueEntries(meshId).filter(t => t.id.endsWith(':integration:1'))).toHaveLength(1);
   });
 
+  it.each([
+    { status: 'failed', linked: true, dryRun: false },
+    { status: 'cancelled', linked: true, dryRun: true },
+    { status: 'failed', linked: false, dryRun: true },
+    { status: 'cancelled', linked: false, dryRun: false },
+  ] as const)('refuses a $status successor (linked=$linked, dryRun=$dryRun) without queue writes', async ({ status, linked, dryRun }) => {
+    const { row, store } = await setupDirty();
+    const successorId = linked ? `${row.id}:integration:linked` : `${row.id}:integration:1`;
+    store.insertQueueEntry({ ...row, id: successorId, status, phase: 'integration', dependsOn: [row.id] });
+    if (linked) {
+      row.lightResult!.sourceCandidate!.integrationTaskId = successorId;
+      store.updateQueueEntry(row);
+    }
+    const source = store.findQueueEntryById(meshId, row.id)!;
+    const before = store.getQueueEntries(meshId);
+    const result = await continueLightSourceToIntegration(
+      { meshId, sourceTaskId: row.id, expectedRevision: source.revision ?? 0 }, { ...host(), dryRun },
+    ).catch((error: unknown) => error);
+    expect(store.getQueueEntries(meshId)).toEqual(before);
+    expect(result).toMatchObject({ refusal: { code: 'integration_successor_terminal', successorTaskId: successorId, successorStatus: status } });
+  });
+
+  it('rechecks a terminal successor inserted after preflight', async () => {
+    const { row, store } = await setupDirty();
+    const successorTaskId = `${row.id}:integration:1`;
+    const findEntry = store.findQueueEntryById.bind(store);
+    const read = vi.spyOn(store, 'findQueueEntryById').mockImplementation((...args) => {
+      const prior = findEntry(...args);
+      if (args[1] === successorTaskId) {
+        read.mockRestore();
+        store.insertQueueEntry({ ...row, id: successorTaskId, status: 'failed', phase: 'integration', dependsOn: [row.id] });
+      }
+      return prior;
+    });
+    try {
+      await expect(continueLightSourceToIntegration(
+        { meshId, sourceTaskId: row.id, expectedRevision: row.revision ?? 0 }, host(),
+      )).rejects.toMatchObject({ refusal: { code: 'integration_successor_terminal', successorTaskId, successorStatus: 'failed' } });
+      expect(store.findQueueEntryById(meshId, row.id)).toEqual(row);
+      expect(store.findQueueEntryById(meshId, successorTaskId)?.status).toBe('failed');
+      expect(store.getQueueEntries(meshId)).toHaveLength(2);
+    } finally {
+      read.mockRestore();
+    }
+  });
+
   it('rejects unproven owner answers at the actual host IPC without queue mutations', async () => {
     const { row, store, approval } = await setupDirty();
     const items = store.missionItems();

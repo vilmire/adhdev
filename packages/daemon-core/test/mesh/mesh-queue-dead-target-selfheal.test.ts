@@ -38,6 +38,7 @@ import { triggerMeshQueue } from '../../src/mesh/mesh-events.js'
 import { __clearMeshQueueForTests, __resetMeshRuntimeStoreForTests, getQueue } from '../../src/mesh/mesh-work-queue.js'
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js'
 import { __resetAutoLaunchAwaitClaimBackoffForTests } from '../../src/mesh/mesh-queue-assignment.js'
+import { drainPendingMeshCoordinatorEvents } from '../helpers/pending-notices.js'
 import { withMeshRouter } from './helpers/mesh-router-stub.js'
 
 // THIS daemon's node (isLocalAutoLaunchNode resolves 'test-machine' as local when the node
@@ -138,8 +139,13 @@ describe('owner hard pins — unavailable targets park without automatic unpin',
       expect(after.targetNodeId).toBe(NODE_ID)
       expect(after.parked?.reason).toBe('owner_hard_pin_unavailable:dead_target_session_absent')
       expect(after.requeueCount ?? 0).toBe(0)
-      // No longer permanently walled behind target_session_constraint.
-      expect(after.autoLaunch?.reason).not.toBe('target_session_constraint')
+      expect(after.autoLaunch?.reason).toBe('target_session_pin_parked')
+      const notices = drainPendingMeshCoordinatorEvents(meshId, 'test-machine')
+      const notice = notices.find(event => event.metadataEvent?.taskId === t.id && event.metadataEvent?.reason === 'target_session_pin_parked')
+      expect(notice?.coordinatorMessage).toMatch(/now PARKED/)
+      expect(notice?.coordinatorMessage).toMatch(/can auto-unpin after 20 minutes/i)
+      expect(notice?.coordinatorMessage).not.toMatch(/no timer will re-home/i)
+      expect(notice?.coordinatorMessage).not.toMatch(/already cancelle?d/i)
     } finally {
       cleanup(meshId)
     }

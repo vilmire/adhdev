@@ -50,8 +50,15 @@ import {
   PARK_REASON_PIN_EXPIRED,
   PARK_AUTO_UNPIN_MS,
   PARK_AUTO_UNPIN_REASON,
+  PARKED_SKIP_REASON,
+  PARKED_TASK_RETENTION_MS,
+  PARK_RETENTION_EXPIRED_REASON,
+  settleParkedQueueTask,
   taskIsParked,
 } from '../../src/mesh/mesh-task-parking.js'
+import { resolveTaskDeliveryEvidence } from '../../src/mesh/mesh-queue-attempt-guard.js'
+import { failRetentionExpiredParkedTask } from '../../src/mesh/mesh-work-queue.js'
+import { seedMeshAttempt } from '../helpers/turn-attempt-seed.js'
 import { drainPendingMeshCoordinatorEvents } from '../helpers/pending-notices.js'
 import { withMeshRouter } from './helpers/mesh-router-stub.js'
 
@@ -198,6 +205,49 @@ describe('parked pin auto-unpins after the bound', () => {
     } finally { cleanup(meshId) }
   })
 
+  it.each(['consumed', 'delivered', 'prior-generation consumption', 'completion', 'operator cancellation'] as const)('holds an overdue pin with %s evidence even when the attempt closed', async (evidence) => {
+    const meshId = `mesh_unpin_evidence_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, { targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess', ageMs: AGE_OVER, parkedAgeMs: AGE_OVER })
+      const stage = evidence === 'completion' ? 'completed' : evidence === 'operator cancellation' ? 'cancelled' : 'failed'
+      const attempt = seedMeshAttempt({ meshId, taskId: t.id, sessionId: 'remote-sess', stage })
+      if (evidence !== 'consumed') {
+        const prevGeneration = evidence === 'prior-generation consumption' ? { sessionId: 'previous-sess', consumed: true } : null
+        MeshRuntimeStore.getInstance().turnStore().upsertAttempt({
+          ...attempt, generation: prevGeneration ? 1 : 0, prevGeneration, consumedAt: null,
+          deliveredAt: evidence === 'delivered' ? attempt.deliveredAt : null,
+        }, Date.now())
+      }
+      await triggerMeshQueue(createComponents([]), meshId)
+
+      const after = task(meshId, t.id)!
+      expect(after.status).toBe('pending')
+      expect(taskIsParked(after)).toBe(true)
+      expect(after.targetSessionId).toBe('remote-sess')
+      expect(after.targetNodeId).toBe(REMOTE_NODE_ID)
+      expect(unpinNotices(meshId, t.id)).toHaveLength(0)
+    } finally { cleanup(meshId) }
+  })
+
+  it('unpins rewritten instructions when only the previous message was consumed', async () => {
+    const meshId = `mesh_unpin_rewritten_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, { targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess', ageMs: AGE_OVER, parkedAgeMs: AGE_OVER })
+      seedMeshAttempt({ meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'failed', nowMs: Date.now() - 1000 })
+      MeshRuntimeStore.getInstance().updateQueueEntry({ ...task(meshId, t.id)!, message: 'rewritten instruction' })
+      await triggerMeshQueue(createComponents([]), meshId)
+
+      const after = task(meshId, t.id)!
+      expect(taskIsParked(after)).toBe(false)
+      expect(after.targetSessionId).toBeUndefined()
+      expect(after.targetNodeId).toBeUndefined()
+      expect(after.message).toBe('rewritten instruction')
+      expect(unpinNotices(meshId, t.id)).toHaveLength(1)
+    } finally { cleanup(meshId) }
+  })
+
   it('owner_hard_pin_unavailable parks are also released; non-pin (spawn-cap) parks are not', async () => {
     const meshId = `mesh_unpin_reasons_${randomUUID().slice(0, 8)}`
     try {
@@ -220,6 +270,160 @@ describe('parked pin auto-unpins after the bound', () => {
       const after = task(meshId, t.id)!
       expect(taskIsParked(after)).toBe(true)
       expect(after.targetSessionId).toBe('remote-sess')
+    } finally { cleanup(meshId) }
+  })
+
+  it('legacy pre-upgrade requeue rewrite does not treat prior consumption as current-instruction delivery', async () => {
+    const meshId = `mesh_unpin_legacy_rewrite_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, {
+        targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess',
+        ageMs: AGE_OVER, parkedAgeMs: AGE_OVER, message: 'instruction A',
+      })
+      seedMeshAttempt({
+        meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'failed',
+        nowMs: Date.now() - 60_000,
+      })
+      // Simulate the pre-upgrade requeue rewrite shape: message + requeuedAt only
+      // (no instructionUpdatedAt / revisionHistory message edit).
+      const store = MeshRuntimeStore.getInstance()
+      const row = store.findQueueEntryById(meshId, t.id)!
+      const legacy = {
+        ...row,
+        message: 'instruction B',
+        requeuedAt: new Date(Date.now() - 30_000).toISOString(),
+      }
+      delete legacy.instructionUpdatedAt
+      delete legacy.revisionHistory
+      store.db.prepare('UPDATE mesh_queue SET payload = ? WHERE id = ? AND mesh_id = ?')
+        .run(JSON.stringify(legacy), t.id, meshId)
+
+      expect(resolveTaskDeliveryEvidence(meshId, t.id, store.findQueueEntryById(meshId, t.id)!)).toBe('unknown')
+
+      await triggerMeshQueue(createComponents([]), meshId)
+      const after = task(meshId, t.id)!
+      expect(taskIsParked(after)).toBe(true)
+      expect(after.targetSessionId).toBe('remote-sess')
+      expect(after.message).toBe('instruction B')
+
+      const events = drainPendingMeshCoordinatorEvents(meshId, COORDINATOR_DAEMON_ID) as any[]
+      expect((events || []).filter(e => e?.metadataEvent?.taskId === t.id
+        && e?.metadataEvent?.reason === PARK_AUTO_UNPIN_REASON)).toHaveLength(0)
+      const hit = (events || []).find(e => e?.metadataEvent?.taskId === t.id && e?.metadataEvent?.reason === PARKED_SKIP_REASON)
+      const msg = String(hit?.coordinatorMessage || '')
+      expect(msg).toMatch(/could not be verified|Delivery records could not be verified/i)
+      expect(msg).not.toMatch(/already acted on/i)
+      expect(msg).not.toMatch(/Do NOT re-send it\. Confirm the work/i)
+    } finally { cleanup(meshId) }
+  })
+
+  it('legacy rewrite keeps unknown when older metadata revisionHistory still names A', async () => {
+    // Metadata-only revisions snapshot before.message=A. After a pre-upgrade requeue
+    // rewrites to B (preserving history), before.message!==B looks like a rewrite
+    // boundary at t1 and would otherwise attribute A's consumed attempt to B.
+    const meshId = `mesh_unpin_legacy_revhist_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t0 = Date.now()
+      const t = insertPendingTask(meshId, {
+        targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess',
+        ageMs: AGE_OVER, parkedAgeMs: AGE_OVER, message: 'instruction A',
+      })
+      seedMeshAttempt({
+        meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'failed',
+        nowMs: t0 - 60_000,
+      })
+      const store = MeshRuntimeStore.getInstance()
+      const row = store.findQueueEntryById(meshId, t.id)!
+      const legacy = {
+        ...row,
+        message: 'instruction B',
+        requeuedAt: new Date(t0 - 30_000).toISOString(),
+        revisionHistory: [{
+          revision: 1,
+          at: new Date(t0 - 120_000).toISOString(),
+          actor: 'test',
+          before: { message: 'instruction A', difficulty: 'medium' },
+        }],
+      }
+      delete legacy.instructionUpdatedAt
+      store.db.prepare('UPDATE mesh_queue SET payload = ? WHERE id = ? AND mesh_id = ?')
+        .run(JSON.stringify(legacy), t.id, meshId)
+
+      expect(resolveTaskDeliveryEvidence(meshId, t.id, store.findQueueEntryById(meshId, t.id)!)).toBe('unknown')
+
+      await triggerMeshQueue(createComponents([]), meshId)
+      const after = task(meshId, t.id)!
+      expect(taskIsParked(after)).toBe(true)
+      expect(after.message).toBe('instruction B')
+
+      const events = drainPendingMeshCoordinatorEvents(meshId, COORDINATOR_DAEMON_ID) as any[]
+      const hit = (events || []).find(e => e?.metadataEvent?.taskId === t.id && e?.metadataEvent?.reason === PARKED_SKIP_REASON)
+      const msg = String(hit?.coordinatorMessage || '')
+      expect(msg).toMatch(/could not be verified|Delivery records could not be verified/i)
+      expect(msg).not.toMatch(/already acted on/i)
+      expect(msg).not.toMatch(/Do NOT re-send it\. Confirm the work/i)
+      expect(msg).not.toMatch(/mesh_queue_cancel/)
+    } finally { cleanup(meshId) }
+  })
+
+  it('retention drop after a held consumed park withholds re-enqueue advice', () => {
+    const meshId = `mesh_retention_held_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, {
+        targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess',
+        parkedAgeMs: PARKED_TASK_RETENTION_MS + 60_000,
+      })
+      seedMeshAttempt({ meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'failed' })
+      const before = task(meshId, t.id)!
+      const outcome = settleParkedQueueTask(
+        meshId,
+        before,
+        () => undefined,
+        (m, id) => failRetentionExpiredParkedTask(m, id),
+      )
+      expect(outcome).toBe('swept')
+      expect(task(meshId, t.id)?.status).toBe('failed')
+      expect(task(meshId, t.id)?.cancelReason).toMatch(/parked_task_retention_expired/)
+
+      const events = drainPendingMeshCoordinatorEvents(meshId, COORDINATOR_DAEMON_ID) as any[]
+      const hit = (events || []).find(e => e?.metadataEvent?.reason === PARK_RETENTION_EXPIRED_REASON
+        && e?.metadataEvent?.taskId === t.id)
+      expect(hit).toBeTruthy()
+      const msg = String(hit.coordinatorMessage)
+      expect(msg).not.toMatch(/never delivered/i)
+      expect(msg).not.toMatch(/mesh_enqueue_task/)
+      expect(msg).toMatch(/Do NOT re-enqueue|already acted/i)
+    } finally { cleanup(meshId) }
+  })
+
+  it('retention drop after operator-cancel evidence withholds re-enqueue advice', () => {
+    const meshId = `mesh_retention_stopped_${randomUUID().slice(0, 8)}`
+    try {
+      setMesh(meshId)
+      const t = insertPendingTask(meshId, {
+        targetNodeId: REMOTE_NODE_ID, targetSessionId: 'remote-sess',
+        parkedAgeMs: PARKED_TASK_RETENTION_MS + 60_000,
+      })
+      seedMeshAttempt({
+        meshId, taskId: t.id, sessionId: 'remote-sess', stage: 'cancelled',
+        terminalReason: 'operator_cancel',
+      })
+      settleParkedQueueTask(
+        meshId,
+        task(meshId, t.id)!,
+        () => undefined,
+        (m, id) => failRetentionExpiredParkedTask(m, id),
+      )
+      const events = drainPendingMeshCoordinatorEvents(meshId, COORDINATOR_DAEMON_ID) as any[]
+      const hit = (events || []).find(e => e?.metadataEvent?.taskId === t.id
+        && e?.metadataEvent?.reason === PARK_RETENTION_EXPIRED_REASON)
+      const msg = String(hit?.coordinatorMessage || '')
+      expect(msg).toMatch(/operator cancellation/i)
+      expect(msg).not.toMatch(/mesh_enqueue_task/)
+      expect(msg).not.toMatch(/never delivered/i)
     } finally { cleanup(meshId) }
   })
 })
