@@ -264,6 +264,16 @@ describe('confused deputy: the owner\'s words must ask for THIS transfer', () =>
     expect(await call({ action: 'approve', transfer_id: r2.transferId, interpreted_from: quote })).toMatchObject({ success: true });
   });
 
+  it('a message that names two ids but approves one cannot lend its approval to the other', async () => {
+    const r1 = await call(REQ);
+    const r2 = await call({ ...REQ, selected: ['proj2'], final_name: 'second' });
+    const approve = `approve file transfer ${r1.transferId.slice(0, 8)}`;
+    ownerSays(`${approve}. what is ${r2.transferId.slice(0, 8)} for?`);
+    expect(await call({ action: 'approve', transfer_id: r1.transferId, interpreted_from: approve })).toMatchObject({ success: true });
+    expect(await call({ action: 'approve', transfer_id: r2.transferId, interpreted_from: approve })).toMatchObject({ success: false, code: 'interpreted_from_already_used' });
+    expect(b.engine.get(r2.transferId)!.localApproval).toBeUndefined();
+  });
+
   it('an approving clause lifted out of a message that also says no is refused', async () => {
     const r = await call(REQ);
     ownerSays('그 파일 보내지 마. 블로그 배포는 승인, 전송 진행 상황만 알려줘');

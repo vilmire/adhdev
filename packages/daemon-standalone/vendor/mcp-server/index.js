@@ -156671,11 +156671,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     function bindOwnerTurnQuote(scope2, target2) {
       const key7 = `${scope2.sessionId}\0${scope2.turnId}\0${scope2.kind}`;
       const bound2 = quoteBindings.get(key7);
-      if (bound2 && !bound2.has(target2)) {
-        const authority = ownerTurnAuthority(scope2.sessionId);
-        const text11 = authority.ok ? authority.text : "";
-        if (!text11 || !namesTarget(text11, target2) || ![...bound2].every((t) => namesTarget(text11, t))) return null;
-      }
+      if (bound2 && !bound2.has(target2) && !namesTarget(scope2.quote, target2)) return null;
       const set22 = bound2 ?? /* @__PURE__ */ new Set();
       const added = !set22.has(target2);
       set22.add(target2);

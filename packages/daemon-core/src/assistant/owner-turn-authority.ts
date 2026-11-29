@@ -194,18 +194,15 @@ function namesTarget(ownerText: string, target: string): boolean {
 /**
  * Bind one owner TURN to ONE target of a single-target action (a file-transfer approval). The binding is
  * per (session, turn, kind), not per quote string: quoting a different fragment of the same message must
- * not decide a second transfer. A turn may decide several targets only when the owner's message names
- * every one of them by id. The same target again is idempotent.
+ * not decide a second transfer. A further target needs a quote of the owner's words that names it by id. The same target again is idempotent.
  * Returns a release function, or null when the turn already decided another target it does not name.
  */
 export function bindOwnerTurnQuote(scope: { sessionId: string; turnId: string; kind: string; quote: string }, target: string): (() => void) | null {
     const key = `${scope.sessionId}\u0000${scope.turnId}\u0000${scope.kind}`;
     const bound = quoteBindings.get(key);
-    if (bound && !bound.has(target)) {
-        const authority = ownerTurnAuthority(scope.sessionId);
-        const text = authority.ok ? authority.text : '';
-        if (!text || !namesTarget(text, target) || ![...bound].every((t) => namesTarget(text, t))) return null;
-    }
+    // An extra target needs a quote (already verified to be the owner's words) that names THAT target:
+    // a message naming two ids but approving only one must not lend its approving fragment to the other.
+    if (bound && !bound.has(target) && !namesTarget(scope.quote, target)) return null;
     const set = bound ?? new Set<string>();
     const added = !set.has(target);
     set.add(target);
