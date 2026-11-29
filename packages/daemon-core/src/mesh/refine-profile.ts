@@ -46,8 +46,10 @@ export function selectRefineProfileCommands<T extends ProfileCommandLike>(
     profile: string,
     baseSha?: string,
 ): RefineProfileSelection<T> | { error: string } {
-    const def = profiles?.[profile];
-    if (!def) {
+    // Own-property lookup only: a caller-supplied name like "constructor" must never resolve to an
+    // inherited Object.prototype member (that would select zero commands and pass the gate vacuously).
+    const def = profiles && typeof profile === 'string' && Object.hasOwn(profiles, profile) ? profiles[profile] : undefined;
+    if (!def || !Array.isArray(def.commands) || def.commands.length === 0) {
         const known = Object.keys(profiles || {});
         return { error: `validation_profile_unknown: "${profile}" is not declared in the refine config validation.profiles${known.length ? ` (declared: ${known.join(', ')})` : ''}` };
     }

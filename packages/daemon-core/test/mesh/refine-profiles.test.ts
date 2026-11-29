@@ -102,6 +102,12 @@ describe('runMeshRefineValidationProfile', () => {
             expect(by.get('node c.js')?.skipped).toBeUndefined();
         });
 
+        it.each(['constructor', 'toString', '__proto__', 'hasOwnProperty'])('an inherited-property profile name (%s) is unknown, never a vacuous pass', async (name) => {
+            const summary = await runMeshRefineValidationGate(mesh(cfg(profiles, undefined, 'merge')), ws(), { profile: name, baseSha: 'abc1234' });
+            expect(summary.status).toBe('failed');
+            expect(summary.failureCode).toBe('validation_profile_unknown');
+        });
+
         it('an explicit profile wins over the default', async () => {
             const summary = await runMeshRefineValidationGate(mesh(cfg(profiles, undefined, 'merge')), ws(), { profile: 'train', baseSha: 'abc1234' });
             expect(summary.profile).toEqual({ name: 'train', source: 'explicit' });

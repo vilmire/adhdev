@@ -34370,6 +34370,24 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
         WIN_EXEC_EXT = [".exe", ".com", ".cmd", ".bat"];
       }
     });
+    function parseBootstrapFailureReason(...texts) {
+      let found;
+      for (const text11 of texts) {
+        if (typeof text11 !== "string" || !text11) continue;
+        for (const match of text11.matchAll(REASON_LINE)) found = { code: match[1], detail: (match[2] ?? "").trim() };
+      }
+      return found;
+    }
+    function formatBootstrapFailureReason(reason) {
+      return reason.detail ? `${reason.code}: ${reason.detail}` : reason.code;
+    }
+    var REASON_LINE;
+    var init_bootstrap_failure_reason = __esm2({
+      "src/mesh/bootstrap-failure-reason.ts"() {
+        "use strict";
+        REASON_LINE = /\[refine-bootstrap\]\s+FAILURE_REASON=([a-z][a-z0-9_]*)(?:[ \t]+([^\r\n]*))?/g;
+      }
+    });
     function isRecord7(value) {
       return !!value && typeof value === "object" && !Array.isArray(value);
     }
@@ -34687,7 +34705,14 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
         schedule = result.schedule;
       }
       const profiles = isRecord8(validation) ? normalizeMeshRefineProfiles(validation.profiles, commands, errors) : void 0;
-      return { valid: errors.length === 0, errors, bootstrapCommands, commands, ...schedule ? { schedule } : {}, ...profiles ? { profiles } : {}, rejectedCommands, bootstrapMode, deprecationWarnings };
+      let defaultProfile;
+      if (isRecord8(validation) && validation.defaultProfile !== void 0) {
+        const name = validation.defaultProfile;
+        if (typeof name !== "string" || !profiles || !Object.hasOwn(profiles, name)) {
+          errors.push(`validation.defaultProfile references unknown profile "${String(name)}"`);
+        } else defaultProfile = name;
+      }
+      return { valid: errors.length === 0, errors, bootstrapCommands, commands, ...schedule ? { schedule } : {}, ...profiles ? { profiles } : {}, ...defaultProfile ? { defaultProfile } : {}, rejectedCommands, bootstrapMode, deprecationWarnings };
     }
     function normalizeMeshRefineProfiles(raw, commands, errors) {
       if (raw === void 0) return void 0;
@@ -34863,6 +34888,7 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
         commands: validation.commands,
         ...validation.schedule ? { schedule: validation.schedule } : {},
         ...validation.profiles ? { profiles: validation.profiles } : {},
+        ...validation.defaultProfile ? { defaultProfile: validation.defaultProfile } : {},
         rejectedCommands: validation.rejectedCommands,
         deprecationWarnings: validation.deprecationWarnings,
         suggestions: suggestion.suggestions,
@@ -34963,6 +34989,10 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
                     required: ["commands"],
                     properties: { commands: { type: "array", items: { type: "string" } } }
                   }
+                },
+                defaultProfile: {
+                  type: "string",
+                  description: "Name of a declared validation.profiles entry applied to worktree refines (mesh_refine_node / mesh_refine_batch) that request no profile. Must name a declared profile. Absent \u2192 the full command set. A caller can override with an explicit profile argument."
                 },
                 schedule: {
                   type: "object",
@@ -35415,6 +35445,8 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
           state2.status = "failed";
           state2.exitCode = exitCode;
           state2.error = error?.message || String(error);
+          const classified = parseBootstrapFailureReason(error?.stderr, error?.stdout, error?.message);
+          if (classified) state2.failureReason = formatBootstrapFailureReason(classified);
           state2.completedAt = (/* @__PURE__ */ new Date()).toISOString();
           state2.commandsRun?.push({
             command: command.command,
@@ -35460,6 +35492,7 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
       "src/mesh/worktree-bootstrap-config.ts"() {
         "use strict";
         import_fs5 = require("fs");
+        init_bootstrap_failure_reason();
         import_path5 = require("path");
         import_node_child_process4 = require("child_process");
         import_node_crypto42 = require("crypto");
@@ -74391,8 +74424,8 @@ ${out.stderr}`);
       }
     });
     function selectRefineProfileCommands(commands, profiles, profile, baseSha) {
-      const def = profiles?.[profile];
-      if (!def) {
+      const def = profiles && typeof profile === "string" && Object.hasOwn(profiles, profile) ? profiles[profile] : void 0;
+      if (!def || !Array.isArray(def.commands) || def.commands.length === 0) {
         const known = Object.keys(profiles || {});
         return { error: `validation_profile_unknown: "${profile}" is not declared in the refine config validation.profiles${known.length ? ` (declared: ${known.join(", ")})` : ""}` };
       }
@@ -75359,7 +75392,8 @@ ${asText(streams.stderr)}
         summary.skippedReason = selection.unavailableReason || "validation_unavailable: repo mesh/refine config did not provide executable validation.commands";
         return summary;
       }
-      const profileRun = opts?.profile ? selectRefineProfileCommands(selection.commands, selection.profiles, opts.profile, opts.baseSha) : void 0;
+      const appliedProfile = opts?.profile ? { name: opts.profile, source: "explicit" } : !opts?.ignoreDefaultProfile && selection.defaultProfile && opts?.baseSha ? { name: selection.defaultProfile, source: "default" } : void 0;
+      const profileRun = appliedProfile ? (summary.profile = appliedProfile, selectRefineProfileCommands(selection.commands, selection.profiles, appliedProfile.name, opts?.baseSha)) : void 0;
       if (profileRun && "error" in profileRun) {
         Object.assign(summary, { status: "failed", failureKind: "validation_profile_unknown", failureCode: "validation_profile_unknown", skippedReason: profileRun.error });
         return summary;
@@ -92793,6 +92827,15 @@ ${includeRefs[0]}`;
       const before = currentDispatchReadiness(mesh, workspace).diagnosis;
       if (before.ready || !before.blockers.some((b) => b.preparable)) return Promise.resolve({ outcome: "not_needed", diagnosis: before });
       if (opts?.signal?.aborted) return Promise.resolve({ outcome: "cancelled", diagnosis: before });
+      const prior = failedPreparations.get(key7);
+      if (prior && prior.fingerprint === before.fingerprint && prior.count >= DISPATCH_PREPARATION_MAX_FAILED_ATTEMPTS) {
+        currentDispatchReadiness(mesh, workspace).preparationFailed = prior.detail;
+        if (!prior.warned) {
+          prior.warned = true;
+          LOG.warn("MeshQueue", `DISPATCH READINESS: preparation of ${workspace} stopped after ${prior.count} failed attempts for the same workspace state (${prior.detail}) \u2014 fix the cause or change the workspace to retry`);
+        }
+        return Promise.resolve({ outcome: "failed", diagnosis: before, reason: prior.reason, detail: `${prior.detail} (not retried: ${prior.count} attempts already failed for this workspace state)` });
+      }
       if (!declaredInputs(mesh, workspace)) return Promise.resolve({ outcome: "not_configured", diagnosis: before });
       if (!tryAcquireWorkspaceMutationLease(workspace)) return Promise.resolve({ outcome: "conflict", diagnosis: before, detail: "workspace mutation lease is held (auto fast-forward or another preparation)" });
       const runner = opts?.runner ?? runMeshWorktreeBootstrap;
@@ -92811,21 +92854,32 @@ ${includeRefs[0]}`;
         try {
           const first = await Promise.race([work.then((state2) => ({ state: state2 }), (error) => ({ error })), stop]);
           if (first === "cancelled") return { outcome: "cancelled", diagnosis: before };
-          if (first === "timeout") return { outcome: "failed", diagnosis: before, detail: "preparation exceeded its bound" };
+          if (first === "timeout") return { outcome: "failed", diagnosis: before, reason: "unknown", detail: "preparation exceeded its bound" };
           const after = currentDispatchReadiness(mesh, workspace).diagnosis;
-          if ("error" in first) return { outcome: "failed", diagnosis: after, detail: String(first.error?.message ?? first.error) };
+          if ("error" in first) {
+            const message = String(first.error?.message ?? first.error);
+            const classified2 = parseBootstrapFailureReason(message);
+            return { outcome: "failed", diagnosis: after, reason: classified2?.code ?? "unknown", detail: classified2 ? formatBootstrapFailureReason(classified2) : message };
+          }
           const status = first.state?.status;
           if (after.ready) return { outcome: "ready", diagnosis: after };
-          return { outcome: "failed", diagnosis: after, detail: `bootstrap ${status ?? "ended"}${first.state?.error ? `: ${first.state.error}` : ""}; ${after.blockers.map((b) => b.detail).join("; ")}` };
+          const classified = parseBootstrapFailureReason(first.state?.failureReason ? `[refine-bootstrap] FAILURE_REASON=${first.state.failureReason.replace(": ", " ")}` : void 0, first.state?.error);
+          const lead = classified ? formatBootstrapFailureReason(classified) : `bootstrap ${status ?? "ended"}${first.state?.error ? `: ${first.state.error}` : ""}`;
+          return { outcome: "failed", diagnosis: after, reason: classified?.code ?? "unknown", detail: `${lead}; ${after.blockers.map((b) => b.detail).join("; ")}` };
         } finally {
           if (timer) clearTimeout(timer);
           if (onAbort) opts?.signal?.removeEventListener("abort", onAbort);
         }
       })();
       const tracked = run4.then((result) => {
+        if (result.outcome === "ready") failedPreparations.delete(key7);
         if (result.outcome === "failed") {
           const record8 = currentDispatchReadiness(mesh, workspace);
           record8.preparationFailed = result.detail ?? "preparation did not make the workspace ready";
+          const reason = result.reason ?? "unknown";
+          const prev = failedPreparations.get(key7);
+          const sameState = !!prev && prev.reason === reason && prev.fingerprint === before.fingerprint;
+          failedPreparations.set(key7, { fingerprint: record8.diagnosis.fingerprint, reason, count: sameState ? prev.count + 1 : 1, detail: record8.preparationFailed, warned: false });
           LOG.warn("MeshQueue", `DISPATCH READINESS: preparation of ${workspace} failed (${record8.preparationFailed}) \u2014 claims proceed as before for this workspace state`);
         }
         return result;
@@ -92857,6 +92911,8 @@ ${includeRefs[0]}`;
     var DISPATCH_READINESS_PREPARE_MAX_MS;
     var readinessByWorkspace;
     var preparing;
+    var DISPATCH_PREPARATION_MAX_FAILED_ATTEMPTS;
+    var failedPreparations;
     var init_mesh_dispatch_readiness = __esm2({
       "src/mesh/mesh-dispatch-readiness.ts"() {
         "use strict";
@@ -92865,12 +92921,15 @@ ${includeRefs[0]}`;
         import_node_path19 = require("path");
         init_dist();
         init_logger();
+        init_bootstrap_failure_reason();
         init_worktree_bootstrap_config();
         init_mesh_auto_fast_forward();
         DISPATCH_READINESS_FRESH_LOCK_MS = 2 * 6e4;
         DISPATCH_READINESS_PREPARE_MAX_MS = 20 * 6e4;
         readinessByWorkspace = /* @__PURE__ */ new Map();
         preparing = /* @__PURE__ */ new Map();
+        DISPATCH_PREPARATION_MAX_FAILED_ATTEMPTS = 2;
+        failedPreparations = /* @__PURE__ */ new Map();
       }
     });
     function supersedeAwaitingReportForPinnedFollowup(meshId2, sessionId, opts) {
@@ -144644,7 +144703,9 @@ ${e?.stderr || ""}`;
       const { mesh, node, branch, baseBranch, refineStages } = ctx;
       const validationStarted = Date.now();
       const runGate = ctx.lightTarget ? ((m, w, o) => runMeshRefineValidationProfile(m, w, ctx.lightTarget.profile, { ...o, baseSha: ctx.baseHead })) : runMeshRefineValidationGate;
+      const requestedProfile = typeof ctx.args?.profile === "string" && ctx.args.profile.trim() ? ctx.args.profile.trim() : void 0;
       const validationSummary = await runGate(mesh, node.workspace, {
+        ...ctx.lightTarget ? {} : { baseSha: ctx.baseHead, ...requestedProfile ? { profile: requestedProfile } : {} },
         approvedRuntime: ctx.approvedRuntime,
         // (a) Scope the validation command set by coarse change-impact (resolved
         // in resolve_refs). Undefined → gate runs the full command set (fail-open).
@@ -254014,6 +254075,7 @@ var MESH_REFINE_NODE_TOOL = {
       dry_run: { type: "boolean", description: "Preview the validation plan without merging. Defaults true unless execute=true; dry_run=true overrides execute." },
       runtime_approval_id: { type: "string", pattern: "^mi_[0-9a-f]{12}$", description: "Existing owner decision for a supported local Refinery runtime. The daemon resolves all runtime and publication pins." },
       approved_publish_shas: PUBLIC_PUBLISH_APPROVAL_SCHEMA,
+      profile: { type: "string", description: 'Validation profile from the repo refine config. Omit to use validation.defaultProfile (or the full gate set if none). Pass "train" (or any declared profile) to override.' },
       ...REFINE_PUBLICATION_PROPERTIES
     },
     required: ["node_id"]
@@ -254033,6 +254095,7 @@ var MESH_REFINE_BATCH_TOOL = {
       execute: { type: "boolean", description: "When true, run validation and merge for each node in order, preserving any approved history. Defaults false/dry-run." },
       dry_run: { type: "boolean", description: "Preview the ordering + per-node validation plan without executing. Defaults true unless execute=true; dry_run=true overrides execute." },
       approved_publish_shas: PUBLIC_PUBLISH_APPROVAL_SCHEMA,
+      profile: { type: "string", description: 'Validation profile from the repo refine config. Omit to use validation.defaultProfile (or the full gate set if none). Pass "train" (or any declared profile) to override.' },
       ...REFINE_PUBLICATION_PROPERTIES,
       approved_publish_shas_by_node: { type: "object", additionalProperties: PUBLIC_PUBLISH_APPROVAL_SCHEMA, description: "Exact per-repository approval sets keyed by node ID for each sequential batch step. When supplied, a node may use only its own entry, with no fallback to a different approval set." }
     },
@@ -262568,6 +262631,7 @@ async function meshRefineNode(ctx, args) {
     ...args.dry_run !== void 0 ? { dryRun: args.dry_run } : {},
     ...Object.prototype.hasOwnProperty.call(args, "approved_publish_shas") ? { approvedPublishShas: args.approved_publish_shas === void 0 ? null : args.approved_publish_shas } : {},
     ...args.merge_mode !== void 0 ? { mergeMode: args.merge_mode } : {},
+    ...typeof args.profile === "string" && args.profile.trim() ? { profile: args.profile.trim() } : {},
     ...Object.prototype.hasOwnProperty.call(args, "approved_target_shas") ? { approvedTargetShas: args.approved_target_shas === void 0 ? null : args.approved_target_shas } : {},
     ...coordinatorDaemonId ? { coordinatorDaemonId } : {},
     ...ctx.coordinatorSessionId ? { coordinatorSessionId: ctx.coordinatorSessionId } : {},
@@ -262606,6 +262670,7 @@ async function meshRefineBatch(ctx, args = {}) {
     ...args.dry_run !== void 0 ? { dryRun: args.dry_run } : {},
     ...Object.prototype.hasOwnProperty.call(args, "approved_publish_shas") ? { approvedPublishShas: args.approved_publish_shas === void 0 ? null : args.approved_publish_shas } : {},
     ...args.merge_mode !== void 0 ? { mergeMode: args.merge_mode } : {},
+    ...typeof args.profile === "string" && args.profile.trim() ? { profile: args.profile.trim() } : {},
     ...Object.prototype.hasOwnProperty.call(args, "approved_target_shas") ? { approvedTargetShas: args.approved_target_shas === void 0 ? null : args.approved_target_shas } : {},
     ...coordinatorDaemonId ? { coordinatorDaemonId } : {},
     ...ctx.coordinatorSessionId ? { coordinatorSessionId: ctx.coordinatorSessionId } : {},
