@@ -101,6 +101,7 @@ type MeshRefineValidationSummary = {
     };
     /** M2-2: deprecation notices from the refine config (e.g. bootstrapCommands). */
     deprecationWarnings?: string[];
+    profile?: { name: string; source: 'explicit' | 'default' };
     /**
      * Coarse daemon-vs-web change-impact used to scope the validation command set.
      * When `isDaemonAffecting === false`, daemon-scoped commands are recorded in
@@ -690,7 +691,7 @@ interface MeshRefineValidationGateOptions {
      * every other gate is recorded `skipped_by_profile`. Absent → the full set.
      * See refine-profile.ts / {@link runMeshRefineValidationProfile}.
      */
-    profile?: string;
+    profile?: string; ignoreDefaultProfile?: boolean; // ignoreDefaultProfile: skip validation.defaultProfile (full set unless `profile` given)
     /** LIGHT-TASK: exported to profile commands as ADHDEV_REFINE_BASE_SHA (verify-affected diff base). */
     baseSha?: string;
     /** LIGHT-TASK: skip the node bootstrap stage (light/review workspaces share a linked node_modules; they must never install). */
@@ -1165,7 +1166,9 @@ export async function runMeshRefineValidationGate(
         return summary;
     }
 
-    const profileRun = opts?.profile ? selectRefineProfileCommands(selection.commands, selection.profiles, opts.profile, opts.baseSha) : undefined;
+    const appliedProfile = opts?.profile ? { name: opts.profile, source: 'explicit' as const }
+        : !opts?.ignoreDefaultProfile && selection.defaultProfile && opts?.baseSha ? { name: selection.defaultProfile, source: 'default' as const } : undefined; // no base → verify-affected no-ops, so keep the full set
+    const profileRun = appliedProfile ? (summary.profile = appliedProfile, selectRefineProfileCommands(selection.commands, selection.profiles, appliedProfile.name, opts?.baseSha)) : undefined;
     if (profileRun && 'error' in profileRun) {
         Object.assign(summary, { status: 'failed', failureKind: 'validation_profile_unknown', failureCode: 'validation_profile_unknown', skippedReason: profileRun.error });
         return summary;

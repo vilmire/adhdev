@@ -223,7 +223,7 @@ export async function meshWriteMeshJsonConfig(
 
 export async function meshRefineNode(
     ctx: MeshContext,
-    args: { node_id: string; execute?: boolean; dry_run?: boolean; runtime_approval_id?: string } & RefinePublicationArgs,
+    args: { node_id: string; execute?: boolean; dry_run?: boolean; runtime_approval_id?: string; profile?: string } & RefinePublicationArgs,
 ): Promise<string> {
     const node = await findNodeWithRefresh(ctx, args.node_id);
 
@@ -288,6 +288,7 @@ export async function meshRefineNode(
         ...(args.dry_run !== undefined ? { dryRun: args.dry_run } : {}),
         ...(Object.prototype.hasOwnProperty.call(args, 'approved_publish_shas') ? { approvedPublishShas: args.approved_publish_shas === undefined ? null : args.approved_publish_shas } : {}),
         ...(args.merge_mode !== undefined ? { mergeMode: args.merge_mode } : {}),
+        ...(typeof args.profile === 'string' && args.profile.trim() ? { profile: args.profile.trim() } : {}),
         ...(Object.prototype.hasOwnProperty.call(args, 'approved_target_shas') ? { approvedTargetShas: args.approved_target_shas === undefined ? null : args.approved_target_shas } : {}),
         ...(coordinatorDaemonId ? { coordinatorDaemonId } : {}),
         ...(ctx.coordinatorSessionId ? { coordinatorSessionId: ctx.coordinatorSessionId } : {}),
@@ -308,7 +309,7 @@ export async function meshRefineNode(
 
 export async function meshRefineBatch(
     ctx: MeshContext,
-    args: { node_ids?: string[]; execute?: boolean; dry_run?: boolean; approved_publish_shas_by_node?: Record<string, PublicPublishApprovals> } & RefinePublicationArgs = {},
+    args: { node_ids?: string[]; execute?: boolean; dry_run?: boolean; approved_publish_shas_by_node?: Record<string, PublicPublishApprovals>; profile?: string } & RefinePublicationArgs = {},
 ): Promise<string> {
     // Refresh so auto-collection and explicit node IDs resolve against the latest
     // mesh membership (siblings may have been created/removed in this MCP session).
@@ -353,6 +354,7 @@ export async function meshRefineBatch(
         ...(args.dry_run !== undefined ? { dryRun: args.dry_run } : {}),
         ...(Object.prototype.hasOwnProperty.call(args, 'approved_publish_shas') ? { approvedPublishShas: args.approved_publish_shas === undefined ? null : args.approved_publish_shas } : {}),
         ...(args.merge_mode !== undefined ? { mergeMode: args.merge_mode } : {}),
+        ...(typeof args.profile === 'string' && args.profile.trim() ? { profile: args.profile.trim() } : {}),
         ...(Object.prototype.hasOwnProperty.call(args, 'approved_target_shas') ? { approvedTargetShas: args.approved_target_shas === undefined ? null : args.approved_target_shas } : {}),
         ...(coordinatorDaemonId ? { coordinatorDaemonId } : {}),
         ...(ctx.coordinatorSessionId ? { coordinatorSessionId: ctx.coordinatorSessionId } : {}),

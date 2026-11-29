@@ -178,3 +178,14 @@ for (const value of [undefined, null, {}, { root: 'invalid' }, ['a'.repeat(40), 
         assert.deepEqual(batch.approvedPublishShasByNode, value === undefined ? null : value);
     });
 }
+
+test('profile arg is threaded to refine_mesh_node and batch_refine_mesh_nodes, and omitted when absent', async () => {
+    const { ctx, calls } = makeCtx();
+    await meshRefineNode(ctx, { node_id: 'node_wt_remote', execute: true, profile: 'train' });
+    await meshRefineBatch(ctx, { node_ids: ['node_wt_remote'], execute: true, profile: 'train' });
+    await meshRefineNode(ctx, { node_id: 'node_wt_remote', execute: true });
+    const node = calls.filter(c => c.command === 'refine_mesh_node');
+    assert.equal(node[0]!.args.profile, 'train');
+    assert.equal('profile' in node[1]!.args, false);
+    assert.equal(calls.find(c => c.command === 'batch_refine_mesh_nodes')!.args.profile, 'train');
+});

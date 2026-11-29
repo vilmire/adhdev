@@ -91,6 +91,8 @@ export interface RepoMeshRefineConfig {
          * commands; every other gate is recorded `skipped_by_profile`.
          */
         profiles?: Record<string, { commands: string[] }>;
+        /** Profile applied to worktree refines that name no profile; must be a declared profile. Absent → full set. */
+        defaultProfile?: string;
     };
 }
 
@@ -165,6 +167,8 @@ export interface MeshRefineValidationPlan {
     schedule?: MeshRefineSchedulePlan;
     /** LIGHT-TASK: validated named profiles (command-id subsets); absent → none declared. */
     profiles?: Record<string, { commands: string[] }>;
+    /** Validated `validation.defaultProfile` (names a declared profile); absent → full set. */
+    defaultProfile?: string;
     rejectedCommands: Array<Record<string, unknown>>;
     /** M2-2: deprecation notices (e.g. validation.bootstrapCommands present). */
     deprecationWarnings: string[];
@@ -256,6 +260,10 @@ export const MESH_REFINE_CONFIG_SCHEMA = {
                         required: ['commands'],
                         properties: { commands: { type: 'array', items: { type: 'string' } } },
                     },
+                },
+                defaultProfile: {
+                    type: 'string',
+                    description: 'Name of a declared validation.profiles entry applied to worktree refines (mesh_refine_node / mesh_refine_batch) that request no profile. Must name a declared profile. Absent → the full command set. A caller can override with an explicit profile argument.',
                 },
                 schedule: {
                     type: 'object',
@@ -435,7 +443,7 @@ export function normalizeMeshCommandConfig(entry: unknown, source: string, conte
 
 const isRecord = isMeshConfigRecord;
 
-export function validateMeshRefineConfig(config: unknown, source = 'inline'): { valid: boolean; errors: string[]; bootstrapCommands: MeshRefineValidationCommandPlan[]; commands: MeshRefineValidationCommandPlan[]; schedule?: MeshRefineSchedulePlan; profiles?: Record<string, { commands: string[] }>; rejectedCommands: Array<Record<string, unknown>>; bootstrapMode: 'inherit' | 'skip'; deprecationWarnings: string[] } {
+export function validateMeshRefineConfig(config: unknown, source = 'inline'): { valid: boolean; errors: string[]; bootstrapCommands: MeshRefineValidationCommandPlan[]; commands: MeshRefineValidationCommandPlan[]; schedule?: MeshRefineSchedulePlan; profiles?: Record<string, { commands: string[] }>; defaultProfile?: string; rejectedCommands: Array<Record<string, unknown>>; bootstrapMode: 'inherit' | 'skip'; deprecationWarnings: string[] } {
     const errors: string[] = [];
     const bootstrapCommands: MeshRefineValidationCommandPlan[] = [];
     const commands: MeshRefineValidationCommandPlan[] = [];
@@ -492,7 +500,14 @@ export function validateMeshRefineConfig(config: unknown, source = 'inline'): { 
         schedule = result.schedule;
     }
     const profiles = isRecord(validation) ? normalizeMeshRefineProfiles(validation.profiles, commands, errors) : undefined;
-    return { valid: errors.length === 0, errors, bootstrapCommands, commands, ...(schedule ? { schedule } : {}), ...(profiles ? { profiles } : {}), rejectedCommands, bootstrapMode, deprecationWarnings };
+    let defaultProfile: string | undefined;
+    if (isRecord(validation) && validation.defaultProfile !== undefined) {
+        const name = validation.defaultProfile;
+        if (typeof name !== 'string' || !profiles || !Object.hasOwn(profiles, name)) {
+            errors.push(`validation.defaultProfile references unknown profile "${String(name)}"`);
+        } else defaultProfile = name;
+    }
+    return { valid: errors.length === 0, errors, bootstrapCommands, commands, ...(schedule ? { schedule } : {}), ...(profiles ? { profiles } : {}), ...(defaultProfile ? { defaultProfile } : {}), rejectedCommands, bootstrapMode, deprecationWarnings };
 }
 
 /**
@@ -698,6 +713,7 @@ export function resolveMeshRefineValidationPlan(mesh: any, workspace: string, op
         commands: validation.commands,
         ...(validation.schedule ? { schedule: validation.schedule } : {}),
         ...(validation.profiles ? { profiles: validation.profiles } : {}),
+        ...(validation.defaultProfile ? { defaultProfile: validation.defaultProfile } : {}),
         rejectedCommands: validation.rejectedCommands,
         deprecationWarnings: validation.deprecationWarnings,
         suggestions: suggestion.suggestions,

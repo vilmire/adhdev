@@ -201,7 +201,11 @@ export async function refineValidationStage(self: DaemonCommandRouter, ctx: Refi
             const runGate = ctx.lightTarget
                 ? ((m: any, w: string, o: any) => runMeshRefineValidationProfile(m, w, ctx.lightTarget!.profile, { ...o, baseSha: ctx.baseHead }))
                 : runMeshRefineValidationGate;
+            // Worktree refines: the repo's validation.defaultProfile (or the caller's explicit `profile`),
+            // with the pinned base so verify-affected has a diff base. No default → the full set, unchanged.
+            const requestedProfile = typeof ctx.args?.profile === 'string' && ctx.args.profile.trim() ? ctx.args.profile.trim() : undefined;
             const validationSummary = await runGate(mesh, node.workspace, {
+                ...(ctx.lightTarget ? {} : { baseSha: ctx.baseHead, ...(requestedProfile ? { profile: requestedProfile } : {}) }),
                 approvedRuntime: ctx.approvedRuntime,
                 // (a) Scope the validation command set by coarse change-impact (resolved
                 // in resolve_refs). Undefined → gate runs the full command set (fail-open).

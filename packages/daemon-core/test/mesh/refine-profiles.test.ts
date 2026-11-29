@@ -9,8 +9,8 @@ import { runMeshRefineValidationGate } from '../../src/mesh/mesh-refine-gates.js
 
 const cmd = (id: string, script: string) => ({ id, command: 'node', args: [script], category: 'custom', writes: [] as string[] });
 
-function cfg(profiles?: unknown, commands = [cmd('a', 'a.js'), cmd('b', 'b.js'), cmd('c', 'c.js')]) {
-    return { version: 1, validation: { required: true, bootstrap: 'skip', commands, ...(profiles ? { profiles } : {}) } };
+function cfg(profiles?: unknown, commands = [cmd('a', 'a.js'), cmd('b', 'b.js'), cmd('c', 'c.js')], defaultProfile?: string) {
+    return { version: 1, validation: { required: true, bootstrap: 'skip', commands, ...(profiles ? { profiles } : {}), ...(defaultProfile !== undefined ? { defaultProfile } : {}) } };
 }
 
 describe('validation.profiles config parsing', () => {
@@ -30,6 +30,22 @@ describe('validation.profiles config parsing', () => {
         const r = validateMeshRefineConfig(cfg());
         expect(r.valid).toBe(true);
         expect(r.profiles).toBeUndefined();
+    });
+});
+
+describe('validation.defaultProfile config parsing', () => {
+    const profiles = { merge: { commands: ['a', 'c'] }, train: { commands: ['a', 'b', 'c'] } };
+    it('accepts a declared profile', () => {
+        const r = validateMeshRefineConfig(cfg(profiles, undefined, 'merge'));
+        expect(r.errors).toEqual([]);
+        expect(r.defaultProfile).toBe('merge');
+    });
+    it('rejects an unknown profile name, and a default with no profiles', () => {
+        expect(validateMeshRefineConfig(cfg(profiles, undefined, 'nope')).errors.join(' ')).toMatch(/validation\.defaultProfile references unknown profile "nope"/);
+        expect(validateMeshRefineConfig(cfg(undefined, undefined, 'merge')).valid).toBe(false);
+    });
+    it('absent defaultProfile stays undefined', () => {
+        expect(validateMeshRefineConfig(cfg(profiles)).defaultProfile).toBeUndefined();
     });
 });
 
@@ -72,5 +88,43 @@ describe('runMeshRefineValidationProfile', () => {
         const summary = await runMeshRefineValidationGate(mesh(cfg({ fast: { commands: ['a'] } })), ws(), {});
         expect(summary.status).toBe('failed'); // b.js exits 1
         expect(summary.commandsRun.some((r: any) => r.skipReason === 'skipped_by_profile')).toBe(false);
+    });
+
+    describe('defaultProfile in the full gate', () => {
+        const profiles = { merge: { commands: ['a', 'c'] }, train: { commands: ['a', 'b', 'c'] } };
+
+        it('applies the default profile with skipped_by_profile records and the base sha in env', async () => {
+            const summary = await runMeshRefineValidationGate(mesh(cfg(profiles, undefined, 'merge')), ws(), { baseSha: 'abc1234' });
+            expect(summary.status).toBe('passed');
+            expect(summary.profile).toEqual({ name: 'merge', source: 'default' });
+            const by = new Map(summary.commandsRun.map((r: any) => [r.displayCommand, r]));
+            expect(by.get('node b.js')).toMatchObject({ skipped: true, skipReason: 'skipped_by_profile', profile: 'merge' });
+            expect(by.get('node c.js')?.skipped).toBeUndefined();
+        });
+
+        it('an explicit profile wins over the default', async () => {
+            const summary = await runMeshRefineValidationGate(mesh(cfg(profiles, undefined, 'merge')), ws(), { profile: 'train', baseSha: 'abc1234' });
+            expect(summary.profile).toEqual({ name: 'train', source: 'explicit' });
+            expect(summary.status).toBe('failed'); // train includes b.js
+        });
+
+        it('ignoreDefaultProfile runs the full set', async () => {
+            const summary = await runMeshRefineValidationGate(mesh(cfg(profiles, undefined, 'merge')), ws(), { ignoreDefaultProfile: true, baseSha: 'abc1234' });
+            expect(summary.profile).toBeUndefined();
+            expect(summary.status).toBe('failed');
+            expect(summary.commandsRun.some((r: any) => r.skipReason === 'skipped_by_profile')).toBe(false);
+        });
+
+        it('a default profile without a base sha falls back to the full set (verify-affected would no-op)', async () => {
+            const summary = await runMeshRefineValidationGate(mesh(cfg(profiles, undefined, 'merge')), ws(), {});
+            expect(summary.profile).toBeUndefined();
+            expect(summary.status).toBe('failed');
+        });
+
+        it('no defaultProfile behaves as before (full set, no profile recorded)', async () => {
+            const summary = await runMeshRefineValidationGate(mesh(cfg(profiles)), ws(), { baseSha: 'abc1234' });
+            expect(summary.profile).toBeUndefined();
+            expect(summary.status).toBe('failed');
+        });
     });
 });
