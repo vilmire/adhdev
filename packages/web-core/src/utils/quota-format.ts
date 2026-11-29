@@ -185,12 +185,14 @@ export function quotaUsageTone(usedPercent: number): 'default' | 'good' | 'warn'
     return 'good'
 }
 
-/** "resets in 2h 14m" — omitted entirely when the node reported no reset time. */
+/** "resets in 2h 14m" ("resets now" under a minute, the reset state once it passed) — omitted when the node reported no reset time. */
 export function formatQuotaReset(resetsAt: number | null | undefined, now: number = Date.now(), fmt: QuotaTextFormatter = ENGLISH_QUOTA_TEXT): string | null {
     if (typeof resetsAt !== 'number' || !Number.isFinite(resetsAt) || resetsAt <= 0) return null
     const deltaMs = resetsAt - now
-    if (deltaMs <= 0) return fmt.resetsNow()
+    // A reset time in the past already happened: say so, never "resets now" (owner report 2026-11-30).
+    if (deltaMs <= 0) return fmt.windowReset()
     const minutes = Math.round(deltaMs / 60_000)
+    if (minutes < 1) return fmt.resetsNow()
     if (minutes < 60) return fmt.resetsInMinutes(minutes)
     const hours = Math.floor(minutes / 60)
     if (hours < 24) return fmt.resetsInHours(hours, minutes % 60)

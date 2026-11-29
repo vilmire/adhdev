@@ -325,7 +325,10 @@ describe('provider quota helpers', () => {
     expect(formatQuotaReset(null, now)).toBeNull()
     expect(formatQuotaReset(undefined, now)).toBeNull()
     expect(formatQuotaReset(0, now)).toBeNull()
-    expect(formatQuotaReset(now - 1000, now)).toBe('resets now')
+    // a past reset time already happened — never "resets now"
+    expect(formatQuotaReset(now - 1000, now)).toBe('reset · awaiting refresh')
+    expect(formatQuotaReset(now - 3 * 60 * 60_000, now)).toBe('reset · awaiting refresh')
+    expect(formatQuotaReset(now + 20_000, now)).toBe('resets now')
     expect(formatQuotaReset(now + 45 * 60_000, now)).toBe('resets in 45m')
     expect(formatQuotaReset(now + 26 * 60 * 60_000, now)).toBe('resets in 1d 2h')
   })
