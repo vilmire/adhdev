@@ -1127,11 +1127,19 @@ async function meshLaunchSessionImpl(
     // Tell daemon to trigger queue processing so the new session immediately picks up pending tasks.
     // Surface the trigger result so coordinators can distinguish "session launched"
     // from "queued work actually claimed by that session".
-    const queueTrigger = await triggerMeshQueueAndReport(ctx);
+    const launchedSessionId = [launchPayload?.sessionId, launchPayload?.id, launchPayload?.runtimeSessionId]
+        .find((v): v is string => typeof v === 'string' && !!v.trim());
+    const queueTrigger = await triggerMeshQueueAndReport(ctx, {
+        nodeId: args.node_id, providerType: resolvedProviderType,
+        ...(launchedSessionId ? { sessionId: launchedSessionId } : {}),
+        ...(profile?.model ? { model: profile.model } : {}),
+    });
 
     return JSON.stringify({
         ...launchPayload,
         resolvedProviderType,
+        // Top-level so a coordinator reading only the launch result cannot miss it.
+        ...(queueTrigger?.claimBlocked ? { claimBlocked: queueTrigger.claimBlocked } : {}),
         ...(providerSessionId ? { providerSessionId } : {}),
         ...(explicitTypeQuotaWarning ?? {}),
         queueTrigger,

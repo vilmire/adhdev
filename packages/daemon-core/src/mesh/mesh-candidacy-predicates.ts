@@ -29,8 +29,9 @@ import type { DaemonComponents } from '../boot/daemon-components.js';
 import type { MeshNodeGitStateStore } from './mesh-node-git-state.js';
 import { isHeldRuntimeLive } from './mesh-node-git-refresher.js';
 import { loadConfig } from '../config/config.js';
-import { buildMeshNodeCapabilityTags, nodeSatisfiesRequiredTags, getQueue } from './mesh-work-queue.js';
+import { buildMeshNodeCapabilityTags, nodeSatisfiesRequiredTags, getQueue, getQueueEntryById } from './mesh-work-queue.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue.js';
+import { reviewIndependenceOf } from '@adhdev/mesh-shared';
 import { daemonIdsEquivalent, sessionIdsEquivalent, isBusyStatus, isIdleSessionState, isTerminalSessionRecordStatus as isTerminalSessionStatus, readText, isLightWorkerSession } from '@adhdev/mesh-shared';
 import { isMeshNodeHealthLaunchable, resolveEffectiveMeshNodeHealth } from './mesh-node-identity.js';
 import { shouldDeferDispatchForBootstrap } from './worktree-bootstrap-config.js';
@@ -324,6 +325,12 @@ export function nodeHasLiveSessionPendingClaim(components: DaemonComponents, mes
             .map(task => readText(task.assignedSessionId))
             .filter(Boolean),
     );
+    // REVIEW-INDEPENDENCE mirror: a review child that needs a different provider can never be claimed
+    // by a session of its implementer's provider (reviewRoutingRefusal → review_independence_required),
+    // so such a session must not hold the reviewer launch shut either.
+    const reviewExcludedProvider = task.review && reviewIndependenceOf(task.review) === 'different_provider'
+        ? readText(getQueueEntryById(meshId, task.review.sourceTaskId)?.assignedProviderType)
+        : '';
     return components.instanceManager.getByCategory('cli').some((inst: any) => {
         // CLI getState returns these live settings unchanged. Reject unrelated
         // sessions before building their transcript; legacy instances still project.
@@ -374,6 +381,7 @@ export function nodeHasLiveSessionPendingClaim(components: DaemonComponents, mes
                 return false; // provider mismatch → this session can't claim this task; not a pending claimer
             }
         }
+        if (reviewExcludedProvider && sessionProviderType === reviewExcludedProvider) return false;
         const allowance = allowedClassifiedDifficultiesForSession(node, resolveNodeCapabilitySlots(node, meshId), sessionProviderType, readSessionModel(state));
         if (!taskMeetsSessionDifficultyFloor(task, allowance)) return false;
         // ORPHAN-SPAWN-DEADLOCK (mission 1b2f2bb6): propagate the claim path's refusal. A

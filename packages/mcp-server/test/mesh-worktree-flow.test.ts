@@ -2250,7 +2250,11 @@ test('mesh_launch_session explicit type overrides node providerPriority', async 
   assert.equal(calls[0].command, 'launch_cli');
   assert.equal(calls[0].args.cliType, 'codex-cli');
   assert.deepEqual(localCalls.map(c => c.command), ['trigger_mesh_queue']);
-  assert.deepEqual(localCalls[0].args, { meshId: 'mesh-provider-explicit' });
+  // The trigger names the just-launched session so the daemon can report a quota-refused claim (claimBlocked).
+  assert.deepEqual(localCalls[0].args, {
+    meshId: 'mesh-provider-explicit',
+    launchedSession: { nodeId: 'node-provider', providerType: 'codex-cli', sessionId: 'runtime-explicit' },
+  });
 
   const debugText = await meshReadDebug(ctx as any, { node_id: 'node-provider', session_id: 'runtime-explicit', tail: 12 });
   const debug = JSON.parse(debugText);

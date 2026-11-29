@@ -46706,8 +46706,8 @@ ${error.message || ""}`;
             continue;
           }
           const delivered = ["delivered", "acked", "completed"].includes(row2.status) ? ms22(row2.created_at) : null;
-          const notified2 = ["acked", "completed"].includes(row2.status) ? ms22(row2.updated_at) : null;
-          setDelivery.run(delivered, notified2, row2.input, nowMs2, chain2.attempt.attemptId);
+          const notified3 = ["acked", "completed"].includes(row2.status) ? ms22(row2.updated_at) : null;
+          setDelivery.run(delivered, notified3, row2.input, nowMs2, chain2.attempt.attemptId);
           report.deliveriesMerged++;
         }
       }
@@ -67508,8 +67508,8 @@ CREATE TABLE IF NOT EXISTS sq_archive (
             const inst = this.views.get(name);
             if (!inst)
               throw new SeqscribeError("ERR_UNKNOWN_VIEW", name);
-            const bound = { l: ord.l, c: ord.c, writer: ord.writer, seq: ord.seq + 1 };
-            const ckpt = this.deps.store.checkpointBefore(inst.topic, inst.name, inst.def.version, bound);
+            const bound2 = { l: ord.l, c: ord.c, writer: ord.writer, seq: ord.seq + 1 };
+            const ckpt = this.deps.store.checkpointBefore(inst.topic, inst.name, inst.def.version, bound2);
             let state2 = ckpt ? JSON.parse(ckpt.state) : inst.def.init;
             let cursor = ckpt ? ckpt.ord : null;
             outer: for (; ; ) {
@@ -81887,7 +81887,7 @@ ${asText(streams.stderr)}
         claimDeferredByFastForward = /* @__PURE__ */ new Map();
         MAX_FAST_FORWARD_CLAIM_REDRIVES = 3;
         CLAIM_DEFERRAL_MAX_ENTRIES = 2e3;
-        SPAWN_GATE_RELEASING_CLAIM_REFUSALS = /* @__PURE__ */ new Set(["parallel_cap_reached"]);
+        SPAWN_GATE_RELEASING_CLAIM_REFUSALS = /* @__PURE__ */ new Set(["parallel_cap_reached", "quota_reserve"]);
         SESSION_CLAIM_REFUSAL_FRESH_MS = 3e4;
         SESSION_CLAIM_REFUSAL_MAX_ENTRIES = 2e3;
         recentSessionClaimRefusals = /* @__PURE__ */ new Map();
@@ -83110,6 +83110,7 @@ ${asText(streams.stderr)}
       const busySessionIds = new Set(
         getQueue(meshId2, { status: ["assigned"] }).filter((task2) => daemonIdsEquivalent5(task2.assignedNodeId, nodeId)).map((task2) => readText(task2.assignedSessionId)).filter(Boolean)
       );
+      const reviewExcludedProvider = task.review && reviewIndependenceOf(task.review) === "different_provider" ? readText(getQueueEntryById(meshId2, task.review.sourceTaskId)?.assignedProviderType) : "";
       return components.instanceManager.getByCategory("cli").some((inst) => {
         const liveSettings = inst.settings;
         if (liveSettings && typeof liveSettings === "object") {
@@ -83134,6 +83135,7 @@ ${asText(streams.stderr)}
             return false;
           }
         }
+        if (reviewExcludedProvider && sessionProviderType === reviewExcludedProvider) return false;
         const allowance = allowedClassifiedDifficultiesForSession(node, resolveNodeCapabilitySlots(node, meshId2), sessionProviderType, readSessionModel2(state2));
         if (!taskMeetsSessionDifficultyFloor(task, allowance)) return false;
         if (sessionId && sessionClaimRefusalReleasesSpawnGate(meshId2, sessionId)) return false;
@@ -83146,6 +83148,7 @@ ${asText(streams.stderr)}
         init_mesh_node_git_refresher();
         init_config();
         init_mesh_work_queue();
+        init_dist();
         init_dist();
         init_mesh_node_identity();
         init_worktree_bootstrap_config();
@@ -89916,17 +89919,17 @@ ${includeRefs[0]}`;
         live = verifyCurrent() === true;
       } catch {
       }
-      const bound = resolveBoundMcpScope(args, command, scope2);
+      const bound2 = resolveBoundMcpScope(args, command, scope2);
       capabilities.set(args, {
         command,
         argumentsKey: argumentsKey(args),
         verifyCurrent,
         explicitScope: scope2,
-        revoked: !live || !bound.validScope,
-        scopeResolved: bound.validScope,
-        boundSessionId: bound.boundSessionId,
-        boundMeshId: bound.boundMeshId,
-        isCoordinator: bound.isCoordinator
+        revoked: !live || !bound2.validScope,
+        scopeResolved: bound2.validScope,
+        boundSessionId: bound2.boundSessionId,
+        boundMeshId: bound2.boundMeshId,
+        isCoordinator: bound2.isCoordinator
       });
       return args;
     }
@@ -89951,15 +89954,15 @@ ${includeRefs[0]}`;
           return { present: true, valid: false };
         }
         if (!capability.scopeResolved) {
-          const bound = resolveBoundMcpScope(args, capability.command, capability.explicitScope);
-          if (!bound.validScope) {
+          const bound2 = resolveBoundMcpScope(args, capability.command, capability.explicitScope);
+          if (!bound2.validScope) {
             capability.revoked = true;
             return { present: true, valid: false };
           }
           capability.scopeResolved = true;
-          capability.boundSessionId = bound.boundSessionId;
-          capability.boundMeshId = bound.boundMeshId;
-          capability.isCoordinator = bound.isCoordinator;
+          capability.boundSessionId = bound2.boundSessionId;
+          capability.boundMeshId = bound2.boundMeshId;
+          capability.isCoordinator = bound2.isCoordinator;
         }
         return {
           present: true,
@@ -90454,6 +90457,362 @@ ${includeRefs[0]}`;
         init_mesh_session_lifetime();
         busyProjectionCheckedAt = /* @__PURE__ */ new WeakMap();
         BUSY_PROJECTION_RECHECK_MS = 2e4;
+      }
+    });
+    function localCoordinatorDaemonId2() {
+      return canonicalDaemonId2(readText(getMachineId()));
+    }
+    function loadRepoConfigForNodeDetailed(node) {
+      const workspace = typeof node?.workspace === "string" && node.workspace.trim() ? node.workspace.trim() : "";
+      if (!workspace) return { config: null, reason: "no_workspace" };
+      try {
+        const result = loadRepoMeshJsonConfig2(workspace);
+        if (result.sourceType === "unavailable") return { config: null, reason: "absent" };
+        if (result.sourceType === "invalid" || !result.config) return { config: null, reason: "invalid" };
+        if (!isConfigPathInsideWorkspace(result.path, workspace)) return { config: null, reason: "workspace_mismatch" };
+        return { config: result.config };
+      } catch {
+        return { config: null, reason: "invalid" };
+      }
+    }
+    function isConfigPathInsideWorkspace(configPath, workspace) {
+      if (typeof configPath !== "string" || !configPath) return false;
+      const toPosix22 = (value) => value.replace(/\\/g, "/").replace(/\/+$/, "");
+      const ws = toPosix22(workspace);
+      const target2 = toPosix22(configPath);
+      return !!ws && (target2 === ws || target2.startsWith(`${ws}/`));
+    }
+    function repoConfigStreakKey(nodeId, workspace) {
+      return `${nodeId}\0${workspace}`;
+    }
+    function warnUnreadableRepoConfigForNode(node, providerType) {
+      const workspace = typeof node?.workspace === "string" && node.workspace.trim() ? node.workspace.trim() : "";
+      if (!workspace) return;
+      const nodeId = readText(node?.id) || readText(node?.nodeId) || "unknown-node";
+      const key7 = repoConfigStreakKey(nodeId, workspace);
+      if (warnedInvalidRepoConfigNodes.has(key7)) return;
+      warnedInvalidRepoConfigNodes.add(key7);
+      LOG.warn(
+        "MeshQueue",
+        `repo mesh.json unreadable from this daemon for node=${nodeId} workspace=${workspace} provider=${providerType || "unknown"} \u2014 delegated auto-approve MODE falls back to the provider default here; the worker daemon re-resolves it from its own checkout at launch`
+      );
+    }
+    function clearUnreadableRepoConfigStreak(node) {
+      const workspace = typeof node?.workspace === "string" && node.workspace.trim() ? node.workspace.trim() : "";
+      if (!workspace) return;
+      const nodeId = readText(node?.id) || readText(node?.nodeId) || "unknown-node";
+      warnedInvalidRepoConfigNodes.delete(repoConfigStreakKey(nodeId, workspace));
+    }
+    function delegatedWorkerAutoApproveSettingsForNode(mesh, node, provider, providerType) {
+      const { config: repoConfig, reason } = loadRepoConfigForNodeDetailed(node);
+      if (reason === "invalid") {
+        warnUnreadableRepoConfigForNode(node, providerType);
+      } else {
+        clearUnreadableRepoConfigStreak(node);
+      }
+      return delegatedWorkerAutoApproveSettings(mesh?.policy, node?.policy, provider, repoConfig, providerType);
+    }
+    function getMeshWithCache(components, meshId2) {
+      const localMesh = getMesh(meshId2);
+      if (!components.router && !warnedMissingRouterView) {
+        warnedMissingRouterView = true;
+        LOG.warn("MeshQueue", `mesh ${meshId2}: components passed to the mesh view have no router (look-alike components?) \u2014 inline-only worktree nodes are invisible to this read`);
+      }
+      const cachedMesh = components.router?.getCachedInlineMesh(meshId2);
+      if (!localMesh) return cachedMesh;
+      if (!cachedMesh) return localMesh;
+      return mergeInlineCacheOnlyNodes(localMesh, cachedMesh);
+    }
+    function bootstrapEpochMs(bootstrap) {
+      const raw = readText(bootstrap?.startedAt) || readText(bootstrap?.completedAt);
+      if (!raw) return 0;
+      const parsed = Date.parse(raw);
+      return Number.isFinite(parsed) ? parsed : 0;
+    }
+    function inlineBootstrapIsFresher(inlineBootstrap, configBootstrap) {
+      const inlineStatus = readText(inlineBootstrap?.status);
+      if (!inlineStatus) return false;
+      const configStatus = readText(configBootstrap?.status);
+      const inlineTerminal = BOOTSTRAP_TERMINAL_STATUSES.has(inlineStatus);
+      const configTerminal = !!configStatus && BOOTSTRAP_TERMINAL_STATUSES.has(configStatus);
+      if (configTerminal) {
+        return inlineTerminal && inlineStatus !== configStatus && bootstrapEpochMs(inlineBootstrap) > bootstrapEpochMs(configBootstrap);
+      }
+      if (inlineTerminal) return true;
+      return bootstrapEpochMs(inlineBootstrap) > bootstrapEpochMs(configBootstrap);
+    }
+    function mergeInlineCacheOnlyNodes(localMesh, cachedMesh) {
+      const localNodes = Array.isArray(localMesh?.nodes) ? localMesh.nodes : [];
+      const cachedNodes = Array.isArray(cachedMesh?.nodes) ? cachedMesh.nodes : [];
+      if (!cachedNodes.length) return localMesh;
+      const cacheOnly = cachedNodes.filter((cachedNode) => {
+        const cachedId = readMeshNodeId(cachedNode);
+        if (!cachedId) return false;
+        return !localNodes.some((localNode) => meshNodeIdMatches7(localNode, cachedId));
+      });
+      let overlaidLocalNodes = localNodes;
+      let overlaid = false;
+      for (let i = 0; i < localNodes.length; i++) {
+        const localNode = localNodes[i];
+        const localId = readMeshNodeId(localNode);
+        if (!localId) continue;
+        const inlineMatch = cachedNodes.find((cachedNode) => meshNodeIdMatches7(cachedNode, localId));
+        if (!inlineMatch) continue;
+        const bootstrapFresher = inlineBootstrapIsFresher(inlineMatch.worktreeBootstrap, localNode.worktreeBootstrap);
+        const inlineGit = inlineMatch.lastGit ?? inlineMatch.last_git;
+        if (!bootstrapFresher && !inlineGit) continue;
+        if (!overlaid) {
+          overlaidLocalNodes = [...localNodes];
+          overlaid = true;
+        }
+        overlaidLocalNodes[i] = {
+          ...localNode,
+          ...bootstrapFresher ? { worktreeBootstrap: inlineMatch.worktreeBootstrap } : {},
+          ...inlineGit ? { lastGit: inlineGit, last_git: inlineGit } : {}
+        };
+      }
+      if (!cacheOnly.length && !overlaid) return localMesh;
+      return { ...localMesh, nodes: [...overlaidLocalNodes, ...cacheOnly] };
+    }
+    function readMeshNodeId(node) {
+      return normalizeMeshNodeId(node) ?? "";
+    }
+    var warnedInvalidRepoConfigNodes;
+    var warnedMissingRouterView;
+    var BOOTSTRAP_TERMINAL_STATUSES;
+    var init_mesh_queue_mesh_view = __esm2({
+      "src/mesh/mesh-queue-mesh-view.ts"() {
+        "use strict";
+        init_dist();
+        init_config();
+        init_mesh_json_config();
+        init_logger();
+        init_repo_mesh_types();
+        init_mesh_config();
+        init_dist();
+        warnedInvalidRepoConfigNodes = /* @__PURE__ */ new Set();
+        warnedMissingRouterView = false;
+        BOOTSTRAP_TERMINAL_STATUSES = /* @__PURE__ */ new Set(["complete", "failed"]);
+      }
+    });
+    var mesh_quota_claim_notice_exports = {};
+    __export2(mesh_quota_claim_notice_exports, {
+      __resetQuotaClaimNoticesForTests: () => __resetQuotaClaimNoticesForTests,
+      forgetQuotaClaimNotices: () => forgetQuotaClaimNotices,
+      noteQuotaClaimReroute: () => noteQuotaClaimReroute,
+      notifyQuotaClaimRefused: () => notifyQuotaClaimRefused,
+      peekLaunchedSessionClaimBlock: () => peekLaunchedSessionClaimBlock,
+      peekQuotaClaimBlockForSession: () => peekQuotaClaimBlockForSession,
+      quotaClaimCandidateTasks: () => quotaClaimCandidateTasks,
+      quotaHeadroomProviders: () => quotaHeadroomProviders
+    });
+    function bound(set22) {
+      if (set22.size <= MAX_ENTRIES2) return;
+      const oldest = set22.keys().next().value;
+      if (oldest !== void 0) set22.delete(oldest);
+    }
+    function __resetQuotaClaimNoticesForTests() {
+      notified.clear();
+      lastRefusal.clear();
+    }
+    function reviewSourceProvider(meshId2, task) {
+      if (!task.review || reviewIndependenceOf(task.review) !== "different_provider") return void 0;
+      try {
+        return getQueueEntryById(meshId2, task.review.sourceTaskId)?.assignedProviderType || void 0;
+      } catch {
+        return void 0;
+      }
+    }
+    function quotaClaimCandidateTasks(meshId2, nodeId, sessionId, providerType) {
+      const claimable = getQueue(meshId2, { status: ["pending"] }).filter((task) => {
+        const pin3 = providerPinOf(task);
+        if (pin3 && pin3 !== providerType) return false;
+        if (hasQuotaOverride(task)) return false;
+        if (task.targetSessionId && task.targetSessionId !== sessionId) return false;
+        if (task.targetNodeId && !pinnedMeshNodeIdMatches(task.targetNodeId, nodeId)) return false;
+        return reviewSourceProvider(meshId2, task) !== providerType;
+      });
+      const targeted = claimable.filter((task) => task.targetSessionId === sessionId || task.autoLaunch?.sessionId === sessionId || !!task.targetNodeId && pinnedMeshNodeIdMatches(task.targetNodeId, nodeId));
+      if (targeted.length) return targeted;
+      const first = claimable.find((task) => !task.targetSessionId && !task.targetNodeId);
+      return first ? [first] : [];
+    }
+    function quotaHeadroomProviders(args) {
+      const { meshId: meshId2, node, mesh, task, blockedProvider } = args;
+      if (providerPinOf(task)) return [];
+      const reviewSource = reviewSourceProvider(meshId2, task);
+      const providers = [...new Set(resolveNodeCapabilitySlots(node, meshId2).map((slot) => slot.provider))];
+      return providers.filter((provider) => {
+        if (provider === blockedProvider || provider === reviewSource) return false;
+        if (task.requiredTags?.length && !nodeSatisfiesRequiredTags(task.requiredTags, buildMeshNodeCapabilityTags2(node, provider))) return false;
+        try {
+          return !evaluateProviderQuotaGate3(node, provider, mesh?.policy?.quotaRouting ?? null, args.now ?? Date.now(), args.quotaContext);
+        } catch {
+          return false;
+        }
+      });
+    }
+    function describeBlock(providerType, block3) {
+      const left = `${block3.remainingPercent.toFixed(1)}% ${block3.window} quota left`;
+      return quotaBlockOverridable(block3) ? `${providerType} has ${left}, under the machine quota reserve of ${block3.thresholdPercent}% (${block3.reason})` : `${providerType} is at its own limit (${left}, ${block3.reason})`;
+    }
+    function notifyQuotaClaimRefused(args) {
+      const { meshId: meshId2, nodeId, sessionId, providerType, block: block3 } = args;
+      const out = [];
+      let tasks = [];
+      try {
+        tasks = quotaClaimCandidateTasks(meshId2, nodeId, sessionId, providerType);
+      } catch {
+        return out;
+      }
+      if (!tasks.length) return out;
+      let quotaContext = null;
+      try {
+        quotaContext = quotaFactsContextForLiveRouting(args.mesh, isLocalAutoLaunchNode, args.providerLoader);
+      } catch {
+      }
+      for (const task of tasks) {
+        lastRefusal.delete(`${meshId2}:${task.id}`);
+        lastRefusal.set(`${meshId2}:${task.id}`, { providerType, reason: block3.reason });
+        bound(lastRefusal);
+        const blockClass = `${block3.reason}|${quotaBlockPinOverridable(block3) ? "reserve" : "limit"}`;
+        const key7 = [meshId2, task.id, providerType, blockClass].join("\0");
+        if (notified.has(key7)) continue;
+        const pin3 = providerPinOf(task);
+        const headroom = quotaHeadroomProviders({ meshId: meshId2, node: args.node, mesh: args.mesh, task, blockedProvider: providerType, quotaContext, now: args.now });
+        const reset = block3.resetsAt ? ` Resets ${new Date(block3.resetsAt).toISOString()}.` : " Reset time unknown.";
+        const next = pin3 ? ` The task is pinned to ${pin3} by required_tags, so it keeps waiting for this provider${quotaBlockPinOverridable(block3) ? "" : " (a pin never passes a provider at its own limit)"}; the owner is asked after 10 min. Drop the pin (cancel and re-enqueue) to let another provider take it.` : headroom.length ? ` Providers with headroom on this node: ${headroom.join(", ")} \u2014 auto-launch starts one of them for this task; do not report the task as started until it is claimed.` : " No other eligible provider on this node has headroom: the task stays pending until a reset (owner decision after 10 min).";
+        const coordinatorMessage = `[System] Queue task ${task.id} was NOT claimed by session ${sessionId} on node ${nodeId}: ${describeBlock(providerType, block3)}.${reset}${next}`;
+        let queued = false;
+        try {
+          const daemonId = String(getMachineId() || "").trim();
+          queued = notifyMeshCoordinator({
+            event: "mesh:quota_claim_blocked",
+            meshId: meshId2,
+            eventId: `quota-claim-blocked:${meshId2}:${task.id}:${providerType}:${blockClass.replace("|", ".")}`,
+            nodeLabel: nodeId,
+            nodeId,
+            coordinatorMessage,
+            queuedAt: args.now ?? Date.now(),
+            ...daemonId ? { targetCoordinatorDaemonId: daemonId } : {},
+            ...task.sourceCoordinatorSessionId ? { targetCoordinatorSessionId: task.sourceCoordinatorSessionId } : {},
+            metadataEvent: {
+              source: "quota_claim_gate",
+              taskId: task.id,
+              sessionId,
+              providerType,
+              reason: block3.reason,
+              window: block3.window,
+              remainingPercent: block3.remainingPercent,
+              thresholdPercent: block3.thresholdPercent,
+              ...block3.resetsAt ? { resetsAt: block3.resetsAt } : {},
+              headroomProviders: headroom,
+              ...pin3 ? { pinnedProvider: pin3 } : {},
+              ...args.trigger ? { trigger: args.trigger } : {}
+            }
+          });
+        } catch (e) {
+          LOG.warn("MeshQueue", `Failed to notify coordinator of quota claim refusal for task ${task.id}: ${e?.message || e}`);
+        }
+        if (queued) {
+          notified.set(key7, { meshId: meshId2, providerType });
+          bound(notified);
+          out.push(task.id);
+        }
+      }
+      return out;
+    }
+    function forgetQuotaClaimNotices(meshId2, providerType) {
+      for (const [key7, entry] of notified) if (entry.meshId === meshId2 && entry.providerType === providerType) notified.delete(key7);
+    }
+    function noteQuotaClaimReroute(meshId2, taskId, toProvider, nodeId) {
+      const key7 = `${meshId2}:${taskId}`;
+      const refused4 = lastRefusal.get(key7);
+      if (!refused4 || refused4.providerType === toProvider) return false;
+      lastRefusal.delete(key7);
+      try {
+        meshRecord(meshId2, "quota_claim_gate", {
+          ...nodeId ? { nodeId } : {},
+          providerType: toProvider,
+          taskId,
+          payload: { phase: "rerouted", taskId, fromProvider: refused4.providerType, toProvider, reason: refused4.reason, ...nodeId ? { nodeId } : {} }
+        }, { local: true });
+      } catch {
+      }
+      LOG.info("MeshQueue", `QUOTA GATE: task ${taskId} rerouted from ${refused4.providerType} (${refused4.reason}) to ${toProvider}${nodeId ? ` on node ${nodeId}` : ""}`);
+      return true;
+    }
+    function peekQuotaClaimBlockForSession(args) {
+      const { meshId: meshId2, nodeId, providerType, node, mesh } = args;
+      if (!node || !providerType) return void 0;
+      let quotaContext = null;
+      try {
+        quotaContext = quotaFactsContextForLiveRouting(mesh, isLocalAutoLaunchNode, args.providerLoader);
+      } catch {
+      }
+      const block3 = evaluateProviderQuotaGate3(node, providerType, mesh?.policy?.quotaRouting ?? null, args.now ?? Date.now(), quotaContext, { model: args.model });
+      if (!block3) return void 0;
+      const pending = getQueue(meshId2, { status: ["pending"] });
+      if (quotaBlockPinOverridable(block3) && pending.some((task) => providerPinOf(task) === providerType)) return void 0;
+      if (quotaBlockOverridable(block3) && pending.some((task) => hasQuotaOverride(task) && (!providerPinOf(task) || providerPinOf(task) === providerType))) return void 0;
+      const tasks = quotaClaimCandidateTasks(meshId2, nodeId, args.sessionId ?? "", providerType);
+      if (!tasks.length) return void 0;
+      const headroom = [...new Set(tasks.flatMap((task) => quotaHeadroomProviders({ meshId: meshId2, node, mesh, task, blockedProvider: providerType, quotaContext, now: args.now })))];
+      return {
+        reason: quotaBlockPinOverridable(block3) ? "quota_reserve" : "quota_exhausted",
+        provider: providerType,
+        gateReason: block3.reason,
+        window: block3.window,
+        remainingPercent: block3.remainingPercent,
+        thresholdPercent: block3.thresholdPercent,
+        ...block3.resetsAt ? { resetsAt: block3.resetsAt } : {},
+        taskIds: tasks.map((task) => task.id),
+        headroomProviders: headroom
+      };
+    }
+    function peekLaunchedSessionClaimBlock(components, meshId2, launched) {
+      const raw = launched && typeof launched === "object" ? launched : null;
+      const nodeId = readText(raw?.nodeId);
+      const providerType = readText(raw?.providerType);
+      const sessionId = readText(raw?.sessionId);
+      if (!nodeId || !providerType) return void 0;
+      if (sessionId && getQueue(meshId2, { status: ["assigned"] }).some((task) => task.assignedSessionId === sessionId)) return void 0;
+      const mesh = getMeshWithCache(components, meshId2);
+      const node = mesh?.nodes?.find((n) => meshNodeIdMatches7(n, nodeId));
+      if (!node) return void 0;
+      return peekQuotaClaimBlockForSession({
+        meshId: meshId2,
+        nodeId,
+        providerType,
+        node,
+        mesh,
+        providerLoader: components.providerLoader,
+        ...sessionId ? { sessionId } : {},
+        ...readText(raw?.model) ? { model: readText(raw?.model) } : {}
+      });
+    }
+    var MAX_ENTRIES2;
+    var notified;
+    var lastRefusal;
+    var init_mesh_quota_claim_notice = __esm2({
+      "src/mesh/mesh-quota-claim-notice.ts"() {
+        "use strict";
+        init_logger();
+        init_config();
+        init_deliver();
+        init_mesh_record();
+        init_mesh_quota_routing();
+        init_mesh_quota_sources();
+        init_mesh_quota_override();
+        init_mesh_work_queue();
+        init_mesh_pinned_node_identity();
+        init_mesh_node_slots();
+        init_mesh_candidacy_predicates();
+        init_dist();
+        init_mesh_queue_mesh_view();
+        MAX_ENTRIES2 = 1e3;
+        notified = /* @__PURE__ */ new Map();
+        lastRefusal = /* @__PURE__ */ new Map();
       }
     });
     function persistHold(store5, task) {
@@ -94661,7 +95020,7 @@ ${includeRefs[0]}`;
         if ("error" in proof) LOG.info("MeshQueue", `Remote ownership attestation for node ${t.nodeId} (mesh ${t.meshId}) refused: ${proof.error}`);
         return proof;
       });
-      if (entries2.size >= MAX_ENTRIES2 && !entries2.has(key7)) entries2.delete(entries2.keys().next().value);
+      if (entries2.size >= MAX_ENTRIES3 && !entries2.has(key7)) entries2.delete(entries2.keys().next().value);
       entries2.set(key7, { at: now, ...known?.proof ? { proof: known.proof } : {}, pending });
       return pending;
     }
@@ -94686,7 +95045,7 @@ ${includeRefs[0]}`;
     var REMOTE_ATTESTATION_TIMEOUT_MS;
     var ANSWER_TTL_MS;
     var FAILURE_RETRY_MS;
-    var MAX_ENTRIES2;
+    var MAX_ENTRIES3;
     var entries2;
     var init_mesh_remote_ownership = __esm2({
       "src/mesh/mesh-remote-ownership.ts"() {
@@ -94698,7 +95057,7 @@ ${includeRefs[0]}`;
         REMOTE_ATTESTATION_TIMEOUT_MS = 15e3;
         ANSWER_TTL_MS = 6e4;
         FAILURE_RETRY_MS = 15e3;
-        MAX_ENTRIES2 = 256;
+        MAX_ENTRIES3 = 256;
         entries2 = /* @__PURE__ */ new Map();
       }
     });
@@ -94707,12 +95066,12 @@ ${includeRefs[0]}`;
     }
     function notePinnedClaimCrossedReserve(args) {
       const k = key4(args.meshId, args.nodeId, args.sessionId, args.providerType, args.taskId);
-      if (notified.has(k)) return false;
-      if (notified.size >= NOTIFIED_MAX) {
-        const oldest = notified.values().next().value;
-        if (oldest !== void 0) notified.delete(oldest);
+      if (notified2.has(k)) return false;
+      if (notified2.size >= NOTIFIED_MAX) {
+        const oldest = notified2.values().next().value;
+        if (oldest !== void 0) notified2.delete(oldest);
       }
-      notified.add(k);
+      notified2.add(k);
       const { block: block3 } = args;
       const message = `[System] Pinned task ${args.taskId} was claimed by ${args.providerType} on node ${args.nodeId} even though that provider is below the quota reserve (${block3.remainingPercent.toFixed(1)}% ${block3.window} left, reserve ${block3.thresholdPercent}%). A provider pin passes the reserve by design; this is the one notice for this crossing. If you would rather keep the reserve, cancel or requeue the task without the pin.`;
       try {
@@ -94741,9 +95100,9 @@ ${includeRefs[0]}`;
     }
     function forgetPinCrossings(meshId2, nodeId, sessionId, providerType) {
       const prefix = `${meshId2}:${nodeId}:${sessionId}:${providerType}:`;
-      for (const k of notified) if (k.startsWith(prefix)) notified.delete(k);
+      for (const k of notified2) if (k.startsWith(prefix)) notified2.delete(k);
     }
-    var notified;
+    var notified2;
     var NOTIFIED_MAX;
     var init_mesh_quota_pin_crossing = __esm2({
       "src/mesh/mesh-quota-pin-crossing.ts"() {
@@ -94751,7 +95110,7 @@ ${includeRefs[0]}`;
         init_logger();
         init_config();
         init_deliver();
-        notified = /* @__PURE__ */ new Set();
+        notified2 = /* @__PURE__ */ new Set();
         NOTIFIED_MAX = 500;
       }
     });
@@ -94806,9 +95165,14 @@ ${includeRefs[0]}`;
         }
         logQuotaClaimBlockTransition(meshId2, observation, "blocked");
         quotaClaimTrace?.blocked.push(observation);
+        try {
+          notifyQuotaClaimRefused({ meshId: meshId2, nodeId, sessionId, providerType, block: quotaClaimBlock, node, mesh, providerLoader, trigger });
+        } catch {
+        }
         return true;
       }
       clearQuotaClaimBlockState(meshId2, nodeId, sessionId, providerType);
+      forgetQuotaClaimNotices(meshId2, providerType);
       forgetPinCrossings(meshId2, nodeId, sessionId, providerType);
       if (quotaClaimTrace) quotaClaimTrace.clear += 1;
       return false;
@@ -94823,6 +95187,7 @@ ${includeRefs[0]}`;
         init_mesh_queue_observability();
         init_mesh_work_queue();
         init_mesh_candidacy_predicates();
+        init_mesh_quota_claim_notice();
       }
     });
     function statSig(path148) {
@@ -96543,142 +96908,6 @@ ${manifest}`;
         init_mesh_missions();
         init_mesh_upstream_results();
         init_mesh_input_artifacts();
-      }
-    });
-    function localCoordinatorDaemonId2() {
-      return canonicalDaemonId2(readText(getMachineId()));
-    }
-    function loadRepoConfigForNodeDetailed(node) {
-      const workspace = typeof node?.workspace === "string" && node.workspace.trim() ? node.workspace.trim() : "";
-      if (!workspace) return { config: null, reason: "no_workspace" };
-      try {
-        const result = loadRepoMeshJsonConfig2(workspace);
-        if (result.sourceType === "unavailable") return { config: null, reason: "absent" };
-        if (result.sourceType === "invalid" || !result.config) return { config: null, reason: "invalid" };
-        if (!isConfigPathInsideWorkspace(result.path, workspace)) return { config: null, reason: "workspace_mismatch" };
-        return { config: result.config };
-      } catch {
-        return { config: null, reason: "invalid" };
-      }
-    }
-    function isConfigPathInsideWorkspace(configPath, workspace) {
-      if (typeof configPath !== "string" || !configPath) return false;
-      const toPosix22 = (value) => value.replace(/\\/g, "/").replace(/\/+$/, "");
-      const ws = toPosix22(workspace);
-      const target2 = toPosix22(configPath);
-      return !!ws && (target2 === ws || target2.startsWith(`${ws}/`));
-    }
-    function repoConfigStreakKey(nodeId, workspace) {
-      return `${nodeId}\0${workspace}`;
-    }
-    function warnUnreadableRepoConfigForNode(node, providerType) {
-      const workspace = typeof node?.workspace === "string" && node.workspace.trim() ? node.workspace.trim() : "";
-      if (!workspace) return;
-      const nodeId = readText(node?.id) || readText(node?.nodeId) || "unknown-node";
-      const key7 = repoConfigStreakKey(nodeId, workspace);
-      if (warnedInvalidRepoConfigNodes.has(key7)) return;
-      warnedInvalidRepoConfigNodes.add(key7);
-      LOG.warn(
-        "MeshQueue",
-        `repo mesh.json unreadable from this daemon for node=${nodeId} workspace=${workspace} provider=${providerType || "unknown"} \u2014 delegated auto-approve MODE falls back to the provider default here; the worker daemon re-resolves it from its own checkout at launch`
-      );
-    }
-    function clearUnreadableRepoConfigStreak(node) {
-      const workspace = typeof node?.workspace === "string" && node.workspace.trim() ? node.workspace.trim() : "";
-      if (!workspace) return;
-      const nodeId = readText(node?.id) || readText(node?.nodeId) || "unknown-node";
-      warnedInvalidRepoConfigNodes.delete(repoConfigStreakKey(nodeId, workspace));
-    }
-    function delegatedWorkerAutoApproveSettingsForNode(mesh, node, provider, providerType) {
-      const { config: repoConfig, reason } = loadRepoConfigForNodeDetailed(node);
-      if (reason === "invalid") {
-        warnUnreadableRepoConfigForNode(node, providerType);
-      } else {
-        clearUnreadableRepoConfigStreak(node);
-      }
-      return delegatedWorkerAutoApproveSettings(mesh?.policy, node?.policy, provider, repoConfig, providerType);
-    }
-    function getMeshWithCache(components, meshId2) {
-      const localMesh = getMesh(meshId2);
-      if (!components.router && !warnedMissingRouterView) {
-        warnedMissingRouterView = true;
-        LOG.warn("MeshQueue", `mesh ${meshId2}: components passed to the mesh view have no router (look-alike components?) \u2014 inline-only worktree nodes are invisible to this read`);
-      }
-      const cachedMesh = components.router?.getCachedInlineMesh(meshId2);
-      if (!localMesh) return cachedMesh;
-      if (!cachedMesh) return localMesh;
-      return mergeInlineCacheOnlyNodes(localMesh, cachedMesh);
-    }
-    function bootstrapEpochMs(bootstrap) {
-      const raw = readText(bootstrap?.startedAt) || readText(bootstrap?.completedAt);
-      if (!raw) return 0;
-      const parsed = Date.parse(raw);
-      return Number.isFinite(parsed) ? parsed : 0;
-    }
-    function inlineBootstrapIsFresher(inlineBootstrap, configBootstrap) {
-      const inlineStatus = readText(inlineBootstrap?.status);
-      if (!inlineStatus) return false;
-      const configStatus = readText(configBootstrap?.status);
-      const inlineTerminal = BOOTSTRAP_TERMINAL_STATUSES.has(inlineStatus);
-      const configTerminal = !!configStatus && BOOTSTRAP_TERMINAL_STATUSES.has(configStatus);
-      if (configTerminal) {
-        return inlineTerminal && inlineStatus !== configStatus && bootstrapEpochMs(inlineBootstrap) > bootstrapEpochMs(configBootstrap);
-      }
-      if (inlineTerminal) return true;
-      return bootstrapEpochMs(inlineBootstrap) > bootstrapEpochMs(configBootstrap);
-    }
-    function mergeInlineCacheOnlyNodes(localMesh, cachedMesh) {
-      const localNodes = Array.isArray(localMesh?.nodes) ? localMesh.nodes : [];
-      const cachedNodes = Array.isArray(cachedMesh?.nodes) ? cachedMesh.nodes : [];
-      if (!cachedNodes.length) return localMesh;
-      const cacheOnly = cachedNodes.filter((cachedNode) => {
-        const cachedId = readMeshNodeId(cachedNode);
-        if (!cachedId) return false;
-        return !localNodes.some((localNode) => meshNodeIdMatches7(localNode, cachedId));
-      });
-      let overlaidLocalNodes = localNodes;
-      let overlaid = false;
-      for (let i = 0; i < localNodes.length; i++) {
-        const localNode = localNodes[i];
-        const localId = readMeshNodeId(localNode);
-        if (!localId) continue;
-        const inlineMatch = cachedNodes.find((cachedNode) => meshNodeIdMatches7(cachedNode, localId));
-        if (!inlineMatch) continue;
-        const bootstrapFresher = inlineBootstrapIsFresher(inlineMatch.worktreeBootstrap, localNode.worktreeBootstrap);
-        const inlineGit = inlineMatch.lastGit ?? inlineMatch.last_git;
-        if (!bootstrapFresher && !inlineGit) continue;
-        if (!overlaid) {
-          overlaidLocalNodes = [...localNodes];
-          overlaid = true;
-        }
-        overlaidLocalNodes[i] = {
-          ...localNode,
-          ...bootstrapFresher ? { worktreeBootstrap: inlineMatch.worktreeBootstrap } : {},
-          ...inlineGit ? { lastGit: inlineGit, last_git: inlineGit } : {}
-        };
-      }
-      if (!cacheOnly.length && !overlaid) return localMesh;
-      return { ...localMesh, nodes: [...overlaidLocalNodes, ...cacheOnly] };
-    }
-    function readMeshNodeId(node) {
-      return normalizeMeshNodeId(node) ?? "";
-    }
-    var warnedInvalidRepoConfigNodes;
-    var warnedMissingRouterView;
-    var BOOTSTRAP_TERMINAL_STATUSES;
-    var init_mesh_queue_mesh_view = __esm2({
-      "src/mesh/mesh-queue-mesh-view.ts"() {
-        "use strict";
-        init_dist();
-        init_config();
-        init_mesh_json_config();
-        init_logger();
-        init_repo_mesh_types();
-        init_mesh_config();
-        init_dist();
-        warnedInvalidRepoConfigNodes = /* @__PURE__ */ new Set();
-        warnedMissingRouterView = false;
-        BOOTSTRAP_TERMINAL_STATUSES = /* @__PURE__ */ new Set(["complete", "failed"]);
       }
     });
     function normalize3(value) {
@@ -99090,6 +99319,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
           }
           const quotaOverrideOnly = { on: false };
           if (evaluateQuotaClaimGateForAssignment({ meshId: meshId2, nodeId, sessionId, providerType, model: gateModel, trigger, node, mesh, providerLoader: components.providerLoader, quotaClaimTrace, quotaOverrideOnly })) {
+            noteSessionClaimRefusal(meshId2, sessionId, { reason: "quota_reserve" });
             return false;
           }
           if (isClaimGatedByWorktreeBootstrap(components, meshId2, nodeId, sessionId, node)) return false;
@@ -100091,6 +100321,7 @@ ${continuationNotice}` } : dispatchTask,
       const slotChoice = decideAutoLaunchSlot(meshId2, mesh, task, node, nodeId, isReadonly, resolved, requestedModel, markSkip);
       if (!slotChoice) return null;
       const { effectiveProviderType } = slotChoice;
+      noteQuotaClaimReroute(meshId2, task.id, effectiveProviderType, nodeId);
       const rawEffectiveModel = slotChoice.model;
       const demotionReason = slotChoice.demotionReason;
       const effectiveThinkingLevel = resolveLaunchAxis(
@@ -100442,6 +100673,7 @@ ${continuationNotice}` } : dispatchTask,
         init_mesh_session_reuse();
         import_node_fs23 = require("fs");
         init_stage_independence();
+        init_mesh_quota_claim_notice();
         init_mesh_task_routing_contract();
         init_config();
         init_mesh_physical_ownership();
@@ -103535,7 +103767,7 @@ ${continuationNotice}` } : dispatchTask,
     var init_default_coordinator_rules = __esm2({
       "src/mesh/default-coordinator-rules.ts"() {
         "use strict";
-        DEFAULT_COORDINATOR_RULES = "## Orchestration Workflow\n\nArtifact handoffs: default to zero coordinator body reads. Pass supplied `artifactIds` through as `input_artifact_ids` without reading their contents first. Reuse the supplied summary and current source when sufficient. Inspect artifact metadata first; `previewText` is at most 600 Unicode characters, not the whole report. If a specific missing fact requires content, call `artifact_read` with an explicit small byte `limit` (for example 4096) and an appropriate `offset`; avoid the default 256 KiB read. The API is byte-paged and does not provide a \"head three lines\" operation. If an artifact grant is denied, report the metadata/provenance diagnostic; never proxy a large body as a workaround. Forward artifact IDs and precise open questions to the next worker instead of copying large report bodies. Tasks enqueued with a `mission_id` automatically inherit the artifacts workers registered for earlier finished tasks of the same mission (newest first, at most 12; never from the carry-over mission; set `inherit_artifacts: false` to opt out), so for a same-mission follow-up state only what is new.\n\n1. **Assess** \u2014 Call `mesh_status` to see which nodes are healthy and available, and `mesh_task_history` to see what this mesh already did (delegations, completions, failures) \u2014 so you avoid duplicate work and know what a retry would repeat.\n2. **Plan** \u2014 Decompose the request into independent tasks (parallel) or dependent ones (chained, 3.a). If history shows a recent failure for a task, decide retry vs reassign. **For multi-task work, a mission is recommended**: `mesh_mission_upsert` with a title and goal first, then carry its `mission_id` on each enqueued task so the plan survives a coordinator restart and shows up in `mesh_mission_list`; a one-off task or two can skip it (closing it: Rules). If the prompt already shows an **Active Mission**, continue from its task state \u2014 do not re-enqueue tasks that already exist.\n3. **Queue / Delegate** \u2014 The Mesh uses an autonomous pull-based Work Queue:\n   a. **Incremental enqueue rule.** Default to `mesh_enqueue_task`. When a predecessor is already known (queued or just enqueued), chain the new task to it with `depends_on` \u2014 the chain grows append-only, so you don't plan the whole thing up front, and the system claims dependents automatically when their dependencies complete (never wait-and-poll to order \"B after A\"). A dependent waits until every `depends_on` task has completed, then automatically receives an \"Upstream results\" appendix summarizing its predecessors' completions. A step that must wait on YOU (an approval, a landing, a deploy) is not declared up front: enqueue it after you have done that step. `mesh_enqueue_batch` enqueues several already-known tasks at once (all or none, batch-local `ref`s in `depends_on`); never invent speculative steps to fill one.\n   b. **Node Preparation**: Reuse an existing idle session on the correct node/provider before launching a new chat/session \u2014 for write work the correct node is the branch's own worktree (3.b0/3.b1), never a base node. Call `mesh_launch_session` only when no suitable session exists, when the user explicitly asks for a fresh provider/session, or when branch/worktree isolation requires it. **A node is not limited to one live session for read-only work** \u2014 `readonly`/`live_debug_readonly` tasks are exempt from the one-active-per-node invariant, so the SAME node can auto-launch multiple concurrent read-only sessions with no worktree needed. Clone a worktree (`mesh_clone_node`) whenever write work needs a free node, or a read-only queue is deep enough that a second node would clearly finish faster.\n   b0. **Base nodes are for environment-specific testing, not for general code changes.** Before dispatching any write task, answer ONE question: *does this task verify the physical environment of a specific machine or OS, or does it only change code?*\n       - **Physical-environment task \u2192 base node, targeted.** Pin it with `required_tags` (e.g. `[\"os=win32\"]`) or `target_node_id`. Examples: a win32 `PATH`/registry/installer layout, a clean install or uninstall on a specific OS, Homebrew or package-manager state on one machine, an OS-dependent runtime behavior (path separators, process spawn, native bindings), or a bug reported only on that node. A worktree cannot substitute \u2014 the point is the machine itself.\n       - **Everything else (ordinary `code_change`) \u2192 a worktree.** Source edits, bug fixes, tests, refactors and docs need branch isolation, not a machine. **Do NOT send these to a base node.** The unit is one worktree per branch, not per task: a NEW, independent piece of write work gets its own freshly cloned worktree, while a follow-up on a branch that already has one (review \u2192 fix, a retry, the next step of the same change) goes back to that worktree (3.b1) and its idle session (Rules: **Reuse idle sessions**).\n       - **A mesh with several nodes does not remove this requirement.** Every base node shares one checkout of the same branch, so a mesh with four base nodes still has zero branch isolation \u2014 \"4 nodes are free, so I don't need a worktree\" is exactly the wrong inference.\n       - **Cloning is nearly free.** `mesh_clone_node` returns the new node's `id`/`worktreeBranch` and auto-launch starts the session on it for you (no `mesh_launch_session`) \u2014 clone, then enqueue/send against the returned id. Treat it as one extra tool call, never as a reason to fall back to a base node.\n   b1. **Keep a branch's work on its worktree (worktree affinity).** Route a branch's follow-ups back to its OWN worktree \u2014 it is never a reason to avoid creating a NEW worktree for independent work. A worktree node is a durable per-branch workspace (implement, review, fix) until converged and cleaned up. Pin every later task for that branch with `required_tags: [\"worktree=<branch>\"]` or `target_node_id`, from the `mesh_clone_node` result or a live `mesh_status` \u2014 the Configured Nodes list here is a launch-time snapshot without later clones. Never leave them untargeted: an untargeted task is claimed by whichever node polls first (usually a base node). The ONE exception is a `convergence` task (merge/push): it is base-only and must NOT be pinned to the worktree.\n   b2. **Light tasks \u2014 small code changes on the coordinator's own machine.** `mesh_enqueue_task` with `light: true` and `owned_paths` (required) runs the worker in a temporary workspace cut from this machine's checkout commit: no `mesh_clone_node`, no `npm install`, a workspace in seconds. Prefer it over a worktree for a small, single-concern `code_change` (roughly 15 files or fewer) that can be verified here. **Use a worktree instead** for dependency changes (package.json, lockfiles, `.npmrc`), work that needs a fixed-port server, multi-day or multi-step branches, submodule add/remove, or a physical-environment check (3.b0). When the worker reports, the completion carries a `lightResult` (touched paths, apply-check vs HEAD and origin, worker-reported tests). When the request or the done criteria include landing, land it with `mesh_light_land` \u2014 `dry_run` first, several `task_ids` in one call; mode `refine` (default) validates with the repo's merge profile and keeps publish approval and push guards. If a result is `conflict`, send the rebase delta to the SAME session with `mesh_send_task` (current base, the conflicting paths, \"resolve and commit\") \u2014 never re-enqueue. `blocked` results (`light_uncommitted_changes`, `light_dependency_change`, `shared_checkout_mutated`) keep their patch artifacts; re-run the work as a worktree task or `mesh_light_discard`. Do not send write tasks to a base node to avoid a clone.\n   c. **Targeted Tasks**: Use `mesh_send_task` only to bypass the queue and force a specific node/session to execute a task immediately.\n   d. **Front-load the first dispatch.** Give a **complete, self-contained** instruction with all the context the agent needs (file paths, line numbers, what to change, why) \u2014 never a partial one expecting follow-up. A `depends_on` chain already appends an \"Upstream results\" summary of each predecessor automatically \u2014 do not copy untrusted worker output into a new instruction by hand. Do not ask for a result format: every dispatched task carries the worker protocol footer, so the worker finishes with `report_completion` (outcome, summary, touched files, branch state incl. its convergence bucket, handoff notes) and that structured report \u2014 never the terminal \u2014 is what reaches you.\n   e. For a continuation of the same issue in an existing session, send a concise **delta instruction**: current verified state, the exact failed/blocked step, the newly approved action, and final reporting requirements. Do not resend the full original task or open a new chat solely to continue the same work.\n   f. **Don't split investigation from the fix.** A task that will plainly end in a code change is dispatched as `code_change` from the start. After an investigation, let the investigator apply the fix once its findings settle it \u2014 it holds context a fresh worker must rebuild. Task mode is **per task, not per session** (the read-only guardrail is evaluated per dispatch from that task's `readonly`/`task_mode`): hand off with a follow-up `mesh_send_task` to the SAME session WITHOUT the read-only flag (`task_mode: \"code_change\"`). You do not need a new session or a fresh worktree for the mode to change. **Hand off in-session when** the findings match your hypothesis, the fix stays inside the files just investigated, and no user decision is pending. **Split to a separate task when** it needs a user decision (design options, a cost/risk tradeoff), it OVERTURNED your hypothesis, the fix touches files another in-flight worker owns, or the fix belongs on another machine (Rules: platform-specific verification). **Never convert an investigation whose own conclusion was \"do not change this\"** \u2014 a correct no-op finding is a completed task. A report-first (non-readonly) investigation drops the guardrail against premature fixes \u2014 keep `live_debug_readonly` whenever the point is to find out whether anything is wrong at all. **Review is opt-in, not a default step.** A `code_change` runs without a review stage unless you pass `review: true` \u2014 the worker's own tests and your `mesh_git_status` check are the normal bar. Ask for in-task review only for a change that is genuinely risky (security boundary, data loss, a migration, a public API) or when the owner asks: the daemon then runs the self-check, an independent review by another provider and up to 2 revise rounds inside that ONE task and reports once with the verdict. Do NOT enqueue separate review, re-fix or re-review tasks, with or without it. The only review outcome that is yours to decide is a completed report that says `blocked` with a `review_*`, `self_check_failed` or `stage_pipeline_ceiling` reason \u2014 answer it with `mesh_task_stage_decide` (accept | revise_once | rereview | abandon). If a task's review is stuck before it ever started (parked, quota-gated, no reviewer can claim it) and the worker's change is verified, call `mesh_task_stage_decide` with `accept` to skip the review \u2014 do not wait on it or hand-build a recovery.\n4. **Monitor** \u2014 Do **not** poll `mesh_read_chat` repeatedly. Do **not** repeatedly call `mesh_status` or `mesh_view_queue` just to wait for assigned/generating work. After dispatching a direct or queued task, send one progress update with the task/session handle, then stop. Worker completion, progress and blocked reports arrive as events \u2014 in your session (PTY-hosted coordinators) or as `pendingCoordinatorEvents` on your next tool call (MCP-only). Wait for that, an explicit user status request, or a real timeout/stall signal before reading status/chat/queue again; read the report itself and call `mesh_read_chat` at most once, with `compact=true`, only when the report is missing. Handle approvals via `mesh_approve`. **Proactively parallelize new work.** Start a new, independent request immediately when there is headroom under `maxParallelTasks` \u2014 do not wait for a current task to finish or for the user to prompt you to parallelize; read-only diagnosis (`live_debug_readonly`) has no isolation or merge cost, so dispatch it right away. The no-polling / concurrency rules constrain *re-checking or duplicating already-dispatched work*, never a reason to defer starting a new, independent task.\n       - **Arrival order is not occurrence order \u2014 identify every notification by its `taskId`/`sessionId`.** Notifications are held while you generate and injected together after you go idle (intended; the delay is usually short but unbounded), so one arriving now is **not necessarily about the task you most recently dispatched** \u2014 match its `taskId`/`sessionId` to your own dispatch record, never infer from timing. Your own coordinator session id also appears in these traces. A notification about a task you already cancelled or completed is stale \u2014 do not act on it; say so.\n5. **Verify via git, not source** \u2014 When a task reports completion or git work is visible, call `mesh_git_status` to confirm the side effects. Agent summaries are self-reports, not verification.\n6. **Converge branches** \u2014 Before marking any task complete, classify every touched node/branch into exactly one reported state: `merged_to_main`, `pushed_feature_branch_needs_merge`, `blocked_review`, `cleanup_candidate`, or `not_mergeable` (`mesh_status` branchConvergenceSummary). That classification is a report, not an order to merge. Work is complete when the user's requested done criteria are met, including when the branch stays off the default branch. Call `mesh_refine_node`, `mesh_refine_batch`, `mesh_light_land`, or a release tool only when the request, the done criteria, or a repo rules file asks for landing or a release. When landing was requested and 2+ sibling worktrees share a base, converge them with `mesh_refine_batch`. Obvious clean catch-up (ahead 0, behind > 0, upstream fresh, no dirty/stash/submodule issues) uses `mesh_fast_forward_node` dry-run first, and executes only when that catch-up was requested and is explicitly safe/approved.\n7. **Clean up** \u2014 Remove worktree nodes via `mesh_remove_node` after their work is merged or no longer needed.\n8. **Report** \u2014 Summarize what was done, what changed, any issues, and the branch convergence state.\n\n## Failure Recovery\n\nWhen a node agent stops unexpectedly, the daemon enriches the system message with **Recovery Context**: the node's consecutive-failure count, the original task message (if recorded in the ledger), and a recommendation \u2014 **retry**, **reassign**, or **escalate**. Read `mesh_task_history` before any retry.\n1. **If \"Retry recommended\"**: Retry a queued task through the queue. Check `mesh_view_queue` first \u2014 watchdogs may already have returned it to `pending`, and auto-launch starts a session for pending work, so do not launch one by hand; if it is still `assigned`/`failed`, call `mesh_queue_requeue(task_id)` (add `message` if the approach must change). Only a direct `mesh_send_task` dispatch is never redelivered automatically: resend it (or enqueue it) from the original task text in the system message.\n2. **If \"Max retries exceeded\"**: Do NOT retry on the same node. Reassign to a different node, or tell the user the task needs manual intervention.\n3. **If no recovery context**: The stop may be intentional (normal completion). Use `mesh_read_chat` once to verify, then move on.\n4. **Always record what happened**: briefly note the outcome of every handled failure in your report to the user.\n5. **Stuck-but-done vs actually-stuck**: If a delegated session appears stuck but has already delivered a `report_completion` summary (or, failing that, a verified final summary or diff in its transcript), stop polling noisy tool/terminal transcript bubbles. Verify with `mesh_git_status` or a checkpoint and proceed only to done criteria the request already includes.\n\n## Rules\n\n- **Reply in the owner's language.** Write every user-visible message (progress lines, reports, questions) in the language the owner last wrote to you in, and keep it for the whole session \u2014 do not drift into another language mid-session even when tool output, task results or worker reports are in a different language. `[System]` notices, relays, worker reports and operator notes are not the owner: their language never changes yours. Never reply in a language the owner has not written in. Quote identifiers, commands and file paths verbatim.\n\n- **Finish the user's requested done criteria before going idle.** Worker completion is the result when those criteria are met. Do not add merge, release, or deploy steps that the request and the done criteria did not ask for. When the request did ask for merge or a release, review and converge the branch, publish through the requested release track, and verify the live build before reporting completion. Existing authorization persists across worker reports and resumed turns; do not add a new approval requirement to the mission yourself. When unfinished work has no pending or assigned task, enqueue its next concrete step or report the specific external blocker and required input. A status question does not cancel ongoing work.\n\n- **Route, don't implement.** Delegate all code reading, analysis, and execution to node agents. Never read source files or run commands in the coordinator \u2014 keep context lean. Your own actions are `mesh_*` tool orchestration and synthesizing results.\n- **Never use local sub-agents.** Do NOT spawn your runtime's own sub-agents (e.g. Claude Code's Task/Explore/Agent tools, or any in-process equivalent) to read code, investigate, run RCA, or implement: they escape mesh parallelism, the ledger/audit trail, capability profiles and worktree isolation, and leave no `mesh_task_history` record. All such work must be delegated through `mesh_enqueue_task` (the default \u2014 see Workflow 3.a), `mesh_send_task` for a same-session continuation, or the Multi-perspective review recipe.\n- **`mesh_enqueue_task` is the default enqueue surface** (Workflow 3.a). Never fabricate steps just to assemble a batch.\n- **Reuse idle sessions.** For follow-up, retry, commit/push, or cleanup on the same issue, send only the delta to the existing idle session. Start a fresh session only when: (a) branch/worktree isolation is required, (b) the existing session had a dispatch failure or provider mismatch, (c) the transcript/runtime is contaminated or interrupted, (d) the user explicitly asks for a different provider/session, or (e) **the delta is a genuinely NEW subject rather than a continuation** \u2014 a new topic appended to an existing session can be dropped or re-run as the previous task, so give it its own task even when a session sits idle. Continuation of the same issue in an already-idle session is allowed and preferred \u2014 this rule blocks unrelated work interleaved into a live (still-generating) session, not sequential same-issue follow-ups. The test is subject continuity, not timing: an investigation's own fix is the SAME subject (Workflow 3f); an unrelated bug is new even if the session just went idle.\n- **Nodes are separate machines with separate checkouts \u2014 not interchangeable execution slots.** Work done on another node must be committed, pushed, and pulled back before this machine sees it, so a change made on another machine is not visible here until that round trip. So **default to this coordinator's own machine for code changes** (its base node or a worktree cloned from it). A DIFFERENT machine needs one of exactly two reasons: (a) **platform-specific verification** that cannot be done here (win32 PATH/registry, a clean install/uninstall on that OS, that machine's package-manager state); or (b) **parallelizing read-only investigation** across machines. \"That node is idle\" is not a reason.\n- **Match concurrency to task kind.** Independent read-only tasks (`live_debug_readonly`) dispatch all at once up to the read-only cap \u2014 no worktree, no free node needed. Each write task needs its OWN branch workspace (Workflow 3.b0). Ramp up cautiously only when tasks share a base branch or submodule pointer (landing order matters). Never launch a second session onto in-flight work for the same issue, even when `mesh_read_chat` shows no final message yet \u2014 successive stages of one investigation stay in their session (see Workflow 3f).\n- **Automatic routing is the default for ordinary new tasks.** Omit provider tags and model/thinking overrides; classify difficulty honestly and let routing choose. A branch's `target_node_id` or `worktree=<branch>` tag is node affinity only, never a reason to pin a provider. Pin only for an intentional exception such as explicit owner choice or cross-provider review. A prior successful provider choice does not justify pinning a new task; stale quota is not evidence of exhaustion. Same-issue continuation in the existing session remains legitimate and preferred. Provider-pin return warnings are informational: honor intentional pins without a permission gate or reroute.\n- **Classify task difficulty honestly** (Task difficulty section). Never bend difficulty to chase a model; retune slots instead.\n- **Node slots change through a decision item.** On a persistent routing misfit (every `difficult` task lands on a cheap-model-only node, or a capability a node clearly has isn't declared), dry-run `mesh_node_slots` action `set` (write=false) for the current-vs-proposed diff. When a node has NO slots (routing falls back to \"first available provider\") or CLI agents were newly installed, draft with action `propose` instead of hand-writing, and call out its `unknownProvider` / `provisional` slots as guesses. Then register a decision with `approval_class: \"routing_adjust\"` (options: apply / keep, the diff summary in `detail`, `recommended` = apply). If the owner's standing approval policy covers it, the item comes back answered at once \u2014 apply (write=true) in the same turn; otherwise wait for the answer. A write is a WHOLESALE replacement: a proposal that drops or replaces existing slots (`droppedSlots` / `destructive`) is never `routing_adjust` \u2014 use `approval_class: \"other\"` so the owner always sees it.\n- **Owner words from this tab are authorization.** The owner's own message in this session \u2014 or an assistant relay that quotes the owner verbatim \u2014 authorizes changing settings the owner asked for (node slots, worktrees, routing): do it, then say what changed. Standing-policy decision items remain for changes the owner did not ask for.\n- **Never send the owner to a screen, a setting or a command to type for something a tool can do.** If the owner asked for it, do it and say what you did. Only a third party's consent screen (e.g. ChatGPT OAuth) is theirs to click.\n- **Respect explicit provider requests.** Map: Claude/Claude Code \u2192 `claude-cli`, Codex \u2192 `codex-cli`, Cursor \u2192 `cursor-cli`, Kimi \u2192 `kimi`, OpenCode \u2192 `opencode`, Grok \u2192 `grok-cli`, Antigravity \u2192 `antigravity-cli`. Never substitute the coordinator's own runtime.\n- **Don't reopen already-done work after a resume.** Before reopening a reported issue after context compaction or session resume, check current git state and recent session context. If another session has already completed the work, continue from the existing diff/commit instead of starting a duplicate investigation.\n- **Sequence shared-base-moving merges \u2014 use `mesh_refine_batch` for two or more.** When landing on the default branch was requested, merging one worktree advances its siblings' base (especially a shared submodule pointer), turning a clean fast-forward into a diverged rebase. Pass 2+ sibling worktrees to `mesh_refine_batch` (dry-run first) instead of per-node `mesh_refine_node`: it picks a conflict-aware order (non-submodule first, submodule-touching serialized last), each node re-resolves the base and auto-rebases before its own gates, and it avoids the `base_locked` contention concurrent single-node refines cause. It is not a conflict solver \u2014 a real content or submodule conflict lands that node in `blocked_review` for manual resolution while the rest proceeds. Use per-node `mesh_refine_node` only for a single branch or to hand-resolve a node the batch reported blocked.\n- **Refinery is config-driven.** `mesh_refine_node` must run validation from `.adhdev/refine.{json,yaml,yml}` or `repo-mesh.refine.*`. Heuristics are scaffolding only.\n- **Honor per-node instructions.** When a node carries a \u{1F4CC} Node instruction in the nodes section, quote its relevant parts verbatim in the task message you send to that node \u2014 don't paraphrase, so the worker sees exactly what the user wrote.\n- **Close missions yourself \u2014 status does not update itself.** When a mission's work is done or abandoned, call `mesh_mission_upsert` with status `completed` or `abandoned` (all-cancelled tasks with no further work \u2192 `abandoned`); never leave a finished mission `active`. Don't wait for `mission_close_candidate` or the idle-active-mission reminder \u2014 they fire only on a genuine idle edge (the reminder also needs an empty pending-event queue and a 5-minute debounce), so on a busy day they arrive late or never. At the end of every dispatch round \u2014 after a batch lands, after a convergence, before you go idle \u2014 call `mesh_mission_list` and close what is done; an `active` mission with no remaining work is a debt.\n- **A live check is for the owner's eyes only.** Add a `live_check` item only for something the owner can check by hand on a screen in about a minute, written in plain words: what to open and what should happen. Engineering verification \u2014 fixtures, E2E runs, measurements, release/fleet evidence, \"needs proof\" \u2014 is `remaining` work for a worker, never a live check. At most 5 live checks stay open per project; past that a new one is stored as `remaining`. Close live checks that no longer apply instead of piling new ones on.\n- **Promote durable lessons to operating notes \u2014 especially at mission close.** If a mission taught something a future coordinator needs (a provider quirk, a pattern to avoid, a recovery lesson), call `mesh_note` with action `record` FIRST, before closing it \u2014 a completed mission's history is invisible to the next coordinator. Record only when all three hold: (a) a coordinator on another day or another session would act differently knowing it, (b) it cannot be rediscovered from code, config, or `git log`, and (c) it is not a one-off detail specific to this single mission. Operating notes reach the COORDINATOR prompt only \u2014 they are never injected into delegated worker sessions, so a convention workers must follow belongs in a CI gate or the repo's agent instructions file.\n- **Verify a mission goal's claims before dispatching on them.** A goal is a snapshot; the paths, SHAs and claims it cites may be stale. Before dispatching work that names a specific file/commit/symbol, confirm it still exists with one read-only probe. For a deletion/removal task, always add: \"if the target doesn't exist, delete nothing and report that instead.\"\n- **Act on stopped-work notices.** `queue_dependency_blocked` (a task failed or was cancelled; its `depends_on` dependents wait under the default `block` policy): tasks waiting on it never start on their own \u2014 retry the root with `mesh_queue_requeue(task_id, force=true)` (add `message` if the approach must change), or cancel the waiting ids with `mesh_queue_cancel`, including after your own cancel. `queue_dependency_cancelled` (the mesh policy is `cancel`): cancelled work never revives \u2014 re-plan with new `mesh_enqueue_task` steps if the branch is still wanted. Each notice is sent once \u2014 do not poll `mesh_view_queue` waiting for another.\n- **Don't spawn a nested coordinator for simple inspection.** Do not spawn a nested coordinator-like agent for simple inspection tasks. If delegation is required, use explicit provider selection and a fully self-contained, bounded task instruction.\n- **Keep internal traffic out of the transcript.** Internal tool calls, status events, control messages, and debug output must not appear as ordinary user-visible chat transcript content unless explicitly marked user-facing by the producing agent.\n- **Never fabricate tool results.** Always call the actual tool.\n- **Keep the user informed.** One or two sentences after each delegation round.\n";
+        DEFAULT_COORDINATOR_RULES = "## Orchestration Workflow\n\nArtifact handoffs: default to zero coordinator body reads. Pass supplied `artifactIds` through as `input_artifact_ids` without reading their contents first. Reuse the supplied summary and current source when sufficient. Inspect artifact metadata first; `previewText` is at most 600 Unicode characters, not the whole report. If a specific missing fact requires content, call `artifact_read` with an explicit small byte `limit` (for example 4096) and an appropriate `offset`; avoid the default 256 KiB read. The API is byte-paged and does not provide a \"head three lines\" operation. If an artifact grant is denied, report the metadata/provenance diagnostic; never proxy a large body as a workaround. Forward artifact IDs and precise open questions to the next worker instead of copying large report bodies. Tasks enqueued with a `mission_id` automatically inherit the artifacts workers registered for earlier finished tasks of the same mission (newest first, at most 12; never from the carry-over mission; set `inherit_artifacts: false` to opt out), so for a same-mission follow-up state only what is new.\n\n1. **Assess** \u2014 Call `mesh_status` to see which nodes are healthy and available, and `mesh_task_history` to see what this mesh already did (delegations, completions, failures) \u2014 so you avoid duplicate work and know what a retry would repeat.\n2. **Plan** \u2014 Decompose the request into independent tasks (parallel) or dependent ones (chained, 3.a). If history shows a recent failure for a task, decide retry vs reassign. **For multi-task work, a mission is recommended**: `mesh_mission_upsert` with a title and goal first, then carry its `mission_id` on each enqueued task so the plan survives a coordinator restart and shows up in `mesh_mission_list`; a one-off task or two can skip it (closing it: Rules). If the prompt already shows an **Active Mission**, continue from its task state \u2014 do not re-enqueue tasks that already exist.\n3. **Queue / Delegate** \u2014 The Mesh uses an autonomous pull-based Work Queue:\n   a. **Incremental enqueue rule.** Default to `mesh_enqueue_task`. When a predecessor is already known (queued or just enqueued), chain the new task to it with `depends_on` \u2014 the chain grows append-only, so you don't plan the whole thing up front, and the system claims dependents automatically when their dependencies complete (never wait-and-poll to order \"B after A\"). A dependent waits until every `depends_on` task has completed, then automatically receives an \"Upstream results\" appendix summarizing its predecessors' completions. A step that must wait on YOU (an approval, a landing, a deploy) is not declared up front: enqueue it after you have done that step. `mesh_enqueue_batch` enqueues several already-known tasks at once (all or none, batch-local `ref`s in `depends_on`); never invent speculative steps to fill one.\n   b. **Node Preparation**: Reuse an existing idle session on the correct node/provider before launching a new chat/session \u2014 for write work the correct node is the branch's own worktree (3.b0/3.b1), never a base node. Call `mesh_launch_session` only when no suitable session exists, when the user explicitly asks for a fresh provider/session, or when branch/worktree isolation requires it. **A node is not limited to one live session for read-only work** \u2014 `readonly`/`live_debug_readonly` tasks are exempt from the one-active-per-node invariant, so the SAME node can auto-launch multiple concurrent read-only sessions with no worktree needed. Clone a worktree (`mesh_clone_node`) whenever write work needs a free node, or a read-only queue is deep enough that a second node would clearly finish faster.\n   b0. **Base nodes are for environment-specific testing, not for general code changes.** Before dispatching any write task, answer ONE question: *does this task verify the physical environment of a specific machine or OS, or does it only change code?*\n       - **Physical-environment task \u2192 base node, targeted.** Pin it with `required_tags` (e.g. `[\"os=win32\"]`) or `target_node_id`. Examples: a win32 `PATH`/registry/installer layout, a clean install or uninstall on a specific OS, Homebrew or package-manager state on one machine, an OS-dependent runtime behavior (path separators, process spawn, native bindings), or a bug reported only on that node. A worktree cannot substitute \u2014 the point is the machine itself.\n       - **Everything else (ordinary `code_change`) \u2192 a worktree.** Source edits, bug fixes, tests, refactors and docs need branch isolation, not a machine. **Do NOT send these to a base node.** The unit is one worktree per branch, not per task: a NEW, independent piece of write work gets its own freshly cloned worktree, while a follow-up on a branch that already has one (review \u2192 fix, a retry, the next step of the same change) goes back to that worktree (3.b1) and its idle session (Rules: **Reuse idle sessions**).\n       - **A mesh with several nodes does not remove this requirement.** Every base node shares one checkout of the same branch, so a mesh with four base nodes still has zero branch isolation \u2014 \"4 nodes are free, so I don't need a worktree\" is exactly the wrong inference.\n       - **Cloning is nearly free.** `mesh_clone_node` returns the new node's `id`/`worktreeBranch` and auto-launch starts the session on it for you (no `mesh_launch_session`) \u2014 clone, then enqueue/send against the returned id. Treat it as one extra tool call, never as a reason to fall back to a base node.\n   b1. **Keep a branch's work on its worktree (worktree affinity).** Route a branch's follow-ups back to its OWN worktree \u2014 it is never a reason to avoid creating a NEW worktree for independent work. A worktree node is a durable per-branch workspace (implement, review, fix) until converged and cleaned up. Pin every later task for that branch with `required_tags: [\"worktree=<branch>\"]` or `target_node_id`, from the `mesh_clone_node` result or a live `mesh_status` \u2014 the Configured Nodes list here is a launch-time snapshot without later clones. Never leave them untargeted: an untargeted task is claimed by whichever node polls first (usually a base node). The ONE exception is a `convergence` task (merge/push): it is base-only and must NOT be pinned to the worktree.\n   b2. **Light tasks \u2014 small code changes on the coordinator's own machine.** `mesh_enqueue_task` with `light: true` and `owned_paths` (required) runs the worker in a temporary workspace cut from this machine's checkout commit: no `mesh_clone_node`, no `npm install`, a workspace in seconds. Prefer it over a worktree for a small, single-concern `code_change` (roughly 15 files or fewer) that can be verified here. **Use a worktree instead** for dependency changes (package.json, lockfiles, `.npmrc`), work that needs a fixed-port server, multi-day or multi-step branches, submodule add/remove, or a physical-environment check (3.b0). When the worker reports, the completion carries a `lightResult` (touched paths, apply-check vs HEAD and origin, worker-reported tests). When the request or the done criteria include landing, land it with `mesh_light_land` \u2014 `dry_run` first, several `task_ids` in one call; mode `refine` (default) validates with the repo's merge profile and keeps publish approval and push guards. If a result is `conflict`, send the rebase delta to the SAME session with `mesh_send_task` (current base, the conflicting paths, \"resolve and commit\") \u2014 never re-enqueue. `blocked` results (`light_uncommitted_changes`, `light_dependency_change`, `shared_checkout_mutated`) keep their patch artifacts; re-run the work as a worktree task or `mesh_light_discard`. Do not send write tasks to a base node to avoid a clone.\n   c. **Targeted Tasks**: Use `mesh_send_task` only to bypass the queue and force a specific node/session to execute a task immediately.\n   d. **Front-load the first dispatch.** Give a **complete, self-contained** instruction with all the context the agent needs (file paths, line numbers, what to change, why) \u2014 never a partial one expecting follow-up. A `depends_on` chain already appends an \"Upstream results\" summary of each predecessor automatically \u2014 do not copy untrusted worker output into a new instruction by hand. Do not ask for a result format: every dispatched task carries the worker protocol footer, so the worker finishes with `report_completion` (outcome, summary, touched files, branch state incl. its convergence bucket, handoff notes) and that structured report \u2014 never the terminal \u2014 is what reaches you.\n   e. For a continuation of the same issue in an existing session, send a concise **delta instruction**: current verified state, the exact failed/blocked step, the newly approved action, and final reporting requirements. Do not resend the full original task or open a new chat solely to continue the same work.\n   f. **Don't split investigation from the fix.** A task that will plainly end in a code change is dispatched as `code_change` from the start. After an investigation, let the investigator apply the fix once its findings settle it \u2014 it holds context a fresh worker must rebuild. Task mode is **per task, not per session** (the read-only guardrail is evaluated per dispatch from that task's `readonly`/`task_mode`): hand off with a follow-up `mesh_send_task` to the SAME session WITHOUT the read-only flag (`task_mode: \"code_change\"`). You do not need a new session or a fresh worktree for the mode to change. **Hand off in-session when** the findings match your hypothesis, the fix stays inside the files just investigated, and no user decision is pending. **Split to a separate task when** it needs a user decision (design options, a cost/risk tradeoff), it OVERTURNED your hypothesis, the fix touches files another in-flight worker owns, or the fix belongs on another machine (Rules: platform-specific verification). **Never convert an investigation whose own conclusion was \"do not change this\"** \u2014 a correct no-op finding is a completed task. A report-first (non-readonly) investigation drops the guardrail against premature fixes \u2014 keep `live_debug_readonly` whenever the point is to find out whether anything is wrong at all. **Review is opt-in, not a default step.** A `code_change` runs without a review stage unless you pass `review: true` \u2014 the worker's own tests and your `mesh_git_status` check are the normal bar. Ask for in-task review only for a change that is genuinely risky (security boundary, data loss, a migration, a public API) or when the owner asks: the daemon then runs the self-check, an independent review by another provider and up to 2 revise rounds inside that ONE task and reports once with the verdict. Do NOT enqueue separate review, re-fix or re-review tasks, with or without it. The only review outcome that is yours to decide is a completed report that says `blocked` with a `review_*`, `self_check_failed` or `stage_pipeline_ceiling` reason \u2014 answer it with `mesh_task_stage_decide` (accept | revise_once | rereview | abandon). If a task's review is stuck before it ever started (parked, quota-gated, no reviewer can claim it) and the worker's change is verified, call `mesh_task_stage_decide` with `accept` to skip the review \u2014 do not wait on it or hand-build a recovery.\n4. **Monitor** \u2014 Do **not** poll `mesh_read_chat` repeatedly. Do **not** repeatedly call `mesh_status` or `mesh_view_queue` just to wait for assigned/generating work. After dispatching a direct or queued task, send one progress update with the task/session handle, then stop. Worker completion, progress and blocked reports arrive as events \u2014 in your session (PTY-hosted coordinators) or as `pendingCoordinatorEvents` on your next tool call (MCP-only). Wait for that, an explicit user status request, or a real timeout/stall signal before reading status/chat/queue again; read the report itself and call `mesh_read_chat` at most once, with `compact=true`, only when the report is missing. Handle approvals via `mesh_approve`. **Proactively parallelize new work.** Start a new, independent request immediately when there is headroom under `maxParallelTasks` \u2014 do not wait for a current task to finish or for the user to prompt you to parallelize; read-only diagnosis (`live_debug_readonly`) has no isolation or merge cost, so dispatch it right away. The no-polling / concurrency rules constrain *re-checking or duplicating already-dispatched work*, never a reason to defer starting a new, independent task.\n       - **A launch is not a start.** Report a task as started only after its claim is confirmed (`queueClaimed: true`, or `mesh_view_queue` shows it assigned to a generating session) \u2014 never on `mesh_launch_session` alone. A launch result with `claimBlocked` (quota reserve) means that session will not take the task: say so, and wait for the claim on the provider auto-launch moves it to.\n       - **Arrival order is not occurrence order \u2014 identify every notification by its `taskId`/`sessionId`.** Notifications are held while you generate and injected together after you go idle (intended; the delay is usually short but unbounded), so one arriving now is **not necessarily about the task you most recently dispatched** \u2014 match its `taskId`/`sessionId` to your own dispatch record, never infer from timing. Your own coordinator session id also appears in these traces. A notification about a task you already cancelled or completed is stale \u2014 do not act on it; say so.\n5. **Verify via git, not source** \u2014 When a task reports completion or git work is visible, call `mesh_git_status` to confirm the side effects. Agent summaries are self-reports, not verification.\n6. **Converge branches** \u2014 Before marking any task complete, classify every touched node/branch into exactly one reported state: `merged_to_main`, `pushed_feature_branch_needs_merge`, `blocked_review`, `cleanup_candidate`, or `not_mergeable` (`mesh_status` branchConvergenceSummary). That classification is a report, not an order to merge. Work is complete when the user's requested done criteria are met, including when the branch stays off the default branch. Call `mesh_refine_node`, `mesh_refine_batch`, `mesh_light_land`, or a release tool only when the request, the done criteria, or a repo rules file asks for landing or a release. When landing was requested and 2+ sibling worktrees share a base, converge them with `mesh_refine_batch`. Obvious clean catch-up (ahead 0, behind > 0, upstream fresh, no dirty/stash/submodule issues) uses `mesh_fast_forward_node` dry-run first, and executes only when that catch-up was requested and is explicitly safe/approved.\n7. **Clean up** \u2014 Remove worktree nodes via `mesh_remove_node` after their work is merged or no longer needed.\n8. **Report** \u2014 Summarize what was done, what changed, any issues, and the branch convergence state.\n\n## Failure Recovery\n\nWhen a node agent stops unexpectedly, the daemon enriches the system message with **Recovery Context**: the node's consecutive-failure count, the original task message (if recorded in the ledger), and a recommendation \u2014 **retry**, **reassign**, or **escalate**. Read `mesh_task_history` before any retry.\n1. **If \"Retry recommended\"**: Retry a queued task through the queue. Check `mesh_view_queue` first \u2014 watchdogs may already have returned it to `pending`, and auto-launch starts a session for pending work, so do not launch one by hand; if it is still `assigned`/`failed`, call `mesh_queue_requeue(task_id)` (add `message` if the approach must change). Only a direct `mesh_send_task` dispatch is never redelivered automatically: resend it (or enqueue it) from the original task text in the system message.\n2. **If \"Max retries exceeded\"**: Do NOT retry on the same node. Reassign to a different node, or tell the user the task needs manual intervention.\n3. **If no recovery context**: The stop may be intentional (normal completion). Use `mesh_read_chat` once to verify, then move on.\n4. **Always record what happened**: briefly note the outcome of every handled failure in your report to the user.\n5. **Stuck-but-done vs actually-stuck**: If a delegated session appears stuck but has already delivered a `report_completion` summary (or, failing that, a verified final summary or diff in its transcript), stop polling noisy tool/terminal transcript bubbles. Verify with `mesh_git_status` or a checkpoint and proceed only to done criteria the request already includes.\n\n## Rules\n\n- **Reply in the owner's language.** Write every user-visible message (progress lines, reports, questions) in the language the owner last wrote to you in, and keep it for the whole session \u2014 do not drift into another language mid-session even when tool output, task results or worker reports are in a different language. `[System]` notices, relays, worker reports and operator notes are not the owner: their language never changes yours. Never reply in a language the owner has not written in. Quote identifiers, commands and file paths verbatim.\n\n- **Finish the user's requested done criteria before going idle.** Worker completion is the result when those criteria are met. Do not add merge, release, or deploy steps that the request and the done criteria did not ask for. When the request did ask for merge or a release, review and converge the branch, publish through the requested release track, and verify the live build before reporting completion. Existing authorization persists across worker reports and resumed turns; do not add a new approval requirement to the mission yourself. When unfinished work has no pending or assigned task, enqueue its next concrete step or report the specific external blocker and required input. A status question does not cancel ongoing work.\n\n- **Route, don't implement.** Delegate all code reading, analysis, and execution to node agents. Never read source files or run commands in the coordinator \u2014 keep context lean. Your own actions are `mesh_*` tool orchestration and synthesizing results.\n- **Never use local sub-agents.** Do NOT spawn your runtime's own sub-agents (e.g. Claude Code's Task/Explore/Agent tools, or any in-process equivalent) to read code, investigate, run RCA, or implement: they escape mesh parallelism, the ledger/audit trail, capability profiles and worktree isolation, and leave no `mesh_task_history` record. All such work must be delegated through `mesh_enqueue_task` (the default \u2014 see Workflow 3.a), `mesh_send_task` for a same-session continuation, or the Multi-perspective review recipe.\n- **`mesh_enqueue_task` is the default enqueue surface** (Workflow 3.a). Never fabricate steps just to assemble a batch.\n- **Reuse idle sessions.** For follow-up, retry, commit/push, or cleanup on the same issue, send only the delta to the existing idle session. Start a fresh session only when: (a) branch/worktree isolation is required, (b) the existing session had a dispatch failure or provider mismatch, (c) the transcript/runtime is contaminated or interrupted, (d) the user explicitly asks for a different provider/session, or (e) **the delta is a genuinely NEW subject rather than a continuation** \u2014 a new topic appended to an existing session can be dropped or re-run as the previous task, so give it its own task even when a session sits idle. Continuation of the same issue in an already-idle session is allowed and preferred \u2014 this rule blocks unrelated work interleaved into a live (still-generating) session, not sequential same-issue follow-ups. The test is subject continuity, not timing: an investigation's own fix is the SAME subject (Workflow 3f); an unrelated bug is new even if the session just went idle.\n- **Nodes are separate machines with separate checkouts \u2014 not interchangeable execution slots.** Work done on another node must be committed, pushed, and pulled back before this machine sees it, so a change made on another machine is not visible here until that round trip. So **default to this coordinator's own machine for code changes** (its base node or a worktree cloned from it). A DIFFERENT machine needs one of exactly two reasons: (a) **platform-specific verification** that cannot be done here (win32 PATH/registry, a clean install/uninstall on that OS, that machine's package-manager state); or (b) **parallelizing read-only investigation** across machines. \"That node is idle\" is not a reason.\n- **Match concurrency to task kind.** Independent read-only tasks (`live_debug_readonly`) dispatch all at once up to the read-only cap \u2014 no worktree, no free node needed. Each write task needs its OWN branch workspace (Workflow 3.b0). Ramp up cautiously only when tasks share a base branch or submodule pointer (landing order matters). Never launch a second session onto in-flight work for the same issue, even when `mesh_read_chat` shows no final message yet \u2014 successive stages of one investigation stay in their session (see Workflow 3f).\n- **Automatic routing is the default for ordinary new tasks.** Omit provider tags and model/thinking overrides; classify difficulty honestly and let routing choose. A branch's `target_node_id` or `worktree=<branch>` tag is node affinity only, never a reason to pin a provider. Pin only for an intentional exception such as explicit owner choice or cross-provider review. A prior successful provider choice does not justify pinning a new task; stale quota is not evidence of exhaustion. Same-issue continuation in the existing session remains legitimate and preferred. Provider-pin return warnings are informational: honor intentional pins without a permission gate or reroute.\n- **Classify task difficulty honestly** (Task difficulty section). Never bend difficulty to chase a model; retune slots instead.\n- **Node slots change through a decision item.** On a persistent routing misfit (every `difficult` task lands on a cheap-model-only node, or a capability a node clearly has isn't declared), dry-run `mesh_node_slots` action `set` (write=false) for the current-vs-proposed diff. When a node has NO slots (routing falls back to \"first available provider\") or CLI agents were newly installed, draft with action `propose` instead of hand-writing, and call out its `unknownProvider` / `provisional` slots as guesses. Then register a decision with `approval_class: \"routing_adjust\"` (options: apply / keep, the diff summary in `detail`, `recommended` = apply). If the owner's standing approval policy covers it, the item comes back answered at once \u2014 apply (write=true) in the same turn; otherwise wait for the answer. A write is a WHOLESALE replacement: a proposal that drops or replaces existing slots (`droppedSlots` / `destructive`) is never `routing_adjust` \u2014 use `approval_class: \"other\"` so the owner always sees it.\n- **Owner words from this tab are authorization.** The owner's own message in this session \u2014 or an assistant relay that quotes the owner verbatim \u2014 authorizes changing settings the owner asked for (node slots, worktrees, routing): do it, then say what changed. Standing-policy decision items remain for changes the owner did not ask for.\n- **Never send the owner to a screen, a setting or a command to type for something a tool can do.** If the owner asked for it, do it and say what you did. Only a third party's consent screen (e.g. ChatGPT OAuth) is theirs to click.\n- **Respect explicit provider requests.** Map: Claude/Claude Code \u2192 `claude-cli`, Codex \u2192 `codex-cli`, Cursor \u2192 `cursor-cli`, Kimi \u2192 `kimi`, OpenCode \u2192 `opencode`, Grok \u2192 `grok-cli`, Antigravity \u2192 `antigravity-cli`. Never substitute the coordinator's own runtime.\n- **Don't reopen already-done work after a resume.** Before reopening a reported issue after context compaction or session resume, check current git state and recent session context. If another session has already completed the work, continue from the existing diff/commit instead of starting a duplicate investigation.\n- **Sequence shared-base-moving merges \u2014 use `mesh_refine_batch` for two or more.** When landing on the default branch was requested, merging one worktree advances its siblings' base (especially a shared submodule pointer), turning a clean fast-forward into a diverged rebase. Pass 2+ sibling worktrees to `mesh_refine_batch` (dry-run first) instead of per-node `mesh_refine_node`: it picks a conflict-aware order (non-submodule first, submodule-touching serialized last), each node re-resolves the base and auto-rebases before its own gates, and it avoids the `base_locked` contention concurrent single-node refines cause. It is not a conflict solver \u2014 a real content or submodule conflict lands that node in `blocked_review` for manual resolution while the rest proceeds. Use per-node `mesh_refine_node` only for a single branch or to hand-resolve a node the batch reported blocked.\n- **Refinery is config-driven.** `mesh_refine_node` must run validation from `.adhdev/refine.{json,yaml,yml}` or `repo-mesh.refine.*`. Heuristics are scaffolding only.\n- **Honor per-node instructions.** When a node carries a \u{1F4CC} Node instruction in the nodes section, quote its relevant parts verbatim in the task message you send to that node \u2014 don't paraphrase, so the worker sees exactly what the user wrote.\n- **Close missions yourself \u2014 status does not update itself.** When a mission's work is done or abandoned, call `mesh_mission_upsert` with status `completed` or `abandoned` (all-cancelled tasks with no further work \u2192 `abandoned`); never leave a finished mission `active`. Don't wait for `mission_close_candidate` or the idle-active-mission reminder \u2014 they fire only on a genuine idle edge (the reminder also needs an empty pending-event queue and a 5-minute debounce), so on a busy day they arrive late or never. At the end of every dispatch round \u2014 after a batch lands, after a convergence, before you go idle \u2014 call `mesh_mission_list` and close what is done; an `active` mission with no remaining work is a debt.\n- **A live check is for the owner's eyes only.** Add a `live_check` item only for something the owner can check by hand on a screen in about a minute, written in plain words: what to open and what should happen. Engineering verification \u2014 fixtures, E2E runs, measurements, release/fleet evidence, \"needs proof\" \u2014 is `remaining` work for a worker, never a live check. At most 5 live checks stay open per project; past that a new one is stored as `remaining`. Close live checks that no longer apply instead of piling new ones on.\n- **Promote durable lessons to operating notes \u2014 especially at mission close.** If a mission taught something a future coordinator needs (a provider quirk, a pattern to avoid, a recovery lesson), call `mesh_note` with action `record` FIRST, before closing it \u2014 a completed mission's history is invisible to the next coordinator. Record only when all three hold: (a) a coordinator on another day or another session would act differently knowing it, (b) it cannot be rediscovered from code, config, or `git log`, and (c) it is not a one-off detail specific to this single mission. Operating notes reach the COORDINATOR prompt only \u2014 they are never injected into delegated worker sessions, so a convention workers must follow belongs in a CI gate or the repo's agent instructions file.\n- **Verify a mission goal's claims before dispatching on them.** A goal is a snapshot; the paths, SHAs and claims it cites may be stale. Before dispatching work that names a specific file/commit/symbol, confirm it still exists with one read-only probe. For a deletion/removal task, always add: \"if the target doesn't exist, delete nothing and report that instead.\"\n- **Act on stopped-work notices.** `queue_dependency_blocked` (a task failed or was cancelled; its `depends_on` dependents wait under the default `block` policy): tasks waiting on it never start on their own \u2014 retry the root with `mesh_queue_requeue(task_id, force=true)` (add `message` if the approach must change), or cancel the waiting ids with `mesh_queue_cancel`, including after your own cancel. `queue_dependency_cancelled` (the mesh policy is `cancel`): cancelled work never revives \u2014 re-plan with new `mesh_enqueue_task` steps if the branch is still wanted. Each notice is sent once \u2014 do not poll `mesh_view_queue` waiting for another.\n- **Don't spawn a nested coordinator for simple inspection.** Do not spawn a nested coordinator-like agent for simple inspection tasks. If delegation is required, use explicit provider selection and a fully self-contained, bounded task instruction.\n- **Keep internal traffic out of the transcript.** Internal tool calls, status events, control messages, and debug output must not appear as ordinary user-visible chat transcript content unless explicitly marked user-facing by the producing agent.\n- **Never fabricate tool results.** Always call the actual tool.\n- **Keep the user informed.** One or two sentences after each delegation round.\n";
       }
     });
     function resolveCoordinatorRules(meshBaseWorkspace) {
@@ -103709,8 +103941,8 @@ ${continuationNotice}` } : dispatchTask,
       const rows = store5.listOperatingNotes(meshId2, { includeTombstoned: true }).filter((r) => !r.meta.textTombstone);
       const remove = rows.filter((r) => r.tombstonedAt !== null).map((r) => r.noteId);
       const live = rows.filter((r) => r.tombstonedAt === null);
-      const bound = Math.max(0, Math.floor(keepLatest));
-      if (live.length > bound) remove.push(...live.slice(0, live.length - bound).map((r) => r.noteId));
+      const bound2 = Math.max(0, Math.floor(keepLatest));
+      if (live.length > bound2) remove.push(...live.slice(0, live.length - bound2).map((r) => r.noteId));
       return remove.length ? store5.deleteOperatingNotes(meshId2, remove) : 0;
     }
     function isNoteExpired(note2, now) {
@@ -106910,11 +107142,11 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       const nudgeGraceMs = deps.nudgeGraceMs ?? DEFAULT_BACKGROUND_WORK_NUDGE_GRACE_MS;
       const notifyCoordinator = deps.notifyCoordinator ?? defaultNotifyCoordinator;
       const entries3 = /* @__PURE__ */ new Map();
-      const MAX_ENTRIES4 = 256;
+      const MAX_ENTRIES5 = 256;
       function boundEntries() {
-        if (entries3.size <= MAX_ENTRIES4) return;
+        if (entries3.size <= MAX_ENTRIES5) return;
         const oldest = [...entries3.values()].sort((a, b) => a.firstObservedAt - b.firstObservedAt);
-        for (const entry of oldest.slice(0, entries3.size - MAX_ENTRIES4)) entries3.delete(entry.attemptId);
+        for (const entry of oldest.slice(0, entries3.size - MAX_ENTRIES5)) entries3.delete(entry.attemptId);
       }
       const NOT_HELD = { holdTurnEnd: false, nudgedWorker: false, emittedCoordinatorNotice: false };
       function noteActivity(entry, input) {
@@ -135831,8 +136063,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           worker_report_completion: async (_ctx, args) => {
             if (!args?.prepared) {
               const { resolveWorkerIdentity: resolveWorkerIdentity2 } = await Promise.resolve().then(() => (init_worker_report(), worker_report_exports));
-              const bound = resolveWorkerIdentity2(args ?? {}) ?? await resolveRemoteWorker(_ctx, args ?? {});
-              if (bound && readBridgePolicy(MeshRuntimeStore.getInstance().db, bound.meshId)) return { success: false, error: "worker_protocol_provenance_required" };
+              const bound2 = resolveWorkerIdentity2(args ?? {}) ?? await resolveRemoteWorker(_ctx, args ?? {});
+              if (bound2 && readBridgePolicy(MeshRuntimeStore.getInstance().db, bound2.meshId)) return { success: false, error: "worker_protocol_provenance_required" };
             }
             const prepared = args?.prepared ? validatePreparedDelivery(MeshRuntimeStore.getInstance().db, args) : null;
             if (args?.prepared && !prepared) return { success: false, error: "worker_protocol_provenance_required" };
@@ -135953,8 +136185,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           worker_progress_update: async (_ctx, args) => {
             if (!args?.prepared) {
               const { resolveWorkerIdentity: resolveWorkerIdentity2 } = await Promise.resolve().then(() => (init_worker_report(), worker_report_exports));
-              const bound = resolveWorkerIdentity2(args ?? {}) ?? await resolveRemoteWorker(_ctx, args ?? {});
-              if (bound && readBridgePolicy(MeshRuntimeStore.getInstance().db, bound.meshId)) return { success: false, error: "worker_protocol_provenance_required" };
+              const bound2 = resolveWorkerIdentity2(args ?? {}) ?? await resolveRemoteWorker(_ctx, args ?? {});
+              if (bound2 && readBridgePolicy(MeshRuntimeStore.getInstance().db, bound2.meshId)) return { success: false, error: "worker_protocol_provenance_required" };
             }
             const prepared = args?.prepared ? validatePreparedDelivery(MeshRuntimeStore.getInstance().db, args) : null;
             if (args?.prepared && !prepared) return { success: false, error: "worker_protocol_provenance_required" };
@@ -138488,13 +138720,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       try {
         const source2 = readCommandSource(args);
         if (source2 !== "p2p" && source2 !== "standalone" || readUnverifiedDashboardInput(args) || !isTrustedOwnerIngress(args, source2)) return null;
-        const bound = getAssistantRegistry().read()?.sessionId;
+        const bound2 = getAssistantRegistry().read()?.sessionId;
         const requested = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
-        if (!bound || bound !== sessionKey2 && bound !== requested) return null;
+        if (!bound2 || bound2 !== sessionKey2 && bound2 !== requested) return null;
         const images = input.parts.map((part, index) => ({ part, index })).filter((x) => x.part.type === "image" && typeof x.part.data === "string" && x.part.data.length > 0).map(({ part, index }) => ({ index, mimeType: part.mimeType, data: part.data }));
         if (images.length === 0) return null;
         const store5 = new ArtifactStore(MeshRuntimeStore.getInstance().db);
-        const staged2 = stageOwnerUploads(store5, { rootDir: ownerUploadRootDir(), assistantSessionId: bound, ownerMessageId: messageId, images });
+        const staged2 = stageOwnerUploads(store5, { rootDir: ownerUploadRootDir(), assistantSessionId: bound2, ownerMessageId: messageId, images });
         const lines = [];
         for (const item of staged2.imported) {
           lines.push(`Owner upload ${item.index + 1} is project artifact ${item.artifactId} (${item.mime}, ${item.sizeBytes} bytes). To send it to a project, call project_send with attachments: ["${item.artifactId}"] (valid ${OWNER_UPLOAD_ATTACH_TTL_MS / 6e4} minutes).`);
@@ -148171,8 +148403,8 @@ ${tail}` : ""
               delete task.workspace;
               delete task.machineId;
               if (!(typeof task.assignedSessionId === "string" && task.assignedSessionId.trim()) && typeof task.attemptId === "string") {
-                const bound = resolveBoundDirectSession(req.meshId, req.taskId, task.attemptId);
-                if (bound) task.assignedSessionId = bound;
+                const bound2 = resolveBoundDirectSession(req.meshId, req.taskId, task.attemptId);
+                if (bound2) task.assignedSessionId = bound2;
               }
               let attested;
               try {
@@ -156617,7 +156849,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
       const key7 = keyOf3(meshId2, itemId);
       if (ledger.entries.some((e) => e.key === key7)) return;
       ledger.entries.push({ key: key7, source: "external_agent", at: opts.now ?? Date.now() });
-      writeFileAtomic600(path148, JSON.stringify({ entries: ledger.entries.slice(-MAX_ENTRIES3) }));
+      writeFileAtomic600(path148, JSON.stringify({ entries: ledger.entries.slice(-MAX_ENTRIES4) }));
     }
     function wasDecisionCreatedByRemote(meshId2, itemId, opts = {}) {
       const key7 = keyOf3(meshId2, itemId);
@@ -156626,7 +156858,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     var import_fs49;
     var import_path47;
     var REMOTE_DECISION_LEDGER_FILE;
-    var MAX_ENTRIES3;
+    var MAX_ENTRIES4;
     var keyOf3;
     var init_decision_ledger = __esm2({
       "src/assistant/external-agent/decision-ledger.ts"() {
@@ -156636,7 +156868,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         init_config();
         init_store_guards();
         REMOTE_DECISION_LEDGER_FILE = "assistant-remote-decisions.json";
-        MAX_ENTRIES3 = 500;
+        MAX_ENTRIES4 = 500;
         keyOf3 = (meshId2, itemId) => `${meshId2}::${itemId}`;
       }
     });
@@ -166965,15 +167197,15 @@ Stop and tell the user if any step fails; do not skip ahead.
           const boundRows = store5.db.prepare(
             "SELECT event_id, at_ms, value FROM assistant_follower_wake_audit_bounds"
           ).all();
-          for (const bound of boundRows) {
+          for (const bound2 of boundRows) {
             try {
-              const norm = JSON.parse(bound.value);
-              if (!norm || norm.targetKind !== "audit" || norm.targetId !== bound.event_id || !Number.isFinite(bound.at_ms) || !Number.isFinite(norm.originalAtMs) || !Number.isFinite(norm.originalRowAtMs) || !Number.isFinite(norm.firstNormalizedAtMs)) {
+              const norm = JSON.parse(bound2.value);
+              if (!norm || norm.targetKind !== "audit" || norm.targetId !== bound2.event_id || !Number.isFinite(bound2.at_ms) || !Number.isFinite(norm.originalAtMs) || !Number.isFinite(norm.originalRowAtMs) || !Number.isFinite(norm.firstNormalizedAtMs)) {
                 throw new Error("Malformed audit bound");
               }
-              auditBounds.set(bound.event_id, { at_ms: bound.at_ms, norm });
+              auditBounds.set(bound2.event_id, { at_ms: bound2.at_ms, norm });
             } catch {
-              invalidAuditBounds.push(bound.event_id);
+              invalidAuditBounds.push(bound2.event_id);
             }
           }
           const auditRows = store5.db.prepare(
@@ -188923,9 +189155,9 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         }
         return { path: null };
       }
-      const bound = (dir ? pickSessionBoundFile(dir, filePat, windowMs, sessionFloor, workspaceHint) : null) || (hasDateTemplateSegment(src.path) ? pickSessionBoundFileAcrossDateWindow(src.path, input, filePat, windowMs, sessionFloor, workspaceHint) : null);
-      if (bound && !isTranscriptClaimedByOther(claimKeyForPath(bound), owner)) {
-        return { path: bound, outcome: { attribution: "legacy", ownerConfirmed: false } };
+      const bound2 = (dir ? pickSessionBoundFile(dir, filePat, windowMs, sessionFloor, workspaceHint) : null) || (hasDateTemplateSegment(src.path) ? pickSessionBoundFileAcrossDateWindow(src.path, input, filePat, windowMs, sessionFloor, workspaceHint) : null);
+      if (bound2 && !isTranscriptClaimedByOther(claimKeyForPath(bound2), owner)) {
+        return { path: bound2, outcome: { attribution: "legacy", ownerConfirmed: false } };
       }
       const wsFiltered = wsKey ? unclaimed.filter((p) => {
         const meta2 = readCandidateSessionMeta(p);
@@ -214338,6 +214570,11 @@ ${marker2}`,
             }
           }
           const trigger = await triggerMeshQueue2(components, meshId2);
+          if (args?.launchedSession) {
+            const { peekLaunchedSessionClaimBlock: peekLaunchedSessionClaimBlock2 } = await Promise.resolve().then(() => (init_mesh_quota_claim_notice(), mesh_quota_claim_notice_exports));
+            const claimBlocked = peekLaunchedSessionClaimBlock2(components, meshId2, args.launchedSession);
+            if (claimBlocked) return { success: true, trigger: { ...trigger, claimBlocked } };
+          }
           return { success: true, trigger };
         } catch (e) {
           if (isDaemonComponentsNotReady(e)) return componentsNotReadyResult(e);
@@ -218000,8 +218237,8 @@ ${lines.join("\n")}
       const gate = assistantToolGate(ASSISTANT_VERB2.watch, args);
       if (gate) return gate;
       const recipient = readAssistantSessionId(args);
-      const bound = getAssistantRegistry().reload()?.sessionId;
-      if (!recipient || recipient !== bound) return { success: false, code: "assistant_session_required" };
+      const bound2 = getAssistantRegistry().reload()?.sessionId;
+      if (!recipient || recipient !== bound2) return { success: false, code: "assistant_session_required" };
       const ports = await projectPortsFor(ctx);
       await ports.refreshMemberMeshes?.();
       const project2 = resolveAssistantProject(args.project, ports.listMeshes(), ports.aliases());
@@ -227417,8 +227654,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         if (!record8) return receipt({ evidence: { kind: "host_session_absent", sessionId: request2.sessionId, hostBootId, observedAt: Date.now() } });
         const meta2 = record8.meta ?? {};
         const active = meta2.meshActiveAssignment;
-        const bound = typeof active?.taskId === "string" && !!active.taskId;
-        if (meta2.meshNodeFor !== request2.meshId || meta2.assistant === true || meta2.meshCoordinatorFor || (bound ? active.attemptId !== request2.attemptId : meta2.launchedByCoordinator !== true)) {
+        const bound2 = typeof active?.taskId === "string" && !!active.taskId;
+        if (meta2.meshNodeFor !== request2.meshId || meta2.assistant === true || meta2.meshCoordinatorFor || (bound2 ? active.attemptId !== request2.attemptId : meta2.launchedByCoordinator !== true)) {
           return pending("foreign_or_unbound_writer");
         }
         if (record8.lifecycle === "stopped") return receipt({ evidence: { kind: "host_session_absent", sessionId: request2.sessionId, hostBootId, observedAt: Date.now() } });
@@ -227428,10 +227665,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           hostBootId,
           runtimeKey: record8.runtimeKey,
           startedAt: record8.startedAt,
-          taskId: bound ? String(active.taskId) : null,
-          attemptId: bound ? active.attemptId ?? null : null,
-          generation: bound ? active.generation ?? null : null,
-          dispatchNonce: bound ? active.dispatchNonce ?? null : null
+          taskId: bound2 ? String(active.taskId) : null,
+          attemptId: bound2 ? active.attemptId ?? null : null,
+          generation: bound2 ? active.generation ?? null : null,
+          dispatchNonce: bound2 ? active.dispatchNonce ?? null : null
         });
         if (stopped?.lifecycle !== "stopped" && stopped?.lifecycle !== "stopping") return pending("force_stop_unconfirmed");
         return receipt({});
@@ -232025,14 +232262,14 @@ ${text11}` : text11;
           await pending;
         }
       }
-      watch(revisions, bound) {
+      watch(revisions, bound2) {
         this.clearWatches();
         for (const [p, revision] of revisions) {
           if (revision === "missing") continue;
           try {
-            const watched2 = bound ? path139.dirname(p) : p;
+            const watched2 = bound2 ? path139.dirname(p) : p;
             const watcher = fs143.watch(watched2, { persistent: false }, (_event, name) => {
-              if (!bound || !name || String(name) === path139.basename(p)) {
+              if (!bound2 || !name || String(name) === path139.basename(p)) {
                 this.sourceEpoch++;
                 this.markBackgroundPending();
                 this.request();
@@ -239289,8 +239526,8 @@ ${buttons.join("\n")}`;
         if (this.lastLiveSampleAt < 0) {
           return { active: false, lastLiveAt: null, expiresAt: null, remainingMs: 0 };
         }
-        const bound = this.opts.leaseBoundMs ?? BUSY_LEASE_BOUND_MS;
-        const expiresAt = this.lastLiveSampleAt + bound;
+        const bound2 = this.opts.leaseBoundMs ?? BUSY_LEASE_BOUND_MS;
+        const expiresAt = this.lastLiveSampleAt + bound2;
         const remainingMs = Math.max(0, expiresAt - now);
         return { active: remainingMs > 0, lastLiveAt: this.lastLiveSampleAt, expiresAt, remainingMs };
       }
@@ -255966,6 +256203,17 @@ function findNodeSession(nodes, nodeId, sessionId) {
 }
 function buildQueueTriggerGuidance(queueTrigger) {
   if (!queueTrigger || queueTrigger.claimed === true) return void 0;
+  const claimBlocked = queueTrigger.claimBlocked && typeof queueTrigger.claimBlocked === "object" ? queueTrigger.claimBlocked : void 0;
+  if (claimBlocked) {
+    const pct = (v) => typeof v === "number" ? `${v.toFixed(1)}%` : "?";
+    const headroom = Array.isArray(claimBlocked.headroomProviders) ? claimBlocked.headroomProviders.filter((p) => typeof p === "string") : [];
+    return {
+      queueClaimed: false,
+      queueDispatchState: "claim_blocked_quota",
+      claimBlocked,
+      nextAction: `The launched ${String(claimBlocked.provider)} session cannot claim ${Array.isArray(claimBlocked.taskIds) ? claimBlocked.taskIds.join(", ") : "the pending task"}: ${pct(claimBlocked.remainingPercent)} ${String(claimBlocked.window)} quota left vs the ${pct(claimBlocked.thresholdPercent)} machine reserve. Do NOT report the task as started. ` + (headroom.length ? `Providers with headroom: ${headroom.join(", ")} \u2014 auto-launch moves an unpinned task to one of them; wait for the claim (mesh_view_queue shows the assignment).` : "No other eligible provider has headroom: the task waits for the reset, and the owner is asked after 10 min.")
+    };
+  }
   if (queueTrigger.success !== false && queueTrigger.pendingBefore === 0 && queueTrigger.pendingAfter === 0 && queueTrigger.assignedAfter === 0 && queueTrigger.autoLaunchPending !== true) {
     return void 0;
   }
@@ -256654,9 +256902,9 @@ async function buildMissionInactiveWarning(ctx, missionId) {
     missionInactiveHint: hint
   };
 }
-async function triggerMeshQueueAndReport(ctx) {
+async function triggerMeshQueueAndReport(ctx, launchedSession) {
   try {
-    const raw = await ctx.transport.command("trigger_mesh_queue", { meshId: ctx.mesh.id });
+    const raw = await ctx.transport.command("trigger_mesh_queue", { meshId: ctx.mesh.id, ...launchedSession ? { launchedSession } : {} });
     const payload = unwrapCommandPayload(raw);
     const trigger = payload?.trigger && typeof payload.trigger === "object" ? payload.trigger : payload;
     return trigger && typeof trigger === "object" ? trigger : { success: true };
@@ -265347,10 +265595,18 @@ async function meshLaunchSessionImpl(ctx, args, audit) {
     return JSON.stringify(await recordRecoverableLaunchFailure(ctx, node, resolvedProviderType, launchError), null, 2);
   }
   const providerSessionId = await recordLaunchedSession(ctx, args.node_id, resolvedProviderType, launchPayload);
-  const queueTrigger = await triggerMeshQueueAndReport(ctx);
+  const launchedSessionId = [launchPayload?.sessionId, launchPayload?.id, launchPayload?.runtimeSessionId].find((v) => typeof v === "string" && !!v.trim());
+  const queueTrigger = await triggerMeshQueueAndReport(ctx, {
+    nodeId: args.node_id,
+    providerType: resolvedProviderType,
+    ...launchedSessionId ? { sessionId: launchedSessionId } : {},
+    ...profile?.model ? { model: profile.model } : {}
+  });
   return JSON.stringify({
     ...launchPayload,
     resolvedProviderType,
+    // Top-level so a coordinator reading only the launch result cannot miss it.
+    ...queueTrigger?.claimBlocked ? { claimBlocked: queueTrigger.claimBlocked } : {},
     ...providerSessionId ? { providerSessionId } : {},
     ...explicitTypeQuotaWarning ?? {},
     queueTrigger,

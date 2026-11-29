@@ -2,6 +2,7 @@ import { currentStageReviewScope, validateStageReviewRetainedGrants } from './st
 import { reuseIdleTaskSession } from './mesh-session-reuse.js';
 import { realpathSync } from 'node:fs';
 import { noteReviewRefusal } from './stage-independence.js';
+import { noteQuotaClaimReroute } from './mesh-quota-claim-notice.js';
 import { preferEligible, pendingLaunchReservation, reviewRoutingRefusal, CAPACITY_OCCUPYING_STATUSES } from './mesh-task-routing-contract.js';
 import { getMachineId } from '../config/config.js';
 import { isForeignPhysicalScope, plannedPhysicalScope } from './mesh-physical-ownership.js';
@@ -670,6 +671,8 @@ export async function resolveAutoLaunchPlan(
     const slotChoice = decideAutoLaunchSlot(meshId, mesh, task, node, nodeId, isReadonly, resolved as typeof resolved & { providerType: string }, requestedModel, markSkip);
     if (!slotChoice) return null;
     const { effectiveProviderType } = slotChoice;
+    // QUOTA-CLAIM SILENT STALL (b): a task whose claim another provider's quota refused is moving to this one.
+    noteQuotaClaimReroute(meshId, task.id, effectiveProviderType, nodeId);
     const rawEffectiveModel = slotChoice.model;
     const demotionReason = slotChoice.demotionReason;
     // Resolve against the final slot, including quota-busy provider fallback.

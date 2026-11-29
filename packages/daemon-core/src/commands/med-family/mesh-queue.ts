@@ -313,6 +313,13 @@ export const meshQueueHandlers: Record<string, MedFamilyHandler> = {
             }
 
             const trigger = await triggerMeshQueue(components, meshId);
+            // QUOTA-CLAIM SILENT STALL (c): mesh_launch_session names the session it just launched; when that
+            // session's provider is under the quota reserve its claim will be refused, and the result says so.
+            if (args?.launchedSession) {
+                const { peekLaunchedSessionClaimBlock } = await import('../../mesh/mesh-quota-claim-notice.js');
+                const claimBlocked = peekLaunchedSessionClaimBlock(components, meshId, args.launchedSession);
+                if (claimBlocked) return { success: true, trigger: { ...trigger, claimBlocked } };
+            }
             return { success: true, trigger };
         } catch (e: any) {
             if (isDaemonComponentsNotReady(e)) return componentsNotReadyResult(e);

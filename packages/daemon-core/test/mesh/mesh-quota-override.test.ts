@@ -315,7 +315,9 @@ describe('stuck assigned worker on an approval modal the daemon cannot read', ()
         expect(notifyStuckAssignedWorkers(components(unreadable), MESH_ID, t0)).toBe(0);
         expect(notifyStuckAssignedWorkers(components(unreadable), MESH_ID, t0 + UNREADABLE_APPROVAL_NOTICE_AFTER_MS)).toBe(1);
         expect(notifyStuckAssignedWorkers(components(unreadable), MESH_ID, t0 + 5 * MIN)).toBe(0);
-        const [event] = drainPendingMeshCoordinatorEvents(MESH_ID, 'test-machine') as any[];
+        // Other notices of this file (e.g. an immediate quota-claim refusal notice) may share the queue.
+        const event = (drainPendingMeshCoordinatorEvents(MESH_ID, 'test-machine') as any[])
+            .find(e => e.metadataEvent?.source === 'mesh_worker_approval_unreadable');
         expect(event.coordinatorMessage).toContain('sess-grok');
         expect(event.coordinatorMessage).toContain('mesh_cleanup_sessions');
         expect(event.metadataEvent).toMatchObject({ source: 'mesh_worker_approval_unreadable', taskId: 'c883' });

@@ -6,6 +6,7 @@ import { quotaFactsContextForLiveRouting } from './mesh-quota-sources.js';
 import { clearQuotaClaimBlockState, logQuotaClaimBlockTransition, type QuotaClaimDrainTrace } from './mesh-queue-observability.js';
 import { getQueue } from './mesh-work-queue.js';
 import { isLocalAutoLaunchNode } from './mesh-candidacy-predicates.js';
+import { forgetQuotaClaimNotices, notifyQuotaClaimRefused } from './mesh-quota-claim-notice.js';
 
 /**
  * PIN OVERRIDE: when a pending task is explicitly pinned to this provider via
@@ -111,9 +112,13 @@ export function evaluateQuotaClaimGateForAssignment(args: {
         }
         logQuotaClaimBlockTransition(meshId, observation, 'blocked');
         quotaClaimTrace?.blocked.push(observation);
+        // QUOTA-CLAIM SILENT STALL: the refusal itself is the coordinator-visible event — once per
+        // (task, provider, block reason), immediately, not after the 3-min hold pager.
+        try { notifyQuotaClaimRefused({ meshId, nodeId, sessionId, providerType, block: quotaClaimBlock, node, mesh, providerLoader, trigger }); } catch { /* best-effort */ }
         return true;
     }
     clearQuotaClaimBlockState(meshId, nodeId, sessionId, providerType);
+    forgetQuotaClaimNotices(meshId, providerType);
     forgetPinCrossings(meshId, nodeId, sessionId, providerType);
     if (quotaClaimTrace) quotaClaimTrace.clear += 1;
     return false;

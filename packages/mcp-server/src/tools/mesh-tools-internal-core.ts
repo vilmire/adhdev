@@ -162,6 +162,25 @@ export function findNodeSession(nodes: any[], nodeId?: string | null, sessionId?
 
 export function buildQueueTriggerGuidance(queueTrigger: Record<string, unknown> | undefined): Record<string, unknown> | undefined {
     if (!queueTrigger || queueTrigger.claimed === true) return undefined;
+    // QUOTA-CLAIM SILENT STALL: the launched session's provider is under the quota reserve (or at its own
+    // limit), so the daemon will refuse its claim. Never let this read as "the reviewer/worker started".
+    const claimBlocked = queueTrigger.claimBlocked && typeof queueTrigger.claimBlocked === 'object'
+        ? queueTrigger.claimBlocked as Record<string, unknown> : undefined;
+    if (claimBlocked) {
+        const pct = (v: unknown) => (typeof v === 'number' ? `${v.toFixed(1)}%` : '?');
+        const headroom = Array.isArray(claimBlocked.headroomProviders) ? claimBlocked.headroomProviders.filter(p => typeof p === 'string') as string[] : [];
+        return {
+            queueClaimed: false,
+            queueDispatchState: 'claim_blocked_quota',
+            claimBlocked,
+            nextAction: `The launched ${String(claimBlocked.provider)} session cannot claim ${Array.isArray(claimBlocked.taskIds) ? claimBlocked.taskIds.join(', ') : 'the pending task'}: `
+                + `${pct(claimBlocked.remainingPercent)} ${String(claimBlocked.window)} quota left vs the ${pct(claimBlocked.thresholdPercent)} machine reserve. `
+                + 'Do NOT report the task as started. '
+                + (headroom.length
+                    ? `Providers with headroom: ${headroom.join(', ')} — auto-launch moves an unpinned task to one of them; wait for the claim (mesh_view_queue shows the assignment).`
+                    : 'No other eligible provider has headroom: the task waits for the reset, and the owner is asked after 10 min.'),
+        };
+    }
     // Nothing was queued before or after this trigger (e.g. the opportunistic drain a
     // mesh_launch_session runs): there is no task to describe, so emit no guidance rather
     // than the "The task is queued but…" fallback, which reads as if work were stranded.

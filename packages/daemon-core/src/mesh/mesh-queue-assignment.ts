@@ -634,6 +634,9 @@ export function tryAssignQueueTask(
     }
     const quotaOverrideOnly = { on: false };
     if (evaluateQuotaClaimGateForAssignment({ meshId, nodeId, sessionId, providerType, model: gateModel, trigger, node, mesh, providerLoader: components.providerLoader, quotaClaimTrace, quotaOverrideOnly })) {
+        // QUOTA-CLAIM SILENT STALL: a session its provider's quota keeps from claiming is not "about to
+        // claim" — release the auto-launch spawn gate so a provider with headroom can be launched.
+        noteSessionClaimRefusal(meshId, sessionId, { reason: 'quota_reserve' });
         return false;
     }
     if (isClaimGatedByWorktreeBootstrap(components, meshId, nodeId, sessionId, node)) return false;

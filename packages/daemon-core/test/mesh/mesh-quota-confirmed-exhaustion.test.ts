@@ -34,6 +34,7 @@ import { evaluateProviderQuotaGate } from '../../src/mesh/mesh-quota-routing.js'
 import { evaluateQuotaClaimGateForAssignment } from '../../src/mesh/mesh-queue-claim-gate.js'
 import { quotaBlockOverridable, quotaBlockPinOverridable } from '../../src/mesh/mesh-quota-override.js'
 import { resetPinCrossingForTests } from '../../src/mesh/mesh-quota-pin-crossing.js'
+import { __resetQuotaClaimNoticesForTests } from '../../src/mesh/mesh-quota-claim-notice.js'
 import { CLI_RATE_LIMIT_UNKNOWN_RESET_HARD_MS, preserveCliRateLimitEvidence, withCliRateLimitEvidence } from '../../src/quota/exhaustion-hold.js'
 import { classifyOwnQuotaFailureOnlyReply, parseClaudeUsageLimitBanner } from '../../src/providers/spec/provider-output-attribution.js'
 import { clearQuotaCache, readQuotaCache, recordCliRateLimitEvidence } from '../../src/quota/refresh.js'
@@ -51,7 +52,7 @@ const quota = (over: Record<string, any> = {}) => ({
   updatedAt: NOW - MIN, error: null, ...over,
 })
 
-afterEach(() => { notifySpy.mockClear(); resetPinCrossingForTests() })
+afterEach(() => { notifySpy.mockClear(); resetPinCrossingForTests(); __resetQuotaClaimNoticesForTests() })
 
 describe('confirmed exhaustion: elapsed reset time alone never unblocks', () => {
   const exhausted = (over: Record<string, any> = {}) => quota({
@@ -224,7 +225,13 @@ describe('provider pin vs the reserve line (owner decision A) and confirmed exha
     expect(run(cli)).toBe(true)
     const windowExhausted = codex({ weekly: { usedPercent: 100, windowMinutes: 10080, resetsAt: Date.now() + HOUR } })
     expect(run(windowExhausted, 's2')).toBe(true) // remaining 0 < hard-limit cut: not pin-overridable
-    expect(notifySpy).not.toHaveBeenCalled()
+    const events = notifySpy.mock.calls.map((c: any) => c[0]?.event)
+    expect(events).not.toContain('mesh:quota_reserve_crossed')
+    // QUOTA-CLAIM SILENT STALL: the refused pinned claim is told to the coordinator at once — one notice
+    // per distinct block (CLI exhaustion evidence, then the weekly window at its hard limit).
+    expect(events.filter((e: string) => e === 'mesh:quota_claim_blocked')).toHaveLength(2)
+    expect(run(windowExhausted, 's3')).toBe(true)
+    expect(notifySpy.mock.calls.filter((c: any) => c[0]?.event === 'mesh:quota_claim_blocked')).toHaveLength(2)
   })
 })
 

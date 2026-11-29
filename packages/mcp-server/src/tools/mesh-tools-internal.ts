@@ -472,6 +472,9 @@ export async function buildMissionInactiveWarning(
 
 export async function triggerMeshQueueAndReport(
     ctx: MeshContext,
+    // mesh_launch_session: the session it just launched, so the daemon can say up front when that
+    // session's provider quota will refuse its claim (trigger.claimBlocked).
+    launchedSession?: { nodeId: string; sessionId?: string; providerType: string; model?: string },
 ): Promise<Record<string, unknown> | undefined> {
     try {
         // trigger_mesh_queue is a coordinator-only operation: triggerMeshQueue
@@ -482,7 +485,7 @@ export async function triggerMeshQueueAndReport(
         // getMeshForCommand → null ('Mesh not found'), because only the
         // coordinator daemon hosts the mesh. Always run it on the coordinator's
         // local IPC, regardless of which node prompted the trigger.
-        const raw = await ctx.transport.command('trigger_mesh_queue', { meshId: ctx.mesh.id });
+        const raw = await ctx.transport.command('trigger_mesh_queue', { meshId: ctx.mesh.id, ...(launchedSession ? { launchedSession } : {}) });
         const payload = unwrapCommandPayload(raw);
         const trigger = payload?.trigger && typeof payload.trigger === 'object' ? payload.trigger : payload;
         return trigger && typeof trigger === 'object' ? trigger : { success: true };

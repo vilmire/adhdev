@@ -59,6 +59,9 @@ export type MeshClaimRefusalReason =
     | 'difficulty_floor_unmet'
     /** The (daemon, provider) or per-slot maxParallel cap is already consumed. */
     | 'parallel_cap_reached'
+    /** The claiming session's provider is under the machine quota reserve (or at its own limit) and no
+     *  pin/owner override applies — recorded by tryAssignQueueTask before the store claim runs. */
+    | 'quota_reserve'
     /** A write task cannot claim a node that already holds an active assignment.
      *  NOTE: a STALE `assigned` row (a stranded task that never reached a terminal state)
      *  pins a node here indefinitely and silently blocks every later claim. The bounded
@@ -253,7 +256,12 @@ interface RecentSessionClaimRefusal {
 /**
  * Refusal reasons under which a live idle session must NOT suppress an auto-launch.
  *
- * `parallel_cap_reached` is the only member on purpose. It is reached only after every
+ * `quota_reserve` (QUOTA-CLAIM SILENT STALL, 2026-11-30) has the same shape: the quota claim gate
+ * refuses the session's PROVIDER as a whole, before any candidate is looked at, so it cannot claim any
+ * task a pin or owner override does not carry past the gate. The launch path applies the same quota
+ * gate in its provider loop, so releasing never re-launches the gated provider itself.
+ *
+ * `parallel_cap_reached` is reached only after every
  * earlier per-candidate gate (tags, dependencies, target pin, difficulty …) passed for the
  * deepest candidate, and it applies to the session's provider/slot as a whole, so the session
  * cannot claim ANY pending task until an assignment of that provider ends — independent of
@@ -261,7 +269,7 @@ interface RecentSessionClaimRefusal {
  * mirror (provider tags, difficulty floor) or describe the task/node rather than the session
  * (a dirty node or an owned-paths conflict would refuse a freshly launched session too).
  */
-export const SPAWN_GATE_RELEASING_CLAIM_REFUSALS: ReadonlySet<MeshClaimRefusalReason> = new Set(['parallel_cap_reached']);
+export const SPAWN_GATE_RELEASING_CLAIM_REFUSALS: ReadonlySet<MeshClaimRefusalReason> = new Set(['parallel_cap_reached', 'quota_reserve']);
 
 /**
  * How long a recorded refusal is trusted. The idle drain re-runs the claim every ~4s, so a
