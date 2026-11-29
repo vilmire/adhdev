@@ -156,3 +156,47 @@ test('the RC2 publisher directly depends on authenticated proof before receiving
   assert.match(publisher, /needs: native-proof[\s\S]*needs\.native-proof\.result == 'success'[\s\S]*id-token: write/);
   assert.match(publisher, /verify-preview-native\.mjs static[\s\S]*npm ci --include=optional/);
 });
+
+test('ineligible rows require the same Node, ABI and CPU flag evidence as passing rows', () => {
+  for (const [key, value] of [
+    ['node', 'v22.23.0'], ['abi', '137'], ['flagsLineCount', 0],
+    ['flagsLineCount', '2'], ['flagsLineCount', undefined],
+    ['cohortSha256', 'bad'], ['runId', '9999'], ['ossSha', rootSha],
+  ]) {
+    const data = evidence();
+    data.receipts[0][key] = value;
+    assert.throws(() => verifyRows(data), /native_proof_receipt_mismatch/, key);
+  }
+  assert.doesNotThrow(() => verifyRows(evidence()));
+});
+
+test('hosted job labels must be the exact singleton from GitHub job metadata', () => {
+  for (const labels of [
+    ['self-hosted', runners[0]], [runners[0], 'self-hosted'], [runners[0], 'x64'],
+    [runners[0], runners[0]], [runners[1]], [], runners[0],
+  ]) {
+    const data = evidence();
+    data.jobs[0].labels = labels;
+    assert.throws(() => verifyRows(data), /native_proof_job_not_verified/, JSON.stringify(labels));
+  }
+  assert.doesNotThrow(() => verifyRows(evidence()));
+});
+
+test('gate key uses the shared override and fallback without accepting a foreign signature', () => {
+  const keyName = 'ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY';
+  const previous = process.env[keyName];
+  try {
+    process.env[keyName] = env[keyName];
+    assert.doesNotThrow(() => approvedBinding({ ...env, [keyName]: '' }, ossSha));
+    assert.throws(() => approvedBinding({ ...env, [keyName]: 'invalid key' }, ossSha), /verify_key_invalid/);
+    delete process.env[keyName];
+    // The committed fallback is a valid RSA key; only the synthetic signer's
+    // signature should fail when neither override is present.
+    assert.throws(() => approvedBinding({ ...env, [keyName]: undefined }, ossSha), /signature_mismatch/);
+    assert.throws(() => approvedBinding({ ...env, [keyName]: ' ', GATE_ATTESTATION_SIGNATURE: '' }, ossSha), /untrusted_workflow_context/);
+    assert.doesNotThrow(() => approvedBinding(env, ossSha));
+  } finally {
+    if (previous === undefined) delete process.env[keyName];
+    else process.env[keyName] = previous;
+  }
+});

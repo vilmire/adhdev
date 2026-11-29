@@ -1,10 +1,10 @@
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeCiFindings } from '../packages/ghostty-vt-node/scripts/check-prebuilts.mjs';
-import { verifyApprovedCohortDigests } from './publish-preview-npm.mjs';
+import { resolveRootPreviewGateVerifyPublicKeyPem, verifyApprovedCohortDigests } from './publish-preview-npm.mjs';
 import { fetchRegistryVersionRecord } from './publish-stable-npm.mjs';
 
 export const runners = ['ubuntu-24.04', 'ubuntu-26.04'];
@@ -52,7 +52,7 @@ export function approvedBinding(env, checkoutSha) {
     || env.GITHUB_RUN_ATTEMPT !== '1' || !/^[1-9]\d*$/.test(runId ?? '')
     || !/^[1-9]\d*$/.test(gateRunId ?? '') || env.PREVIEW_VERSION !== version
     || !['all', 'daemon-core', 'standalone'].includes(env.NPM_PACKAGE)
-    || !env.GATE_ATTESTATION_SIGNATURE?.trim() || !env.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY?.trim()) {
+    || !env.GATE_ATTESTATION_SIGNATURE?.trim()) {
     throw new Error('native_proof_untrusted_workflow_context');
   }
   const manifest = JSON.parse(env.APPROVED_COHORT_JSON);
@@ -63,7 +63,7 @@ export function approvedBinding(env, checkoutSha) {
     npmPackage: env.NPM_PACKAGE,
     expectedGateRunId: gateRunId,
     gateAttestationSignature: env.GATE_ATTESTATION_SIGNATURE,
-    gateVerifyPublicKeyPem: env.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY,
+    gateVerifyPublicKeyPem: resolveRootPreviewGateVerifyPublicKeyPem(env.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY),
     verifyGateRun: true,
   });
   const artifacts = manifest.artifacts;
@@ -160,7 +160,9 @@ export function verifyRows({ binding, jobs, artifacts, readReceipt }) {
     if (matchingJobs.length !== 1 || !Number.isSafeInteger(job.id) || job.id <= 0 || jobIds.has(job.id)
       || job.status !== 'completed' || job.conclusion !== 'success'
       || job.head_sha !== binding.ossSha || String(job.run_id) !== binding.runId || job.run_attempt !== binding.attempt
-      || !job.labels?.includes(runner) || job.runner_group_name !== 'GitHub Actions'
+      || !Array.isArray(job.labels) || job.labels.includes('self-hosted')
+      || job.labels.length !== 1 || job.labels[0] !== runner
+      || job.runner_group_name !== 'GitHub Actions'
       || !job.runner_name?.startsWith('GitHub Actions ')
       || ![probeStep, uploadStep].every(name => job.steps?.filter(step => step.name === name && step.conclusion === 'success').length === 1)) {
       throw new Error(`native_proof_job_not_verified: ${runner}`);
@@ -178,11 +180,12 @@ export function verifyRows({ binding, jobs, artifacts, readReceipt }) {
     const receipt = readReceipt(artifact);
     const expected = { schema: 'rc2-hosted-native-v1', ...binding, runner, runnerName: job.runner_name };
     if (!Object.keys(expected).every(key => JSON.stringify(receipt?.[key]) === JSON.stringify(expected[key]))
+      || receipt.node !== 'v22.22.0' || receipt.abi !== '127'
+      || !Number.isSafeInteger(receipt.flagsLineCount) || receipt.flagsLineCount <= 0
       || !['pass', 'ineligible'].includes(receipt.status)
       || (receipt.status === 'pass' && (receipt.eligibility !== 'eligible'
-        || receipt.fullGate !== true || receipt.archiveConsumer !== true || receipt.node !== 'v22.22.0'
-        || receipt.system !== 'Linux' || receipt.arch !== 'x86_64' || receipt.abi !== '127'
-        || !Number.isSafeInteger(receipt.flagsLineCount) || receipt.flagsLineCount <= 0 || receipt.avx512FlagCount !== 0))
+        || receipt.fullGate !== true || receipt.archiveConsumer !== true
+        || receipt.system !== 'Linux' || receipt.arch !== 'x86_64' || receipt.avx512FlagCount !== 0))
       || (receipt.status === 'ineligible' && (receipt.eligibility !== 'ineligible'
         || receipt.fullGate !== false || receipt.archiveConsumer !== false
         || (receipt.system === 'Linux' && receipt.arch === 'x86_64'
