@@ -42,6 +42,87 @@ export function findInjectionClosedQueueAttempt(turns: Pick<TurnStore, 'findLate
     return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
 }
 
+export type TaskDeliveryEvidence = 'consumed' | 'delivered' | 'stopped' | 'never_dispatched' | 'unknown';
+
+function attemptShowsDelivery(attempt: TurnAttempt, instruction?: Pick<MeshWorkQueueEntry, 'message'>): boolean {
+    if (instruction && attempt.terminal?.reason === 'operator_cancel') return true;
+    if (attempt.consumedAt !== null) return true;
+    if (instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === 'completed')) return true;
+    if (attempt.deliveredAt !== null) return true;
+    return false;
+}
+
+function classifyDeliveryEvidence(
+    attempts: TurnAttempt[],
+    instruction?: Pick<MeshWorkQueueEntry, 'message'>,
+): TaskDeliveryEvidence {
+    if (instruction && attempts.some(attempt => attempt.terminal?.reason === 'operator_cancel')) return 'stopped';
+    if (attempts.some(attempt => attempt.consumedAt !== null || (instruction && (
+        attempt.prevGeneration?.consumed || attempt.terminal?.outcome === 'completed'
+    )))) return 'consumed';
+    if (attempts.some(attempt => attempt.deliveredAt !== null)) return 'delivered';
+    return 'never_dispatched';
+}
+
+/**
+ * Bound attempts to the CURRENT instruction when a durable rewrite boundary exists.
+ *
+ * `instructionUpdatedAt` is authoritative. A revisionHistory entry whose
+ * `before.message` differs from the current message is only a *candidate*
+ * boundary — metadata-only revisions also snapshot `before.message`, so after a
+ * pre-upgrade requeue rewrites A→B (message + requeuedAt only, history preserved)
+ * an older metadata rev of A falsely looks like the A→B edit time and would
+ * attribute A's delivery to B. When there is no explicit `instructionUpdatedAt`
+ * and `requeuedAt` is newer than that inferred history stamp, ignore the
+ * inference and fall through to the requeue ambiguity check.
+ */
+export function resolveTaskDeliveryEvidence(
+    meshId: string,
+    taskId: string,
+    instruction?: Pick<MeshWorkQueueEntry, 'instructionUpdatedAt' | 'message' | 'revisionHistory' | 'requeuedAt'>,
+): TaskDeliveryEvidence {
+    const lastEdit = instruction?.revisionHistory?.reduce<string | undefined>(
+        (at, rev) => rev.before.message !== instruction.message ? rev.at : at, undefined,
+    );
+    const inferredHistoryBoundary = lastEdit ? (Date.parse(lastEdit) || 0) : 0;
+    const explicitBoundary = instruction?.instructionUpdatedAt ?? 0;
+    const requeuedAt = instruction?.requeuedAt ? (Date.parse(instruction.requeuedAt) || 0) : 0;
+    // Prefer an explicit stamp. An inferred history stamp that is older than a
+    // later requeue is not proof the requeue kept the same instruction.
+    const stampedBoundary = explicitBoundary > 0
+        ? explicitBoundary
+        : (inferredHistoryBoundary > 0 && !(requeuedAt > inferredHistoryBoundary)
+            ? inferredHistoryBoundary
+            : 0);
+    try {
+        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId, taskId);
+        if (stampedBoundary > 0) {
+            return classifyDeliveryEvidence(
+                attempts.filter(attempt => attempt.acceptedAt >= stampedBoundary),
+                instruction,
+            );
+        }
+        if (instruction && requeuedAt > 0) {
+            const priorDelivery = attempts.some(
+                attempt => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction),
+            );
+            if (priorDelivery) {
+                const afterRequeue = attempts.filter(attempt => attempt.acceptedAt >= requeuedAt);
+                if (afterRequeue.some(attempt => attemptShowsDelivery(attempt, instruction))) {
+                    return classifyDeliveryEvidence(afterRequeue, instruction);
+                }
+                // Legacy rewrite (or indistinguishable re-target): do not treat prior
+                // delivery as evidence for the current instruction, and do not claim
+                // never_dispatched either — that would license resend/auto-unpin.
+                return 'unknown';
+            }
+        }
+        return classifyDeliveryEvidence(attempts, instruction);
+    } catch {
+        return 'unknown';
+    }
+}
+
 export type QueueAttemptRetirementRefusal = 'attempt_open' | 'no_ledger' | 'not_owner' | 'cancel_not_applied';
 
 export type QueueAttemptRetirement =

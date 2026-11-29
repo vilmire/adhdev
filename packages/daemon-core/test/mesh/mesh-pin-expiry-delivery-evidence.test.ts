@@ -44,6 +44,8 @@ vi.mock('../../src/config/mesh-config.js', () => ({
 
 import { notifyCoordinatorOfActionableSkip } from '../../src/mesh/mesh-skip-notify.js'
 import { __clearMeshQueueForTests, __resetMeshRuntimeStoreForTests, enqueueTask } from '../../src/mesh/mesh-work-queue.js'
+import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js'
+import { buildParkingRecord, PARKED_SKIP_REASON, PARK_REASON_PIN_EXPIRED } from '../../src/mesh/mesh-task-parking.js'
 import { seedMeshAttempt } from '../helpers/turn-attempt-seed.js'
 import { drainPendingMeshCoordinatorEvents } from '../helpers/pending-notices.js'
 
@@ -60,8 +62,8 @@ function cleanup(meshId: string) {
 }
 
 /** The coordinatorMessage the pin-expiry skip would surface for `taskId`. */
-function notifiedMessage(meshId: string, taskId: string): string {
-  notifyCoordinatorOfActionableSkip(meshId, taskId, 'target_session_pin_expired', NODE_ID)
+function notifiedMessage(meshId: string, taskId: string, reason = 'target_session_pin_expired'): string {
+  notifyCoordinatorOfActionableSkip(meshId, taskId, reason, NODE_ID)
   const events = drainPendingMeshCoordinatorEvents(meshId, COORDINATOR_DAEMON_ID) as any[]
   const hit = (events || []).find(e => (e?.metadataEvent?.taskId ?? e?.taskId) === taskId)
   return String(hit?.coordinatorMessage ?? '')
@@ -192,6 +194,36 @@ describe('DISPATCH-ACK-EVIDENCE — pin-expiry guidance must not claim a delta w
       expect(msg).toMatch(/later provider-status refresh.*can clear it/i)
       expect(msg).not.toMatch(/will NOT clear on its own/i)
       expect(msg).toMatch(/quota-gated candidates use a separate, self-resolving reason/i)
+    } finally {
+      cleanup(meshId)
+    }
+  })
+})
+
+describe('parked pin notifications', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  it.each([
+    { bound: undefined, stage: undefined, timing: /auto-unpin after 20 minutes/i, evidence: /No delivery.*ever recorded/i },
+    { bound: '120000', stage: undefined, timing: /auto-unpin after 2 minutes/i, evidence: /No delivery.*ever recorded/i },
+    { bound: '0', stage: undefined, timing: /auto-unpin is disabled/i, evidence: /No delivery.*ever recorded/i },
+    { bound: undefined, stage: 'acked', timing: /Delivery evidence prevents auto-unpin/i, evidence: /Do NOT re-send.*mesh_queue_cancel/i },
+    { bound: undefined, stage: 'delivered', timing: /Delivery evidence prevents auto-unpin/i, evidence: /unconfirmed.*Check the session/i },
+  ] as const)('reports the effective timer ($bound) and delivery evidence ($stage)', ({ bound, stage, timing, evidence }) => {
+    vi.stubEnv('ADHDEV_PARK_AUTO_UNPIN_MS', bound)
+    const meshId = `mesh_park_evidence_${randomUUID().slice(0, 8)}`
+    try {
+      const task = enqueueTask(meshId, 'PARKED-DELTA', {
+        targetNodeId: NODE_ID, targetSessionId: SESSION_ID, taskMode: 'code_change', difficulty: 'medium',
+      })
+      task.parked = buildParkingRecord(task, PARK_REASON_PIN_EXPIRED)
+      MeshRuntimeStore.getInstance().updateQueueEntry(task)
+      if (stage) seedDelivery(meshId, task.id, stage)
+
+      const msg = notifiedMessage(meshId, task.id, PARKED_SKIP_REASON)
+      expect(msg).toMatch(timing)
+      expect(msg).not.toMatch(/no timer/i)
+      expect(msg).toMatch(evidence)
     } finally {
       cleanup(meshId)
     }

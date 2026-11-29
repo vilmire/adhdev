@@ -51,7 +51,8 @@ export type LightContinuationRefusal =
     | { code: 'owner_decision_required' }
     | { code: 'owner_authorization_required' }
     | { code: 'authenticated_host_required' }
-    | { code: 'active_writer_on_workspace' };
+    | { code: 'active_writer_on_workspace' }
+    | { code: 'integration_successor_terminal'; successorTaskId: string; successorStatus: 'failed' | 'cancelled' };
 
 export interface LightContinuationPlan {
     sourceTaskId: string;
@@ -70,6 +71,12 @@ function refuse(code: LightContinuationRefusal['code'], extra: Record<string, un
     const err = new Error(code) as Error & { refusal: LightContinuationRefusal };
     err.refusal = { code, ...extra } as LightContinuationRefusal;
     throw err;
+}
+
+function requireReusableSuccessor(successor: MeshWorkQueueEntry | undefined | null): void {
+    if (successor?.status === 'failed' || successor?.status === 'cancelled') {
+        refuse('integration_successor_terminal', { successorTaskId: successor.id, successorStatus: successor.status });
+    }
 }
 
 function requireOwnerAnswer(store: MeshRuntimeStore, source: MeshWorkQueueEntry, host: LightContinuationHostContext): void {
@@ -227,7 +234,8 @@ export async function continueLightSourceToIntegration(
     // Idempotent: an already-linked live successor is returned without minting another.
     if (candidate.integrationTaskId) {
         const existing = store.findQueueEntryById(req.meshId, candidate.integrationTaskId);
-        if (existing && existing.status !== 'cancelled' && existing.status !== 'failed') {
+        requireReusableSuccessor(existing);
+        if (existing) {
             const plan: LightContinuationPlan = {
                 sourceTaskId: before.id, successorTaskId: existing.id, lightWorkspaceId: ws.workspaceId,
                 lightWorkspacePath: ws.path, phase: 'integration', readiness: candidate.readiness,
@@ -237,6 +245,9 @@ export async function continueLightSourceToIntegration(
             return { plan, source: before, successor: existing };
         }
     }
+
+    const successorTaskId = `${before.id}:integration:1`;
+    requireReusableSuccessor(store.findQueueEntryById(req.meshId, successorTaskId));
 
     if (otherActiveWriter(store, req.meshId, before.id, ws.path)) refuse('active_writer_on_workspace');
     if (!before.ownedPaths?.paths?.length) refuse('workspace_unproven', { detail: 'owned_paths_required' });
@@ -250,7 +261,7 @@ export async function continueLightSourceToIntegration(
 
     const plan: LightContinuationPlan = {
         sourceTaskId: before.id,
-        successorTaskId: `${before.id}:integration:1`,
+        successorTaskId,
         lightWorkspaceId: ws.workspaceId,
         lightWorkspacePath: ws.path,
         phase: 'integration',
@@ -289,7 +300,8 @@ export async function continueLightSourceToIntegration(
         if (!cand) refuse('source_candidate_required');
         if (cand.integrationTaskId) {
             const existing = store.findQueueEntryById(req.meshId, cand.integrationTaskId);
-            if (existing && existing.status !== 'cancelled' && existing.status !== 'failed') {
+            requireReusableSuccessor(existing);
+            if (existing) {
                 return {
                     plan: { ...plan, successorTaskId: existing.id, idempotent: true, dryRun: false },
                     source: fresh, successor: existing,
@@ -299,8 +311,9 @@ export async function continueLightSourceToIntegration(
         if (otherActiveWriter(store, req.meshId, fresh.id, ws.path)) refuse('active_writer_on_workspace');
 
         const successorId = plan.successorTaskId;
-        if (store.findQueueEntryById(req.meshId, successorId)) {
-            const existing = store.findQueueEntryById(req.meshId, successorId)!;
+        const existing = store.findQueueEntryById(req.meshId, successorId);
+        requireReusableSuccessor(existing);
+        if (existing) {
             cand.integrationTaskId = existing.id;
             if (fresh.lightResult) fresh.lightResult = { ...fresh.lightResult, sourceCandidate: { ...cand } };
             store.updateQueueEntry(fresh);

@@ -1098,12 +1098,12 @@ async function autoLaunchUnderMaintenanceGate(components: DaemonComponents, mesh
             const reuse = task.reviewerWorkspace ? undefined : reuseIdleTaskSession(components, meshId, task, mesh.nodes ?? [], tryAssignQueueTask);
             if (reuse === 'claimed') { madeProgress = true; continue; }
             if (task.targetSessionId) {
-                // Owner targets are hard constraints, including legacy pins. An unavailable
-                // target parks for an explicit revision/requeue; no automatic unpin/retry.
+                // Park unavailable hard pins and notify on the first scan. Later scans
+                // apply the bounded auto-unpin policy for instructions without delivery evidence.
                 const deadTarget = resolveDeadTargetVerdict(components, meshId, mesh, task);
                 if (deadTarget.dead) {
-                    parkTaskTargetPin(meshId, task.id, { reason: `owner_hard_pin_unavailable:${deadTarget.reason}` });
-                    markAutoLaunch(meshId, task.id, { status: 'skipped', reason: 'owner_hard_pin_unavailable' });
+                    const parked = parkTaskTargetPin(meshId, task.id, { reason: `owner_hard_pin_unavailable:${deadTarget.reason}` });
+                    if (parked) markAutoLaunch(meshId, task.id, { status: 'skipped', reason: PARKED_SKIP_REASON });
                     continue;
                 }
                 // TARGET-PIN TTL → PARKING. The pin is NOT provably dead (a live session, or a

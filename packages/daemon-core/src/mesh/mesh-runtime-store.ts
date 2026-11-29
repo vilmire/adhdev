@@ -458,6 +458,11 @@ export class MeshRuntimeStore {
             entry.revision = (persisted?.revision ?? 0) + 1;
             const now = new Date().toISOString();
             entry.updatedAt = now;
+            if (persisted) {
+                entry.instructionUpdatedAt = persisted.message === entry.message
+                    ? persisted.instructionUpdatedAt
+                    : Date.parse(now);
+            }
             this.db.prepare(`
                 UPDATE mesh_queue SET
                     status = @status,

@@ -1,7 +1,7 @@
 import type { DaemonComponents } from '../boot/daemon-components.js';
 import { LOG } from '../logging/logger.js';
 import { getQueueEntryById } from './mesh-work-queue.js';
-import { MeshRuntimeStore } from './mesh-runtime-store.js';
+import { resolveTaskDeliveryEvidence, type TaskDeliveryEvidence } from './mesh-queue-attempt-guard.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue.js';
 import { meshNodeIdMatches, readText } from '@adhdev/mesh-shared';
 import { notifyMeshCoordinator, retractDispatchBlockedNotices } from './turn-ledger/deliver.js';
@@ -11,7 +11,9 @@ import { getMachineId } from '../config/config.js';
 import { SLOT_MODEL_ABSENT_SKIP_REASON } from './slot-model-enforcement.js';
 import { isLocalAutoLaunchNode, resolveSessionBusyVerdict } from './mesh-queue-assignment.js';
 import { AUTO_LAUNCH_LEDGER_DEDUP_MAX } from './mesh-queue-observability.js';
-import { PARKED_SKIP_REASON, PARKED_TASK_RETENTION_MS } from './mesh-task-parking.js';
+import {
+    PARKED_SKIP_REASON, PARKED_TASK_RETENTION_MS, parkedAgeMs, parkReasonIsAutoUnpinnable, resolveParkAutoUnpinMs,
+} from './mesh-task-parking.js';
 import { AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP, SPAWN_CAP_PARK_REASON } from './mesh-autolaunch-spawn-cap.js';
 import { AUTO_LAUNCH_DISPATCH_FAILURE_CAP, DISPATCH_FAILURE_CAP_PARK_REASON } from './mesh-autolaunch-dispatch-cap.js';
 import { isWithinForeignFreshnessWindow, FOREIGN_TIMESTAMP_FUTURE_SKEW_TOLERANCE_MS } from './mesh-autolaunch-integrity.js';
@@ -425,45 +427,6 @@ export function retractActionableSkipIfPreviouslyNotified(meshId: string, taskId
 }
 
 /**
- * DISPATCH-ACK-EVIDENCE: what the coordinator can actually PROVE about whether a task's
- * message reached its worker, read from the durable delivery records.
- *
- * The distinction this exists to make (see the false-positive it fixes in
- * {@link actionableSkipGuidance}):
- *
- *  - 'consumed'      — an attempt of the task reached `consumed` (the worker started the
- *                      turn). The worker demonstrably HAS the message.
- *  - 'delivered'     — an attempt reached `delivered`: the transport confirmed the handoff
- *                      to the provider/PTY boundary, but no turn start came back. The
- *                      message very likely arrived; we cannot prove the worker acted on it.
- *  - 'never_dispatched' — no attempt was ever delivered. Nothing was handed to a
- *                      transport, so the message certainly did not reach the session.
- *
- * Only 'never_dispatched' licenses telling the coordinator to re-send. Asserting that on
- * the other two produces the duplicate-injection hazard: re-sending a delta the worker is
- * already acting on runs the same instruction twice.
- */
-type TaskDeliveryEvidence = 'consumed' | 'delivered' | 'never_dispatched';
-
-function resolveTaskDeliveryEvidence(meshId: string, taskId: string): TaskDeliveryEvidence {
-    try {
-        // C-W8: read off the task's turn-ledger attempts (the retired
-        // the legacy session-delivery table rows carried the same two facts): consumed =
-        // the worker started the turn; delivered = the transport confirmed the
-        // handoff. Any attempt of the task counts — a reclaim does not un-deliver.
-        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId, taskId);
-        if (attempts.some((a) => a.consumedAt !== null)) return 'consumed';
-        if (attempts.some((a) => a.deliveredAt !== null)) return 'delivered';
-    } catch {
-        // Store unreadable — fall through to the conservative answer. 'delivered' (not
-        // 'never_dispatched') is the safe default: it withholds the re-send advice rather
-        // than inventing a "certainly not received" claim we have no evidence for.
-        return 'delivered';
-    }
-    return 'never_dispatched';
-}
-
-/**
  * SPAWN-CAP-TRANSPORT-AWARE: why a task's spawn budget ran out, as read from the task row.
  *
  *  - 'sessions_never_claimed' — real sessions were spawned and none claimed the task. The
@@ -572,19 +535,22 @@ function actionableSkipGuidance(
         };
     }
     if (reason === PARKED_SKIP_REASON) {
-        // PIN-PARKING. Unlike the cleared-pin reason below, there is no ambiguity to
-        // resolve about claimability: nothing will move this task until the
-        // coordinator does. The delivery evidence still matters though — it decides
-        // whether the right exit is "re-send it" or "the worker already has it, just
-        // cancel the park" — so the same three-way branch drives the recommendation.
-        const base = 'it was pinned to a specific session, that pin went stale, and the task is now PARKED — deliberately held for you rather than re-homed onto another session, because a delta written for one session\'s context becomes a context-free instruction anywhere else';
+        const base = 'it was pinned to a specific session, that pin went stale, and the task is now PARKED';
+        if (evidence === 'stopped') return {
+            summary: `${base}. The ledger records an explicit operator cancellation for this instruction`,
+            nextAction: 'Do NOT re-send it. Check the stop record and clear the parked row with mesh_queue_cancel.',
+        };
         if (evidence === 'consumed') return {
-            summary: `${base}. The delivery record shows the addressed session DID receive and start acting on this message, so the parked row is a bookkeeping remnant, not a lost delta`,
-            nextAction: 'Do NOT re-send it. Confirm with mesh_read_chat / mesh_read_terminal that the work is under way, then clear the park with mesh_queue_cancel (or requeue it only if you genuinely want it run again).',
+            summary: `${base}. The ledger shows this instruction was acted on, so the parked row is a bookkeeping remnant`,
+            nextAction: 'Do NOT re-send it. Confirm the work with mesh_read_chat / mesh_read_terminal, then clear the parked row with mesh_queue_cancel.',
         };
         if (evidence === 'delivered') return {
             summary: `${base}. The message WAS handed to that session's transport but no turn start was echoed, so whether it acted on it is unconfirmed`,
             nextAction: 'Check the session (mesh_read_chat / mesh_read_terminal) before acting. If it is already handling it, cancel the parked row; if not, mesh_queue_requeue with target_session_id=<live session> — and pass message=<rewritten instruction> if the situation moved on while it waited.',
+        };
+        if (evidence === 'unknown') return {
+            summary: `${base}. Delivery records could not be verified`,
+            nextAction: 'Check the session with mesh_read_chat / mesh_read_terminal before deciding whether to cancel or requeue.',
         };
         return {
             summary: `${base}. No delivery to that session was ever recorded, so the message did not reach it and the worker is still acting on its previous instructions`,
@@ -608,7 +574,7 @@ function actionableSkipGuidance(
             summary: 'it was pinned to a specific session and the pin TTL expired before the queue row was claimed — but the delivery record shows this session DID receive and start acting on the message (a turn was started for it), so the queue row lagging is a bookkeeping gap, not a lost delta',
             nextAction: 'Do NOT re-send it — the session already has this message and re-sending would run the same instruction twice. Check its current output (mesh_read_chat / mesh_read_terminal) to confirm the work is under way.',
         };
-        if (evidence === 'delivered') return {
+        if (evidence === 'delivered' || evidence === 'unknown') return {
             summary: 'it was pinned to a specific session and the pin TTL expired before the queue row was claimed; the message WAS handed to that session\'s transport, but the session never echoed a turn start, so whether it acted on it is unconfirmed',
             nextAction: 'Verify before re-sending: check the session with mesh_read_chat / mesh_read_terminal. Re-send only if its output shows no sign of this message — it may already be acting on it, and re-sending would duplicate the instruction.',
         };
@@ -685,9 +651,11 @@ export function notifyCoordinatorOfActionableSkip(meshId: string, taskId: string
     // DISPATCH-ACK-EVIDENCE: resolve what the delivery records actually witness for this task
     // so the pin-expiry guidance can distinguish "certainly not received" from "unknown".
     // Only read for the reason that branches on it — every other reason is unaffected.
-    const evidence = reason === 'target_session_pin_expired' || reason === PARKED_SKIP_REASON
-        ? resolveTaskDeliveryEvidence(meshId, taskId)
-        : undefined;
+    const evidence = reason === PARKED_SKIP_REASON
+        ? resolveTaskDeliveryEvidence(meshId, taskId, task)
+        : reason === 'target_session_pin_expired'
+            ? resolveTaskDeliveryEvidence(meshId, taskId)
+            : undefined;
     // SPAWN-CAP-TRANSPORT-AWARE: classify WHY the spawn budget ran out so the page names the
     // real failure mode and points at the side that actually holds the evidence. Read only for
     // the reason that branches on it; `task` may be undefined (unreadable queue), which the
@@ -712,11 +680,30 @@ export function notifyCoordinatorOfActionableSkip(meshId: string, taskId: string
     // (a genuinely offline node does need a human), so the reason stays actionable — only
     // the certainty of the wording is corrected to match what the code actually knows.
     const reachabilityResult = reason!.startsWith('remote_auto_launch');
-    const closing = reason === PARKED_SKIP_REASON || reason === SPAWN_CAP_PARK_REASON || reason === DISPATCH_FAILURE_CAP_PARK_REASON
-        // PIN-PARKING + SPAWN-CAP + DISPATCH-CAP: the strongest closing clause in this function, because
-        // parking is the one state where NOTHING in the daemon will ever advance the task —
-        // no retry, no timeout, no other session. Silence here is loss.
-        ? `This task is claimable by NOBODY until you act on it — no session will pick it up and no timer will re-home it. It is held for ${Math.round(PARKED_TASK_RETENTION_MS / 3_600_000)}h and then failed (with another notification), so it is never silently discarded. Parked rows are listed under parkedTasks in mesh_view_queue, and any mesh_queue_requeue unparks it — including one that only rewrites its message.`
+    const retentionHours = PARKED_TASK_RETENTION_MS / 3_600_000;
+    let pinParkClosing = '';
+    if (reason === PARKED_SKIP_REASON) {
+        const boundMs = resolveParkAutoUnpinMs();
+        if (boundMs === 0) {
+            pinParkClosing = ' Auto-unpin is disabled.';
+        } else if (evidence === 'stopped') {
+            pinParkClosing = ' The recorded operator cancellation prevents auto-unpin.';
+        } else if (evidence === 'consumed' || evidence === 'delivered') {
+            pinParkClosing = ' Delivery evidence prevents auto-unpin.';
+        } else if (evidence === 'unknown') {
+            pinParkClosing = ' Auto-unpin requires readable delivery records.';
+        } else if (task && parkReasonIsAutoUnpinnable(task.parked?.reason) && parkedAgeMs(task) !== null
+            && boundMs < PARKED_TASK_RETENTION_MS) {
+            const delay = boundMs % 60_000 === 0
+                ? `${boundMs / 60_000} minute${boundMs === 60_000 ? '' : 's'}`
+                : `${boundMs} ms`;
+            pinParkClosing = ` The queue can auto-unpin after ${delay} in parking and make the task claimable by any compatible session.`;
+        }
+    }
+    const closing = reason === PARKED_SKIP_REASON
+        ? `The task is currently unclaimable while parked.${pinParkClosing} If still parked after ${retentionHours}h, it is failed with another notification. See parkedTasks in mesh_view_queue.`
+        : reason === SPAWN_CAP_PARK_REASON || reason === DISPATCH_FAILURE_CAP_PARK_REASON
+        ? `This task is claimable by NOBODY until you act on it — no session will pick it up and no timer will re-home it. It is held for ${retentionHours}h and then failed (with another notification), so it is never silently discarded. Parked rows are listed under parkedTasks in mesh_view_queue, and any mesh_queue_requeue unparks it — including one that only rewrites its message.`
         : reason === 'target_session_pin_expired'
         ? 'The stale pin has already been cleared, so the task is now claimable by any compatible session — the action above is about the session it was originally addressed to.'
         : providerAvailabilityResult
