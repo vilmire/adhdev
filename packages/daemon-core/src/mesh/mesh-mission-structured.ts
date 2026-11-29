@@ -41,6 +41,9 @@ import { acknowledgeAnsweredDecisions } from './mesh-mission-prompt.js';
 import { recordDecisionDedupeHit } from './mesh-mission-decision-metrics.js';
 import { notifyMissionChanged } from './mesh-mission-change-notifier.js';
 import { notifyDecisionPush } from './mesh-mission-decision-push-notifier.js';
+import { answerMissionDecision } from './mesh-mission-decisions.js';
+import { judgeStandingDecision } from '../approval-policy/decision-judge.js';
+import { recordStandingApproval } from '../approval-policy/digest.js';
 
 export type MissionWriteActor = 'coordinator' | 'worker' | 'daemon';
 
@@ -69,8 +72,12 @@ export interface MissionItemResult {
     state?: string;
     deduped?: true;
     revived?: true;
-    /** The stored answer, when a re-asked decision was already answered (acceptance #3). */
+    /** The stored answer, when a re-asked decision was already answered (acceptance #3) or the standing policy answered it at creation. */
     answer?: unknown;
+    /** The standing approval policy answered this decision at creation (`answer` holds it) — proceed, do not wait. */
+    autoAnswered?: true;
+    /** The policy would have answered but a risk signal in the text closed it to a normal ask. */
+    standingPolicySkipped?: 'risk_signal';
     truncated?: string[];
     error?: string;
     /** Why the stored kind differs from the requested one (e.g. a live check over the open cap became remaining). */
@@ -140,6 +147,33 @@ function foldOverflow(items: MissionItemStore, meshId: string, missionId: string
     return candidates.length;
 }
 
+/**
+ * L2 of the standing approval policy (design 2026-11-29 §3.3): answer a freshly created decision
+ * immediately with its recommended option when its class is enabled and no risk signal is present.
+ * Goes through the ordinary owner answer path (`by: standing_policy`, `via: auto`, undoable, delivered
+ * and recorded like any answer). Never throws — a failure leaves the decision open (asks the owner).
+ */
+function applyStandingPolicyToDecision(meshId: string, itemId: string, decision: NormalizedMissionItem['decision']): { answer?: unknown; skipped?: 'risk_signal' } {
+    if (!decision) return {};
+    try {
+        const verdict = judgeStandingDecision(meshId, decision);
+        if (!verdict.apply) {
+            if (verdict.skipped) {
+                store().missionItems().updateItem(meshId, itemId, { decision: { ...decision, standingPolicySkipped: verdict.skipped } });
+                return { skipped: verdict.skipped };
+            }
+            return {};
+        }
+        const r = answerMissionDecision({ meshId, itemId, optionId: verdict.optionId }, { by: 'standing_policy', via: 'auto' });
+        if (!r.ok || !r.answer) return {};
+        recordStandingApproval({ kind: 'standing_answer', cls: verdict.approvalClass, meshId, itemId });
+        return { answer: r.answer };
+    } catch (e: any) {
+        LOG.warn('MissionDecision', `standing policy for ${itemId} failed: ${e?.message || e}`);
+        return {};
+    }
+}
+
 /** Add one normalized item to a mission, applying dedupe (acceptance #3). Never throws on a duplicate. */
 export function addNormalizedItem(
     meshId: string,
@@ -172,7 +206,12 @@ export function addNormalizedItem(
         if ((reviveFrom as string[]).includes(same.state)) {
             items.updateItem(meshId, same.id, { state: 'open', text: n.text, ...(n.decision ? { decision: n.decision } : {}), movedTo: null, ...(n.refs.length ? { refs: n.refs } : {}) });
             items.appendEvent(meshId, missionId, 'item_state_changed', actor, { itemId: same.id, from: same.state, to: 'open', revived: true });
-            if (n.kind === 'decision') notifyDecisionPush({ meshId, missionId, itemId: same.id, reason: 'new' });
+            if (n.kind === 'decision') {
+                const standing = applyStandingPolicyToDecision(meshId, same.id, n.decision);
+                if (standing.answer) return { ...base, id: same.id, state: 'answered', revived: true, answer: standing.answer, autoAnswered: true };
+                notifyDecisionPush({ meshId, missionId, itemId: same.id, reason: 'new' });
+                return { ...base, id: same.id, state: 'open', revived: true, ...(standing.skipped ? { standingPolicySkipped: standing.skipped } : {}) };
+            }
             return { ...base, id: same.id, state: 'open', revived: true };
         }
         return { ...base, id: same.id, state: same.state, deduped: true, ...(same.decision?.answer ? { answer: same.decision.answer } : {}) };
@@ -185,7 +224,13 @@ export function addNormalizedItem(
         dedupeKey: n.dedupeKey, createdBy,
     });
     items.appendEvent(meshId, missionId, 'item_added', actor, { itemId: rec.id, kind: rec.kind, text: truncateMissionText(rec.text, 120), createdBy });
-    if (rec.kind === 'decision') notifyDecisionPush({ meshId, missionId, itemId: rec.id, reason: 'new' });
+    if (rec.kind === 'decision') {
+        const standing = applyStandingPolicyToDecision(meshId, rec.id, n.decision);
+        // Answered by the standing policy: no push (nothing to wait for), the answer rides the result.
+        if (standing.answer) return { ...base, id: rec.id, state: 'answered', answer: standing.answer, autoAnswered: true };
+        notifyDecisionPush({ meshId, missionId, itemId: rec.id, reason: 'new' });
+        return { ...base, id: rec.id, state, ...(standing.skipped ? { standingPolicySkipped: standing.skipped } : {}) };
+    }
     return { ...base, id: rec.id, state };
 }
 

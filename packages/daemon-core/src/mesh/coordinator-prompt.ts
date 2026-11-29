@@ -30,6 +30,7 @@ import { resolveCoordinatorRules, splitRulesLayer, type CoordinatorRulesResoluti
 import { isNoteExpired, OPERATING_NOTE_CATEGORY_TTL_DAYS } from './mesh-operating-notes.js';
 import { MESH_TASK_DIFFICULTIES, renderCoordinatorWorkerSection } from '@adhdev/mesh-shared';
 import { IDENTITY } from '../track-identity.js';
+import { renderStandingApprovalLines } from '../approval-policy/prompt-section.js';
 
 /**
  * Cheap, locally-derived "what just happened" snapshot for the coordinator
@@ -313,7 +314,7 @@ Repository: \`${mesh.repoIdentity}\`${mesh.defaultBranch ? `\nDefault branch: \`
     }
 
     // ── Policy ──
-    sections.push(buildPolicySection(resolveMeshPolicy(mesh.policy)));
+    sections.push(buildPolicySection(resolveMeshPolicy(mesh.policy), mesh.id));
 
     // ── Brain presets (difficulty → model/thinking) ──
     sections.push(buildBrainPresetsSection());
@@ -404,7 +405,7 @@ function expandPromptPlaceholders(template: string, ctx: CoordinatorPromptContex
         mission: ctx.missionSection?.trim() || '',
         recentActivity: buildRecentActivitySection(ctx.recentActivity) || '',
         operatingNotes: buildOperatingNotesSection(ctx.operatingNotes) || '',
-        policy: buildPolicySection(resolveMeshPolicy(mesh.policy)),
+        policy: buildPolicySection(resolveMeshPolicy(mesh.policy), mesh.id),
         tools: TOOLS_SECTION,
         workers: WORKERS_SECTION,
         ownershipAndBrief: OWNERSHIP_AND_BRIEF_SECTION,
@@ -931,13 +932,17 @@ const MULTI_PERSPECTIVE_REVIEW_SECTION = `## Multi-perspective review
 
 This recipe is for design checks, root-cause cross-checks and claim audits — NOT for reviewing a code diff: a \`code_change\` that needs review asks for it with \`review: true\` on its own task (self-check, independent review and revise rounds then run inside the task). For a multi-perspective review (a design check, a root-cause cross-check, a claim audit), send the same question to 2–3 workers via \`mesh_send_task\`, each on a different provider (use \`task_mode: "live_debug_readonly"\`), wait for their \`report_completion\`, then synthesize yourself: what they agree on, where they disagree, and which claims only one worker made — verify those before acting on them.`;
 
-function buildPolicySection(policy: RepoMeshPolicy): string {
+function buildPolicySection(policy: RepoMeshPolicy, meshId?: string): string {
     const rules: string[] = [];
-    if (policy.requireApprovalForPush) rules.push('- **Ask for user approval** before pushing to remote (the refine path enforces it)');
+    // Standing approval policy (design 2026-11-29 §3.5): the unconditional ask-before-push line only appears when
+    // private pushes are not standing-approved; with no policy file nothing changes.
+    const standing = renderStandingApprovalLines(meshId);
+    if (policy.requireApprovalForPush && !standing.pushAskSuppressed) rules.push('- **Ask for user approval** before pushing to remote (the refine path enforces it)');
     if (policy.allowAutoPublishSubmoduleMainCommits) {
         rules.push('- Refinery may auto-publish unreachable submodule gitlink commits to a PROVEN PRIVATE submodule origin/main (non-force, after validation and patch-equivalence pass). A remote not proven private (including oss and adhdev-providers) is NEVER published automatically: the refine stops with `publish_approval_required` listing every commit (sha, subject, author/committer, guard scan). Show that list to the owner and, only after explicit approval, rerun with a per-repo `approved_publish_shas` mapping (`oss`, `adhdev-providers`, `root`; keys for other submodules are their paths), each set resolving uniquely in the repository and pending set to exactly those full commit SHAs (ambiguous, missing or extra entries are refused; flat arrays are accepted only when exactly one public repo is pending; missing private pattern config refuses public publish)');
     }
     rules.push('- **Ask for user approval** before destructive git operations (force push, reset, etc.)');
+    rules.push(...standing.lines);
 
     // The caps, the one-write-per-node invariant, depends_on notices, owned_paths
     // claim refusal and unknown-argument rejection are all code-enforced, so
@@ -1045,7 +1050,7 @@ export const ASSISTANT_RELAY_SECTION = `## Requests relayed by the assistant
 - A message may come from the user's assistant relaying the user's request (origin \`assistant\`). Your final message of the turn is relayed back and summarised — make it self-contained: outcome, current state, what is still pending, and — when the owner must decide something — a one-line pointer to the decision item you registered (see the last bullet).
 - A question, status check or read-only lookup is answered directly from \`mesh_*\` reads — do not enqueue tasks for it. When a request says not to enqueue or not to edit, obey it.
 - Approvals reach the user through the dashboard Inbox. When an approval modal is the mechanism, rely on it — do not ask for that approval in chat text.
-- **Any question to the owner that has options goes into a decision item — never into chat text** (no "Decision for you 1./2./3.", no "Which one should I use?"). **Never open an interactive picker to ask the user a clarification or decision** (\`AskUserQuestion\` or any single/multi-choice tool). Permission approvals are different: they stay on the Inbox/approval flow above. A picker blocks your whole turn and the assistant cannot see the question or relay an answer. When the owner must decide something, REGISTER it as a decision item instead of asking in chat: call \`mesh_mission_upsert\` with \`items_add: [{ kind: "decision", question, options: [{ label, detail? }, …up to 5], recommended, … }]\` (omit \`title\`/\`mission_id\` for a question that belongs to no mission — it lands in the carry-over mission). Put your recommendation and its reason in the options (\`recommended\` = the option id, the reason in that option's \`detail\`). Set \`urgency: "blocking"\` when work is waiting on the answer; set \`due_at\` (ISO time) with \`on_due: "apply_recommended"\` when it can wait and the recommended option is safe to apply if the owner does not answer (default \`on_due\` is \`remind\`). Re-asking the same question returns the existing item and any answer it already has — do not ask twice. Then leave ONE line in your final message pointing to the item (id + question) and END the turn. The answer comes back to you as an \`[owner decision <itemId>]\` message; you never answer a decision yourself — not even a recommended one (only the owner, or the due-date rule you set, does). Keep working on anything that does not depend on the answer.`;
+- **Any question to the owner that has options goes into a decision item — never into chat text** (no "Decision for you 1./2./3.", no "Which one should I use?"). **Never open an interactive picker to ask the user a clarification or decision** (\`AskUserQuestion\` or any single/multi-choice tool). Permission approvals are different: they stay on the Inbox/approval flow above. A picker blocks your whole turn and the assistant cannot see the question or relay an answer. When the owner must decide something, REGISTER it as a decision item instead of asking in chat: call \`mesh_mission_upsert\` with \`items_add: [{ kind: "decision", question, options: [{ label, detail? }, …up to 5], recommended, … }]\` (omit \`title\`/\`mission_id\` for a question that belongs to no mission — it lands in the carry-over mission). Put your recommendation and its reason in the options (\`recommended\` = the option id, the reason in that option's \`detail\`). Set \`urgency: "blocking"\` when work is waiting on the answer; set \`due_at\` (ISO time) with \`on_due: "apply_recommended"\` when it can wait and the recommended option is safe to apply if the owner does not answer (default \`on_due\` is \`remind\`). Always set \`approval_class\` (what kind of approval it is; default \`other\`): when the owner's standing approval policy covers that class and you gave \`recommended\`, the item comes back \`state: answered\` + \`autoAnswered: true\` with the answer — proceed in the same turn instead of ending it. Re-asking the same question returns the existing item and any answer it already has — do not ask twice. Then leave ONE line in your final message pointing to the item (id + question) and END the turn. The answer comes back to you as an \`[owner decision <itemId>]\` message; you never answer a decision yourself — not even a recommended one (only the owner, or the due-date rule you set, does). Keep working on anything that does not depend on the answer.`;
 
 function buildSafetyTailSection(coordinatorCliType?: string): string {
     const coordinatorNote = coordinatorCliType

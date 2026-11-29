@@ -4457,6 +4457,193 @@
                 "needs_reapproval": "内容有变化，请重新批准以继续。"
             }
         },
+        "scheduledJobs": {
+            "sectionTitle": "计划任务",
+            "sectionDescription": "在你设定的时间发送摘要、提醒和通知。除非选择固定时区,时间都跟随你设备的时区。",
+            "noMachines": "尚未连接任何机器。",
+            "chooseMachine": "请选择要管理计划任务的机器。",
+            "machine": "机器",
+            "offline": "这台机器已离线。",
+            "loading": "正在加载计划任务…",
+            "loadFailed": "无法加载计划任务。守护进程可能是旧版本。",
+            "retry": "重试",
+            "tzNotReported": "时区:使用这台机器自己的时钟(从你的设备打开仪表板后会切换为你的设备时区)。",
+            "tzLine": "“跟随我的设备”的时间使用 {{zone}}。",
+            "empty": "还没有计划任务。可在下方添加,或恢复默认任务。",
+            "off": "已关闭",
+            "nextRun": "下次运行:{{when}}",
+            "nextRunNone": "没有即将运行的任务",
+            "byAssistant": "由助手创建",
+            "enabledToggle": "开启或关闭 {{name}}",
+            "edit": "编辑",
+            "delete": "删除",
+            "add": "添加任务…",
+            "restoreDefaults": "恢复默认任务",
+            "restoredCount": "已恢复的默认任务:{{count}} 个",
+            "saveFailed": "无法保存计划任务。",
+            "zoneDevice": "我的设备({{zone}})",
+            "quietShort": "静音 {{from}}–{{to}}",
+            "daysDaily": "每天",
+            "daysWeekdays": "工作日",
+            "daysCustom": "自选星期",
+            "weekday": {
+                "0": "日",
+                "1": "一",
+                "2": "二",
+                "3": "三",
+                "4": "四",
+                "5": "五",
+                "6": "六"
+            },
+            "template": {
+                "assistant_summary": {
+                    "name": "项目摘要",
+                    "description": "请助手对它关注的项目给出简短摘要。"
+                },
+                "approval_digest": {
+                    "name": "自动审批摘要",
+                    "description": "以推送告知自动处理了多少审批。没有则不发送。"
+                },
+                "needs_you_digest": {
+                    "name": "待你处理摘要",
+                    "description": "以推送告知还有多少决定和实时检查在等你。"
+                },
+                "assistant_message": {
+                    "name": "发给助手的消息",
+                    "description": "在设定时间把你写好的固定文字发给助手(例如每周检查)。文字不会离开这台机器。"
+                },
+                "quota_digest": {
+                    "name": "配额摘要",
+                    "description": "以推送告知有多少 CLI 配额偏低或已用尽(仅数量)。"
+                }
+            },
+            "problem": {
+                "name": "请填写任务名称。",
+                "times": "请使用 1 到 6 个有效时间,彼此至少相隔 15 分钟。",
+                "message": "请填写不超过 1,000 字的消息。",
+                "projects": "请至少填写一个项目。",
+                "weekdays": "请至少选择一天。",
+                "timeZone": "请选择时区。",
+                "quiet": "静音时段需要两个不同的时间。"
+            },
+            "editor": {
+                "editTitle": "编辑任务",
+                "newTitle": "新任务",
+                "name": "名称",
+                "message": "发给助手的消息",
+                "messagePlaceholder": "例如:检查我的项目有哪些依赖更新",
+                "summaryScope": "范围",
+                "scopeFollowed": "助手关注的所有项目",
+                "scopeSelected": "仅这些项目",
+                "projectsPlaceholder": "项目名称,用逗号分隔",
+                "times": "时间",
+                "addTime": "添加时间",
+                "removeTime": "移除",
+                "days": "星期",
+                "timeZone": "时区",
+                "tzDevice": "跟随我的设备",
+                "tzFixed": "固定时区",
+                "quiet": "静音时段",
+                "quietHint": "落在静音时段内的推送会等到时段结束后再发送。",
+                "quietAssistantNote": "静音时段只作用于推送;此任务会在设定时间交给你的助手。",
+                "save": "保存",
+                "saving": "保存中…",
+                "cancel": "取消"
+            }
+        },
+        "approvalPolicy": {
+            "sectionTitle": "审批策略",
+            "sectionDescription": "一次性决定哪些类型的审批不再询问。禁止强制推送、公开提交的个人信息检查、测试等保护性检查始终照常运行。",
+            "machine": "设备",
+            "chooseMachine": "选择一台设备查看其审批策略。",
+            "noMachines": "尚未连接任何设备。",
+            "offline": "这台设备已离线。",
+            "loading": "加载中…",
+            "loadError": "无法加载审批策略。",
+            "retry": "重试",
+            "saveFailed": "无法保存审批策略。",
+            "unconfigured": "尚未设置策略:和以前一样,所有审批都会询问。",
+            "presetFast": "快速(推荐)",
+            "presetFastHint": "开启下面的日常类型,风险较高的保持关闭。",
+            "presetCareful": "谨慎",
+            "presetCarefulHint": "全部关闭:每次都询问我。",
+            "presetsHint": "适用于这台设备托管的项目。“快速”只开启前九种类型。",
+            "neverEnable": "永远不能开启。",
+            "alwaysAsk": "始终询问。",
+            "offWarning": "关闭期间,每次都要等待你的审批,工作会停下来。",
+            "group": {
+                "publish": "发布与推送",
+                "housekeeping": "日常整理",
+                "risky": "高风险(默认关闭)",
+                "judgement": "由你判断"
+            },
+            "classes": {
+                "public_publish": {
+                    "label": "发布到公开仓库",
+                    "description": "检查通过后(非强制、无个人信息),已验证的提交无需等待就进入公开 main。"
+                },
+                "private_push": {
+                    "label": "推送到私有仓库",
+                    "description": "已验证的工作立即推送到私有 main。"
+                },
+                "submodule_publish": {
+                    "label": "发布子模块提交",
+                    "description": "项目所指向的提交在通过同样的检查后发布到子模块 main。"
+                },
+                "worktree_lifecycle": {
+                    "label": "创建并清理工作目录",
+                    "description": "智能体创建工作目录,并在分支合并或已备份后删除。"
+                },
+                "process_cleanup": {
+                    "label": "结束卡住的后台进程",
+                    "description": "结束 ADHDev 启动的孤立或卡住的进程(先温和停止)。"
+                },
+                "maintenance_restart": {
+                    "label": "空闲时重启",
+                    "description": "没有任务运行时,ADHDev 可以重启守护进程或会话宿主。"
+                },
+                "routing_adjust": {
+                    "label": "调整任务分配",
+                    "description": "智能体可以提高任务难度或增加工作槽位(不会移除或替换)。"
+                },
+                "validation_runs": {
+                    "label": "运行测试与检查",
+                    "description": "测试套件、关卡和一次性测量无需询问即可运行。"
+                },
+                "unpushed_history_rewrite": {
+                    "label": "整理未公开的历史",
+                    "description": "只存在于本地的提交可以改写(原件会备份)。"
+                },
+                "force_push": {
+                    "label": "强制推送",
+                    "description": "覆盖远程的历史。"
+                },
+                "published_history_rewrite": {
+                    "label": "改写已公开的历史",
+                    "description": "修改已经公开的提交。"
+                },
+                "prod_release": {
+                    "label": "生产发布",
+                    "description": "打标签并部署到生产环境。"
+                },
+                "delete_unmerged_work": {
+                    "label": "删除未合并的工作",
+                    "description": "删除从未合并的分支或工作。"
+                },
+                "secrets_billing": {
+                    "label": "密钥、账单与账户",
+                    "description": "密钥、支付和账户设置。"
+                },
+                "design_choice": {
+                    "label": "设计选择",
+                    "description": "需要你选择方向的权衡问题。"
+                },
+                "other": {
+                    "label": "其他所有",
+                    "description": "上面没有列出的一切。"
+                }
+            }
+        },
         "driverPermissions": {
             "sectionTitle": "驱动权限",
             "sectionDescription": "选择机器上已安装的驱动无需每次询问就能做的事。默认全部关闭。",

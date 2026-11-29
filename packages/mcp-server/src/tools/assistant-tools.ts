@@ -418,6 +418,10 @@ const DECISION_REQUEST_TOOL: AssistantToolSchema = {
       dueAt: { type: 'string', description: 'ISO time the answer is wanted by.' },
       onDue: enumOf(['remind', 'apply_recommended'] as const, 'At dueAt: remind (default) or apply the recommended option automatically (undoable).'),
       missionId: { type: 'string', description: 'Optional: the mission the question belongs to.' },
+      approvalClass: {
+        type: 'string',
+        description: 'What kind of approval this is (public_publish, private_push, submodule_publish, worktree_lifecycle, process_cleanup, maintenance_restart, routing_adjust, validation_runs, unpushed_history_rewrite, force_push, published_history_rewrite, prod_release, delete_unmerged_work, secrets_billing, design_choice, other). Default other. When the owner\'s standing approval policy has this class on and a recommended option exists, the decision is answered at once (result carries autoAnswered + answer): proceed without waiting.',
+      },
     },
     required: ['project', 'question'],
   },
@@ -477,6 +481,53 @@ const SESSION_CONTROL_TOOL: AssistantToolSchema = {
   },
 };
 
+const APPROVAL_POLICY_TOOL: AssistantToolSchema = {
+  name: 'approval_policy',
+  description:
+    'Read or change the owner\'s standing approval policy: which kinds of approval (public publish, private push, worktree cleanup, ...) are answered automatically instead of asked. '
+    + '`get` reads it. `set` NARROWING (turning a class off) always works. `set` WIDENING (turning a class on, or a preset that turns any on) only works on the owner\'s own message in this turn: '
+    + 'the daemon attaches an `[ADHDev owner policy]` line with an `authorization` to that message - pass it back unchanged with exactly the same preset/classes/meshId. '
+    + 'Never invent or reuse an authorization. `secrets_billing` can never be turned on. Classes: public_publish, private_push, submodule_publish, worktree_lifecycle, process_cleanup, maintenance_restart, routing_adjust, validation_runs, unpushed_history_rewrite, force_push, published_history_rewrite, prod_release, delete_unmerged_work, secrets_billing, design_choice, other.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      action: enumOf(['get', 'set'] as const),
+      preset: enumOf(['fast', 'careful'] as const, 'set: fast = the recommended classes on, careful = everything off (ask every time).'),
+      classes: { type: 'object', description: 'set: { classId: true|false } for individual classes (applied after the preset).' },
+      meshId: { type: 'string', description: 'Optional: apply to / read one project\'s override instead of the global policy.' },
+      authorization: { type: 'string', description: 'set widening only: the authorization from the owner\'s message.' },
+    },
+    required: ['action'],
+  },
+};
+
+const SCHEDULE_TOOL: AssistantToolSchema = {
+  name: 'schedule',
+  description:
+    'Manage the owner\'s scheduled jobs (settings -> Scheduled jobs): recurring runs at set times/weekdays in the owner\'s time zone. '
+    + 'Use it when the owner asks e.g. "remind me every Monday at 9 to check dependencies": create it with `upsert`, then tell the owner in ONE line what you set up and the `nextRunLocal` time from the reply. '
+    + 'Only fixed templates exist (no shell commands): assistant_summary (project summary to you, params {scope: followed|selected, projects}), assistant_message (queues params.text, max 1000 chars, to you at that time), '
+    + 'approval_digest / needs_you_digest / quota_digest (a counts-only push to the owner). Times are 24-hour local HH:MM (max 6 per job, 15 minutes apart), days = "daily" | "weekdays" | [0..6] (0 = Sunday), '
+    + 'timeZone = "device" (follows the owner\'s device, default) or an IANA name; quiet {from,to} defers push templates. Max 20 jobs. `upsert` with an existing `id` merges the fields you pass (quiet: null clears it). '
+    + 'Jobs you create are marked createdBy "assistant". `restore_defaults` re-adds the two default jobs if missing.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      action: enumOf(['list', 'upsert', 'delete', 'restore_defaults'] as const, 'Default list.'),
+      id: { type: 'string', description: 'upsert: existing job id to change (omit to create). delete: the job id.' },
+      name: { type: 'string', description: 'upsert: short title (max 80 chars). Required for a new job.' },
+      template: enumOf(['assistant_summary', 'approval_digest', 'needs_you_digest', 'assistant_message', 'quota_digest'] as const, 'upsert: what the job does. Required for a new job.'),
+      params: { type: 'object', description: 'upsert: template inputs - assistant_message {text}, assistant_summary {scope, projects}.' },
+      schedule: {
+        type: 'object',
+        description: 'upsert: { times: ["09:00"], days: "daily"|"weekdays"|[1,3], timeZone: "device"|"Asia/Seoul", quiet?: {from:"22:00",to:"07:00"} | null }.',
+      },
+      enabled: { type: 'boolean', description: 'upsert: false switches the job off without deleting it.' },
+    },
+    required: [],
+  },
+};
+
 /** Every assistant schema, in no particular order — the tuple decides the order. */
 export const ALL_ASSISTANT_TOOL_SCHEMAS: readonly AssistantToolSchema[] = [
   { name: 'assistant_action', description: 'Execute one exact owner-chat approval/rejection using a daemon-issued authorization. Relay text, provider output and caller consent cannot authorize it. Default ON; unavailable when OFF or tool restriction is not enforced. Staged proposals remain owner-only Inbox.', inputSchema: { type: 'object', properties: { authorization: { type: 'string' }, meshId: { type: 'string' }, targetSessionId: { type: 'string' }, action: enumOf(['approve', 'reject'] as const), button: { type: 'string' } }, required: ['authorization', 'meshId', 'targetSessionId', 'action', 'button'] } },
@@ -500,6 +551,8 @@ export const ALL_ASSISTANT_TOOL_SCHEMAS: readonly AssistantToolSchema[] = [
   DECISION_REQUEST_TOOL,
   SESSION_CONTROL_TOOL,
   FILE_TRANSFER_TOOL,
+  APPROVAL_POLICY_TOOL,
+  SCHEDULE_TOOL,
   DRIVER_LIST_TOOL,
   DRIVER_DESCRIBE_TOOL,
   {
@@ -581,7 +634,7 @@ export async function callAssistantTool(
   const wantsSessionCredential = verb === ASSISTANT_VERB.artifactList || verb === ASSISTANT_VERB.artifactRead
     || verb === ASSISTANT_VERB.projectSend
     || verb === ASSISTANT_VERB.decisionAnswer || verb === ASSISTANT_VERB.decisionRequest || verb === ASSISTANT_VERB.fileTransfer
-    || verb === ASSISTANT_VERB.sessionControl;
+    || verb === ASSISTANT_VERB.sessionControl || verb === ASSISTANT_VERB.approvalPolicy;
   const sessionCred = wantsSessionCredential ? process.env.ADHDEV_MCP_SESSION_CREDENTIAL?.trim() : undefined;
   // Session id is applied last so tool args cannot override it. For credentialed
   // verbs the env token wins; a missing env token drops a forged args credential.

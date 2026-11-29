@@ -49,6 +49,7 @@ export const MESH_MISSION_UPSERT_TOOL = {
                         on_due: { type: 'string', enum: ['remind', 'apply_recommended'], description: 'decision: at due_at, remind (default) or apply the recommended option.' },
                         urgency: { type: 'string', enum: ['normal', 'blocking'], description: 'decision: blocking = work is stalled waiting for this answer.' },
                         allow_free_text: { type: 'boolean', description: 'decision: accept a free-text answer (default true).' },
+                        approval_class: { type: 'string', enum: ['public_publish', 'private_push', 'submodule_publish', 'worktree_lifecycle', 'process_cleanup', 'maintenance_restart', 'routing_adjust', 'validation_runs', 'unpushed_history_rewrite', 'force_push', 'published_history_rewrite', 'prod_release', 'delete_unmerged_work', 'secrets_billing', 'design_choice', 'other'], description: 'decision: ALWAYS set — what kind of approval this is (default other). If the owner\'s standing approval policy has this class on and you gave a `recommended` option, the decision is answered immediately: the item result carries state "answered", autoAnswered:true and the answer — proceed in the same turn and report it. Never tag a risky or irreversible step with a lenient class; design/trade-off questions are design_choice or other and are still asked.' },
                     },
                 },
             },

@@ -4,6 +4,7 @@ import { IconX } from '../Icons'
 import ThemeToggle from '../ThemeToggle'
 import LanguageSelector from '../LanguageSelector'
 import SessionChatDashboardNavigator from './SessionChatDashboardNavigator'
+import { OwnerTimezoneReporter } from '../settings/OwnerTimezoneReporter'
 
 export interface AppShellNavItem {
     id: string
@@ -235,6 +236,8 @@ export default function AppShell({
 
             {/* Routes without a dashboard can still open a session's chat. */}
             <SessionChatDashboardNavigator />
+            {/* Reports this browser's time zone to the daemons (scheduled jobs follow the owner's device). */}
+            <OwnerTimezoneReporter />
 
             <main className="main-content relative">
                 <div className="main-content-inner">

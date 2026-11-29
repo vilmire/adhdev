@@ -13,6 +13,8 @@
  * Dependency-free leaf: pure functions over plain data, no storage.
  */
 
+import { isApprovalClass, type ApprovalClass, type StandingPolicySkipReason } from './approval-policy'
+
 export const MISSION_ITEM_KINDS = ['remaining', 'live_check', 'decision', 'evidence'] as const
 export type MissionItemKind = typeof MISSION_ITEM_KINDS[number]
 
@@ -82,7 +84,8 @@ export interface MissionDecisionOption {
 export interface MissionDecisionAnswer {
     optionId?: string
     text?: string
-    by: 'owner' | 'auto_recommended'
+    /** `standing_policy` = answered at creation by the owner's standing approval policy (approval-policy.ts). */
+    by: 'owner' | 'auto_recommended' | 'standing_policy'
     via: 'dashboard' | 'assistant' | 'push' | 'cli' | 'auto'
     interpretedFrom?: string
     at: string
@@ -125,6 +128,13 @@ export interface MissionDecision {
     promptAckedAt?: string
     /** Counts answer writes (answer / change / undo); delivery messageIds are `decision:<itemId>:r<n>`. Daemon-written. */
     answerRevision?: number
+    /**
+     * What kind of approval this decision asks for (standing approval policy, design 2026-11-29 §3.3).
+     * Always stored; a missing/unknown tag from the caller is normalized to `other` (never auto-answered).
+     */
+    approvalClass?: ApprovalClass
+    /** Set (daemon-written) when the standing policy would have answered but a risk signal closed it to "ask". */
+    standingPolicySkipped?: StandingPolicySkipReason
     /** ISO time an `onDue: remind` crossing was recorded (once per dueAt). Daemon-written. */
     remindedAt?: string
 }
@@ -214,6 +224,12 @@ function normalizeOptions(value: unknown, truncated: string[]): MissionDecisionO
     return out
 }
 
+/** Agent-supplied approval class tag → vocabulary id; anything else is `other` (design §3.3). */
+export function normalizeApprovalClassTag(value: unknown): ApprovalClass {
+    const v = typeof value === 'string' ? value.trim().toLowerCase() : ''
+    return isApprovalClass(v) ? v : 'other'
+}
+
 function normalizeDueAt(value: unknown): string | undefined {
     if (typeof value !== 'string' || !value.trim()) return undefined
     const ms = Date.parse(value)
@@ -247,6 +263,7 @@ export function normalizeDecisionInput(raw: Record<string, unknown>, truncated: 
         ...(contextSource ? { context: truncateMissionText(contextSource, MISSION_LIMITS.context) } : {}),
         options,
         ...(recommended ? { recommended } : {}),
+        approvalClass: normalizeApprovalClassTag(raw.approvalClass ?? raw.approval_class),
         allowFreeText: typeof allowFreeTextRaw === 'boolean' ? allowFreeTextRaw : true,
         ...(dueAt ? { dueAt } : {}),
         // apply_recommended without a recommended option has nothing to apply — fall back to remind.

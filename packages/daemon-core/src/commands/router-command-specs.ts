@@ -54,6 +54,7 @@ import { artifactSpecs } from './med-family/artifacts.js';
 import { assistantProjectSpecs } from './high-family/assistant.js';
 import { assistantDecisionSpecs } from './high-family/assistant-decisions.js';
 import { assistantFileTransferSpecs } from './high-family/assistant-file-transfer.js';
+import { scheduleSpecs } from './high-family/schedules.js';
 import { assistantSessionControlSpecs } from './high-family/assistant-session-control.js';
 import { meshHostHandoffSpecs } from './high-family/mesh-host-handoff.js';
 import { assistantActionSpecs } from './high-family/assistant-action.js';
@@ -66,6 +67,7 @@ import { missionDecisionPushRelaySpecs } from './high-family/mission-decision-pu
 import { assistantRemoteSpecs } from './high-family/assistant-remote.js';
 import { assistantLaunchSpecs } from './high-family/assistant-launch.js';
 import { launchDefaultsSpecs } from './high-family/launch-defaults.js';
+import { approvalPolicySpecs } from './high-family/approval-policy.js';
 
 export function buildDaemonCommandSpecs(): CommandSpec[] {
     return [
@@ -115,6 +117,7 @@ export function buildDaemonCommandSpecs(): CommandSpec[] {
         ...assistantProjectSpecs,
         ...assistantDecisionSpecs,
         ...assistantFileTransferSpecs,
+        ...scheduleSpecs,
         ...assistantSessionControlSpecs,
         ...meshHostHandoffSpecs,
         ...assistantActionSpecs,
@@ -127,6 +130,7 @@ export function buildDaemonCommandSpecs(): CommandSpec[] {
         ...assistantRemoteSpecs,
         ...assistantLaunchSpecs,
         ...launchDefaultsSpecs,
+        ...approvalPolicySpecs,
         ...handlerSpecs,
         ...gitSpecs,
     ];

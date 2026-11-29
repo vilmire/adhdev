@@ -67,7 +67,7 @@ export function computeDecisionMetrics(meshId: string, windowMs: number, nowMs: 
     for (const i of decisions) {
         const a = i.decision?.answer;
         if (i.state !== 'answered' || !a || a.at < sinceIso) continue;
-        if (a.by === 'auto_recommended') { out.autoApplied++; continue; }
+        if (a.by === 'auto_recommended' || a.by === 'standing_policy') { out.autoApplied++; continue; }
         if (a.optionId && a.optionId === i.decision?.recommended) out.answeredWithRecommended++;
         const wait = Date.parse(a.at) - Date.parse(i.createdAt);
         if (Number.isFinite(wait) && wait >= 0) waits.push(wait);

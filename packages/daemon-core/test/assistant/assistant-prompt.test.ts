@@ -109,7 +109,8 @@ describe('buildAssistantSystemPrompt', () => {
         // 2026-10-18: +choices line, no-preamble and attention-first rules, and the
         // previous-session / digest markers (assistant review).
         // 2026-11-01: 7_300 → 7_900 for the memory archive rules (memory_search, archive action, project scope) and the [ADHDev memory] notice.
-        expect(ASSISTANT_FIXED_RULES.length).toBeLessThan(7_900);
+        // 7_900 → 8_100 (2026-11-29): the `schedule` and `approval_policy` tool routing lines.
+        expect(ASSISTANT_FIXED_RULES.length).toBeLessThan(8_100);
     });
 
     it('stays well under the limit with full memory/skill budgets and 20 projects', () => {
@@ -137,7 +138,9 @@ describe('buildAssistantSystemPrompt', () => {
         expect(p.withinLimit).toBe(true);
         expect(p.length).toBeLessThan(ASSISTANT_PROMPT_MAX_LENGTH);
         // headroom under 30k for the CLI's own arguments (at 8,800/5,500 max memory); 29_300 → 29_800 (worst case 29,762; the hard 30,000 cap is still asserted) for the memory archive rules and notice
-        expect(p.length).toBeLessThan(29_800);
+        // 29_800 → 29_900 (2026-11-29): the `schedule` tool's routing line (the hard 30,000 cap above is unchanged).
+        // 29_900 → 29_980 (2026-11-29): the `approval_policy` tool's routing line (worst case 29,960; the hard 30,000 cap is unchanged).
+        expect(p.length).toBeLessThan(29_980);
         expect(p.text.endsWith(ASSISTANT_SAFETY_TAIL)).toBe(true);
     });
 

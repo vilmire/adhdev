@@ -61,6 +61,8 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   decision_request: { project: 'adhdev', question: 'Which database?', options: ['postgres', 'sqlite'] },
   session_control: { project: 'adhdev', role: 'coordinator', action: 'restart', interpretedFrom: 'restart the blog coordinator' },
   file_transfer: { project: 'adhdev', action: 'status' },
+  approval_policy: { action: 'get' },
+  schedule: { action: 'list' },
 };
 
 function fakeTransport(reply: (type: string, args: Record<string, unknown>) => any = () => ({ success: true })) {

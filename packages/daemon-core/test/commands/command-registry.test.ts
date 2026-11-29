@@ -348,6 +348,10 @@ const LEGACY_HIGH_FAMILY_COMMANDS = [
     'assistant_artifact_list', 'assistant_artifact_read',
     // Owner-decision inbox verbs (high-family/assistant-decisions.ts, structured missions §6.3).
     'assistant_decision_answer', 'assistant_decision_request', 'assistant_session_control', 'assistant_file_transfer', 'assistant_quota_failover', 'assistant_switch_provider',
+    // Standing approval policy (high-family/approval-policy.ts, design 2026-11-29): owner get/set + the assistant `approval_policy` verb.
+    'approval_policy_get', 'approval_policy_set', 'assistant_approval_policy',
+    // Scheduled jobs (high-family/schedules.ts, design 2026-11-29): owner commands + the assistant `schedule` tool verb.
+    'assistant_schedule', 'schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report',
     'mesh_host_handoff', 'mesh_host_handoff_ack', 'mesh_host_handoff_activate', 'mesh_host_handoff_capability', 'mesh_host_handoff_certificate', 'mesh_host_handoff_member_probe',
     'mesh_host_handoff_chunk', 'mesh_host_handoff_discard', 'mesh_host_handoff_status',
     // Authenticated remote project attach (high-family/remote-project-attach.ts): the

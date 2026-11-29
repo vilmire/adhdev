@@ -55,6 +55,10 @@ export const DAEMON_STATUS_EVENT_NAMES = [
     // An owner decision (structured missions) needs the owner. Server-bound for the push only;
     // the dashboard learns about decisions over P2P (`mission_decisions_list`).
     'agent:decision_needed',
+    // Standing approval policy (design 2026-11-29): a policy was changed (counts/class ids only) and
+    // the scheduled "approvals handled today" digest (template id + counts only). Push only.
+    'agent:approval_policy_changed',
+    'agent:scheduled_digest',
 ] as const
 export type DaemonStatusEventName = typeof DAEMON_STATUS_EVENT_NAMES[number]
 export const isDaemonStatusEventName = makeTypeGuard(DAEMON_STATUS_EVENT_NAMES)
@@ -82,6 +86,22 @@ export type DecisionPushWire = {
     /** `new` = freshly asked; `remind` = a blocking decision crossed its due time. */
     reason: 'new' | 'remind'
 }
+/**
+ * `agent:approval_policy_changed` push payload — class ids and an actor enum only, never free text.
+ * Built ONLY by daemon-core `projectApprovalPolicyChangedEvent`; the server re-clamps it.
+ */
+export type ApprovalPolicyChangedWire = {
+    meshId?: string
+    classesEnabled: string[]
+    classesDisabled: string[]
+    by: 'owner' | 'assistant'
+}
+/** `agent:scheduled_digest` push payload — template id and counters only. */
+export type ScheduledDigestWire = {
+    template: string
+    total: number
+    byClass?: Record<string, number>
+}
 export const DECISION_PUSH_QUESTION_MAX = 80
 export const DECISION_PUSH_OPTION_LABEL_MAX = 24
 export const DECISION_PUSH_OPTIONS_MAX = 3
@@ -104,6 +124,10 @@ export type DaemonStatusEventWirePayload = {
     muted?: boolean
     /** Present only on `agent:decision_needed`. */
     decision?: DecisionPushWire
+    /** Present only on `agent:approval_policy_changed`. */
+    policy?: ApprovalPolicyChangedWire
+    /** Present only on `agent:scheduled_digest`. */
+    digest?: ScheduledDigestWire
 }
 
 // ─── Status report (mirror of daemon-core `CloudStatusReportPayload`) ──────

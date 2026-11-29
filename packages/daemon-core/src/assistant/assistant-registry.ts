@@ -99,9 +99,12 @@ export interface AssistantRegistryEntry {
      * delivered. Absent when empty.
      */
     reviewAts?: number[];
-    /** Daily digest local hour 0–23 (absent → default 9; null → off). */
+    /**
+     * LEGACY (scheduled-jobs design 2026-11-29): daily digest local hour 0–23 (absent → 9; null → off).
+     * Read once to seed the morning schedule in `schedules.json`; ignored afterwards.
+     */
     digestHour?: number | null;
-    /** When the last daily digest was queued (one per local day, survives restarts). */
+    /** LEGACY: when the last daily digest was queued; carried into the morning schedule's `lastRunAt` once. */
     lastDigestAt?: number;
     /**
      * The bound session's last exchanges, saved after each finished turn while

@@ -1172,3 +1172,6 @@ export type {
 export { resolveTransferWorkspaceById } from './transfer/index.js';
 export { ProjectTransferEngine, configureProjectTransfer, getProjectTransferEngine, defaultTransferBaseDir, type TransferHostPorts, type TransferLink, type TransferLinkFactory, type TransferSignal } from './transfer/index.js';
 export { extractSdpFingerprint } from './transfer/protocol.js';
+
+// Standing approval policy (design 2026-11-29): store, judge, digest data and the push notifiers the scheduled-jobs runner calls
+export { isClassEnabled, readApprovalPolicy, applyApprovalPolicyChange, summarizeStandingApprovals, notifyScheduledDigest, notifyApprovalPolicyChanged } from './approval-policy/index.js';

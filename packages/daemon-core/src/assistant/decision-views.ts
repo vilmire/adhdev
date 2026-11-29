@@ -28,7 +28,7 @@ export interface CompactRecentAnswer {
     question: string;
     /** `b: Label` / free text, as a human reads it. */
     answer: string;
-    by: 'owner' | 'auto_recommended';
+    by: 'owner' | 'auto_recommended' | 'standing_policy';
     at: string;
 }
 
@@ -91,7 +91,7 @@ function sanitizeRecent(raw: unknown): CompactRecentAnswer | null {
     if (!r || !itemId) return null;
     return {
         itemId, question: text(r.question, 300), answer: text(r.answer, 200),
-        by: r.by === 'owner' ? 'owner' : 'auto_recommended', at: text(r.at, 40),
+        by: r.by === 'owner' ? 'owner' : r.by === 'standing_policy' ? 'standing_policy' : 'auto_recommended', at: text(r.at, 40),
     };
 }
 

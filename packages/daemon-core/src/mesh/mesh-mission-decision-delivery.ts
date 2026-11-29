@@ -76,7 +76,8 @@ export function formatDecisionDelivery(itemId: string, d: MissionDecision): stri
     const kind = d.delivery?.kind ?? 'answered';
     if (kind === 'undone') return `[owner decision undone ${itemId}]`;
     const answer = describeDecisionAnswer(d);
-    const auto = d.answer?.by === 'auto_recommended' ? ' (auto-applied: the deadline passed, recommended option)' : '';
+    const auto = d.answer?.by === 'auto_recommended' ? ' (auto-applied: the deadline passed, recommended option)'
+        : d.answer?.by === 'standing_policy' ? ' (auto-applied by the owner\'s standing approval policy: recommended option — proceed)' : '';
     if (kind === 'changed') return `[owner decision changed ${itemId}] → ${answer}${auto}`;
     return `[owner decision ${itemId}] ${truncateMissionText(d.question, QUESTION_ECHO_MAX)} → ${answer}${auto}`;
 }
