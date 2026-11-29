@@ -156651,20 +156651,47 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
           error: "The quoted owner words do not ask for this kind of change. Act only when the owner asked for it in this turn; otherwise ask them."
         };
       }
+      if (use.action === "file_transfer.approve" && transferRejectWords().test(authority.text)) {
+        recordOwnerTurnUse(use, { granted: false, code: "owner_message_mixed_intent", interpretedFrom: quote.quote });
+        return {
+          ok: false,
+          code: "owner_message_mixed_intent",
+          error: "The owner's message also contains refusal or negation words, so it is not a clear approval of this transfer: ask them."
+        };
+      }
       recordOwnerTurnUse(use, { granted: true, messageId: authority.messageId, interpretedFrom: quote.quote });
       return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId, turnId: authority.turnId, openedAt: authority.openedAt };
     }
+    function namesTarget(ownerText, target2) {
+      const id4 = target2.trim().toLowerCase();
+      if (id4.length < 6) return false;
+      const text11 = ownerText.toLowerCase();
+      return text11.includes(id4) || text11.includes(id4.slice(0, 8));
+    }
     function bindOwnerTurnQuote(scope2, target2) {
-      const key7 = `${scope2.sessionId}\0${scope2.turnId}\0${scope2.kind}\0${normalizeWs(scope2.quote)}`;
+      const key7 = `${scope2.sessionId}\0${scope2.turnId}\0${scope2.kind}`;
       const bound2 = quoteBindings.get(key7);
-      if (bound2 !== void 0 && bound2 !== target2) return null;
-      if (bound2 === void 0) {
-        quoteBindings.set(key7, target2);
+      if (bound2 && !bound2.has(target2)) {
+        const authority = ownerTurnAuthority(scope2.sessionId);
+        const text11 = authority.ok ? authority.text : "";
+        if (!text11 || !namesTarget(text11, target2) || ![...bound2].every((t) => namesTarget(text11, t))) return null;
+      }
+      const set22 = bound2 ?? /* @__PURE__ */ new Set();
+      const added = !set22.has(target2);
+      set22.add(target2);
+      if (!bound2) {
+        quoteBindings.set(key7, set22);
         if (quoteBindings.size > QUOTE_BINDINGS_MAX) quoteBindings.delete(quoteBindings.keys().next().value);
       }
       return () => {
-        if (quoteBindings.get(key7) === target2) quoteBindings.delete(key7);
+        if (!added) return;
+        const cur = quoteBindings.get(key7);
+        cur?.delete(target2);
+        if (cur && cur.size === 0) quoteBindings.delete(key7);
       };
+    }
+    function transferRejectWords() {
+      return OWNER_INTENT.find(([p]) => p.test("file_transfer.reject"))[1];
     }
     function ownerIntentFor(action2, targets = []) {
       if (action2 === "file_transfer.approve") {
@@ -207227,7 +207254,7 @@ ${marker2}`,
       if (!p || typeof p !== "object") return null;
       if (p.basis === "owner_turn") {
         const q2 = typeof p.interpretedFrom === "string" ? p.interpretedFrom.trim() : "";
-        const openedAt = Number(p.openedAt);
+        const openedAt = Math.min(Number(p.openedAt), Date.now());
         if (!q2 || q2.length > 1e3 || !Number.isFinite(openedAt) || openedAt <= 0) return null;
         return { basis: "owner_turn", interpretedFrom: q2, messageId: typeof p.messageId === "string" ? p.messageId.slice(0, 200) : "", openedAt };
       }

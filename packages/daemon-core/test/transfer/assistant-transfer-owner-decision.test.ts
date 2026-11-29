@@ -242,15 +242,36 @@ describe('confused deputy: the owner\'s words must ask for THIS transfer', () =>
     expect(decisionOf(r.transferId)).toBeDefined(); // still open
   });
 
-  it('one quote decides one transfer: reusing it for a different transfer is refused', async () => {
+  it('one owner turn decides one transfer unless the message names each one', async () => {
     const r1 = await call(REQ);
     const r2 = await call({ ...REQ, selected: ['proj2'], final_name: 'second' });
-    ownerSays(`approve file transfer ${r1.transferId.slice(0, 8)} and ${r2.transferId.slice(0, 8)}`);
-    const quote = `approve file transfer ${r1.transferId.slice(0, 8)} and ${r2.transferId.slice(0, 8)}`;
-    expect(await call({ action: 'approve', transfer_id: r1.transferId, interpreted_from: quote })).toMatchObject({ success: true });
-    expect(await call({ action: 'approve', transfer_id: r2.transferId, interpreted_from: quote })).toMatchObject({ success: false, code: 'interpreted_from_already_used' });
+    // Names only r1. After r1 is approved, r2 is the only one waiting, so the ambiguity check alone would
+    // pass; a DIFFERENT fragment of the same message must still not approve r2.
+    const msg = `approve file transfer ${r1.transferId.slice(0, 8)}. send the files, approved`;
+    ownerSays(msg);
+    expect(await call({ action: 'approve', transfer_id: r1.transferId, interpreted_from: `approve file transfer ${r1.transferId.slice(0, 8)}` })).toMatchObject({ success: true });
+    expect(await call({ action: 'approve', transfer_id: r2.transferId, interpreted_from: 'send the files, approved' })).toMatchObject({ success: false, code: 'interpreted_from_already_used' });
     expect(a.engine.get(r2.transferId)!.localApproval).toBeUndefined();
     expect(b.engine.get(r2.transferId)!.localApproval).toBeUndefined();
+  });
+
+  it('a message that names both transfers may approve both', async () => {
+    const r1 = await call(REQ);
+    const r2 = await call({ ...REQ, selected: ['proj2'], final_name: 'second' });
+    const quote = `approve file transfer ${r1.transferId.slice(0, 8)} and ${r2.transferId.slice(0, 8)}`;
+    ownerSays(quote);
+    expect(await call({ action: 'approve', transfer_id: r1.transferId, interpreted_from: quote })).toMatchObject({ success: true });
+    expect(await call({ action: 'approve', transfer_id: r2.transferId, interpreted_from: quote })).toMatchObject({ success: true });
+  });
+
+  it('an approving clause lifted out of a message that also says no is refused', async () => {
+    const r = await call(REQ);
+    ownerSays('그 파일 보내지 마. 블로그 배포는 승인, 전송 진행 상황만 알려줘');
+    expect(await call({ action: 'approve', transfer_id: r.transferId, interpreted_from: '전송 진행 상황만 알려줘' })).toMatchObject({ success: false });
+    ownerSays('do not send it yet. file transfer approved later maybe');
+    expect(await call({ action: 'approve', transfer_id: r.transferId, interpreted_from: 'file transfer approved' })).toMatchObject({ success: false, code: 'owner_message_mixed_intent' });
+    expect(a.engine.get(r.transferId)!.localApproval).toBeUndefined();
+    expect(b.engine.get(r.transferId)!.localApproval).toBeUndefined();
   });
 
   it('a transfer requested after the owner spoke is not covered by their words', async () => {

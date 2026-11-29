@@ -165,29 +165,60 @@ export function checkOwnerTurnAction(
             error: 'The quoted owner words do not ask for this kind of change. Act only when the owner asked for it in this turn; otherwise ask them.',
         };
     }
+    // An approval quote can be lifted out of a message that says no ("파일 보내지 마. ... 승인" →
+    // quote only the approving clause). For transfer approvals the WHOLE opening message must be
+    // free of reject/negation words; a mixed message goes back to the owner.
+    if (use.action === 'file_transfer.approve' && transferRejectWords().test(authority.text)) {
+        recordOwnerTurnUse(use, { granted: false, code: 'owner_message_mixed_intent', interpretedFrom: quote.quote });
+        return {
+            ok: false,
+            code: 'owner_message_mixed_intent',
+            error: "The owner's message also contains refusal or negation words, so it is not a clear approval of this transfer: ask them.",
+        };
+    }
     recordOwnerTurnUse(use, { granted: true, messageId: authority.messageId, interpretedFrom: quote.quote });
     return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId, turnId: authority.turnId, openedAt: authority.openedAt };
 }
 
-/** Quote -> the one target it already authorised, per owner turn (bounded; in memory). */
-const quoteBindings = new Map<string, string>();
+/** (session, turn, kind) -> the targets that owner turn already decided (bounded; in memory). */
+const quoteBindings = new Map<string, Set<string>>();
 const QUOTE_BINDINGS_MAX = 500;
 
+function namesTarget(ownerText: string, target: string): boolean {
+    const id = target.trim().toLowerCase();
+    if (id.length < 6) return false;
+    const text = ownerText.toLowerCase();
+    return text.includes(id) || text.includes(id.slice(0, 8));
+}
+
 /**
- * Bind one quote of the owner's words to ONE target of a single-target action (a file-transfer approval):
- * the same words in the same turn cannot authorise a second, different target ("approve the transfer"
- * reused for another transfer that appeared meanwhile). The same target again is idempotent.
- * Returns a release function, or null when the quote is already bound to another target.
+ * Bind one owner TURN to ONE target of a single-target action (a file-transfer approval). The binding is
+ * per (session, turn, kind), not per quote string: quoting a different fragment of the same message must
+ * not decide a second transfer. A turn may decide several targets only when the owner's message names
+ * every one of them by id. The same target again is idempotent.
+ * Returns a release function, or null when the turn already decided another target it does not name.
  */
 export function bindOwnerTurnQuote(scope: { sessionId: string; turnId: string; kind: string; quote: string }, target: string): (() => void) | null {
-    const key = `${scope.sessionId}\u0000${scope.turnId}\u0000${scope.kind}\u0000${normalizeWs(scope.quote)}`;
+    const key = `${scope.sessionId}\u0000${scope.turnId}\u0000${scope.kind}`;
     const bound = quoteBindings.get(key);
-    if (bound !== undefined && bound !== target) return null;
-    if (bound === undefined) {
-        quoteBindings.set(key, target);
+    if (bound && !bound.has(target)) {
+        const authority = ownerTurnAuthority(scope.sessionId);
+        const text = authority.ok ? authority.text : '';
+        if (!text || !namesTarget(text, target) || ![...bound].every((t) => namesTarget(text, t))) return null;
+    }
+    const set = bound ?? new Set<string>();
+    const added = !set.has(target);
+    set.add(target);
+    if (!bound) {
+        quoteBindings.set(key, set);
         if (quoteBindings.size > QUOTE_BINDINGS_MAX) quoteBindings.delete(quoteBindings.keys().next().value as string);
     }
-    return () => { if (quoteBindings.get(key) === target) quoteBindings.delete(key); };
+    return () => {
+        if (!added) return;
+        const cur = quoteBindings.get(key);
+        cur?.delete(target);
+        if (cur && cur.size === 0) quoteBindings.delete(key);
+    };
 }
 
 /** Test seam. */
@@ -225,6 +256,10 @@ const TRANSFER_NOUN = /전송|파일|옮기|옮겨|복사|보내|transfer|files?
 const TRANSFER_APPROVE = /승인|허락|허용|진행|보내\s*(줘|도|세요|라|자)|해\s*(줘|도|라)|좋아|오케이|ㅇㅋ|approve|allow|go\s+ahead|proceed|accept|okay|\bok\b|\byes\b|let\s+(it|them)\s+(go|through)|fine/i;
 
 /** The intent check for an action; for a policy widening, naming one of the target classes also counts. */
+function transferRejectWords(): RegExp {
+    return OWNER_INTENT.find(([p]) => p.test('file_transfer.reject'))![1];
+}
+
 export function ownerIntentFor(action: string, targets: readonly string[] = []): { test(text: string): boolean } | null {
     // Approving a transfer: about a transfer, says yes, and does not also say no ("파일 보내지 마").
     if (action === 'file_transfer.approve') {

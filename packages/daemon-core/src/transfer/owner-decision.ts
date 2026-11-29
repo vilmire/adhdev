@@ -86,7 +86,9 @@ function parseProof(raw: unknown): OwnerDecisionProof | null {
   if (!p || typeof p !== 'object') return null;
   if (p.basis === 'owner_turn') {
     const q = typeof p.interpretedFrom === 'string' ? p.interpretedFrom.trim() : '';
-    const openedAt = Number(p.openedAt);
+    // Clamp a peer-claimed turn start to this daemon's clock: a future-dated openedAt must not let the
+    // owner's words cover transfers created after them on this machine.
+    const openedAt = Math.min(Number(p.openedAt), Date.now());
     if (!q || q.length > 1000 || !Number.isFinite(openedAt) || openedAt <= 0) return null;
     return { basis: 'owner_turn', interpretedFrom: q, messageId: typeof p.messageId === 'string' ? p.messageId.slice(0, 200) : '', openedAt };
   }
