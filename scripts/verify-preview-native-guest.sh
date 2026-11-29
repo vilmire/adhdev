@@ -35,4 +35,4 @@ setpriv --reuid=65534 --regid=65534 --clear-groups --no-new-privs \
   while IFS= read -r line; do printf 'consumer: %s\n' "$line"; done </tmp/archive.log
   exit 1
 }
-printf '%s\n' 'RC2-TCG Linux x86_64 v22.22.0 127 1 0 SIGILL 0 0'
+exec /check-sigill report-and-poweroff

@@ -17,7 +17,7 @@ APT
 apt_config=(-o "Dir::Etc::sourcelist=$scratch/ubuntu.list" -o 'Dir::Etc::sourceparts=-')
 # Hosted OS image packages and guest kernel resolve through signed APT indexes.
 sudo -n apt-get "${apt_config[@]}" update >&2
-sudo -n apt-get "${apt_config[@]}" install -y --no-install-recommends qemu-system-x86 cpio >&2
+sudo -n env DEBIAN_FRONTEND=noninteractive apt-get "${apt_config[@]}" install -y --no-install-recommends qemu-system-x86 cpio >&2
 qemu-system-x86_64 --version > "$scratch/qemu-version"
 (
   cd "$scratch"
@@ -67,7 +67,7 @@ install -m 755 "$repo/scripts/verify-preview-native-guest.sh" "$guest/init"
   cd "$guest"
   find . -print0 | cpio --null -o --format=newc --owner=0:0 | gzip -1 > "$scratch/guest.cpio.gz"
 )
-(
+if (
   # File size cap applies to the serial stream and prevents unbounded output.
   ulimit -f 8192
   timeout --kill-after=10s 360s qemu-system-x86_64 \
@@ -75,11 +75,16 @@ install -m 755 "$repo/scripts/verify-preview-native-guest.sh" "$guest/init"
     -no-reboot -nodefaults -nic none -display none -monitor none \
     -serial "file:$scratch/serial.log" \
     -kernel "$scratch/vmlinuz" -initrd "$scratch/guest.cpio.gz" \
-    -append 'console=ttyS0 quiet panic=1 rdinit=/init' >&2
-)
+    -append 'console=ttyS0,115200n8 quiet panic=1 rdinit=/init' >&2
+); then
+  # Force byte-preserving text handling even when boot output contains NULs.
+  if grep -a '^RC2-TCG ' "$scratch/serial.log"; then exit 0; fi
+else
+  printf 'QEMU failed or timed out (exit %s)\n' "$?" >&2
+fi
 # Ordinary guest output is never treated as Actions commands. Only the narrow
 # result record is returned; failures show a bounded, prefixed tail.
-if ! grep '^RC2-TCG ' "$scratch/serial.log"; then
+if [[ -f "$scratch/serial.log" ]]; then
   tail -40 "$scratch/serial.log" | tr -cd '\11\12\40-\176' | sed 's/^/guest: /' >&2
-  exit 1
 fi
+exit 1
