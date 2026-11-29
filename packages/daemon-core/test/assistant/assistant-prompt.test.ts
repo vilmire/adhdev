@@ -142,6 +142,8 @@ describe('buildAssistantSystemPrompt', () => {
         // 29_900 → 29_980 (2026-11-29): the `approval_policy` tool's routing line (worst case 29,960; the hard 30,000 cap is unchanged).
         // 2026-11-30 (owner words): the `staged` / `remote_assistant` routing, the steer/interrupt and "never send the owner to a screen" rules
         // were paid for by trimming redundant wording elsewhere (worst case 29,957); this threshold is NOT raised.
+        // 2026-11-30 follow-up: chat transfer approval + the "repeat a status line only when it changed" rule, paid for
+        // by merging the relay-gap / staged / language duplicates (worst case 29,953); still NOT raised.
         expect(p.length).toBeLessThan(29_980);
         expect(p.text.endsWith(ASSISTANT_SAFETY_TAIL)).toBe(true);
     });
@@ -272,7 +274,21 @@ describe('owner words are the approval (design 2026-11-30 P4)', () => {
         expect(ASSISTANT_FIXED_RULES).toMatch(/`staged`[^\n]*ask "apply\?" in chat, then `resolve`/);
         expect(ASSISTANT_FIXED_RULES).toMatch(/`project_send` `mode` interrupt or steer, with `interpretedFrom`/);
         expect(ASSISTANT_FIXED_RULES).toContain('`remote_assistant`');
-        expect(ASSISTANT_DECISION_RULES).toMatch(/can be answered by telling you \(`decision_answer`\)/);
+        expect(ASSISTANT_DECISION_RULES).toMatch(/one `decision_answer` call/);
+    });
+
+    it('file transfers are approved in chat through file_transfer on the owner\'s words, never the dashboard-only line (2026-11-30 follow-up)', () => {
+        expect(all).not.toMatch(/dashboard card/);
+        expect(ASSISTANT_FIXED_RULES).toMatch(/`file_transfer` requests; approve\/reject only on the owner's words/);
+        expect(ASSISTANT_DECISION_RULES).toMatch(/file-transfer decision is answered with `file_transfer` approve\/reject on the owner's words, not `decision_answer`/);
+    });
+});
+
+describe('no repeated boilerplate in status replies (2026-11-30 live transcript)', () => {
+    it('repeats a status line or "nothing for you to do" only when it changed or the user asked', () => {
+        expect(ASSISTANT_FIXED_RULES).toMatch(/Repeat a status line \(release state, a count, "nothing for you to do"\) only when it changed since your last report or the user asked/);
+        // the relay-gap rule is folded into it (no separate "never re-announce" sentence)
+        expect(ASSISTANT_FIXED_RULES).not.toMatch(/never re-announce an unchanged count/);
     });
 });
 

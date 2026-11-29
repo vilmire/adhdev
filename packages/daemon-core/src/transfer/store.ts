@@ -25,6 +25,10 @@ export interface ApprovalStamp {
   at: number;
   ownerAuthGeneration: string;
   restartEpoch: string;
+  /** Set when the owner approved through the assistant (their words in chat) or the standing policy, not the dashboard. */
+  via?: 'assistant' | 'standing_policy';
+  /** The authenticated peer daemon that carried that approval here (absent = decided on this daemon). */
+  relayedBy?: string;
 }
 
 /** Who asked for a transfer when an agent (not the owner's dashboard) created it. */

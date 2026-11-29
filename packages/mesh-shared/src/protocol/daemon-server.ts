@@ -369,6 +369,7 @@ export const DAEMON_TO_SERVER_TYPES = [
     'daemon_mesh_command',
     'p2p_offer',
     'p2p_ice',
+    'remote_assistant_settings',
 ] as const
 export type DaemonToServerType = typeof DAEMON_TO_SERVER_TYPES[number]
 export const isDaemonToServerType = makeTypeGuard(DAEMON_TO_SERVER_TYPES)
@@ -397,6 +398,14 @@ export type DaemonMeshCommandMsg = {
     timestamp: number
 }
 
+/**
+ * The daemon asks the server to turn the "allow remote assistant" setting ON for ITSELF, or OFF
+ * (owner decision W4). One boolean plus a correlation id — no content. The server replies with the
+ * correlated `daemon_mesh_result` frame. `requestId` is TOP-LEVEL (the wire shape daemons already send).
+ */
+export type RemoteAssistantSettingsWirePayload = { enabled: boolean }
+export type RemoteAssistantSettingsMsg = Envelope<'remote_assistant_settings', RemoteAssistantSettingsWirePayload> & { requestId: string }
+
 export type DaemonToServerMsg =
     | DaemonAuthMsg
     | StatusReportMsg
@@ -408,6 +417,7 @@ export type DaemonToServerMsg =
     | DaemonMeshCommandMsg
     | DaemonP2POfferMsg
     | DaemonP2PIceMsg
+    | RemoteAssistantSettingsMsg
 
 const _daemonToServerNamesCoverUnion: AssertSameMembers<typeof DAEMON_TO_SERVER_TYPES, DaemonToServerMsg['type']> = true
 void _daemonToServerNamesCoverUnion
@@ -433,6 +443,18 @@ export function decodeDaemonToServer(raw: unknown): DaemonToServerMsg | null {
             command: raw.command as MeshP2PSignalType,
             args: isRecord(raw.args) ? raw.args : {},
             timestamp: typeof raw.timestamp === 'number' ? raw.timestamp : Date.now(),
+        }
+    }
+    if (raw.type === 'remote_assistant_settings') {
+        // Like daemon_mesh_command: the server handler validates the payload and replies with a
+        // correlated `daemon_mesh_result` error (bad_request / unauthenticated), so a malformed payload
+        // still decodes here. Only a correlation id is required — without one no reply is possible.
+        if (!isNonEmptyString(raw.requestId)) return null
+        return {
+            type: 'remote_assistant_settings',
+            requestId: raw.requestId,
+            payload: (isRecord(raw.payload) ? raw.payload : {}) as RemoteAssistantSettingsWirePayload,
+            ...readEnvelopeFields(raw),
         }
     }
     if (!isRecord(raw.payload)) return null

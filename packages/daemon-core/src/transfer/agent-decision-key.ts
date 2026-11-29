@@ -9,3 +9,9 @@ export function transferIdFromDecisionKey(dedupeKey: string | undefined): string
   const id = key.slice(p.length);
   return /^[0-9a-f]{32}$/.test(id) ? id : null;
 }
+
+/**
+ * Answer provenance set ONLY by transfer/owner-decision.ts after the real approvals of both machines (or the
+ * cancel) went through on the owner's chat words. Any other assistant / push answer of a transfer decision is refused.
+ */
+export const TRANSFER_OWNER_RELAY_INGRESS = 'transfer_owner_decision';

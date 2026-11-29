@@ -781,7 +781,7 @@ const projectStatus = assistantVerb(ASSISTANT_VERB.projectStatus, async (ports, 
 // ── project_send ────────────────────────────────────────────────────────────
 
 /** Same mapping as assistant-registry `busyInputModeToSendPolicy` (kept local: this module is mocked-registry friendly). */
-function sendPolicyForMode(mode: 'queue' | 'interrupt' | 'steer'): SendPolicy {
+export function sendPolicyForMode(mode: 'queue' | 'interrupt' | 'steer'): SendPolicy {
     return mode === 'interrupt' ? { mode: 'interrupt' } : mode === 'steer' ? { mode: 'send_now' } : { mode: 'queue' };
 }
 
@@ -842,8 +842,11 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
         hints: computeSendHints(svc, p.slug, message, args.supplement, skills.length > 0),
     });
 
-    if (p.remote && mode !== 'queue') {
-        return fail('mode_not_supported_remote', 'interrupt and steer are not available for a project hosted on another machine yet; queue the message', where);
+    // A roster host runs the same interrupt / steer (the owner-turn gate above already passed here; the host
+    // trusts this authenticated roster daemon the way it trusts its decision answers). A followed project
+    // (another account's host) only takes queued messages.
+    if (p.followedRemote && mode !== 'queue') {
+        return fail('mode_not_supported_followed', 'interrupt and steer are not available for a followed project; queue the message', where);
     }
     if (p.remote) {
         // The host runs the same local path (ensure coordinator → send_chat) under its own mesh id,
@@ -853,6 +856,7 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
         const out = await callRemote(ports, { ...p, remote: p.remote }, 'send', {
             text: sendText,
             clientId,
+            ...(mode !== 'queue' ? { mode } : {}),
             ...(expectedCoordinatorSessionId ? { expectedCoordinatorSessionId } : {}),
             ...(uploads.length > 0 ? { attachments: wireAttachments(uploads) } : {}),
         });
@@ -910,8 +914,13 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
             if (composed.attached.length > 0) ports.relay.recordSkillAttaches?.(meshId, composed.attached.length);
         }
         const skillNote = sendNote();
+        // A host that predates remote interrupt / steer ignores `mode` and queues: say so instead of claiming it.
+        const modeNote = mode === 'queue' ? {} : body.mode === mode
+            ? { mode }
+            : { mode: 'queue', modeWarning: `host_queued: ${p.remote.label} runs a version without interrupt / steer, so the message was QUEUED behind the current work; update that daemon.` };
         return wrap(p.slug, meshId, {
             status: str(body.status) || 'accepted',
+            ...modeNote,
             ...(body.receiptUnverified ? { receiptUnverified: true, deliveryNote: body.deliveryNote } : {}),
             launched: body.launched === true,
             coordinatorSessionId: remoteCoordSessionId,

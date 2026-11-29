@@ -109,7 +109,7 @@ describe('protocol name tuples', () => {
 describe('decodeDaemonToServer', () => {
     it('accepts every member with an object payload and rejects unknown or payload-less frames', () => {
         for (const type of DAEMON_TO_SERVER_TYPES) {
-            if (type === 'daemon_mesh_command') continue
+            if (type === 'daemon_mesh_command' || type === 'remote_assistant_settings') continue
             const frame = { type, payload: type === 'auth' ? { token: 'adm_x', daemon: {} } : { a: 1 }, timestamp: 1 }
             expect(decodeDaemonToServer(frame)?.type).toBe(type)
             expect(decodeDaemonToServer({ type, timestamp: 1 })).toBeNull()
@@ -130,6 +130,16 @@ describe('decodeDaemonToServer', () => {
         })
         // Malformed fields are left for the handler, which replies with a correlated error.
         expect(decodeDaemonToServer({ type: 'daemon_mesh_command' })?.type).toBe('daemon_mesh_command')
+    })
+
+    it('decodes remote_assistant_settings with its top-level requestId; payload validation is the handler\'s', () => {
+        expect(decodeDaemonToServer({ type: 'remote_assistant_settings', requestId: 'r1', payload: { enabled: true }, timestamp: 5 }))
+            .toEqual({ type: 'remote_assistant_settings', requestId: 'r1', payload: { enabled: true }, timestamp: 5 })
+        // A malformed payload still decodes so the server can reply with a correlated bad_request.
+        expect(decodeDaemonToServer({ type: 'remote_assistant_settings', requestId: 'r2', payload: { enabled: 'yes' } })?.type).toBe('remote_assistant_settings')
+        expect(decodeDaemonToServer({ type: 'remote_assistant_settings', requestId: 'r3' })).toMatchObject({ requestId: 'r3', payload: {} })
+        // No correlation id → no reply is possible → not a frame this link accepts.
+        expect(decodeDaemonToServer({ type: 'remote_assistant_settings', payload: { enabled: true } })).toBeNull()
     })
 })
 

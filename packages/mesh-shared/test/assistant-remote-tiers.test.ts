@@ -133,6 +133,10 @@ describe('tool definitions', () => {
         expect(remoteInputSchemaOf('project_send')!.properties).not.toHaveProperty('mode');
         expect(remoteInputSchemaOf('project_send')!.properties).not.toHaveProperty('interpretedFrom');
         expect(remoteInputSchemaOf('approval_policy')!.properties).not.toHaveProperty('interpretedFrom');
+        // approving / rejecting a transfer needs owner-turn authority: the quote is not even offered remotely
+        expect(remoteDroppedArgs('file_transfer')).toEqual(['interpreted_from']);
+        expect(remoteInputSchemaOf('file_transfer')!.properties).not.toHaveProperty('interpreted_from');
+        expect(remoteInputSchemaOf('file_transfer')!.properties).toHaveProperty('transfer_id');
         expect(remoteInputSchemaOf('rm_rf')).toBeUndefined();
         for (const key of ['assistantSessionId', 'mcpSessionCredential', 'bind', 'token', '_commandSource']) expect(isRemoteForbiddenArgKey(key), key).toBe(true);
         expect(isRemoteForbiddenArgKey('project')).toBe(false);

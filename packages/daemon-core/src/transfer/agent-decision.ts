@@ -3,9 +3,11 @@
  * The decision is an ordinary owner-decision item (To-do drawer + decision push) marked by its
  * dedupe key. It carries counts and machine/project labels only: never file names or paths.
  * The dashboard answers it by sending the owner `project_transfer_approve` (or cancel) to BOTH
- * daemons; the recorded answer itself approves nothing.
+ * daemons; the assistant does the same on the owner's chat words, and the standing policy for a routine
+ * transfer (owner-decision.ts). The recorded answer itself approves nothing.
  */
 import type { ApprovalClass } from '@adhdev/mesh-shared';
+import { isClassEnabled } from '../approval-policy/policy-store.js';
 import { MeshRuntimeStore } from '../mesh/mesh-runtime-store.js';
 import { upsertStructuredMission } from '../mesh/mesh-mission-structured.js';
 import { TRANSFER_DECISION_KEY_PREFIX } from './agent-decision-key.js';
@@ -60,7 +62,15 @@ export function transferDecisionApprovalClass(rec: TransferRecord): ApprovalClas
   return 'file_transfer_routine';
 }
 
-export function raiseTransferDecision(meshId: string, rec: TransferRecord, labels: TransferDecisionLabels, relayPossible: boolean): { itemId: string } | { error: string } {
+/**
+ * Raise the owner decision. Only a routine transfer whose class the owner's standing policy has ON carries a
+ * recommended option (Approve), so the standing policy answers it at once (`autoAnswered`); the caller then
+ * approves on both machines (owner-decision.ts) and puts it back to the owner if that fails. Every other
+ * transfer decision has no recommendation: the push relay has nothing to choose.
+ */
+export function raiseTransferDecision(meshId: string, rec: TransferRecord, labels: TransferDecisionLabels, relayPossible: boolean): { itemId: string; autoAnswered: boolean } | { error: string } {
+  const approvalClass = transferDecisionApprovalClass(rec);
+  const standing = approvalClass === 'file_transfer_routine' && isClassEnabled(meshId, approvalClass);
   const { result } = upsertStructuredMission(meshId, {
     toCarryOver: true,
     itemsAdd: [{
@@ -73,13 +83,14 @@ export function raiseTransferDecision(meshId: string, rec: TransferRecord, label
       dueAt: new Date(rec.previewExpiresAt).toISOString(),
       onDue: 'remind',
       dedupe_key: `${TRANSFER_DECISION_KEY_PREFIX}${rec.id}`,
-      approvalClass: transferDecisionApprovalClass(rec),
+      approvalClass,
+      ...(standing ? { recommended: 'Approve' } : {}),
     }],
   }, { actor: 'daemon' });
   const r = result.itemResults[0];
   if (!r || r.error) return { error: r?.error ?? 'the decision was not recorded' };
   if (!r.id) return { error: 'the decision was not recorded' };
-  return { itemId: r.id };
+  return { itemId: r.id, autoAnswered: r.autoAnswered === true };
 }
 
 /** Close the open decision of a transfer that ended without the owner (expired, cancelled, failed). */

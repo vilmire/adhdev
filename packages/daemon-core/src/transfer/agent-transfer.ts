@@ -35,6 +35,12 @@ function cleanView(v: unknown): Record<string, unknown> {
 const forwarded = new Map<string, string>();
 const fwdKey = (c: AgentCaller, id: string): string => `${c.role}:${c.sessionId}:${id}`;
 
+/** The source machine of a request THIS daemon forwarded (any requester on this daemon), or null. */
+export function forwardedSourceOf(transferId: string): string | null {
+  for (const [k, peer] of forwarded) if (k.endsWith(`:${transferId}`)) return peer;
+  return null;
+}
+
 async function viaPeer(engine: ProjectTransferEngine, peer: string, op: 'agent_request' | 'agent_status' | 'agent_cancel', caller: AgentCaller, args: Record<string, unknown>): Promise<R> {
   const reply = await engine.forwardAgentOp(peer, op, { role: caller.role, sessionId: caller.sessionId, meshId: caller.meshId }, args);
   if (!reply.ok) return bad(String(reply.code ?? 'PEER_REFUSED'), String(reply.error ?? reply.code ?? 'PEER_REFUSED'));

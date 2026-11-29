@@ -12,6 +12,7 @@ import * as path from 'node:path';
 import { daemonIdsEquivalent } from '@adhdev/mesh-shared';
 import { LOG } from '../logging/logger.js';
 import { AGENT_PEER_OPS, handleAgentPeerOp } from './agent-peer.js';
+import { OWNER_DECISION_OP, handleOwnerDecisionPeerOp } from './owner-decision.js';
 import { matchScopedWorkspace, resolveMeshScope } from './workspace-scope.js';
 import { close as nativeClose, getBindingInfo, openRoot, probeRoot, TransferFsError } from '../transfer-fs/index.js';
 import { OverwriteError, revertOverwrite, scanOverwriteTargets, type OverwritePlan, type RevertResult } from './overwrite.js';
@@ -27,7 +28,7 @@ import { TransferRateLimiter } from './rate-limit.js';
 import { TransferReceiver, removeStagingFor } from './receiver.js';
 import { freezeSelection, requireFreeDisk } from './spool.js';
 import { browseDirectory, scanSelection } from './source-scan.js';
-import { ACTIVE_STATES, TERMINAL_STATES, TransferStore, type OverwriteInfo, type TransferRecord, type TransferRequester, type TransferRole, type TransferState } from './store.js';
+import { ACTIVE_STATES, TERMINAL_STATES, TransferStore, type ApprovalStamp, type OverwriteInfo, type TransferRecord, type TransferRequester, type TransferRole, type TransferState } from './store.js';
 
 export interface WorkspaceRef { id: string; path: string; label?: string }
 
@@ -116,6 +117,22 @@ export class ProjectTransferEngine {
     const code = typeof reply?.code === 'string' ? reply.code : '';
     if (!code || code === 'PROTOCOL_ERROR') return { ok: false, code: 'PEER_TOO_OLD', error: 'the source machine runs a version that cannot serve remote file transfer requests (update it)' };
     return { ok: false, code: safeTransferCode(code), ...(typeof reply.error === 'string' ? { error: reply.error.slice(0, 300) } : {}) };
+  }
+
+  /**
+   * Carry an owner decision (the owner's chat words through the assistant, or the standing policy) to another
+   * daemon of the transfer over the same authenticated control plane as every other peer op. The receiver
+   * re-checks everything itself (owner-decision.ts). An old peer answers PROTOCOL_ERROR: reported as PEER_TOO_OLD.
+   */
+  async dispatchOwnerDecision(peerId: string, payload: Record<string, unknown>): Promise<{ ok: boolean; code?: string; [k: string]: unknown }> {
+    if (!this.ports.isPeerAuthorized(peerId)) return { ok: false, code: 'PEER_UNAUTHORIZED' };
+    let reply: Awaited<ReturnType<TransferHostPorts['dispatchPeer']>>;
+    try { reply = await this.ports.dispatchPeer(peerId, { ...payload, op: OWNER_DECISION_OP }); }
+    catch { return { ok: false, code: 'PEER_UNREACHABLE' }; }
+    if (reply?.ok) return reply;
+    const code = typeof reply?.code === 'string' ? reply.code : '';
+    if (!code || code === 'PROTOCOL_ERROR') return { ok: false, code: 'PEER_TOO_OLD', error: 'the other machine runs a version that cannot take an approval from chat (update it, or approve in the dashboard)' };
+    return { ok: false, code: safeTransferCode(code) };
   }
 
   private resolveHits = new Map<string, { windowStart: number; n: number }>();
@@ -371,7 +388,7 @@ export class ProjectTransferEngine {
   }
 
   /** Owner approval on THIS machine. `digest` must be the selection digest the owner saw. */
-  async approve(id: string, digest: string, replaceDigest?: string): Promise<EngineResult<{ record: TransferRecord }>> {
+  async approve(id: string, digest: string, replaceDigest?: string, provenance?: Pick<ApprovalStamp, 'via' | 'relayedBy'>): Promise<EngineResult<{ record: TransferRecord }>> {
     const rec = this.records.get(id);
     if (!rec) return fail('NOT_FOUND');
     if (TERMINAL_STATES.has(rec.state)) return fail('TRANSFER_FINISHED');
@@ -384,7 +401,10 @@ export class ProjectTransferEngine {
     if (!this.ports.isPeerAuthorized(rec.peerDaemonId)) return fail('PEER_UNAUTHORIZED');
     const unsupported = this.requireSupport();
     if (unsupported) return unsupported;
-    rec.localApproval = { at: this.now(), ownerAuthGeneration: this.ports.ownerAuthGeneration(), restartEpoch: this.restartEpoch };
+    rec.localApproval = {
+      at: this.now(), ownerAuthGeneration: this.ports.ownerAuthGeneration(), restartEpoch: this.restartEpoch,
+      ...(provenance?.via ? { via: provenance.via } : {}), ...(provenance?.relayedBy ? { relayedBy: provenance.relayedBy } : {}),
+    };
     rec.state = 'awaiting_approval';
     this.persist(rec, 'approved');
     try { await this.ports.dispatchPeer(rec.peerDaemonId, { op: 'approval', transferId: id, selectionDigest: digest, approved: true }); } catch { /* peer learns on next contact */ }
@@ -676,6 +696,7 @@ export class ProjectTransferEngine {
       return w ? { ok: true, workspaceId: w.id, ...(w.label ? { label: w.label } : {}) } : fail('WORKSPACE_NOT_IN_SCOPE');
     }
     if (AGENT_PEER_OPS.has(op)) return handleAgentPeerOp(this, sender, op, args);
+    if (op === OWNER_DECISION_OP) return handleOwnerDecisionPeerOp(this, sender, args);
     const id = args?.transferId;
     if (!isTransferId(id)) return fail('PROTOCOL_ERROR');
     if (!sender || !this.ports.isPeerAuthorized(sender)) return fail('PEER_UNAUTHORIZED');

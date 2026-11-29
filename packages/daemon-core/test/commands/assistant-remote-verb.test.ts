@@ -174,6 +174,20 @@ describe('assistant_remote_project — ops for a roster member', () => {
         expect(await hostRouter().execute('assistant_remote_project', relayed(MEMBER, { meshId: MESH, op: 'send', text: '  ', clientId: 't3' }), 'mesh')).toMatchObject({ success: false, code: 'invalid_args' });
     });
 
+    it('send with mode interrupt / steer (owner-words §3.3): the same SendPolicy as a local send, echoed back; queue stays unechoed', async () => {
+        const r: any = await hostRouter().execute('assistant_remote_project', relayed(MEMBER, { meshId: MESH, op: 'send', text: 'Stop, do the hotfix', clientId: 'i1', mode: 'interrupt' }), 'mesh');
+        expect(r).toMatchObject({ success: true, result: { mode: 'interrupt', coordinatorSessionId: 'coord-1' } });
+        const r2: any = await hostRouter().execute('assistant_remote_project', relayed(MEMBER, { meshId: MESH, op: 'send', text: 'Use the new branch', clientId: 's1', mode: 'steer' }), 'mesh');
+        expect(r2).toMatchObject({ success: true, result: { mode: 'steer' } });
+        const policies = execute.mock.calls.filter((c) => c[0] === 'send_chat').map((c) => c[1].policy);
+        expect(policies).toEqual([{ mode: 'interrupt' }, { mode: 'send_now' }]);
+        expect(await hostRouter().execute('assistant_remote_project', relayed(MEMBER, { meshId: MESH, op: 'send', text: 'x', clientId: 'w1', mode: 'warp' }), 'mesh')).toMatchObject({ success: false, code: 'invalid_args' });
+        // a stranger still cannot reach the op at all
+        const stranger: any = await hostRouter().execute('assistant_remote_project', relayed(STRANGER, { meshId: MESH, op: 'send', text: 'x', clientId: 'i2', mode: 'interrupt' }), 'mesh');
+        expect(stranger.success).toBe(false);
+        expect(execute.mock.calls.filter((c) => c[0] === 'send_chat')).toHaveLength(2);
+    });
+
     it('poll: the ledger\'s commits after the cursor (oldest first, host-clock ages) plus the coordinator\'s reply', async () => {
         coordinators = [{ sessionId: 'coord-1', idle: false, modalParked: false, managedByAssistant: true }];
         const now = Date.now();

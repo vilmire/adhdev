@@ -43,6 +43,9 @@ let svc: AssistantServices;
 let pushed: any[];
 let msgSeq = 0;
 const executeSpy = vi.fn(async () => ({ success: true }));
+/** Remote-hosted project (item: interrupt / steer through the host's `send` op). */
+const remote_ = { hosted: true };
+const callHostSpy = vi.fn(async (..._a: unknown[]): Promise<any> => ({ ok: true, result: { success: true, result: { status: 'accepted', coordinatorSessionId: 'hc1', messageId: 'm' } } }));
 const meshes = [{ id: 'mesh_a', name: 'ADHDev', repoIdentity: 'github.com/vilmire/adhdev', nodes: [{ id: 'n1', workspace: '/w/adhdev', daemonId: 'daemon_mach_self' }] } as unknown as LocalMeshEntry];
 
 const authed = (extra: Record<string, unknown> = {}) => ({
@@ -83,10 +86,12 @@ beforeEach(() => {
     pushed = [];
     setApprovalPolicyPushListener((p) => pushed.push(p));
     executeSpy.mockClear();
+    callHostSpy.mockClear();
+    remote_.hosted = true;
     setAssistantProjectPortsForTests(() => ({
         selfDaemonId: () => 'daemon_mach_self',
         listMeshes: () => meshes,
-        isHostedHere: () => true,
+        isHostedHere: () => remote_.hosted,
         aliases: () => ({}),
         coordinators: () => [{ sessionId: 'c1', idle: true, modalParked: false, managedByAssistant: true }],
         lastCoordinatorSessionId: () => 'c1',
@@ -95,8 +100,10 @@ beforeEach(() => {
         pendingApprovals: () => 0,
         relay: { assistantSessionId: () => SID, recordProjectRead: vi.fn(), openThread: vi.fn(), recordSkillAttaches: vi.fn(), isThreadOpen: () => true, lastRelayAt: () => 0 },
         execute: executeSpy,
-        remoteHost: () => ({ label: 'x', hostDaemonId: null, hostMeshId: 'x', reachable: false }),
-        callHost: vi.fn(),
+        remoteHost: () => (remote_.hosted
+            ? { label: 'x', hostDaemonId: null, hostMeshId: 'x', reachable: false }
+            : { label: 'win-box', hostDaemonId: 'daemon_mach_host', hostMeshId: 'mesh_a', reachable: true }),
+        callHost: callHostSpy,
         coordinatorTurns: () => ({ open: false, committed: [] }),
         meshStatusLine: () => null,
         routePreview: async () => null,
@@ -306,6 +313,44 @@ describe('project_send mode', () => {
         const r = await send({ message: 'x', mode: 'interrupt', interpretedFrom: 'stop what you are doing' }, external);
         expect(r).toMatchObject({ success: false, code: 'owner_turn_required' });
         expect(sentPolicy()).toEqual([]);
+    });
+});
+
+describe('project_send interrupt / steer for a project hosted on another machine', () => {
+    const hostSends = () => (callHostSpy.mock.calls as unknown as Array<[unknown, string, Record<string, unknown>]>).filter((c) => c[1] === 'send').map((c) => c[2]);
+
+    it('carries the mode to the host\'s send op on the owner\'s words and reports what the host honoured', async () => {
+        remote_.hosted = false;
+        ownerSays('stop what you are doing and do the hotfix first');
+        callHostSpy.mockResolvedValueOnce({ ok: true, result: { success: true, result: { status: 'accepted', coordinatorSessionId: 'hc1', messageId: 'm1', mode: 'interrupt' } } });
+        const r = await send({ message: 'do the hotfix first', mode: 'interrupt', interpretedFrom: 'stop what you are doing' });
+        expect(r).toMatchObject({ success: true, result: { mode: 'interrupt', via: 'relay', host: 'win-box' } });
+        callHostSpy.mockResolvedValueOnce({ ok: true, result: { success: true, result: { status: 'accepted', coordinatorSessionId: 'hc1', messageId: 'm2', mode: 'steer' } } });
+        expect(await send({ message: 'use the new branch', mode: 'steer', interpretedFrom: 'do the hotfix first' })).toMatchObject({ success: true, result: { mode: 'steer' } });
+        expect(hostSends().map((a) => a.mode)).toEqual(['interrupt', 'steer']);
+        // queue stays as before: no mode on the wire
+        expect(await send({ message: 'status please' })).toMatchObject({ success: true });
+        expect(hostSends()[2]).not.toHaveProperty('mode');
+        expect(executeSpy.mock.calls.filter((c: any) => c[0] === 'send_chat')).toEqual([]);
+    });
+
+    it('an older host that ignored the mode is reported as queued, not as an interrupt', async () => {
+        remote_.hosted = false;
+        ownerSays('stop what you are doing');
+        const r = await send({ message: 'x', mode: 'interrupt', interpretedFrom: 'stop what you are doing' });
+        expect(r).toMatchObject({ success: true, result: { mode: 'queue', modeWarning: expect.stringMatching(/^host_queued/) } });
+    });
+
+    it('keeps the owner-turn gate: a relay turn, a fabricated quote or a remote assistant never reach the host', async () => {
+        remote_.hosted = false;
+        relayOpens();
+        expect(await send({ message: 'x', mode: 'interrupt', interpretedFrom: 'stop' })).toMatchObject({ success: false, code: 'no_owner_utterance' });
+        ownerSays('how is the blog doing?');
+        expect(await send({ message: 'x', mode: 'steer', interpretedFrom: 'redirect the coordinator now' })).toMatchObject({ success: false, code: 'interpreted_from_not_in_owner_message' });
+        expect(await send({ message: 'x', mode: 'steer', interpretedFrom: 'how is the blog doing?' })).toMatchObject({ success: false, code: 'interpreted_from_not_this_action' });
+        ownerSays('stop what you are doing');
+        expect(await send({ message: 'x', mode: 'interrupt', interpretedFrom: 'stop what you are doing' }, external)).toMatchObject({ success: false, code: 'owner_turn_required' });
+        expect(hostSends()).toEqual([]);
     });
 });
 

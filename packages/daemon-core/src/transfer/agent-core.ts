@@ -8,6 +8,7 @@
 import { daemonIdsEquivalent } from '@adhdev/mesh-shared';
 import { findWorkspace } from './workspace-lookup.js';
 import { raiseTransferDecision, withdrawTransferDecision } from './agent-decision.js';
+import { applyStandingTransferApproval } from './owner-decision.js';
 import { TERMINAL_STATES, type TransferRecord, type TransferRequester } from './store.js';
 import type { ProjectTransferEngine } from './engine.js';
 
@@ -96,7 +97,11 @@ export async function requestLocal(engine: ProjectTransferEngine, caller: AgentC
     return bad('DECISION_UNAVAILABLE', decision.error);
   }
   engine.setDecision(rec.id, { meshId: caller.meshId, itemId: decision.itemId });
-  return { success: true, ...agentView(engine.get(rec.id) ?? rec), autoApproved: false, decisionItemId: decision.itemId, note: 'Waiting for the owner to approve in the dashboard (To-do). You cannot approve it yourself.' };
+  // W6: the owner's standing policy covers routine transfers and answered the decision; approve on both machines.
+  if (decision.autoAnswered && await applyStandingTransferApproval(engine, engine.get(rec.id) ?? rec, caller.meshId, decision.itemId)) {
+    return { success: true, ...agentView(engine.get(rec.id) ?? rec), autoApproved: true, approvedBy: 'standing_policy', decisionItemId: decision.itemId };
+  }
+  return { success: true, ...agentView(engine.get(rec.id) ?? rec), autoApproved: false, decisionItemId: decision.itemId, note: 'Waiting for the owner: they approve in the dashboard (To-do) or tell the assistant in chat. You cannot approve it yourself.' };
 }
 
 export function statusLocal(engine: ProjectTransferEngine, caller: AgentCaller, transferId: string): R {

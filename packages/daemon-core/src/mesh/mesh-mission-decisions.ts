@@ -17,7 +17,7 @@
  * mesh-mission-decision-delivery.ts sends it exactly once) and notifies the
  * live dashboard. Nothing here is reachable from a coordinator/worker tool.
  */
-import { transferIdFromDecisionKey } from '../transfer/agent-decision-key.js';
+import { TRANSFER_OWNER_RELAY_INGRESS, transferIdFromDecisionKey } from '../transfer/agent-decision-key.js';
 import {
     MISSION_LIMITS,
     isCarryOverMissionRecord,
@@ -125,10 +125,12 @@ export function answerMissionDecision(
             return fail('decision_not_found', `no decision item '${req.itemId}' on this mesh`);
         }
         const d = item.decision;
-        // A transfer-approval decision is answered from the dashboard only: the assistant and the push
-        // relay must never stand in for the owner (the dashboard also sends the real approvals).
-        if (transferIdFromDecisionKey(item.dedupeKey) && (actor.via === 'assistant' || actor.via === 'push')) {
-            return fail('transfer_decision_dashboard_only', 'a file-transfer approval can only be answered from the dashboard');
+        // A transfer-approval decision is answered where the real approvals are sent: the dashboard, or the
+        // transfer module after it approved/cancelled on both machines on the owner's chat words (owner-decision.ts).
+        // A plain assistant `decision_answer` or the push relay must never stand in for the owner.
+        if (transferIdFromDecisionKey(item.dedupeKey) && (actor.via === 'assistant' || actor.via === 'push')
+            && !(actor.via === 'assistant' && 'ingress' in actor && actor.ingress === TRANSFER_OWNER_RELAY_INGRESS)) {
+            return fail('transfer_decision_dashboard_only', 'a file-transfer approval is not answered with decision_answer: approve or reject the transfer itself (file_transfer action approve/reject), or from the dashboard');
         }
         if (item.state !== 'open' && item.state !== 'answered') {
             return fail('decision_not_open', `decision is ${item.state} — it can no longer be answered`);

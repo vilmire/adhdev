@@ -194,7 +194,8 @@ export function isRemoteForbiddenArgKey(key: string): boolean {
  *     (the remote basis is scope + owner toggle, §4.1 D6 revision);
  *   - `project_send`: `attachments` is not accepted (owner chat uploads), nor `mode` / `interpretedFrom`
  *     (interrupt / steer need owner-turn authority, which a remote assistant never has);
- *   - `approval_policy`: `interpretedFrom` is not accepted (remote `set` only narrows).
+ *   - `approval_policy`: `interpretedFrom` is not accepted (remote `set` only narrows);
+ *   - `file_transfer`: `interpreted_from` is not accepted (approve / reject need owner-turn authority).
  */
 export function remoteInputSchemaOf(tool: string): AssistantToolSchema['inputSchema'] | undefined {
     const def = ASSISTANT_TOOL_DEFINITIONS.find((d) => d.name === tool)
@@ -211,6 +212,8 @@ const REMOTE_DROPPED_ARGS: Readonly<Record<string, readonly string[]>> = {
     approval_policy: ['authorization', 'interpretedFrom'],
     // `mode` (interrupt / steer) and its quote need the owner's own message in a local turn: a remote assistant never has one.
     project_send: ['attachments', 'mode', 'interpretedFrom'],
+    // approve / reject a transfer need the owner's own message in a local turn (the daemon refuses them anyway).
+    file_transfer: ['interpreted_from'],
 }
 /** Argument keys a remote call may NOT carry for a tool (rejected, not ignored). */
 export function remoteDroppedArgs(tool: string): readonly string[] {

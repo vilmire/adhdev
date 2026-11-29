@@ -141,7 +141,7 @@ export function checkOwnerTurnAction(
     interpretedFrom: unknown,
     use: OwnerTurnUse,
 ):
-    | { ok: true; interpretedFrom: string; messageId: string }
+    | { ok: true; interpretedFrom: string; messageId: string; turnId: string; openedAt: number }
     | { ok: false; code: string; error: string } {
     const authority = ownerTurnAuthority(sessionId);
     if (!authority.ok) {
@@ -166,8 +166,32 @@ export function checkOwnerTurnAction(
         };
     }
     recordOwnerTurnUse(use, { granted: true, messageId: authority.messageId, interpretedFrom: quote.quote });
-    return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId };
+    return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId, turnId: authority.turnId, openedAt: authority.openedAt };
 }
+
+/** Quote -> the one target it already authorised, per owner turn (bounded; in memory). */
+const quoteBindings = new Map<string, string>();
+const QUOTE_BINDINGS_MAX = 500;
+
+/**
+ * Bind one quote of the owner's words to ONE target of a single-target action (a file-transfer approval):
+ * the same words in the same turn cannot authorise a second, different target ("approve the transfer"
+ * reused for another transfer that appeared meanwhile). The same target again is idempotent.
+ * Returns a release function, or null when the quote is already bound to another target.
+ */
+export function bindOwnerTurnQuote(scope: { sessionId: string; turnId: string; kind: string; quote: string }, target: string): (() => void) | null {
+    const key = `${scope.sessionId}\u0000${scope.turnId}\u0000${scope.kind}\u0000${normalizeWs(scope.quote)}`;
+    const bound = quoteBindings.get(key);
+    if (bound !== undefined && bound !== target) return null;
+    if (bound === undefined) {
+        quoteBindings.set(key, target);
+        if (quoteBindings.size > QUOTE_BINDINGS_MAX) quoteBindings.delete(quoteBindings.keys().next().value as string);
+    }
+    return () => { if (quoteBindings.get(key) === target) quoteBindings.delete(key); };
+}
+
+/** Test seam. */
+export function resetOwnerTurnQuoteBindingsForTest(): void { quoteBindings.clear(); }
 
 /**
  * What the owner's quoted words must express for each owner-gated action (Korean + English).
@@ -178,6 +202,7 @@ const OWNER_INTENT: ReadonlyArray<[RegExp, RegExp]> = [
     [/^staged\.approve$/, /적용|반영|저장|기억|넣어|승인|확정|apply|approve|save|keep|accept/i],
     [/^staged\.reject$/, /버려|삭제|취소|빼|지워|거절|무시|discard|reject|drop|delete|cancel|ignore/i],
     [/^remote_assistant\./, /원격|chat\s*gpt|챗\s*gpt|챗지피티|dots?\b|닷츠|외부\s*(에이전트|ai)|remote|external\s+agent|connect|연결/i],
+    [/^file_transfer\.reject$/, /거절|취소|막아|안\s*돼|하지\s*마|보내지\s*마|중단|그만|reject|deny|decline|cancel|don'?t|do\s+not|stop|block|\bno\b/i],
     [/^project_send\.(interrupt|steer)$/, /멈춰|멈추|중단|그만|먼저|당장|바로|지금|바꿔|대신|끼어|stop|interrupt|first|right\s+now|instead|switch|steer|change\s+course/i],
 ];
 
@@ -195,8 +220,21 @@ const APPROVAL_CLASS_WORDS: Readonly<Record<string, RegExp>> = {
     file_transfer_routine: /transfer|전송|파일|file/i,
 };
 
+/** A file-transfer approval/rejection must be ABOUT a transfer ("send the files", "파일 보내"). */
+const TRANSFER_NOUN = /전송|파일|옮기|옮겨|복사|보내|transfer|files?\b|cop(y|ies)|send|move/i;
+const TRANSFER_APPROVE = /승인|허락|허용|진행|보내\s*(줘|도|세요|라|자)|해\s*(줘|도|라)|좋아|오케이|ㅇㅋ|approve|allow|go\s+ahead|proceed|accept|okay|\bok\b|\byes\b|let\s+(it|them)\s+(go|through)|fine/i;
+
 /** The intent check for an action; for a policy widening, naming one of the target classes also counts. */
 export function ownerIntentFor(action: string, targets: readonly string[] = []): { test(text: string): boolean } | null {
+    // Approving a transfer: about a transfer, says yes, and does not also say no ("파일 보내지 마").
+    if (action === 'file_transfer.approve') {
+        const reject = OWNER_INTENT.find(([p]) => p.test('file_transfer.reject'))![1];
+        return { test: (text: string) => TRANSFER_NOUN.test(text) && TRANSFER_APPROVE.test(text) && !reject.test(text) };
+    }
+    if (action === 'file_transfer.reject') {
+        const reject = OWNER_INTENT.find(([p]) => p.test('file_transfer.reject'))![1];
+        return { test: (text: string) => TRANSFER_NOUN.test(text) && reject.test(text) };
+    }
     let base: RegExp | null = null;
     for (const [pattern, intent] of OWNER_INTENT) if (pattern.test(action)) { base = intent; break; }
     if (!base) return null;

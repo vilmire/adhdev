@@ -14,7 +14,7 @@ import { checkOwnerTurnAction, type OwnerTurnUse } from '../../assistant/owner-t
 import { authorizeAssistantDecisionCaller } from './assistant-decisions.js';
 
 export type OwnerTurnGateResult =
-    | { ok: true; interpretedFrom: string; messageId: string }
+    | { ok: true; interpretedFrom: string; messageId: string; sessionId: string; turnId: string; openedAt: number }
     | { ok: false; result: CommandRouterResult };
 
 export function gateOwnerTurn(args: unknown, use: OwnerTurnUse): OwnerTurnGateResult {
@@ -27,5 +27,5 @@ export function gateOwnerTurn(args: unknown, use: OwnerTurnUse): OwnerTurnGateRe
     const sid = String(getAssistantRegistry().read()?.sessionId ?? '').trim();
     const checked = checkOwnerTurnAction(sid, raw.interpretedFrom, use);
     if (!checked.ok) return { ok: false, result: { success: false, code: checked.code, error: checked.error } };
-    return { ok: true, interpretedFrom: checked.interpretedFrom, messageId: checked.messageId };
+    return { ok: true, interpretedFrom: checked.interpretedFrom, messageId: checked.messageId, sessionId: sid, turnId: checked.turnId, openedAt: checked.openedAt };
 }

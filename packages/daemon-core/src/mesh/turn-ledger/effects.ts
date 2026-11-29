@@ -100,7 +100,20 @@ export interface CancelDispatchRequest {
     inspectOnly?: boolean;
     /** Owner decision: past the force bound the host ends the session by exact compare-and-stop, tree ambiguity notwithstanding. */
     force?: boolean;
+    /**
+     * The owner's ledger has no sign this generation's prompt was ever taken: not consumed, no
+     * activity, no liveness answer, no suspension, no report. The worker may then fall back to the
+     * host's compare-and-stop when the exact native stop cannot prove its writer (see
+     * neverStartedFallback in commands/mesh-writer-stop.ts). Not part of the stop capture key.
+     */
+    promptNeverConsumed?: boolean;
     revokeBind: boolean;
+}
+
+/** The attempt's current generation shows no sign its prompt was taken (see `promptNeverConsumed`). */
+export function attemptPromptNeverConsumed(attempt: TurnAttempt | null): boolean {
+    return !!attempt && attempt.consumedAt === null && attempt.lastActivityAt === null
+        && attempt.lastLiveness === null && attempt.suspension === null && !attempt.data.report;
 }
 
 /** Post-commit executors. Every port is optional: an absent port is a no-op + counter. */
@@ -376,6 +389,7 @@ function cancelRequest(effect: CancelDispatchEffect, attempt: TurnAttempt | null
         ownerDaemonId: attempt?.ownerDaemonId ?? null,
         dispatchNonce: attempt?.dispatchNonce ?? null,
         ...(effect.stopRequestId ? { stopRequestId: effect.stopRequestId } : {}),
+        ...(effect.stopRequestId && attemptPromptNeverConsumed(attempt) ? { promptNeverConsumed: true } : {}),
         revokeBind: effect.revokeBind === true,
     };
 }

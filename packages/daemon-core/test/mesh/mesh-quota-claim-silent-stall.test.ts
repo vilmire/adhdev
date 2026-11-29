@@ -65,7 +65,7 @@ import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js'
 import { __resetAutoLaunchAwaitClaimBackoffForTests, __resetSessionClaimRefusalsForTests, awaitInFlightAutoLaunches } from '../../src/mesh/mesh-queue-assignment.js'
 import { readRecentSessionClaimRefusal } from '../../src/mesh/mesh-claim-refusal.js'
 import { __clearLocalRecordsForTests, readLocalRecords } from '../../src/mesh/mesh-local-records.js'
-import { __resetQuotaClaimNoticesForTests, peekLaunchedSessionClaimBlock, peekQuotaClaimBlockForSession } from '../../src/mesh/mesh-quota-claim-notice.js'
+import { __resetQuotaClaimNoticesForTests, forgetQuotaClaimNotices, peekLaunchedSessionClaimBlock, peekQuotaClaimBlockForSession } from '../../src/mesh/mesh-quota-claim-notice.js'
 import { resetPinCrossingForTests } from '../../src/mesh/mesh-quota-pin-crossing.js'
 import { withMeshRouter } from './helpers/mesh-router-stub.js'
 
@@ -228,6 +228,45 @@ describe('QUOTA-CLAIM SILENT STALL — a quota-refused claim is visible and rero
       expect(quotaNotices()[1].coordinatorMessage).toMatch(/at its own limit/)
       // independence still holds: nothing launched codex-cli (the implementer provider) for the review.
       expect(launches(components).map(launchedProvider)).not.toContain('codex-cli')
+    } finally {
+      cleanup(meshId)
+    }
+  })
+
+  it('the dedupe survives a daemon restart (in-memory state dropped, store reopened); a cleared gate still forgets it', async () => {
+    const meshId = `mesh_silent_stall_restart_${randomUUID().slice(0, 8)}`
+    try {
+      // Open the store on this run's file (an earlier test's cleanup removed the dir under a still-open handle).
+      __resetMeshRuntimeStoreForTests()
+      setMesh(meshId, { withKimi: false })
+      seedReviewChild(meshId)
+      const components = createComponents([liveSession(meshId, 'review-claude', 'idle', 'claude-cli')])
+      await triggerMeshQueue(components, meshId)
+      await awaitInFlightAutoLaunches(meshId)
+      expect(quotaNotices()).toHaveLength(1)
+
+      // Restart: every in-memory map is gone and mesh-runtime.db is reopened from disk.
+      __resetQuotaClaimNoticesForTests({ keepPersisted: true })
+      __resetSessionClaimRefusalsForTests()
+      __resetAutoLaunchAwaitClaimBackoffForTests()
+      __resetMeshRuntimeStoreForTests()
+      await triggerMeshQueue(components, meshId)
+      await awaitInFlightAutoLaunches(meshId)
+      // The drain did re-judge the refused claim (the task is still pending, still for claude-cli)…
+      expect(getQueue(meshId).filter(t => t.status === 'pending')).toHaveLength(1)
+      // …and stayed silent.
+      expect(quotaNotices()).toHaveLength(1)
+
+      // The gate clears → forgetQuotaClaimNotices drops the persisted key too, so the next refusal for the
+      // same reason (even after another restart) is a new notice.
+      forgetQuotaClaimNotices(meshId, 'claude-cli')
+      __resetQuotaClaimNoticesForTests({ keepPersisted: true })
+      __resetSessionClaimRefusalsForTests()
+      __resetAutoLaunchAwaitClaimBackoffForTests()
+      __resetMeshRuntimeStoreForTests()
+      await triggerMeshQueue(components, meshId)
+      await awaitInFlightAutoLaunches(meshId)
+      expect(quotaNotices()).toHaveLength(2)
     } finally {
       cleanup(meshId)
     }

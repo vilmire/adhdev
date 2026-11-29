@@ -12,6 +12,7 @@ import { resolveHostBootId } from '@adhdev/session-host-core';
 import type { CancelDispatchRequest } from '../mesh/turn-ledger/effects.js';
 import type { DaemonCliManager } from './cli-manager.js';
 import { nativeMeshAssignmentMeta } from '../providers/cli-provider-mesh-assignment.js';
+import { LOG } from '../logging/logger.js';
 
 type WriterStopHostControl = NonNullable<DaemonCliManager['deps']['idleSessionLifetimeControl']>;
 
@@ -134,10 +135,52 @@ export const nativeWriterStopPorts: WriterStopPorts = {
 let testPorts: WriterStopPorts | undefined;
 export function __setWriterStopPortsForTests(ports: WriterStopPorts | undefined): void { testPorts = ports; }
 
+/**
+ * Exact-stop refusals that only say "the native writer could not be proven from this daemon's
+ * view" (its in-memory stamp, its process table, its exact adapter stop). For an attempt whose
+ * prompt was never taken (`promptNeverConsumed`), the session host's own record is a sound
+ * authority instead: forceEndHostedWriter still refuses a session another attempt owns, another
+ * mesh runs, a role session, or an unbound session the coordinator did not launch. Live
+ * 2026-11-30 (cursor-cli): a dispatch typed into the composer but never submitted could not be
+ * stopped this way and sat in `stopping` until the owner stopped the session by hand.
+ * Deliberately absent: identity/role refusals, a stop already sent and still settling
+ * (`worker_tree_still_live`, `pid_reused`), a busy unbound session and a claim that changed.
+ */
+const NEVER_STARTED_FALLBACK_REASONS: ReadonlySet<string> = new Set([
+    'foreign_or_unbound_writer', 'native_ownership_unconfirmed', 'native_incarnation_unknown',
+    'native_identity_drift', 'ambiguous_worker_tree', 'native_exact_stop_unconfirmed',
+]);
+
 export async function stopExactMeshWriter(
     host: Pick<DaemonCliManager, 'adapters' | 'deps'>,
     request: CancelDispatchRequest,
     ports: WriterStopPorts = testPorts ?? nativeWriterStopPorts,
+): Promise<{ success: boolean; [key: string]: unknown }> {
+    return neverStartedFallback(host, request, await stopExactMeshWriterStrict(host, request, ports));
+}
+
+/** A never-consumed attempt's writer the exact path could not prove: stop it through the host's compare-and-stop. */
+async function neverStartedFallback(
+    host: Pick<DaemonCliManager, 'adapters' | 'deps'>,
+    request: CancelDispatchRequest,
+    result: { success: boolean; [key: string]: unknown },
+): Promise<{ success: boolean; [key: string]: unknown }> {
+    if (result.success || request.promptNeverConsumed !== true || request.inspectOnly === true || request.force === true) return result;
+    if (typeof result.reason !== 'string' || !NEVER_STARTED_FALLBACK_REASONS.has(result.reason)) return result;
+    LOG.warn('MeshWriterStop', `Session ${request.sessionId}: exact stop of never-started attempt ${request.attemptId} refused (${result.reason}); stopping through the session host's compare-and-stop`);
+    const exactReason = result.reason;
+    const pending = (reason: string) => {
+        const combined = `${exactReason}; host_fallback:${reason}`;
+        noteWriterStopPending(request.sessionId, combined);
+        return { success: false, code: 'writer_checkpoint_pending', reason: combined };
+    };
+    return forceEndHostedWriter(host, request, pending);
+}
+
+async function stopExactMeshWriterStrict(
+    host: Pick<DaemonCliManager, 'adapters' | 'deps'>,
+    request: CancelDispatchRequest,
+    ports: WriterStopPorts,
 ): Promise<{ success: boolean; [key: string]: unknown }> {
     const pending = (reason: string) => { noteWriterStopPending(request.sessionId, reason); return { success: false, code: 'writer_checkpoint_pending', reason }; };
     if (typeof request.stopRequestId !== 'string' || !request.stopRequestId || request.stopRequestId.length > 512

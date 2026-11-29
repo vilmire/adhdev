@@ -10,7 +10,7 @@ import { parseReportContinuation } from '../../assistant/report-continuation.js'
  * One verb, `assistant_remote_project {meshId, op, …}`, ops:
  *   - `status` — the `project_status` body (assistant.ts `localProjectStatus`);
  *   - `send`   — ensure a coordinator here + `send_chat` (origin `assistant`,
- *                queue) of the text the caller composed (`localProjectSend`).
+ *                queue, or interrupt / steer for a roster caller) of the text the caller composed (`localProjectSend`).
  *                No thread opens HERE: the caller's assistant owns it;
  *   - `read`   — the `project_read` body (`localProjectRead`);
  *   - `poll`   — the coordinator's turns this daemon's ledger committed after
@@ -75,7 +75,7 @@ import { compactTranscriptTail, coordinatorState, followerStatusView } from '../
 import { ASSISTANT_REMOTE_PROJECT_COMMAND, ASSISTANT_REMOTE_OPS, type AssistantRemoteOp } from '../../assistant/assistant-remote-host.js';
 import type { AssistantProjectPorts, CoordinatorLiveness } from '../../assistant/assistant-project-ports.js';
 import { applyHostAttachments } from './assistant-attachments.js';
-import { coordinatorPorts, localArtifactList, localArtifactRead, localProjectRead, localProjectSend, localProjectStatus, localAttemptReport, readTailArg } from './assistant.js';
+import { coordinatorPorts, localArtifactList, localArtifactRead, localProjectRead, localProjectSend, localProjectStatus, localAttemptReport, readTailArg, sendPolicyForMode } from './assistant.js';
 import { applyNote, noteTextRefusal, parseNoteOp, projectPortsFor } from './assistant-store.js';
 import { normalizeAssistantRemoteAccessBinding } from '../../config/mesh-config.js';
 import {
@@ -804,7 +804,12 @@ async function run(
             const imported = typeof args.attachmentsImported === 'number' ? args.attachmentsImported : 0;
             const reportImported = (r: CommandRouterResult): CommandRouterResult =>
                 imported > 0 && r.success && r.result && typeof r.result === 'object' ? { ...r, result: { ...(r.result as object), attachmentsImported: imported } } : r;
+            // interrupt / steer (owner-words design §3.3): the calling roster daemon's assistant already passed the
+            // owner-turn gate; a follower (another account's assistant) can only queue.
+            const mode = args.mode === undefined ? 'queue' : args.mode;
+            if (mode !== 'queue' && mode !== 'interrupt' && mode !== 'steer') return fail('invalid_args', "mode must be 'queue', 'interrupt' or 'steer'");
             if (isFollower) {
+                if (mode !== 'queue') return fail('remote_op_forbidden', 'interrupt and steer are not permitted for remote followers');
                 return reportImported(await followerProjectSend(ports, meshId, sender, args));
             }
             const text = typeof args.text === 'string' ? args.text : '';
@@ -812,10 +817,11 @@ async function run(
             if (text.length > REMOTE_SEND_MAX_CHARS) return fail('invalid_args', `text over ${REMOTE_SEND_MAX_CHARS} characters`);
             const clientId = str(args.clientId);
             if (!clientId || clientId.length > 200) return fail('invalid_args', 'clientId required (at most 200 characters)');
-            const sent = await localProjectSend(ports, mesh, text, clientId);
+            const sent = await localProjectSend(ports, mesh, text, clientId, sendPolicyForMode(mode));
             if (!sent.ok) return fail(sent.code, sent.error, sent.detail);
             const { ok: _ok, ...result } = sent;
-            return reportImported({ success: true, result });
+            // `mode` echoed for interrupt / steer: the caller can tell a host that honoured it from an older one that queued.
+            return reportImported({ success: true, result: mode === 'queue' ? result : { ...result, mode } });
         }
         case 'read': {
             const continuation = parseReportContinuation(args);

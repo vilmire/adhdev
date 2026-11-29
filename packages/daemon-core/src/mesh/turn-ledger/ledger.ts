@@ -45,6 +45,7 @@ import { expireHolds, reduce, type ReduceResult } from './reducer.js';
 import { TurnStore, deliveryClaimId, type TurnEventRow } from './store.js';
 import {
     applyHostEffects,
+    attemptPromptNeverConsumed,
     buildForwardedEvidenceEntry,
     effectEventRows,
     isPublishableAttempt,
@@ -857,7 +858,8 @@ export function createTurnLedger(deps: TurnLedgerDeps): TurnLedger {
                     sessionId: a.sessionId, meshId: a.meshId, taskId: a.taskId, nodeId: a.nodeId,
                     dispatchNonce: a.dispatchNonce,
                     providerType: a.providerType, ownerDaemonId: a.ownerDaemonId, messageId: a.messageId,
-                    revokeBind: false, stopRequestId: a.data.writerStop.requestId, inspectOnly: true };
+                    revokeBind: false, stopRequestId: a.data.writerStop.requestId, inspectOnly: true,
+                    ...(attemptPromptNeverConsumed(a) ? { promptNeverConsumed: true } : {}) };
                 let outcome: { error?: unknown; receipt?: unknown } = {};
                 try {
                     let receipt = await ports.cancelDispatch?.(request);

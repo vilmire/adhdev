@@ -12,7 +12,10 @@
  *    `quota_claim_gate` ledger row with phase 'rerouted' records the move.
  *  - `peekQuotaClaimBlockForSession`: the side-effect-free verdict `mesh_launch_session` reports as
  *    `claimBlocked`, so a launch that cannot claim is never reported as "started".
- * In-memory by design (diagnostics, never a source of truth): a restart may notify once more.
+ * The per-(task, provider, block class) dedupe keys are persisted in mesh-runtime.db
+ * (`mesh_quota_claim_notices`, bounded to MAX_ENTRIES rows and NOTICE_DEDUPE_TTL_MS) so a daemon restart does
+ * not repeat a notice the coordinator already has. The reroute memo (`lastRefusal`) stays in memory: it only
+ * feeds a diagnostic ledger row. If the store cannot be opened the dedupe degrades to memory only.
  */
 import { LOG } from '../logging/logger.js';
 import { getMachineId } from '../config/config.js';
@@ -30,8 +33,15 @@ import { isLocalAutoLaunchNode } from './mesh-candidacy-predicates.js';
 import { meshNodeIdMatches, readText, reviewIndependenceOf } from '@adhdev/mesh-shared';
 import type { DaemonComponents } from '../boot/daemon-components.js';
 import { getMeshWithCache } from './mesh-queue-mesh-view.js';
+import { MeshRuntimeStore } from './mesh-runtime-store.js';
+import type { Database } from 'better-sqlite3';
 
 const MAX_ENTRIES = 1000;
+/**
+ * A persisted dedupe key older than this is ignored (and pruned): a task still refused for the same reason a
+ * day later gets one reminder. Quota windows are 5 h / weekly; the owner is already asked after 10 min.
+ */
+export const NOTICE_DEDUPE_TTL_MS = 24 * 60 * 60_000;
 /** `${meshId}\u0000${taskId}\u0000${providerType}\u0000${blockClass}` → who it was for (task ids may contain ':'). */
 const notified = new Map<string, { meshId: string; providerType: string }>();
 /** `${meshId}:${taskId}` → the provider/reason the task's claim was last refused for (reroute ledger). */
@@ -43,7 +53,63 @@ function bound<T>(set: Map<T, unknown>): void {
     if (oldest !== undefined) set.delete(oldest);
 }
 
-export function __resetQuotaClaimNoticesForTests(): void { notified.clear(); lastRefusal.clear(); }
+const ensuredDbs = new WeakSet<Database>();
+
+/** The runtime store's db with the dedupe table present, or null (store unavailable → memory only). */
+function noticeDb(): Database | null {
+    try {
+        const db = MeshRuntimeStore.getInstance().db;
+        if (!ensuredDbs.has(db)) {
+            db.exec(`CREATE TABLE IF NOT EXISTS mesh_quota_claim_notices (
+                notice_key TEXT PRIMARY KEY, mesh_id TEXT NOT NULL, provider_type TEXT NOT NULL, notified_at INTEGER NOT NULL);
+                CREATE INDEX IF NOT EXISTS ix_quota_claim_notices_provider ON mesh_quota_claim_notices(mesh_id, provider_type);
+                CREATE INDEX IF NOT EXISTS ix_quota_claim_notices_age ON mesh_quota_claim_notices(notified_at)`);
+            ensuredDbs.add(db);
+        }
+        return db;
+    } catch { return null; }
+}
+
+function wasNotified(key: string, now: number): boolean {
+    if (notified.has(key)) return true;
+    const db = noticeDb();
+    if (!db) return false;
+    try {
+        const row = db.prepare('SELECT mesh_id, provider_type, notified_at FROM mesh_quota_claim_notices WHERE notice_key = ?')
+            .get(key) as { mesh_id: string; provider_type: string; notified_at: number } | undefined;
+        if (!row || now - row.notified_at > NOTICE_DEDUPE_TTL_MS) return false;
+        notified.set(key, { meshId: row.mesh_id, providerType: row.provider_type });
+        bound(notified);
+        return true;
+    } catch { return false; }
+}
+
+function rememberNotified(key: string, meshId: string, providerType: string, now: number): void {
+    notified.set(key, { meshId, providerType });
+    bound(notified);
+    const db = noticeDb();
+    if (!db) return;
+    try {
+        db.transaction(() => {
+            db.prepare(`INSERT INTO mesh_quota_claim_notices (notice_key, mesh_id, provider_type, notified_at) VALUES (?, ?, ?, ?)
+                ON CONFLICT(notice_key) DO UPDATE SET notified_at = excluded.notified_at`).run(key, meshId, providerType, now);
+            db.prepare('DELETE FROM mesh_quota_claim_notices WHERE notified_at < ?').run(now - NOTICE_DEDUPE_TTL_MS);
+            db.prepare(`DELETE FROM mesh_quota_claim_notices WHERE notice_key NOT IN (
+                SELECT notice_key FROM mesh_quota_claim_notices ORDER BY notified_at DESC, notice_key LIMIT ?)`).run(MAX_ENTRIES);
+        })();
+    } catch { /* best-effort: memory still dedupes until restart */ }
+}
+
+/**
+ * Tests: drop the dedupe state. `keepPersisted` clears only the in-memory maps, which is exactly what a
+ * daemon restart does.
+ */
+export function __resetQuotaClaimNoticesForTests(opts: { keepPersisted?: boolean } = {}): void {
+    notified.clear();
+    lastRefusal.clear();
+    if (opts.keepPersisted) return;
+    try { noticeDb()?.prepare('DELETE FROM mesh_quota_claim_notices').run(); } catch { /* store unavailable */ }
+}
 
 /** A review child that must be reviewed by a provider other than its implementer's. */
 function reviewSourceProvider(meshId: string, task: MeshWorkQueueEntry): string | undefined {
@@ -122,7 +188,7 @@ export function notifyQuotaClaimRefused(args: {
         // coordinator (a pin passes only the former), so the block class is part of the dedupe key.
         const blockClass = `${block.reason}|${quotaBlockPinOverridable(block) ? 'reserve' : 'limit'}`;
         const key = [meshId, task.id, providerType, blockClass].join('\u0000');
-        if (notified.has(key)) continue;
+        if (wasNotified(key, args.now ?? Date.now())) continue;
         const pin = providerPinOf(task);
         const headroom = quotaHeadroomProviders({ meshId, node: args.node, mesh: args.mesh, task, blockedProvider: providerType, quotaContext, now: args.now });
         const reset = block.resetsAt ? ` Resets ${new Date(block.resetsAt).toISOString()}.` : ' Reset time unknown.';
@@ -157,7 +223,7 @@ export function notifyQuotaClaimRefused(args: {
             LOG.warn('MeshQueue', `Failed to notify coordinator of quota claim refusal for task ${task.id}: ${e?.message || e}`);
         }
         // A notice that could not be queued (no runtime yet) is retried on the next refusal.
-        if (queued) { notified.set(key, { meshId, providerType }); bound(notified); out.push(task.id); }
+        if (queued) { rememberNotified(key, meshId, providerType, args.now ?? Date.now()); out.push(task.id); }
     }
     return out;
 }
@@ -165,6 +231,13 @@ export function notifyQuotaClaimRefused(args: {
 /** The gate cleared for `providerType`: its next refusal is a new one and notifies again. */
 export function forgetQuotaClaimNotices(meshId: string, providerType: string): void {
     for (const [key, entry] of notified) if (entry.meshId === meshId && entry.providerType === providerType) notified.delete(key);
+    // Runs on every passing claim check: a read first, so the common "nothing to forget" case writes nothing.
+    try {
+        const db = noticeDb();
+        if (db?.prepare('SELECT 1 FROM mesh_quota_claim_notices WHERE mesh_id = ? AND provider_type = ? LIMIT 1').get(meshId, providerType)) {
+            db.prepare('DELETE FROM mesh_quota_claim_notices WHERE mesh_id = ? AND provider_type = ?').run(meshId, providerType);
+        }
+    } catch { /* best-effort */ }
 }
 
 /**
