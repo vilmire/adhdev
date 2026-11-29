@@ -37021,7 +37021,9 @@ if (command) {
     function wideningOf(change) {
       const resolved = resolveRequestedClasses(change);
       if (!resolved.ok) return [];
-      return APPROVAL_CLASSES.filter((cls) => resolved.requested[cls] === true && !isClassEnabled(change.meshId, cls));
+      const policy = readApprovalPolicy();
+      const storedAtScope = (cls) => change.meshId ? policy?.meshOverrides[change.meshId]?.[cls] : policy?.classes[cls];
+      return APPROVAL_CLASSES.filter((cls) => resolved.requested[cls] === true && (!isClassEnabled(change.meshId, cls) || storedAtScope(cls) !== true));
     }
     function effectiveRequireApprovalForPush(opts) {
       return opts.approvedRuntimeBlocksPublish || opts.meshPolicyRequires && !isClassEnabled(opts.meshId, "private_push");

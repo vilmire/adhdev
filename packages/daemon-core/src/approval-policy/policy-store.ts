@@ -227,11 +227,21 @@ export function approvalPolicyChangeKey(change: ApprovalPolicyChange): string {
     return JSON.stringify({ meshId: change.meshId ?? null, preset: change.preset ?? null, classes });
 }
 
-/** Classes this change would turn ON that are currently off (the "widening" part). */
+/**
+ * Classes this change would WIDEN: it stores an explicit `true` at the target scope (global map or
+ * the mesh override) where no explicit `true` is stored yet. Judging only by the current EFFECTIVE
+ * value is not enough — a mesh override saved as `true` while the global class happens to be on is
+ * a no-op today but stays on after the owner later turns the global class off (a sticky self-widening).
+ */
 export function wideningOf(change: ApprovalPolicyChange): ApprovalClass[] {
     const resolved = resolveRequestedClasses(change);
     if (!resolved.ok) return [];
-    return APPROVAL_CLASSES.filter(cls => resolved.requested[cls] === true && !isClassEnabled(change.meshId, cls));
+    const policy = readApprovalPolicy();
+    const storedAtScope = (cls: ApprovalClass): boolean | undefined => change.meshId
+        ? policy?.meshOverrides[change.meshId]?.[cls]
+        : policy?.classes[cls];
+    return APPROVAL_CLASSES.filter(cls => resolved.requested[cls] === true
+        && (!isClassEnabled(change.meshId, cls) || storedAtScope(cls) !== true));
 }
 
 /**

@@ -73,6 +73,16 @@ describe('assistant approval_policy verb', () => {
         expect(pushed).toHaveLength(0);
     });
 
+    it('a sticky mesh override true is widening even while the class is globally on (no self-widening)', async () => {
+        applyApprovalPolicyChange({ classes: { public_publish: true } }, { source: 'p2p', by: 'owner' } as const);
+        expect(isClassEnabled('mesh-1', 'public_publish')).toBe(true);
+        const r = await call({ action: 'set', meshId: 'mesh-1', classes: { public_publish: true } });
+        expect(r).toMatchObject({ success: false, code: 'owner_authorization_required', wouldEnable: ['public_publish'] });
+        // The owner later turns the class off globally: nothing the assistant wrote keeps it on for mesh-1.
+        applyApprovalPolicyChange({ classes: { public_publish: false } }, { source: 'p2p', by: 'owner' } as const);
+        expect(isClassEnabled('mesh-1', 'public_publish')).toBe(false);
+    });
+
     it('a forged or wrong-change authorization is refused', async () => {
         expect(await call({ action: 'set', classes: { public_publish: true }, authorization: 'f'.repeat(64) })).toMatchObject({ success: false, code: 'owner_authorization_required' });
         const own: any = ownerSays('/approval-policy {"classes":{"private_push":true}}');
