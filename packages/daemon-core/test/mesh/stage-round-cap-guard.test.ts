@@ -79,7 +79,7 @@ describe('owner round grant verification', () => {
     const fake = (item: unknown) => ({ missionItems: () => ({ getItem: () => item }) }) as unknown as MeshRuntimeStore;
     const answered = (patch: Record<string, unknown> = {}) => ({
         id: 'd1', kind: 'decision', state: 'answered', missionId: 'mi1', refs: [{ kind: 'task', value: 'p1' }],
-        decision: { options: [{ id: 'a', label: 'one more round' }], answer: { optionId: 'a', by: 'owner', via: 'dashboard', at: '' } }, ...patch,
+        decision: { options: [{ id: 'a', label: 'Grant one more round' }, { id: 'b', label: 'Abandon it' }], answer: { optionId: 'a', by: 'owner', via: 'dashboard', at: '2026-11-30T02:00:00Z' } }, ...patch,
     });
     it('accepts only an owner-answered decision item that names the task', () => {
         expect(ownerRoundGrantRefusal(fake(answered()), parent, 'd1')).toBeNull();
@@ -88,5 +88,17 @@ describe('owner round grant verification', () => {
         expect(ownerRoundGrantRefusal(fake(answered({ decision: { options: [], answer: { by: 'auto_recommended', via: 'auto', at: '' } } })), parent, 'd1')).toMatch(/not by the owner/);
         expect(ownerRoundGrantRefusal(fake(answered({ refs: [{ kind: 'task', value: 'other' }] })), parent, 'd1')).toMatch(/does not name this task/);
         expect(ownerRoundGrantRefusal(fake(answered({ missionId: 'mi2' })), parent, 'd1')).toMatch(/another mission/);
+    });
+    it('counts only the affirmative grant option, answered after the current round started', () => {
+        const opts = [{ id: 'a', label: 'Grant one more round' }, { id: 'b', label: 'Abandon it' }];
+        const answer = (optionId: string | undefined, at: string, text?: string) => ({ decision: { options: opts, answer: { optionId, text, by: 'owner', via: 'dashboard', at } } });
+        // the owner said "no"
+        expect(ownerRoundGrantRefusal(fake(answered(answer('b', '2026-11-30T02:00:00Z'))), parent, 'd1')).toMatch(/Grant one more round/);
+        // free text instead of the option
+        expect(ownerRoundGrantRefusal(fake(answered(answer(undefined, '2026-11-30T02:00:00Z', 'sure'))), parent, 'd1')).toMatch(/Grant one more round/);
+        // an answer from before the current round (e.g. reused from an earlier block)
+        const started = { ...parent, stageState: { startedAt: '2026-11-30T03:00:00Z' } } as unknown as MeshWorkQueueEntry;
+        expect(ownerRoundGrantRefusal(fake(answered(answer('a', '2026-11-30T02:00:00Z'))), started, 'd1')).toMatch(/before the current review round/);
+        expect(ownerRoundGrantRefusal(fake(answered(answer('a', '2026-11-30T04:00:00Z'))), started, 'd1')).toBeNull();
     });
 });

@@ -193,7 +193,7 @@ export const MESH_QUEUE_CANCEL_TOOL = {
 
 export const MESH_TASK_STAGE_DECIDE_TOOL = {
     name: 'mesh_task_stage_decide',
-    description: 'Decide a BLOCKED review-in-task stage task (blocked reason review_unresolved | review_rejected_approach | review_unavailable | self_check_failed | stage_pipeline_ceiling). accept = take the current head as done (unresolved findings stay on record); revise_once = one more revise round; rereview = review again with a different reviewer; abandon = cancel it. Round cap: past the automatic revise rounds the coordinator may grant ONE more round in total (revise_once or rereview); a further one is refused with stage_round_cap_reached unless owner_decision_id names an owner-answered decision item that refs this task (each item authorizes one round, once). accept/abandon also work on a task whose review is stuck before it started (parked, quota-gated): the review is skipped. Otherwise only for blocked stage tasks. With action=rereview and versioned recovery, repair ONE existing pending never-started child (v=1) or resume ONE terminal-blocked stage parent with completed children only at an attested continuation head (v=2) by owner answer and CAS; only medium. Dry-run first; no automatic dispatch.',
+    description: 'Decide a BLOCKED review-in-task stage task (blocked reason review_unresolved | review_rejected_approach | review_unavailable | self_check_failed | stage_pipeline_ceiling). accept = take the current head as done (unresolved findings stay on record); revise_once = one more revise round; rereview = review again with a different reviewer; abandon = cancel it. Round cap: past the automatic revise rounds the coordinator may grant ONE more round in total (revise_once or rereview); a further one is refused with stage_round_cap_reached unless owner_decision_id names a decision item that refs this task and that the owner answered with an option labelled \"Grant one more round\" (each item authorizes one round, once). accept/abandon also work on a task whose review is stuck before it started (parked, quota-gated): the review is skipped. Otherwise only for blocked stage tasks. With action=rereview and versioned recovery, repair ONE existing pending never-started child (v=1) or resume ONE terminal-blocked stage parent with completed children only at an attested continuation head (v=2) by owner answer and CAS; only medium. Dry-run first; no automatic dispatch.',
     inputSchema: {
         type: 'object' as const,
         properties: {
@@ -201,7 +201,7 @@ export const MESH_TASK_STAGE_DECIDE_TOOL = {
             action: enumOf(STAGE_DECIDE_ACTIONS),
             recovery: STAGE_REVIEW_RECOVERY_SCHEMA,
             note: { type: 'string', description: 'Optional reason, recorded with the decision.' },
-            owner_decision_id: { type: 'string', description: 'revise_once/rereview past the round cap only: id of the decision item (kind "decision", refs [{kind: "task", value: task_id}]) the owner answered to authorize one more round.' },
+            owner_decision_id: { type: 'string', description: 'revise_once/rereview past the round cap only: id of the decision item (kind "decision", refs [{kind: "task", value: task_id}]) the owner answered with its \"Grant one more round\" option.' },
         },
         required: ['task_id', 'action'],
     },

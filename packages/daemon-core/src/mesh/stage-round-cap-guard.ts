@@ -13,17 +13,33 @@ import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
 /** Owner answers that count as the owner's own decision (assistant relays and auto-answers do not). */
 const OWNER_VIAS = new Set(['dashboard', 'cli', 'push']);
 
+/**
+ * The option label that means "authorize one more round". The owner must have picked an option with
+ * this label: any other option (a "no", "abandon", …) or a free-text answer is not a grant.
+ */
+export const STAGE_ROUND_GRANT_OPTION_LABEL = 'Grant one more round';
+const GRANT_LABEL_RE = /^\s*grant one more round\b/i;
+
 /** Null when `decisionId` is an owner-answered decision item that names this stage task. */
 export function ownerRoundGrantRefusal(store: MeshRuntimeStore, parent: MeshWorkQueueEntry, decisionId: string): string | null {
     const item = store.missionItems().getItem(parent.meshId, decisionId);
     const answer = item?.decision?.answer;
     const refusal = (why: string) => `stage_owner_authorization_required: decision ${decisionId} ${why}. It must be a decision item answered by the owner `
-        + `(dashboard, CLI or push) whose refs include {kind: "task", value: "${parent.id}"}.`;
+        + `(dashboard, CLI or push) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option, after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
     if (!item || item.kind !== 'decision') return refusal('is not a decision item on this mesh');
     if (item.state !== 'answered' || !answer) return refusal('has not been answered yet');
     if (answer.by !== 'owner' || !OWNER_VIAS.has(answer.via)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);
     if (parent.missionId && item.missionId !== parent.missionId) return refusal('belongs to another mission');
     if (!item.refs?.some(ref => ref.kind === 'task' && ref.value === parent.id)) return refusal('does not name this task');
+    const chosen = answer.optionId ? item.decision!.options.find(o => o.id === answer.optionId) : undefined;
+    if (!chosen || !GRANT_LABEL_RE.test(chosen.label)) {
+        return refusal(`was not answered with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option`);
+    }
+    const answeredAt = Date.parse(answer.at);
+    const roundStartedAt = Date.parse(parent.stageState?.startedAt ?? '');
+    if (Number.isFinite(roundStartedAt) && (!Number.isFinite(answeredAt) || answeredAt < roundStartedAt)) {
+        return refusal('was answered before the current review round started');
+    }
     return null;
 }
 
