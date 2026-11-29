@@ -1,0 +1,277 @@
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { nativeCiFindings } from '../packages/ghostty-vt-node/scripts/check-prebuilts.mjs';
+import { resolveRootPreviewGateVerifyPublicKeyPem, verifyApprovedCohortDigests } from './publish-preview-npm.mjs';
+import { fetchRegistryVersionRecord } from './publish-stable-npm.mjs';
+
+export const runners = ['ubuntu-24.04', 'ubuntu-26.04'];
+const repo = 'vilmire/adhdev';
+const workflow = '.github/workflows/publish-preview.yml';
+const version = '1.0.83-rc.2';
+const ghostty = '@adhdev/ghostty-vt-node';
+const ghosttySha = 'f745d85bfa7a29a9d51845d8f18786802b4819479598a21f4d9f1b2989361f9a';
+const ghosttyIntegrity = 'sha512-PPicoVwBLAgAwHp7zuSe8dBCU0VZ+oq+6PhKiVs66ua7HI2dNtXhTcPr0PHVTi1GDXaIxMquItiCKe8rkzUeRg==';
+const ghosttyDir = 'packages/ghostty-vt-node';
+const receiptFile = 'native-receipt.json';
+const probeStep = 'Execute RC2 native verification';
+const uploadStep = 'Upload RC2 native verification receipt';
+const hash = (algorithm, bytes, format = 'hex') => createHash(algorithm).update(bytes).digest(format);
+const artifactName = (runner, runId) => `rc2-native-${runner}-${runId}-1`;
+const probeJobName = runner => `RC2 native verification (${runner})`;
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
+const run = (file, args, options = {}) => execFileSync(file, args, { stdio: 'inherit', ...options });
+
+function cpuFlagRows(procCpuinfo) {
+  return procCpuinfo.split('\n')
+    .filter(line => /^flags[\t ]*:/.test(line))
+    .map(line => line.slice(line.indexOf(':') + 1).trim().split(/\s+/).filter(Boolean));
+}
+
+function isAvx512(flag) {
+  return flag.startsWith('avx512');
+}
+
+export function cpuEligibility(system, arch, procCpuinfo) {
+  if (system !== 'Linux' || arch !== 'x86_64') return 'ineligible';
+  const rows = cpuFlagRows(procCpuinfo);
+  if (!rows.length || rows.some(flags => !flags.length)) return 'unavailable';
+  return rows.some(flags => flags.some(isAvx512)) ? 'ineligible' : 'eligible';
+}
+
+export function approvedBinding(env, checkoutSha) {
+  const { GITHUB_SHA: source, GITHUB_RUN_ID: runId, GATE_RUN_ID: gateRunId } = env;
+  if (env.GITHUB_REPOSITORY !== repo || env.GITHUB_REPOSITORY_ID !== '1184511583'
+    || env.GITHUB_REPOSITORY_OWNER_ID !== '5513793' || env.GITHUB_ACTOR !== 'vilmire'
+    || env.GITHUB_ACTOR_ID !== '5513793' || env.GITHUB_TRIGGERING_ACTOR !== 'vilmire'
+    || env.GITHUB_EVENT_NAME !== 'workflow_dispatch' || env.GITHUB_REF !== 'refs/heads/main'
+    || env.GITHUB_WORKFLOW_REF !== `${repo}/${workflow}@refs/heads/main`
+    || env.GITHUB_WORKFLOW_SHA !== source || checkoutSha !== source || env.EXPECTED_OSS_SHA !== source
+    || env.GITHUB_RUN_ATTEMPT !== '1' || !/^[1-9]\d*$/.test(runId ?? '')
+    || !/^[1-9]\d*$/.test(gateRunId ?? '') || env.PREVIEW_VERSION !== version
+    || !['all', 'daemon-core', 'standalone'].includes(env.NPM_PACKAGE)
+    || !env.GATE_ATTESTATION_SIGNATURE?.trim()) {
+    throw new Error('native_proof_untrusted_workflow_context');
+  }
+  const manifest = JSON.parse(env.APPROVED_COHORT_JSON);
+  verifyApprovedCohortDigests([], manifest, {
+    previewVersion: version,
+    rootSha: env.EXPECTED_ROOT_SHA,
+    ossSha: source,
+    npmPackage: env.NPM_PACKAGE,
+    expectedGateRunId: gateRunId,
+    gateAttestationSignature: env.GATE_ATTESTATION_SIGNATURE,
+    gateVerifyPublicKeyPem: resolveRootPreviewGateVerifyPublicKeyPem(env.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY),
+    verifyGateRun: true,
+  });
+  const artifacts = manifest.artifacts;
+  const requiredCount = env.NPM_PACKAGE === 'standalone' ? 6 : 5;
+  if (String(manifest.fullCohortGateEvidence.gateRunId) !== gateRunId
+    || manifest.npmPackage !== env.NPM_PACKAGE
+    || artifacts.length !== requiredCount || new Set(artifacts.map(item => item.name)).size !== requiredCount
+    || artifacts.some(item => !Number.isSafeInteger(item.filesCount))) {
+    throw new Error('native_proof_invalid_cohort_inventory');
+  }
+  const archive = artifacts.find(item => item.name === ghostty);
+  if (archive.sha256 !== ghosttySha || archive.integrity !== ghosttyIntegrity) {
+    throw new Error('native_proof_ghostty_rc2_bytes_changed');
+  }
+  return {
+    repository: repo, workflow, workflowSha: source, runId, attempt: 1, gateRunId,
+    rootSha: manifest.rootSha, ossSha: manifest.ossSha, version, npmPackage: manifest.npmPackage,
+    cohortSha256: manifest.fullCohortGateEvidence.cohortAttestationSha256,
+    artifacts: artifacts.map(({ name, sha256, integrity, filesCount }) => ({ name, sha256, integrity, filesCount })),
+  };
+}
+
+function checkStatic() {
+  if (git('status', '--porcelain', '--untracked-files=all', '--ignored', '--', `${ghosttyDir}/prebuilt`)) {
+    throw new Error('native_proof_checkout_prebuilts_dirty');
+  }
+  run(process.execPath, [`${ghosttyDir}/scripts/prebuilt-manifest.mjs`, 'check', '--all-present']);
+  run(process.execPath, [`${ghosttyDir}/scripts/ensure-prebuilt-sonames.mjs`, '--check']);
+  const findings = nativeCiFindings();
+  for (const [name, ok, detail] of findings) console.log(`${ok ? 'PASS' : 'FAIL'}: ${name}: ${detail}`);
+  if (findings.some(([, ok]) => !ok)) throw new Error('native_proof_checkout_ci_contract_failed');
+  run(process.execPath, [`${ghosttyDir}/scripts/host-path-scan.mjs`]);
+  run(process.execPath, [`${ghosttyDir}/scripts/scrub-gha-workspace-paths.mjs`, '--check']);
+}
+
+async function checkArchive(binding, directory) {
+  const expected = binding.artifacts.find(item => item.name === ghostty);
+  const record = await fetchRegistryVersionRecord(ghostty, version);
+  const next = await fetchRegistryVersionRecord(ghostty, 'next');
+  const url = `https://registry.npmjs.org/${ghostty}/-/ghostty-vt-node-${version}.tgz`;
+  if (record?.name !== ghostty || record.version !== version || record.dist?.tarball !== url
+    || next?.version !== version || next.dist?.integrity !== expected.integrity
+    || record.dist?.integrity !== expected.integrity) {
+    throw new Error('native_proof_ghostty_registry_conflict');
+  }
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(30000) });
+  if (!response.ok) throw new Error(`native_proof_tarball_http_${response.status}`);
+  const bytes = Buffer.from(await response.arrayBuffer());
+  if (hash('sha256', bytes) !== expected.sha256 || `sha512-${hash('sha512', bytes, 'base64')}` !== expected.integrity) {
+    throw new Error('native_proof_ghostty_tarball_conflict');
+  }
+  const archive = join(directory, 'ghostty.tgz');
+  writeFileSync(archive, bytes, { mode: 0o400, flag: 'wx' });
+  const members = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
+  if (members.length !== expected.filesCount || new Set(members).size !== members.length) {
+    throw new Error('native_proof_ghostty_files_count_mismatch');
+  }
+  run('tar', ['-xzf', archive, '-C', directory]);
+  const installed = join(directory, 'package');
+  const manifest = JSON.parse(readFileSync(join(installed, 'package.json'), 'utf8'));
+  if (manifest.name !== ghostty || manifest.version !== version) throw new Error('native_proof_ghostty_identity_mismatch');
+  const consumerOptions = {
+    cwd: directory,
+    env: { PATH: process.env.PATH, HOME: directory, ADHDEV_CONFIG_DIR: directory },
+  };
+  // Run the archive's own full published host/API checks, including a real
+  // loader require from the extracted package. The checkout gate runs separately.
+  run(process.execPath, [join(installed, 'scripts/ensure-prebuilt-sonames.mjs'), '--check', '--load'], consumerOptions);
+  run(process.execPath, [join(installed, 'scripts/check-prebuilts.mjs'), '--all-present'], consumerOptions);
+}
+
+export function assertRun(runData, binding) {
+  if (String(runData?.id) !== binding.runId || runData.run_attempt !== binding.attempt
+    || runData.head_sha !== binding.ossSha || runData.path !== workflow || runData.head_branch !== 'main'
+    || runData.event !== 'workflow_dispatch' || runData.repository?.full_name !== repo
+    || runData.head_repository?.full_name !== repo || runData.actor?.id !== 5513793
+    || runData.triggering_actor?.id !== 5513793) {
+    throw new Error('native_proof_run_mismatch');
+  }
+}
+
+export function verifyRows({ binding, jobs, artifacts, readReceipt }) {
+  let passed = 0;
+  const jobIds = new Set();
+  const expectedNames = runners.map(runner => artifactName(runner, binding.runId));
+  const receiptArtifacts = artifacts.filter(artifact => artifact.name.startsWith('rc2-native-'));
+  if (receiptArtifacts.length !== runners.length || new Set(receiptArtifacts.map(artifact => artifact.id)).size !== runners.length
+    || receiptArtifacts.some(artifact => !expectedNames.includes(artifact.name))) {
+    throw new Error('native_proof_artifact_inventory_mismatch');
+  }
+  for (const runner of runners) {
+    const matchingJobs = jobs.filter(job => job.name === probeJobName(runner));
+    const job = matchingJobs[0];
+    if (matchingJobs.length !== 1 || !Number.isSafeInteger(job.id) || job.id <= 0 || jobIds.has(job.id)
+      || job.status !== 'completed' || job.conclusion !== 'success'
+      || job.head_sha !== binding.ossSha || String(job.run_id) !== binding.runId || job.run_attempt !== binding.attempt
+      || !Array.isArray(job.labels) || job.labels.includes('self-hosted')
+      || job.labels.length !== 1 || job.labels[0] !== runner
+      || job.runner_group_name !== 'GitHub Actions'
+      || !job.runner_name?.startsWith('GitHub Actions ')
+      || ![probeStep, uploadStep].every(name => job.steps?.filter(step => step.name === name && step.conclusion === 'success').length === 1)) {
+      throw new Error(`native_proof_job_not_verified: ${runner}`);
+    }
+    jobIds.add(job.id);
+    const matching = receiptArtifacts.filter(artifact => artifact.name === artifactName(runner, binding.runId));
+    const artifact = matching[0];
+    if (matching.length !== 1 || artifact.expired !== false
+      || String(artifact.workflow_run?.id) !== binding.runId
+      || artifact.workflow_run?.head_sha !== binding.ossSha
+      || !/^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? '')
+      || !Number.isSafeInteger(artifact.id) || artifact.id <= 0) {
+      throw new Error(`native_proof_artifact_not_verified: ${runner}`);
+    }
+    const receipt = readReceipt(artifact);
+    const expected = { schema: 'rc2-hosted-native-v1', ...binding, runner, runnerName: job.runner_name };
+    if (!Object.keys(expected).every(key => JSON.stringify(receipt?.[key]) === JSON.stringify(expected[key]))
+      || receipt.node !== 'v22.22.0' || receipt.abi !== '127'
+      || !Number.isSafeInteger(receipt.flagsLineCount) || receipt.flagsLineCount <= 0
+      || !['pass', 'ineligible'].includes(receipt.status)
+      || (receipt.status === 'pass' && (receipt.eligibility !== 'eligible'
+        || receipt.fullGate !== true || receipt.archiveConsumer !== true
+        || receipt.system !== 'Linux' || receipt.arch !== 'x86_64' || receipt.avx512FlagCount !== 0))
+      || (receipt.status === 'ineligible' && (receipt.eligibility !== 'ineligible'
+        || receipt.fullGate !== false || receipt.archiveConsumer !== false
+        || (receipt.system === 'Linux' && receipt.arch === 'x86_64'
+          && (!Number.isSafeInteger(receipt.avx512FlagCount) || receipt.avx512FlagCount <= 0))))) {
+      throw new Error(`native_proof_receipt_mismatch: ${runner}`);
+    }
+    if (receipt.status === 'pass') passed++;
+  }
+  if (!passed) throw new Error('native_proof_no_eligible_pass');
+}
+
+export function assertArtifactDigest(zip, digest) {
+  if (`sha256:${hash('sha256', zip)}` !== digest) throw new Error('native_proof_artifact_digest_mismatch');
+}
+
+function githubApi(endpoint, options = {}) {
+  return execFileSync('gh', ['api', endpoint], { maxBuffer: 2 * 1024 * 1024, ...options });
+}
+
+function verifyRunEvidence(binding, directory) {
+  const endpoint = `repos/${repo}/actions/runs/${binding.runId}`;
+  const json = path => JSON.parse(githubApi(path));
+  assertRun(json(endpoint), binding);
+  const jobs = json(`${endpoint}/attempts/1/jobs?per_page=100`);
+  const artifacts = json(`${endpoint}/artifacts?per_page=100`);
+  if (jobs.total_count !== jobs.jobs.length || artifacts.total_count !== artifacts.artifacts.length) {
+    throw new Error('native_proof_incomplete_listing');
+  }
+  verifyRows({
+    binding, jobs: jobs.jobs, artifacts: artifacts.artifacts, readReceipt: artifact => {
+      const zip = githubApi(`repos/${repo}/actions/artifacts/${artifact.id}/zip`);
+      assertArtifactDigest(zip, artifact.digest);
+      const archive = join(directory, `${artifact.id}.zip`);
+      writeFileSync(archive, zip, { mode: 0o400, flag: 'wx' });
+      const members = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim();
+      if (members !== receiptFile) throw new Error('native_proof_artifact_members_mismatch');
+      return JSON.parse(execFileSync('unzip', ['-p', archive, receiptFile], { maxBuffer: 64 * 1024 }));
+    },
+  });
+}
+
+async function main(mode) {
+  if (mode === 'static') {
+    checkStatic();
+    return;
+  }
+  const binding = approvedBinding(process.env, git('rev-parse', 'HEAD'));
+  const directory = mkdtempSync(join(process.env.RUNNER_TEMP, 'rc2-native-'));
+  try {
+    if (mode === 'verify') {
+      verifyRunEvidence(binding, directory);
+      return;
+    }
+    const runner = process.env.NATIVE_RUNNER_LABEL;
+    if (mode !== 'probe' || !runners.includes(runner) || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+      || process.version !== 'v22.22.0' || !process.env.RUNNER_NAME) {
+      throw new Error('native_proof_invalid_probe_context');
+    }
+    const system = execFileSync('uname', ['-s'], { encoding: 'utf8' }).trim();
+    const arch = execFileSync('uname', ['-m'], { encoding: 'utf8' }).trim();
+    const cpuinfo = readFileSync('/proc/cpuinfo', 'utf8');
+    const eligibility = cpuEligibility(system, arch, cpuinfo);
+    const flagRows = cpuFlagRows(cpuinfo);
+    const flagsLineCount = flagRows.length;
+    const avx512FlagCount = flagRows.flat().filter(isAvx512).length;
+    console.log(`${runner}: ${system}/${arch}, ${eligibility}`);
+    if (eligibility === 'unavailable') throw new Error('native_proof_cpu_flags_unavailable');
+    const eligible = eligibility === 'eligible';
+    if (eligible) {
+      run('bash', [`${ghosttyDir}/scripts/check-release-prebuilts.sh`]);
+      await checkArchive(binding, directory);
+    }
+    const receipt = {
+      schema: 'rc2-hosted-native-v1', ...binding, runner, runnerName: process.env.RUNNER_NAME,
+      system, arch, eligibility, flagsLineCount, avx512FlagCount, node: process.version, abi: process.versions.modules,
+      status: eligible ? 'pass' : 'ineligible', fullGate: eligible, archiveConsumer: eligible,
+    };
+    writeFileSync(join(process.env.RUNNER_TEMP, receiptFile), JSON.stringify(receipt), { mode: 0o400, flag: 'wx' });
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
+  main(process.argv[2]).catch(error => {
+    console.error(error.message);
+    process.exitCode = 1;
+  });
+}
