@@ -29,10 +29,14 @@ import type { MeshSenderClass } from './mesh-sender.js';
  * Where a command entered the daemon. Recorded verbatim in the command log.
  * `push_relay`: the server-relayed push-notification decision answer — accepted by exactly one
  * command (`mission_decision_push_relay_answer`); the cloud transport maps it to `ws` for any other.
+ * `external_agent`: a remote assistant (ChatGPT Dots …) relayed by the server — accepted as a ROUTER source by
+ * the two commands `assistant_remote_tools` / `assistant_remote_call` and, in-process only, by the tiered
+ * assistant verbs those call (see `withExternalAgentSources`); the cloud transport maps it to `ws` for any
+ * other command. A spec accepts it only when it names it explicitly — an omitted `sources` list does not.
  */
-export type CommandSource = 'ws' | 'p2p' | 'ext' | 'api' | 'project_attach' | 'standalone' | 'ipc' | 'mesh' | 'internal' | 'push_relay';
+export type CommandSource = 'ws' | 'p2p' | 'ext' | 'api' | 'project_attach' | 'standalone' | 'ipc' | 'mesh' | 'internal' | 'push_relay' | 'external_agent';
 
-export const COMMAND_SOURCES: readonly CommandSource[] = ['ws', 'p2p', 'ext', 'api', 'project_attach', 'standalone', 'ipc', 'mesh', 'internal', 'push_relay'];
+export const COMMAND_SOURCES: readonly CommandSource[] = ['ws', 'p2p', 'ext', 'api', 'project_attach', 'standalone', 'ipc', 'mesh', 'internal', 'push_relay', 'external_agent'];
 
 export function isCommandSource(source: unknown): source is CommandSource {
     return typeof source === 'string' && (COMMAND_SOURCES as readonly string[]).includes(source);

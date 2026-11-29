@@ -183,7 +183,8 @@ describe('no-auth standalone — artifact read verbs', () => {
     const mk = (headers: Record<string, string> = {}): any => ({ headers: { host: '127.0.0.1:3847', ...headers }, socket: { remoteAddress: '127.0.0.1' }, url: '/ws' });
     const dash = { origin: 'http://127.0.0.1:3847' };
     for (const verb of ['assistant_staged_resolve', 'driver_set_enabled', 'driver_grants_get', 'driver_grants_set',
-      'approval_policy_get', 'approval_policy_set', 'schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report']) {
+      'approval_policy_get', 'approval_policy_set', 'schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report',
+      'assistant_remote_policy_get', 'assistant_remote_policy_set']) {
       const guard = http.captureUnauthenticatedArtifactReadGuard(mk(dash), verb);
       expect(guard && guard(), verb).toBe(true);
       // a bare local HTTP call (no browser Origin) cannot approve

@@ -19,6 +19,7 @@ import {
     DriverPermissionsSection,
     ScheduledJobsSection,
     ApprovalPolicySection,
+    RemoteAssistantOwnerToolsSection,
     useBaseDaemons,
     useTransport,
     IconSettings,
@@ -464,6 +465,14 @@ export default function StandaloneSettings() {
                 description={t('settings.approvalPolicy.sectionDescription')}
             >
                 <ApprovalPolicySection />
+            </Section>
+
+            {/* ═══ Remote assistant owner tools (local allow-list only; the ChatGPT connection needs the cloud dashboard) ═══ */}
+            <Section
+                title={t('settings.remoteAssistant.sectionTitle')}
+                description={t('settings.remoteAssistant.standaloneDescription')}
+            >
+                <RemoteAssistantOwnerToolsSection standalone />
             </Section>
 
             {/* ═══ Scheduled jobs (this machine; times follow this browser's time zone) ═══ */}

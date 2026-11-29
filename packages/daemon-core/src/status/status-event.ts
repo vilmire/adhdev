@@ -78,6 +78,7 @@ export function toDaemonStatusEventName(value: unknown): DaemonStatusEventPayloa
         case 'agent:decision_needed':
         case 'agent:approval_policy_changed':
         case 'agent:scheduled_digest':
+        case 'agent:remote_owner_action':
             return value;
         default:
             return null;
@@ -296,7 +297,7 @@ export function projectServerStatusEvent(
         return null;
     }
     // Same for the standing-approval-policy pushes: only approval-policy/push.ts builds them.
-    if (eventName === 'agent:approval_policy_changed' || eventName === 'agent:scheduled_digest') {
+    if (eventName === 'agent:approval_policy_changed' || eventName === 'agent:scheduled_digest' || eventName === 'agent:remote_owner_action') {
         return null;
     }
 

@@ -1,7 +1,7 @@
 /**
  * Standing-approval-policy pushes (design 2026-11-29 §3.2b, §3.6).
  *
- * ★ CONTENT BOUNDARY — counts and ids only. Neither event may carry free text: no question, option
+ * ★ CONTENT BOUNDARY — counts and ids only. No event here may carry free text: no question, option
  * label, mission title or commit subject. `projectApprovalPolicyChangedEvent` and
  * `projectScheduledDigestEvent` are ALLOW-LISTS that build a fresh object field by field (class ids
  * are filtered against the vocabulary, numbers are clamped, strings must match an id pattern). Never
@@ -14,13 +14,14 @@
  * (`createApprovalPolicyPushEmitter`, wired in status/status-event.ts). No listener = no-op
  * (standalone has no server leg, unit tests, CLI).
  */
-import { isApprovalClass, type ApprovalPolicyChangedWire, type ScheduledDigestWire } from '@adhdev/mesh-shared';
+import { isApprovalClass, type ApprovalPolicyChangedWire, type RemoteOwnerActionWire, type ScheduledDigestWire } from '@adhdev/mesh-shared';
 import { LOG } from '../logging/logger.js';
 import type { DaemonStatusEventPayload } from '../shared-types.js';
 
 export type ApprovalPolicyPushPayload =
     | { kind: 'policy_changed'; policy: ApprovalPolicyChangedWire }
-    | { kind: 'scheduled_digest'; digest: ScheduledDigestWire };
+    | { kind: 'scheduled_digest'; digest: ScheduledDigestWire }
+    | { kind: 'remote_owner_action'; action: RemoteOwnerActionWire };
 
 type Listener = (p: ApprovalPolicyPushPayload) => void;
 let listener: Listener | null = null;
@@ -66,6 +67,29 @@ export function projectScheduledDigestEvent(p: ScheduledDigestWire, timestamp: n
     return { event: 'agent:scheduled_digest', timestamp, digest };
 }
 
+/**
+ * Pure allow-list projection → server `status_event` for a remote assistant's owner-tier call
+ * (design 2026-11-29-assistant-external-agent-channel §4.1). Tool name (`[a-z_]`), outcome boolean and
+ * two ids only — never an argument, a result, the client's display name or any free text.
+ * `undefined` when the tool name is unusable.
+ */
+export function projectRemoteOwnerActionEvent(p: RemoteOwnerActionWire, timestamp: number = Date.now()): DaemonStatusEventPayload | undefined {
+    if (typeof p.tool !== 'string' || !KEY_RE.test(p.tool)) return undefined;
+    const remoteOwnerAction: RemoteOwnerActionWire = {
+        tool: p.tool,
+        ok: p.ok === true,
+        ...(typeof p.targetSessionId === 'string' && ID_RE.test(p.targetSessionId) ? { targetSessionId: p.targetSessionId } : {}),
+        ...(typeof p.clientId === 'string' && ID_RE.test(p.clientId) ? { clientId: p.clientId } : {}),
+    };
+    return { event: 'agent:remote_owner_action', timestamp, remoteOwnerAction, ...(remoteOwnerAction.targetSessionId ? { targetSessionId: remoteOwnerAction.targetSessionId } : {}) };
+}
+
+/** An owner-tier remote call ran (or was refused). Sent for every one, success or failure; no-op without a listener. */
+export function notifyRemoteOwnerAction(action: RemoteOwnerActionWire): void {
+    if (!listener) return;
+    try { listener({ kind: 'remote_owner_action', action }); } catch { /* a push must never fail the call */ }
+}
+
 /** A standing policy was changed. Sent for every change that turned a class on OR off; no-op without a listener. */
 export function notifyApprovalPolicyChanged(policy: ApprovalPolicyChangedWire): void {
     if (!listener) return;
@@ -93,6 +117,8 @@ export function createApprovalPolicyPushEmitter(deps: ApprovalPolicyPushEmitterD
         try {
             const ev = p.kind === 'policy_changed'
                 ? projectApprovalPolicyChangedEvent(p.policy)
+                : p.kind === 'remote_owner_action'
+                ? projectRemoteOwnerActionEvent(p.action)
                 : projectScheduledDigestEvent(p.digest);
             if (ev) deps.sendServer(ev);
         } catch (error) {

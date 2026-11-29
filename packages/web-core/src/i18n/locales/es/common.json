@@ -4554,6 +4554,116 @@
                 "cancel": "Cancelar"
             }
         },
+        "remoteAssistant": {
+            "sectionTitle": "Asistente remoto (ChatGPT y otros agentes)",
+            "sectionDescription": "Permite que un agente de IA externo, como ChatGPT, use las herramientas del asistente de ADHDev en una de tus máquinas. Desactivado por defecto.",
+            "standaloneDescription": "Elige qué herramientas potentes del asistente puede usar un agente conectado en esta máquina. Conectar ChatGPT requiere el panel en la nube.",
+            "standaloneNote": "Conectar ChatGPT u otro agente requiere el panel en la nube (adhf.dev). Estos interruptores solo definen lo que ese agente podría hacer en esta máquina.",
+            "machine": "Máquina",
+            "chooseMachine": "Elige primero una máquina.",
+            "noMachines": "Aún no hay ninguna máquina conectada.",
+            "offline": "Esta máquina está sin conexión.",
+            "loading": "Cargando…",
+            "loadError": "No se pudo cargar este ajuste.",
+            "retry": "Reintentar",
+            "saveFailed": "No se pudo guardar el cambio.",
+            "enable": {
+                "label": "Permitir que agentes externos usen tu asistente",
+                "description": "Si está activado, un agente que conectes (por ejemplo ChatGPT) puede llamar a las herramientas de tu asistente en la máquina de abajo. Al desactivarlo se desconectan todos los agentes a la vez."
+            },
+            "daemon": {
+                "label": "Máquina cuyas herramientas del asistente se exponen",
+                "hint": "Los agentes conectados solo llegan a esta máquina.",
+                "choose": "Elige una máquina"
+            },
+            "url": {
+                "label": "URL de MCP para pegar en ChatGPT",
+                "hint": "En ChatGPT abre chatgpt.com/plugins, elige \"Add custom MCP server\", pega esta URL e inicia sesión en ADHDev cuando se pida.",
+                "copy": "Copiar",
+                "copied": "Copiado"
+            },
+            "clients": {
+                "title": "Agentes conectados",
+                "empty": "Aún no hay ningún agente conectado.",
+                "scopes": "Acceso",
+                "lastUsed": "Último uso",
+                "never": "nunca",
+                "calls": "{{count}} llamadas este mes",
+                "disconnect": "Desconectar",
+                "disconnectFailed": "No se pudo desconectar este agente.",
+                "loadError": "No se pudieron cargar los agentes conectados."
+            },
+            "privacy": {
+                "title": "Qué pasa por nuestro servidor",
+                "body": "Un agente conectado habla con tu máquina a través del servidor de ADHDev, que retransmite cada llamada a una herramienta y su resultado. Ese contenido se reenvía, no se guarda y nunca se escribe en los registros. Nada más de tus chats pasa por el servidor y solo se puede llegar a la máquina que elijas."
+            },
+            "ownerTools": {
+                "title": "Herramientas potentes (acceso de propietario)",
+                "warning": "Un agente conectado con acceso de propietario puede usar estas herramientas sin preguntarte antes. Recibes una notificación tras cada uso. Deja una herramienta desactivada salvo que confíes en el agente para ello.",
+                "tools": {
+                    "assistant_action": {
+                        "label": "Pulsar botones de aprobación",
+                        "description": "Responde por ti a la solicitud de aprobación de un agente."
+                    },
+                    "decision_answer": {
+                        "label": "Responder decisiones",
+                        "description": "Elige una opción en una decisión que espera tu respuesta."
+                    },
+                    "session_control": {
+                        "label": "Controlar sesiones",
+                        "description": "Detiene, interrumpe o reinicia tus sesiones de agentes."
+                    },
+                    "file_transfer": {
+                        "label": "Transferir archivos",
+                        "description": "Envía archivos de proyecto entre tus máquinas."
+                    },
+                    "project_add": {
+                        "label": "Añadir proyectos",
+                        "description": "Registra una carpeta de proyecto nueva en esta máquina."
+                    },
+                    "project_attach_remote": {
+                        "label": "Vincular máquinas remotas",
+                        "description": "Enlaza el proyecto de otra máquina con esta."
+                    },
+                    "launch_defaults_set": {
+                        "label": "Cambiar valores de inicio",
+                        "description": "Cambia el agente y los ajustes con que empiezan las sesiones nuevas."
+                    },
+                    "skill_manage": {
+                        "label": "Editar habilidades",
+                        "description": "Crea, modifica o elimina las habilidades guardadas de tu asistente."
+                    },
+                    "approval_policy": {
+                        "label": "Cambiar la política de aprobación",
+                        "description": "Restringe qué aprobaciones se hacen sin preguntar (solo puede endurecer la política)."
+                    }
+                }
+            },
+            "consent": {
+                "title": "Conectar un agente a ADHDev",
+                "intro": "{{name}} quiere usar tu asistente de ADHDev.",
+                "loading": "Cargando la solicitud…",
+                "loadError": "No se pudo cargar esta solicitud. Inicia la conexión de nuevo desde el agente.",
+                "invalid": "Falta la solicitud o ha caducado. Inicia la conexión de nuevo desde el agente.",
+                "clientId": "Aplicación",
+                "redirect": "Vuelve a",
+                "machine": "Máquina a conectar",
+                "noMachine": "No hay ninguna máquina disponible. Conecta una máquina primero.",
+                "scopesTitle": "Permitir a este agente",
+                "readLabel": "Leer (obligatorio)",
+                "readDesc": "Ver tus proyectos, estado, notas y ajustes.",
+                "workLabel": "Trabajar",
+                "workDesc": "Enviar tareas a tus proyectos, añadir notas y pedir decisiones.",
+                "ownerLabel": "Acciones de propietario",
+                "ownerDesc": "Aprobar solicitudes, responder decisiones, controlar sesiones y cambiar ajustes.",
+                "ownerWarning": "Las acciones de propietario permiten a este agente actuar sin preguntarte. Además debes activar cada herramienta en Ajustes. Permítelo solo para un agente de confianza.",
+                "approve": "Permitir",
+                "deny": "Denegar",
+                "working": "Procesando…",
+                "failed": "No se pudo completar. Inténtalo de nuevo.",
+                "signedInAs": "Sesión iniciada como {{name}}"
+            }
+        },
         "approvalPolicy": {
             "sectionTitle": "Política de aprobaciones",
             "sectionDescription": "Decide una vez qué tipos de aprobación dejan de preguntarse. Las comprobaciones que te protegen (sin force push, sin datos personales en commits públicos, pruebas) siguen ejecutándose siempre.",

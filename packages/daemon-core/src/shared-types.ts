@@ -26,7 +26,7 @@ import type {
 } from '@adhdev/session-host-core';
 // Dependency-free leaf (mesh-shared never imports daemon-core) — type-only,
 // same convention as mesh/node-facts.ts.
-import type { ApprovalPolicyChangedWire, DecisionPushWire, KeyedDocDelta, MeshNodeFactsProviderQuota, ScheduledDigestWire } from '@adhdev/mesh-shared';
+import type { ApprovalPolicyChangedWire, DecisionPushWire, KeyedDocDelta, MeshNodeFactsProviderQuota, RemoteOwnerActionWire, ScheduledDigestWire } from '@adhdev/mesh-shared';
 import type { ProviderControlDef } from './providers/provider-control-contracts.js';
 
 export type {
@@ -831,7 +831,9 @@ export type DaemonStatusEventName =
     | 'agent:decision_needed'
     // Standing approval policy (design 2026-11-29): counts/class ids only — push only.
     | 'agent:approval_policy_changed'
-    | 'agent:scheduled_digest';
+    | 'agent:scheduled_digest'
+    // A remote assistant used an owner-tier tool — tool name, outcome and ids only; push only.
+    | 'agent:remote_owner_action';
 
 /** Minimal daemon-originated event payload relayed through the server. */
 export interface DaemonStatusEventPayload {
@@ -875,6 +877,8 @@ export interface DaemonStatusEventPayload {
     decision?: DecisionPushWire;
     /** `agent:approval_policy_changed` only: class ids + actor enum, never free text. Built ONLY by `projectApprovalPolicyChangedEvent` (approval-policy/push.ts). */
     policy?: ApprovalPolicyChangedWire;
+    /** `agent:remote_owner_action` only: tool name + outcome + ids, never free text. Built ONLY by `projectRemoteOwnerActionEvent` (approval-policy/push.ts). */
+    remoteOwnerAction?: RemoteOwnerActionWire;
     /** `agent:scheduled_digest` only: template id + counters, never free text. Built ONLY by `projectScheduledDigestEvent` (approval-policy/push.ts). */
     digest?: ScheduledDigestWire;
 }

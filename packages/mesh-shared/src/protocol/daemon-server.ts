@@ -25,6 +25,7 @@
 
 import type { AuthOkPlanLimits } from '../ws-protocol'
 import type { SessionStatus } from '../session-status'
+import type { RemoteOwnerActionWire } from '../assistant-remote-tiers'
 import {
     type CommandPayload,
     type Envelope,
@@ -59,6 +60,8 @@ export const DAEMON_STATUS_EVENT_NAMES = [
     // the scheduled "approvals handled today" digest (template id + counts only). Push only.
     'agent:approval_policy_changed',
     'agent:scheduled_digest',
+    // A remote assistant (external agent) used an owner-tier tool: tool name + outcome + ids only. Push only.
+    'agent:remote_owner_action',
 ] as const
 export type DaemonStatusEventName = typeof DAEMON_STATUS_EVENT_NAMES[number]
 export const isDaemonStatusEventName = makeTypeGuard(DAEMON_STATUS_EVENT_NAMES)
@@ -96,6 +99,8 @@ export type ApprovalPolicyChangedWire = {
     classesDisabled: string[]
     by: 'owner' | 'assistant'
 }
+// `agent:remote_owner_action` payload type: `RemoteOwnerActionWire` (assistant-remote-tiers.ts) — tool name,
+// outcome boolean and ids only; built ONLY by daemon-core `projectRemoteOwnerActionEvent`.
 /** `agent:scheduled_digest` push payload — template id and counters only. */
 export type ScheduledDigestWire = {
     template: string
@@ -128,6 +133,8 @@ export type DaemonStatusEventWirePayload = {
     policy?: ApprovalPolicyChangedWire
     /** Present only on `agent:scheduled_digest`. */
     digest?: ScheduledDigestWire
+    /** Present only on `agent:remote_owner_action`. */
+    remoteOwnerAction?: RemoteOwnerActionWire
 }
 
 // ─── Status report (mirror of daemon-core `CloudStatusReportPayload`) ──────

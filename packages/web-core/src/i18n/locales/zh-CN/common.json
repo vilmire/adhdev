@@ -4551,6 +4551,116 @@
                 "cancel": "取消"
             }
         },
+        "remoteAssistant": {
+            "sectionTitle": "远程助手（ChatGPT 等外部智能体）",
+            "sectionDescription": "允许 ChatGPT 这类外部 AI 智能体使用你某台机器上的 ADHDev 助手工具。默认关闭。",
+            "standaloneDescription": "选择已连接的智能体可在这台机器上使用的高权限助手工具。连接 ChatGPT 本身需要云端控制台。",
+            "standaloneNote": "连接 ChatGPT 或其他智能体需要云端控制台（adhf.dev）。这里的开关只决定这类智能体在这台机器上能做什么。",
+            "machine": "机器",
+            "chooseMachine": "请先选择一台机器。",
+            "noMachines": "还没有已连接的机器。",
+            "offline": "这台机器处于离线状态。",
+            "loading": "加载中…",
+            "loadError": "无法加载此设置。",
+            "retry": "重试",
+            "saveFailed": "无法保存更改。",
+            "enable": {
+                "label": "允许外部智能体使用你的助手",
+                "description": "开启后，你连接的智能体（例如 ChatGPT）可以调用下方机器上的助手工具。关闭会立即断开所有智能体。"
+            },
+            "daemon": {
+                "label": "开放助手工具的机器",
+                "hint": "已连接的智能体只能访问这一台机器。",
+                "choose": "选择机器"
+            },
+            "url": {
+                "label": "粘贴到 ChatGPT 的 MCP 地址",
+                "hint": "在 ChatGPT 中打开 chatgpt.com/plugins，选择“Add custom MCP server”，粘贴此地址，并在提示时登录 ADHDev。",
+                "copy": "复制",
+                "copied": "已复制"
+            },
+            "clients": {
+                "title": "已连接的智能体",
+                "empty": "还没有已连接的智能体。",
+                "scopes": "权限",
+                "lastUsed": "最近使用",
+                "never": "从未",
+                "calls": "本月调用 {{count}} 次",
+                "disconnect": "断开连接",
+                "disconnectFailed": "无法断开此智能体。",
+                "loadError": "无法加载已连接的智能体。"
+            },
+            "privacy": {
+                "title": "经过服务器的内容",
+                "body": "已连接的智能体通过 ADHDev 服务器与你的机器通信，服务器会转发每次工具调用及其结果。这些内容只转发、不存储，也不会写入日志。你的聊天内容不会经过服务器，且只能访问你选定的那一台机器。"
+            },
+            "ownerTools": {
+                "title": "高权限工具（所有者权限）",
+                "warning": "拥有所有者权限的智能体可以不先询问你就使用这些工具。每次使用后你都会收到通知。除非你信任该智能体，否则请保持关闭。",
+                "tools": {
+                    "assistant_action": {
+                        "label": "点击审批按钮",
+                        "description": "代你回复智能体的审批请求。"
+                    },
+                    "decision_answer": {
+                        "label": "回答决策",
+                        "description": "为等待你回复的决策选择一个选项。"
+                    },
+                    "session_control": {
+                        "label": "控制会话",
+                        "description": "停止、中断或重启你的智能体会话。"
+                    },
+                    "file_transfer": {
+                        "label": "传输文件",
+                        "description": "在你的机器之间发送项目文件。"
+                    },
+                    "project_add": {
+                        "label": "添加项目",
+                        "description": "在这台机器上登记新的项目文件夹。"
+                    },
+                    "project_attach_remote": {
+                        "label": "关联远程机器",
+                        "description": "把另一台机器的项目关联到这台机器。"
+                    },
+                    "launch_defaults_set": {
+                        "label": "更改启动默认值",
+                        "description": "更改新会话启动时使用的智能体和设置。"
+                    },
+                    "skill_manage": {
+                        "label": "编辑技能",
+                        "description": "创建、修改或删除助手已保存的技能。"
+                    },
+                    "approval_policy": {
+                        "label": "更改审批策略",
+                        "description": "收紧无需询问即可通过的审批（只能让策略更严格）。"
+                    }
+                }
+            },
+            "consent": {
+                "title": "将智能体连接到 ADHDev",
+                "intro": "{{name}} 想使用你的 ADHDev 助手。",
+                "loading": "正在加载请求…",
+                "loadError": "无法加载此请求。请从智能体重新发起连接。",
+                "invalid": "请求不存在或已过期。请从智能体重新发起连接。",
+                "clientId": "应用",
+                "redirect": "返回到",
+                "machine": "要连接的机器",
+                "noMachine": "没有可用的机器。请先连接一台机器。",
+                "scopesTitle": "允许此智能体",
+                "readLabel": "读取（必选）",
+                "readDesc": "查看你的项目、状态、备注和设置。",
+                "workLabel": "工作",
+                "workDesc": "向你的项目发送任务、添加备注并请求决策。",
+                "ownerLabel": "所有者操作",
+                "ownerDesc": "批准请求、回答决策、控制会话并更改设置。",
+                "ownerWarning": "允许所有者操作后，此智能体可以不询问你直接行动。你还需要在设置中逐个开启工具。仅对你信任的智能体开启。",
+                "approve": "允许",
+                "deny": "拒绝",
+                "working": "处理中…",
+                "failed": "未能完成，请重试。",
+                "signedInAs": "已登录为 {{name}}"
+            }
+        },
         "approvalPolicy": {
             "sectionTitle": "审批策略",
             "sectionDescription": "一次性决定哪些类型的审批不再询问。禁止强制推送、公开提交的个人信息检查、测试等保护性检查始终照常运行。",

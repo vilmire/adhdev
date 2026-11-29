@@ -76,7 +76,7 @@ describe('contract', () => {
         expect(ASSISTANT_TOOLS).toContain('session_control');
         expect(ASSISTANT_TOOL_VERBS.session_control).toBe('assistant_session_control');
         expect(ASSISTANT_WRITE_TOOLS).toContain('session_control');
-        expect(getDaemonCommandRegistry().get('assistant_session_control')?.sources).toEqual(['ipc', 'standalone']);
+        expect(getDaemonCommandRegistry().get('assistant_session_control')?.sources).toEqual(['ipc', 'standalone', 'external_agent']);
         expect(ASSISTANT_REVIEW_TURN_VERBS).not.toContain(ASSISTANT_VERB.sessionControl);
     });
 });

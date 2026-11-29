@@ -79,6 +79,25 @@ export function detectCredential(text: string): CredentialPatternId | null {
     return null;
 }
 
+/**
+ * Replace every credential-pattern match with `[redacted:<pattern id>]` (same patterns as
+ * detectCredential). Used on content leaving the daemon for a remote agent; never logs the match.
+ */
+export function redactCredentials(text: string): { text: string; redacted: number } {
+    let out = text;
+    let redacted = 0;
+    for (const p of CREDENTIAL_PATTERNS) {
+        const g = new RegExp(p.re.source, p.re.flags.includes('g') ? p.re.flags : `${p.re.flags}g`);
+        out = out.replace(g, () => { redacted += 1; return `[redacted:${p.id}]`; });
+    }
+    out = out.replace(BASE64_RUN, (run) => {
+        if (!looksLikeBase64Secret(run)) return run;
+        redacted += 1;
+        return '[redacted:long_base64]';
+    });
+    return { text: out, redacted };
+}
+
 // ── Content patterns (research 2026-10-08 F3) ───────────────────────────────
 //
 // Invisible Unicode and a NARROW set of prompt-injection phrases, checked on

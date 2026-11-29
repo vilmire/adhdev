@@ -12,7 +12,8 @@ import { fallbackListIssue, hasOnlyKeys, isLaunchDefaultsDocument, isLaunchRole,
 
 /** Source enforcement is performed by the existing command registry/router. */
 export const launchDefaultsCommandSources = {
-    launch_defaults_get: COMMAND_SOURCES,
+    // Every source except the remote-agent one, which only the tiered verbs (derived) may accept.
+    launch_defaults_get: COMMAND_SOURCES.filter((source) => source !== 'external_agent'),
     launch_defaults_set: ['p2p', 'ws', 'standalone'],
     assistant_launch_defaults: ['ipc', 'standalone'],
     assistant_launch_defaults_set: ['ipc', 'standalone'],

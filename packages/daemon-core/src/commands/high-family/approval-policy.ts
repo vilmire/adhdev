@@ -56,7 +56,7 @@ function viewOf(meshId?: string): CommandRouterResult {
     };
 }
 
-function readChange(args: Record<string, unknown>): ApprovalPolicyChange {
+export function readChange(args: Record<string, unknown>): ApprovalPolicyChange {
     return {
         ...(args.preset !== undefined ? { preset: args.preset as ApprovalPolicyChange['preset'] } : {}),
         ...(args.classes !== undefined ? { classes: args.classes as Record<string, unknown> } : {}),

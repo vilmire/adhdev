@@ -472,3 +472,7 @@ export type {
 
 // ── CSS ──
 // Import '@adhdev/web-core/index.css' in your app entry
+export { RemoteAssistantOwnerToolsSection } from './components/settings/RemoteAssistantOwnerToolsSection'
+export type { RemoteAssistantOwnerToolsSectionProps, RemoteAssistantMachine } from './components/settings/RemoteAssistantOwnerToolsSection'
+export { REMOTE_OWNER_TOOLS, parseRemoteOwnerPolicy } from './components/settings/remoteAssistantModel'
+export type { RemoteOwnerTool } from './components/settings/remoteAssistantModel'

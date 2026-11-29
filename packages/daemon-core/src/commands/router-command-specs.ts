@@ -6,6 +6,7 @@
  * first builds the registry, preserving the family-module import-cycle invariant.
  */
 
+import { remoteVerbs } from '@adhdev/mesh-shared';
 import type { CommandSpec } from './command-registry.js';
 import { handlerSpecs, gitSpecs } from './handler-specs.js';
 import { sessionHostSpecs } from './low-family/session-host.js';
@@ -68,8 +69,26 @@ import { assistantRemoteSpecs } from './high-family/assistant-remote.js';
 import { assistantLaunchSpecs } from './high-family/assistant-launch.js';
 import { launchDefaultsSpecs } from './high-family/launch-defaults.js';
 import { approvalPolicySpecs } from './high-family/approval-policy.js';
+import { assistantExternalAgentSpecs } from './high-family/assistant-external-agent.js';
+
+/**
+ * Source `external_agent` (a remote assistant) is accepted by exactly the assistant
+ * verbs that have a remote tier in mesh-shared's tier table — derived here, never
+ * hand-listed per verb. Only the in-process `assistant_remote_call` handler can reach
+ * them with that source (the cloud transport downgrades it to `ws` everywhere else).
+ */
+export function withExternalAgentSources(specs: readonly CommandSpec[]): CommandSpec[] {
+    const tiered = new Set<string>(remoteVerbs());
+    return specs.map((spec) => tiered.has(spec.name) && spec.sources && !spec.sources.includes('external_agent')
+        ? { ...spec, sources: [...spec.sources, 'external_agent'] }
+        : spec);
+}
 
 export function buildDaemonCommandSpecs(): CommandSpec[] {
+    return withExternalAgentSources(buildBaseCommandSpecs());
+}
+
+function buildBaseCommandSpecs(): CommandSpec[] {
     return [
         ...sessionHostSpecs,
         ...specProviderDevSpecs,
@@ -131,6 +150,7 @@ export function buildDaemonCommandSpecs(): CommandSpec[] {
         ...assistantLaunchSpecs,
         ...launchDefaultsSpecs,
         ...approvalPolicySpecs,
+        ...assistantExternalAgentSpecs,
         ...handlerSpecs,
         ...gitSpecs,
     ];

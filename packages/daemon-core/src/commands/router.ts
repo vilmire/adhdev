@@ -78,7 +78,7 @@ import { setMissionChangeListener } from '../mesh/mesh-mission-change-notifier.j
 import { getCachedAggregateMeshStatus, invalidateAggregateMeshStatusForPeer, rememberAggregateMeshStatus } from './router-aggregate-status.js';
 // ─── Remote mesh-session owner resolution (bodies extracted from this file) ───
 import { resolveRemoteMeshSessionOwnerDaemonId } from './router-mesh-session-owner.js';
-import { COMMAND_SOURCE_ARG, COMMAND_SOURCE_STAMPED, UNVERIFIED_DASHBOARD_INPUT_ARG, UNVERIFIED_DASHBOARD_INPUT_COMMANDS, applyRouterCommandIngressProvenance, isTrustedOwnerIngress, preserveTrustedOwnerIngress, readMeshDirectDispatchFlag, withMeshDirectDispatch, type TrustedOwnerIngressProof } from './command-args.js';
+import { COMMAND_SOURCE_ARG, COMMAND_SOURCE_STAMPED, stampExternalAgentClient, type ExternalAgentClient, UNVERIFIED_DASHBOARD_INPUT_ARG, UNVERIFIED_DASHBOARD_INPUT_COMMANDS, applyRouterCommandIngressProvenance, isTrustedOwnerIngress, preserveTrustedOwnerIngress, readMeshDirectDispatchFlag, withMeshDirectDispatch, type TrustedOwnerIngressProof } from './command-args.js';
 import { evaluateMeshSender, markVerifiedMeshSender, meshSenderRefusalResult, MESH_SENDER_DAEMON_ID_ARG, readMeshSender, type MeshSenderGateDeps } from './mesh-sender.js';
 import { listMeshHostRecords, readMeshHostRecord, writeMeshHostRecord } from '../mesh/mesh-host-memory.js';
 import { unwrapMeshRelayResult } from './mesh-relay-result.js';
@@ -737,6 +737,8 @@ export class DaemonCommandRouter {
             verifyCurrentOwner?: () => boolean;
             /** Trusted transport option (daemon-standalone, no-auth dashboard input) — see UNVERIFIED_DASHBOARD_INPUT_ARG. */
             unverifiedDashboardInput?: boolean;
+            /** In-process only (the `assistant_remote_call` handler): the remote client behind a source `external_agent` call. */
+            externalClient?: ExternalAgentClient;
         },
     ): Promise<CommandRouterResult> {
         const cmdStart = Date.now();
@@ -759,6 +761,7 @@ export class DaemonCommandRouter {
             normalizedArgs[UNVERIFIED_DASHBOARD_INPUT_ARG] = true;
         }
         applyRouterCommandIngressProvenance(args, normalizedArgs, logSource, peerId, opts, hadCommandSourceArg, cmd);
+        if (logSource === 'external_agent' && opts?.externalClient) stampExternalAgentClient(normalizedArgs, opts.externalClient);
         if (spec?.session?.aliasSessionId) applySessionIdAlias(normalizedArgs);
         const artifactRefusal = rejectUntrustedArtifactIngress(cmd, normalizedArgs);
         if (artifactRefusal) return artifactRefusal;
@@ -813,7 +816,9 @@ export class DaemonCommandRouter {
                 : null;
             if (!spec) {
                 result = await this.deps.commandHandler.rejectUnknown(cmd, normalizedArgs);
-            } else if (spec.sources && !spec.sources.includes(logSource as CommandSource)) {
+            } else if ((spec.sources && !spec.sources.includes(logSource as CommandSource))
+                // `external_agent` is never accepted by omission: a spec must name it.
+                || (logSource === 'external_agent' && !spec.sources?.includes('external_agent'))) {
                 result = {
                     success: false,
                     error: `Command '${cmd}' is not accepted from source '${logSource}'`,

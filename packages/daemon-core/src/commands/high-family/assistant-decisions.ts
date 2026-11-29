@@ -24,7 +24,8 @@
  */
 import { ASSISTANT_VERB } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
-import { readRouterCommandIngress } from '../command-args.js';
+import { isExternalAgentIngress, readRouterCommandIngress } from '../command-args.js';
+import { recordRemoteCreatedDecision, wasDecisionCreatedByRemote } from '../../assistant/external-agent/decision-ledger.js';
 import { verifyMcpSessionCredential } from '../mcp-command-ingress.js';
 import type { CommandRouterResult } from '../router.js';
 import { getAssistantRegistry } from '../../assistant/assistant-registry.js';
@@ -40,6 +41,10 @@ function str(v: unknown): string {
 /** The bound assistant session, proven by its own MCP session credential. Returns a refusal, or null. */
 export function authorizeAssistantDecisionCaller(args: unknown, opts: { requireOwnerUtterance: boolean }): CommandRouterResult | null {
     const raw = (args && typeof args === 'object' && !Array.isArray(args)) ? args as Record<string, unknown> : {};
+    // A remote assistant: tier, scope and the owner-tool toggle were enforced by `assistant_remote_call` (the only
+    // in-process caller that can carry this router-stamped source). That is the second authorization basis
+    // (design §4.1 E8); no owner utterance or bound-session credential exists on this path.
+    if (isExternalAgentIngress(raw) && raw.bind === undefined && raw.token === undefined) return null;
     const ingress = readRouterCommandIngress(raw);
     if (ingress && (ingress.source !== 'ipc' || ingress.inProcess || ingress.hasForgedProvenanceFields || ingress.hasRevokedOwnerProof)) {
         return fail('COMMAND_SOURCE_REJECTED', 'owner decisions are handled by the bound assistant session only');
@@ -81,6 +86,13 @@ function isUnverifiedHumanWrite(sessionId: string): boolean {
     return entries[entries.length - 1]?.source === 'human_unverified';
 }
 
+/** A decision a remote assistant created may not be answered by a remote assistant (design §6). Null = allowed. */
+export function refuseRemoteSelfAnswer(args: unknown, meshId: string, answers: ReadonlyArray<{ itemId: string }>): CommandRouterResult | null {
+    if (!isExternalAgentIngress(args)) return null;
+    if (!answers.some((a) => wasDecisionCreatedByRemote(meshId, a.itemId))) return null;
+    return fail('decision_created_by_remote_agent', 'this decision was created by a remote assistant; only the owner (or the local assistant on the owner\'s words) can answer it');
+}
+
 const decisionAnswer = assistantVerb(ASSISTANT_VERB.decisionAnswer, async (ports, args, ctx) => {
     const denied = authorizeAssistantDecisionCaller(args, { requireOwnerUtterance: true });
     if (denied) return denied;
@@ -89,6 +101,9 @@ const decisionAnswer = assistantVerb(ASSISTANT_VERB.decisionAnswer, async (ports
     const p = await resolveProject(ports, args.project);
     if (!p.ok) return p.result;
     const meshId = p.mesh.id;
+    // A decision a remote assistant created may not be answered by a remote assistant (design §6).
+    const selfAnswer = refuseRemoteSelfAnswer(args, meshId, answers);
+    if (selfAnswer) return { ...selfAnswer, project: p.slug, meshId };
     let body: Record<string, unknown>;
     if (p.remote) {
         const out = await callRemote(ports, { ...p, remote: p.remote }, 'decision_answer', { answers });
@@ -127,12 +142,14 @@ const decisionRequest = assistantVerb(ASSISTANT_VERB.decisionRequest, async (por
         const out = await callRemote(ports, { ...p, remote: p.remote }, 'decision_request', clean);
         if (!out.ok) return remoteFailure({ project: p.slug, meshId }, p.remote, out, ports, p.followedRemote);
         const body = remoteBody(out);
+        if (body.success !== false && isExternalAgentIngress(args) && str(body.itemId)) recordRemoteCreatedDecision(meshId, str(body.itemId));
         return body.success === false
             ? fail(str(body.code) || 'decision_rejected', str(body.error) || 'decision_rejected', { project: p.slug, meshId })
             : { success: true, project: p.slug, meshId, result: { ...body, host: p.remote.label, via: 'relay' } };
     }
     const done = registerDecisionRequest(meshId, payload as Record<string, unknown>);
     if (done.success !== true) return fail(str(done.code) || 'decision_rejected', str(done.error) || 'decision_rejected', { project: p.slug, meshId });
+    if (isExternalAgentIngress(args) && str(done.itemId)) recordRemoteCreatedDecision(meshId, str(done.itemId));
     return { success: true, project: p.slug, meshId, result: done };
 });
 

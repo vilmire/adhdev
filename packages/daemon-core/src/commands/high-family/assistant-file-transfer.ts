@@ -10,6 +10,7 @@ import { defineCommandSpecs } from '../command-registry.js';
 import { runAgentTransfer } from '../../transfer/agent-transfer.js';
 import { getProjectTransferEngine } from '../../transfer/runtime.js';
 import { meshScopeFromEntry } from '../../transfer/workspace-scope.js';
+import { readExternalAgentClient } from '../command-args.js';
 import { ASSISTANT_TOOL_SOURCES, readAssistantSessionId } from './assistant-store.js';
 import { assistantVerb, fail, resolveProject } from './assistant.js';
 import { authorizeAssistantDecisionCaller } from './assistant-decisions.js';
@@ -20,7 +21,9 @@ const fileTransfer = assistantVerb(ASSISTANT_VERB.fileTransfer, async (ports, ar
     const p = await resolveProject(ports, args.project);
     if (!p.ok) return p.result;
     if (p.remote) return fail('remote_project_unsupported', 'file transfers can only be requested for a project hosted on this machine; ask on the host machine or have the owner use the dashboard');
-    const sessionId = readAssistantSessionId(args);
+    // A remote assistant has no bound assistant session; its transfers are keyed by its (router-stamped) client id.
+    const remoteClient = readExternalAgentClient(args);
+    const sessionId = remoteClient ? `external_agent:${remoteClient.id}` : readAssistantSessionId(args);
     if (!sessionId) return fail('COMMAND_SOURCE_REJECTED', 'this verb requires the bound assistant session');
     const a = args as Record<string, unknown>;
     // The tool schema is snake_case; the transfer core is camelCase.

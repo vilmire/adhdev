@@ -123,7 +123,7 @@ afterEach(() => {
 describe('contract', () => {
     it('the new verbs are registered for the assistant MCP sources only', () => {
         for (const verb of [ASSISTANT_VERB.decisionAnswer, ASSISTANT_VERB.decisionRequest]) {
-            expect(getDaemonCommandRegistry().get(verb)?.sources).toEqual(['ipc', 'standalone']);
+            expect(getDaemonCommandRegistry().get(verb)?.sources).toEqual(['ipc', 'standalone', 'external_agent']);
         }
     });
 

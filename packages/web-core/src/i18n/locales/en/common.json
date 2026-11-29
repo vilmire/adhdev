@@ -4551,6 +4551,116 @@
                 "cancel": "Cancel"
             }
         },
+        "remoteAssistant": {
+            "sectionTitle": "Remote assistant (ChatGPT and other agents)",
+            "sectionDescription": "Let an outside AI agent such as ChatGPT use your ADHDev assistant tools on one of your machines. Off by default.",
+            "standaloneDescription": "Choose which powerful assistant tools a connected agent may use on this machine. Connecting ChatGPT itself needs the cloud dashboard.",
+            "standaloneNote": "Connecting ChatGPT or another agent needs the cloud dashboard (adhf.dev). These switches only set what such an agent could do on this machine.",
+            "machine": "Machine",
+            "chooseMachine": "Choose a machine first.",
+            "noMachines": "No machine is connected yet.",
+            "offline": "This machine is offline.",
+            "loading": "Loading…",
+            "loadError": "Couldn't load this setting.",
+            "retry": "Retry",
+            "saveFailed": "Couldn't save the change.",
+            "enable": {
+                "label": "Allow external agents to use your assistant",
+                "description": "When on, an agent you connect (for example ChatGPT) can call your assistant's tools on the machine below. Turning it off disconnects every agent at once."
+            },
+            "daemon": {
+                "label": "Machine whose assistant tools are exposed",
+                "hint": "Only this one machine is reachable by connected agents.",
+                "choose": "Choose a machine"
+            },
+            "url": {
+                "label": "MCP URL to paste into ChatGPT",
+                "hint": "In ChatGPT open chatgpt.com/plugins, choose \"Add custom MCP server\", paste this URL and sign in to ADHDev when asked.",
+                "copy": "Copy",
+                "copied": "Copied"
+            },
+            "clients": {
+                "title": "Connected agents",
+                "empty": "No agent is connected yet.",
+                "scopes": "Access",
+                "lastUsed": "Last used",
+                "never": "never",
+                "calls": "{{count}} calls this month",
+                "disconnect": "Disconnect",
+                "disconnectFailed": "Couldn't disconnect this agent.",
+                "loadError": "Couldn't load connected agents."
+            },
+            "privacy": {
+                "title": "What passes through our server",
+                "body": "A connected agent talks to your machine through the ADHDev server, which relays each tool call and its result. That content is passed along, not stored, and never written to logs. Nothing else from your chats goes through the server, and only the one machine you pick can be reached."
+            },
+            "ownerTools": {
+                "title": "Powerful tools (owner access)",
+                "warning": "A connected agent that has owner access can use these tools without asking you first. You get a notification after each use. Leave a tool off unless you trust the agent with it.",
+                "tools": {
+                    "assistant_action": {
+                        "label": "Press approval buttons",
+                        "description": "Answer an agent's approval prompt on your behalf."
+                    },
+                    "decision_answer": {
+                        "label": "Answer decisions",
+                        "description": "Choose an option for a decision that is waiting on you."
+                    },
+                    "session_control": {
+                        "label": "Control sessions",
+                        "description": "Stop, interrupt or restart your agent sessions."
+                    },
+                    "file_transfer": {
+                        "label": "Transfer files",
+                        "description": "Send project files between your machines."
+                    },
+                    "project_add": {
+                        "label": "Add projects",
+                        "description": "Register a new project folder on this machine."
+                    },
+                    "project_attach_remote": {
+                        "label": "Attach remote machines",
+                        "description": "Link another machine's project to this one."
+                    },
+                    "launch_defaults_set": {
+                        "label": "Change launch defaults",
+                        "description": "Change which agent and settings new sessions start with."
+                    },
+                    "skill_manage": {
+                        "label": "Edit skills",
+                        "description": "Create, change or delete your assistant's saved skills."
+                    },
+                    "approval_policy": {
+                        "label": "Change approval policy",
+                        "description": "Tighten which approvals run without asking (it can only make the policy stricter)."
+                    }
+                }
+            },
+            "consent": {
+                "title": "Connect an agent to ADHDev",
+                "intro": "{{name}} wants to use your ADHDev assistant.",
+                "loading": "Loading the request…",
+                "loadError": "Couldn't load this request. Start the connection again from the agent.",
+                "invalid": "This request is missing or has expired. Start the connection again from the agent.",
+                "clientId": "App",
+                "redirect": "Returns to",
+                "machine": "Machine to connect",
+                "noMachine": "No machine is available. Connect a machine first.",
+                "scopesTitle": "Allow this agent to",
+                "readLabel": "Read (required)",
+                "readDesc": "See your projects, status, notes and settings.",
+                "workLabel": "Work",
+                "workDesc": "Send tasks to your projects, add notes and request decisions.",
+                "ownerLabel": "Owner actions",
+                "ownerDesc": "Approve prompts, answer decisions, control sessions and change settings.",
+                "ownerWarning": "Owner actions let this agent act without asking you. You must also switch each tool on in Settings. Only allow this for an agent you trust.",
+                "approve": "Allow",
+                "deny": "Deny",
+                "working": "Working…",
+                "failed": "Couldn't finish. Try again.",
+                "signedInAs": "Signed in as {{name}}"
+            }
+        },
         "approvalPolicy": {
             "sectionTitle": "Approval policy",
             "sectionDescription": "Decide once which kinds of approval ADHDev should stop asking about. Checks that protect you (no force push, no personal info in public commits, tests) always still run.",

@@ -364,6 +364,8 @@ const LEGACY_HIGH_FAMILY_COMMANDS = [
     // owner decision 2026-10-08); mesh-only + roster, pinned by assistant-remote-verb.test.ts.
     'assistant_remote_project',
     'assistant_remote_project_catalog', 'assistant_remote_project_access', 'assistant_remote_follow',
+    // Remote assistant (external agent) channel (high-family/assistant-external-agent.ts, design 2026-11-29): pinned by assistant-external-agent.test.ts.
+    'assistant_remote_tools', 'assistant_remote_call', 'assistant_remote_policy_get', 'assistant_remote_policy_set',
     // Integrated assistant execution, environment and project-watch verbs.
     'assistant_action', 'assistant_environment', 'assistant_execution_settings',
     'assistant_execution_state', 'assistant_project_watch',

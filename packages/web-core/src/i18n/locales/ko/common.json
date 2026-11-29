@@ -4551,6 +4551,116 @@
                 "cancel": "취소"
             }
         },
+        "remoteAssistant": {
+            "sectionTitle": "원격 비서 (ChatGPT 등 외부 에이전트)",
+            "sectionDescription": "ChatGPT 같은 외부 AI 에이전트가 내 머신 한 대의 ADHDev 비서 도구를 쓰도록 허용합니다. 기본은 꺼짐입니다.",
+            "standaloneDescription": "연결된 에이전트가 이 머신에서 쓸 수 있는 강력한 비서 도구를 고릅니다. ChatGPT 연결 자체는 클라우드 대시보드에서 합니다.",
+            "standaloneNote": "ChatGPT 등 에이전트 연결은 클라우드 대시보드(adhf.dev)에서 합니다. 여기 스위치는 그런 에이전트가 이 머신에서 할 수 있는 일만 정합니다.",
+            "machine": "머신",
+            "chooseMachine": "먼저 머신을 고르세요.",
+            "noMachines": "아직 연결된 머신이 없습니다.",
+            "offline": "이 머신은 오프라인입니다.",
+            "loading": "불러오는 중…",
+            "loadError": "설정을 불러오지 못했습니다.",
+            "retry": "다시 시도",
+            "saveFailed": "변경을 저장하지 못했습니다.",
+            "enable": {
+                "label": "외부 에이전트가 내 비서를 쓰도록 허용",
+                "description": "켜면 연결한 에이전트(예: ChatGPT)가 아래 머신의 비서 도구를 호출할 수 있습니다. 끄면 연결된 모든 에이전트가 한꺼번에 끊깁니다."
+            },
+            "daemon": {
+                "label": "비서 도구를 열어 둘 머신",
+                "hint": "연결된 에이전트는 이 머신 한 대에만 닿습니다.",
+                "choose": "머신 선택"
+            },
+            "url": {
+                "label": "ChatGPT에 붙여넣을 MCP 주소",
+                "hint": "ChatGPT에서 chatgpt.com/plugins를 열고 \"Add custom MCP server\"를 고른 뒤 이 주소를 붙여넣고, 요청이 오면 ADHDev에 로그인하세요.",
+                "copy": "복사",
+                "copied": "복사됨"
+            },
+            "clients": {
+                "title": "연결된 에이전트",
+                "empty": "아직 연결된 에이전트가 없습니다.",
+                "scopes": "권한",
+                "lastUsed": "마지막 사용",
+                "never": "없음",
+                "calls": "이번 달 {{count}}회 호출",
+                "disconnect": "연결 끊기",
+                "disconnectFailed": "이 에이전트의 연결을 끊지 못했습니다.",
+                "loadError": "연결된 에이전트를 불러오지 못했습니다."
+            },
+            "privacy": {
+                "title": "서버를 지나가는 것",
+                "body": "연결된 에이전트는 ADHDev 서버를 거쳐 내 머신과 통신하며, 서버는 도구 호출과 그 결과를 중계합니다. 이 내용은 전달만 하고 저장하지 않으며 로그에도 남기지 않습니다. 그 밖의 채팅 내용은 서버를 지나지 않고, 고른 머신 한 대에만 닿습니다."
+            },
+            "ownerTools": {
+                "title": "강력한 도구 (오너 권한)",
+                "warning": "오너 권한이 있는 에이전트는 이 도구들을 먼저 묻지 않고 쓸 수 있습니다. 쓸 때마다 알림이 갑니다. 에이전트를 믿을 수 있을 때만 도구를 켜세요.",
+                "tools": {
+                    "assistant_action": {
+                        "label": "승인 버튼 누르기",
+                        "description": "에이전트의 승인 요청에 대신 답합니다."
+                    },
+                    "decision_answer": {
+                        "label": "결정에 답하기",
+                        "description": "내 답을 기다리는 결정의 선택지를 골라 줍니다."
+                    },
+                    "session_control": {
+                        "label": "세션 제어",
+                        "description": "에이전트 세션을 멈추거나 중단하거나 다시 시작합니다."
+                    },
+                    "file_transfer": {
+                        "label": "파일 전송",
+                        "description": "내 머신 사이로 프로젝트 파일을 보냅니다."
+                    },
+                    "project_add": {
+                        "label": "프로젝트 추가",
+                        "description": "이 머신에 새 프로젝트 폴더를 등록합니다."
+                    },
+                    "project_attach_remote": {
+                        "label": "원격 머신 붙이기",
+                        "description": "다른 머신의 프로젝트를 이 머신에 연결합니다."
+                    },
+                    "launch_defaults_set": {
+                        "label": "실행 기본값 변경",
+                        "description": "새 세션이 시작할 에이전트와 설정을 바꿉니다."
+                    },
+                    "skill_manage": {
+                        "label": "스킬 수정",
+                        "description": "비서의 저장된 스킬을 만들고 바꾸고 지웁니다."
+                    },
+                    "approval_policy": {
+                        "label": "승인 정책 변경",
+                        "description": "묻지 않고 진행할 승인을 줄입니다(정책을 더 엄격하게만 바꿀 수 있습니다)."
+                    }
+                }
+            },
+            "consent": {
+                "title": "에이전트를 ADHDev에 연결",
+                "intro": "{{name}}이(가) 내 ADHDev 비서를 쓰려고 합니다.",
+                "loading": "요청을 불러오는 중…",
+                "loadError": "요청을 불러오지 못했습니다. 에이전트에서 연결을 다시 시작하세요.",
+                "invalid": "요청이 없거나 만료되었습니다. 에이전트에서 연결을 다시 시작하세요.",
+                "clientId": "앱",
+                "redirect": "돌아갈 곳",
+                "machine": "연결할 머신",
+                "noMachine": "사용할 수 있는 머신이 없습니다. 먼저 머신을 연결하세요.",
+                "scopesTitle": "이 에이전트에 허용할 것",
+                "readLabel": "읽기 (필수)",
+                "readDesc": "프로젝트, 상태, 메모, 설정을 봅니다.",
+                "workLabel": "작업",
+                "workDesc": "프로젝트에 작업을 보내고 메모를 남기고 결정을 요청합니다.",
+                "ownerLabel": "오너 동작",
+                "ownerDesc": "승인 응답, 결정 답변, 세션 제어, 설정 변경을 합니다.",
+                "ownerWarning": "오너 동작을 허용하면 이 에이전트가 묻지 않고 행동할 수 있습니다. 설정에서 도구마다 따로 켜야 합니다. 믿을 수 있는 에이전트에만 허용하세요.",
+                "approve": "허용",
+                "deny": "거부",
+                "working": "처리 중…",
+                "failed": "끝내지 못했습니다. 다시 시도하세요.",
+                "signedInAs": "{{name}} 계정으로 로그인됨"
+            }
+        },
         "approvalPolicy": {
             "sectionTitle": "승인 정책",
             "sectionDescription": "어떤 종류의 승인을 더는 묻지 않을지 한 번에 정합니다. 강제 푸시 금지, 공개 커밋의 개인정보 검사, 테스트 같은 보호 검사는 항상 그대로 돌아갑니다.",

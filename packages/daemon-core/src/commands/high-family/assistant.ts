@@ -68,9 +68,12 @@ import { localArtifactList, localArtifactRead } from './assistant-artifacts.js';
 import {
     COMMAND_SOURCE_ARG,
     hasRevokedTrustedOwnerIngress,
+    isExternalAgentIngress,
     isTrustedOwnerIngress,
+    readExternalAgentClient,
     readRouterCommandIngress,
 } from '../command-args.js';
+import { remoteSendPrefix } from '../../assistant/external-agent/client-label.js';
 import {
     readAuthenticatedMcpCommand,
     readAuthenticatedMcpScope,
@@ -95,11 +98,19 @@ export function wrap(project: string, meshId: string, result: Record<string, unk
     return { success: true, project, meshId, result };
 }
 
+function hasForgedArtifactCallerFields(rawArgs: Record<string, unknown>): boolean {
+    return rawArgs.bind !== undefined || rawArgs.token !== undefined || 'ownerVerified' in rawArgs || '_ownerVerified' in rawArgs
+        || 'source' in rawArgs || COMMAND_SOURCE_ARG in rawArgs;
+}
+
 function authorizeAssistantArtifactCaller(args: unknown, verb: string): CommandRouterResult | null {
     const rawArgs = (args && typeof args === 'object' && !Array.isArray(args))
         ? (args as Record<string, unknown>)
         : {};
     const routerIngress = readRouterCommandIngress(rawArgs);
+    // A remote assistant's artifact read: tier/scope/owner-toggle were enforced by `assistant_remote_call`
+    // (the only in-process caller that can carry this router-stamped source).
+    if (isExternalAgentIngress(rawArgs) && !hasForgedArtifactCallerFields(rawArgs)) return null;
     if (routerIngress) {
         if (routerIngress.source === 'standalone' || routerIngress.source === 'p2p' || routerIngress.source === 'ws') {
             const expectedOwnerSource = routerIngress.source === 'standalone' ? 'standalone' : 'p2p';
@@ -174,6 +185,16 @@ function authorizeAssistantArtifactCaller(args: unknown, verb: string): CommandR
         'COMMAND_SOURCE_REJECTED',
         `${verb} requires an authenticated owner or session-bound assistant capability`,
     );
+}
+
+/**
+ * `project_send` text as the coordinator receives it: a call from a remote assistant gets a
+ * `[원격 비서: <client name>]` line in front (the name is router-stamped and sanitized to <= 40 chars).
+ */
+export function remoteSendText(args: unknown, text: string): string {
+    if (!isExternalAgentIngress(args)) return text;
+    // Always labelled: an external_agent call whose client stamp is somehow absent still gets the generic label.
+    return `${remoteSendPrefix(readExternalAgentClient(args)?.name ?? '')}${text}`;
 }
 
 /** Gate + ports + boot-window handling shared by every verb. */
@@ -776,6 +797,11 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
     let uploads: LoadedUpload[] = [];
     // Missing or empty attachments are a text send: no attachment capability check.
     // A non-empty list still requires the bound assistant credential.
+    // A remote assistant has no owner chat uploads to forward, and the coordinator must see who is asking.
+    if (isExternalAgentIngress(args) && Array.isArray(args.attachments) && args.attachments.length > 0) {
+        return fail('invalid_args', 'attachments are not available to a remote assistant');
+    }
+    const sendText = remoteSendText(args, composed.text);
     const attachmentList = args.attachments;
     const attachmentAuthRequired = attachmentList !== undefined
         && !(Array.isArray(attachmentList) && attachmentList.length === 0);
@@ -805,7 +831,7 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
         const explicitExpected = str(args.expectedCoordinatorSessionId);
         const expectedCoordinatorSessionId = explicitExpected || str(p.followedRemote?.coordinatorSessionId);
         const out = await callRemote(ports, { ...p, remote: p.remote }, 'send', {
-            text: composed.text,
+            text: sendText,
             clientId,
             ...(expectedCoordinatorSessionId ? { expectedCoordinatorSessionId } : {}),
             ...(uploads.length > 0 ? { attachments: wireAttachments(uploads) } : {}),
@@ -878,7 +904,7 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
         });
     }
 
-    let localText = composed.text;
+    let localText = sendText;
     if (uploads.length > 0) {
         const committed = commitLocalAttachments(uploads, meshId, clientId, ports.selfDaemonId());
         if (!committed.ok) return fail(committed.code, committed.error, where);

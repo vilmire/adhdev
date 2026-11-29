@@ -529,4 +529,7 @@ export const UNAUTHENTICATED_OWNER_APPROVAL_VERBS: ReadonlySet<string> = new Set
   // must reach on a password-less daemon; same grant, same Origin requirement, revoked once auth is set.
   'approval_policy_get', 'approval_policy_set',
   'schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report',
+  // Settings → Remote assistant (design 2026-11-29-assistant-external-agent-channel §8b): which owner-tier tools a
+  // remote assistant may use. Same grant, same Origin requirement.
+  'assistant_remote_policy_get', 'assistant_remote_policy_set',
 ]);

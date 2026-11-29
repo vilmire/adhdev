@@ -26,6 +26,7 @@ import {
     canonicalDaemonId,
     daemonIdsEquivalent,
     followedRemoteProjectKey,
+    ownerTierTools,
     sanitizeRemoteRepoIdentity,
     type AssistantOwnerBindingReceipt,
     type FollowedRemoteProjectEntry,
@@ -130,6 +131,12 @@ export interface AssistantRegistryEntry {
      * `notify` (default: a staged card + notice), `auto` (opt-in, capped) or `off`.
      */
     quotaFailover?: { assistant?: QuotaFailoverMode; coordinator?: QuotaFailoverMode };
+    /**
+     * Owner-tier assistant tools (design 2026-11-29-assistant-external-agent-channel §4.1) the owner switched ON for
+     * a remote assistant, by tool name. Default `[]` (absent): every owner-tier tool is off. The daemon re-checks
+     * this on every remote call — it never trusts the server's copy of the toggles.
+     */
+    remoteOwnerTools?: string[];
 }
 
 export type QuotaFailoverMode = 'notify' | 'auto' | 'off';
@@ -330,7 +337,15 @@ export function normalizeAssistantRegistryEntry(raw: unknown): AssistantRegistry
         ...(ownerBinding ? { ownerBinding } : {}),
         ...(followedRemoteProjects ? { followedRemoteProjects } : {}),
         ...(normalizeQuotaFailover(r.quotaFailover) ? { quotaFailover: normalizeQuotaFailover(r.quotaFailover)! } : {}),
+        ...(normalizeRemoteOwnerTools(r.remoteOwnerTools).length ? { remoteOwnerTools: normalizeRemoteOwnerTools(r.remoteOwnerTools) } : {}),
     };
+}
+
+/** Distinct owner-tier tool names only; anything else (unknown tool, non-owner tool) is dropped. */
+function normalizeRemoteOwnerTools(v: unknown): string[] {
+    if (!Array.isArray(v)) return [];
+    const allowed = new Set<string>(ownerTierTools());
+    return [...new Set(v.filter((t): t is string => typeof t === 'string' && allowed.has(t)))];
 }
 
 function normalizeContext(v: unknown): { sessionId: string; text: string; at: number } | null {
@@ -509,6 +524,26 @@ export class AssistantRegistry {
             else delete next.memoryBudget;
         }
         return this.write(next);
+    }
+
+    /** Owner-tier tools currently switched on for a remote assistant (default none). */
+    remoteOwnerTools(): string[] {
+        return normalizeRemoteOwnerTools(this.read()?.remoteOwnerTools);
+    }
+
+    /**
+     * Replace the remote owner-tool toggle list. Works before any assistant session exists (creates the base
+     * entry, like the followed-project writes). Unknown / non-owner-tier names are refused by the caller; they
+     * are also dropped on load.
+     */
+    setRemoteOwnerTools(tools: readonly string[], at: number = Date.now()): string[] {
+        const base = this.ensureBaseEntry(at);
+        const normalized = normalizeRemoteOwnerTools(tools);
+        const next: AssistantRegistryEntry = { ...base };
+        if (normalized.length) next.remoteOwnerTools = normalized;
+        else delete next.remoteOwnerTools;
+        this.write(next);
+        return normalized;
     }
 
     /** `turn` / `registered` edge of the bound session (restart note input, §4.3). */

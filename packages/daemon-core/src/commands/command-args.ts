@@ -466,6 +466,48 @@ export function readRouterCommandIngress(args: unknown): RouterCommandIngressMet
     return routerCommandIngressArgs.get(args) ?? null
 }
 
+/** The remote client a router-stamped `external_agent` call came from (id + sanitized display name). */
+export interface ExternalAgentClient {
+    readonly id: string
+    readonly name: string
+}
+
+const EXTERNAL_AGENT_CLIENT_STATE_KEY = Symbol.for('adhdev.daemon-core.externalAgentClientState')
+
+function getExternalAgentClientMap(): WeakMap<Record<string, unknown>, ExternalAgentClient> {
+    const g = globalThis as Record<symbol, WeakMap<Record<string, unknown>, ExternalAgentClient> | undefined>
+    let map = g[EXTERNAL_AGENT_CLIENT_STATE_KEY]
+    if (!map) {
+        map = new WeakMap<Record<string, unknown>, ExternalAgentClient>()
+        Object.defineProperty(globalThis, EXTERNAL_AGENT_CLIENT_STATE_KEY, {
+            value: map,
+            writable: false,
+            enumerable: false,
+            configurable: false,
+        })
+    }
+    return map
+}
+
+const externalAgentClientArgs = getExternalAgentClientMap()
+
+/** ONLY `DaemonCommandRouter.execute` calls this, and only for source `external_agent`. Never from a payload field. */
+export function stampExternalAgentClient<T extends Record<string, unknown>>(args: T, client: ExternalAgentClient): T {
+    if (isPlainRecord(args)) externalAgentClientArgs.set(args, Object.freeze({ id: client.id, name: client.name }))
+    return args
+}
+
+/** True only when the router stamped this args object as an `external_agent` ingress. Not forgeable from JSON. */
+export function isExternalAgentIngress(args: unknown): boolean {
+    return readRouterCommandIngress(args)?.source === 'external_agent'
+}
+
+/** The router-stamped remote client of an `external_agent` ingress (undefined otherwise). */
+export function readExternalAgentClient(args: unknown): ExternalAgentClient | undefined {
+    if (!isExternalAgentIngress(args)) return undefined
+    return externalAgentClientArgs.get(args as Record<string, unknown>)
+}
+
 export function hasRevokedTrustedOwnerIngress(
     args: unknown,
     expectedSource?: 'p2p' | 'standalone',
