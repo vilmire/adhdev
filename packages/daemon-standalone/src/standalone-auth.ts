@@ -525,4 +525,8 @@ export const UNAUTHENTICATED_OWNER_APPROVAL_VERBS: ReadonlySet<string> = new Set
   'assistant_staged_resolve', 'driver_set_enabled',
   // Driver permission checkboxes (computer-use): same owner grant, same Origin requirement.
   'driver_grants_get', 'driver_grants_set',
+  // Settings → Approval policy / Scheduled jobs (design 2026-11-29): owner-only verbs the open dashboard
+  // must reach on a password-less daemon; same grant, same Origin requirement, revoked once auth is set.
+  'approval_policy_get', 'approval_policy_set',
+  'schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report',
 ]);
