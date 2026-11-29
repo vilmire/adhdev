@@ -111400,6 +111400,23 @@ ${closeSentinel}`;
             const text11 = (cells) => cells.map((cell) => cell.wideKind === "spacer-tail" || cell.wideKind === "spacer-head" ? "" : cell.text || " ").join("");
             return { row: vp.cursorRow, col: vp.cursorCol, left: text11(line.cells.slice(0, vp.cursorCol)), right: text11(line.cells.slice(vp.cursorCol)) };
           }
+          /**
+           * See TerminalViewportBackend.getRowsIfCursorHidden. One native snapshot of
+           * every active row (cells joined exactly as getCursorRow joins them), only
+           * while the CLI has hidden the terminal cursor (DEC mode 25 off). Rows that
+           * are a piece of a soft-wrapped line are left out.
+           */
+          getRowsIfCursorHidden() {
+            if (this.disposed || typeof this.terminal.getViewport !== "function") return null;
+            const vp = this.terminal.getViewport({ includeRows: "all", cells: true });
+            if (vp.cursorVisible !== false || !vp.lines) return null;
+            const out = [];
+            for (const line of vp.lines) {
+              if (!line.cells || line.cells.length !== vp.cols || line.wrapped || line.wrapContinuation) continue;
+              out.push({ row: line.row, text: line.cells.map((cell) => cell.wideKind === "spacer-tail" || cell.wideKind === "spacer-head" ? "" : cell.text || " ").join("") });
+            }
+            return out;
+          }
           dispose() {
             if (this.disposed) return;
             this.disposed = true;
@@ -111454,6 +111471,10 @@ ${closeSentinel}`;
           /** The cursor's row read exactly, or null (see TerminalViewportBackend.getCursorRow). */
           getCursorRow() {
             return typeof this.terminal.getCursorRow === "function" ? this.terminal.getCursorRow() : null;
+          }
+          /** Every active row while the cursor is hidden, else null (see TerminalViewportBackend.getRowsIfCursorHidden). */
+          getRowsIfCursorHidden() {
+            return typeof this.terminal.getRowsIfCursorHidden === "function" ? this.terminal.getRowsIfCursorHidden() : null;
           }
           getCursorPosition() {
             if (typeof this.terminal.getCursorPosition !== "function") return { col: 0, row: 0 };
@@ -139316,6 +139337,12 @@ ${note2}` : note2 }]
       if (!spec.id) errs.push("id is required");
       if (!spec.binary) errs.push("binary is required");
       if (!spec.send_message?.submit_key) errs.push("send_message.submit_key is required");
+      const drawn = spec.send_message?.drawn_cursor_composer;
+      if (drawn !== void 0) {
+        const d = drawn;
+        if (!d || typeof d !== "object" || typeof d.lead !== "string" || !d.lead.trim() || d.lead.length > 4) errs.push("send_message.drawn_cursor_composer.lead must be a 1-4 character prompt glyph");
+        if (d && d.placeholders !== void 0 && (!Array.isArray(d.placeholders) || d.placeholders.some((p) => typeof p !== "string" || !p.trim()))) errs.push("send_message.drawn_cursor_composer.placeholders must be non-empty strings");
+      }
       if (spec.pre_launch_trust !== void 0) {
         const t = spec.pre_launch_trust;
         if (!t || typeof t !== "object" || Array.isArray(t)) {
@@ -140573,8 +140600,35 @@ ${detail.join("\n")}` : stripped;
         };
       }
     });
-    function readComposer(screen) {
+    function escapeRe(s2) {
+      return s2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    }
+    function readDrawnComposer(screen, drawn) {
+      if (typeof screen.getRowsIfCursorHidden !== "function") return null;
+      const rows = screen.getRowsIfCursorHidden();
+      if (!rows) return null;
+      const leadRe = new RegExp(`^ *(?:[\u2502\u2503] *)?${escapeRe(drawn.lead)} ?`);
+      const hits = rows.filter((r) => leadRe.test(r.text));
+      if (hits.length !== 1) return { kind: "unknown" };
+      const { row: row2, text: line } = hits[0];
+      const lead = leadRe.exec(line)[0];
+      const content = line.slice(lead.length).trimEnd();
+      if (!content || (drawn.placeholders ?? []).includes(content)) {
+        return { kind: "empty", row: row2, cells: { row: row2, col: lead.length, left: lead, right: "" } };
+      }
+      if (/\S {3,}\S/.test(content)) return { kind: "unknown" };
+      const col = lead.length + content.length;
+      const cells = { row: row2, col, left: line.slice(0, col), right: line.slice(col) };
+      if (!RIGHT_CHROME_RE.test(cells.right)) return { kind: "unknown" };
+      if (CHIPS_ONLY_RE.test(content)) return { kind: "chip", row: row2, text: content, cells };
+      return { kind: "text", row: row2, text: content, cells };
+    }
+    function readComposer(screen, drawn) {
       try {
+        if (drawn?.lead) {
+          const read3 = readDrawnComposer(screen, drawn);
+          if (read3) return read3;
+        }
         if (typeof screen.getCursorRow !== "function") return { kind: "unknown" };
         const cur = screen.getCursorRow();
         if (!cur || !Number.isInteger(cur.row) || cur.row < 0 || !Number.isInteger(cur.col) || typeof cur.left !== "string" || typeof cur.right !== "string") return { kind: "unknown" };
@@ -140721,7 +140775,7 @@ ${detail.join("\n")}` : stripped;
             const send = { ...messageId ? { messageId } : {}, text: text11, ...bracketedPaste ? { bracketedPaste } : {}, epoch: this.epoch, ownsComposer: false, phase: "watch", repasted: false, firstWrittenAt };
             this.current = send;
             if (this.isObserved(send)) {
-              const read3 = readComposer(this.host.adapter);
+              const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
               if (read3.kind === "empty" && this.soleWriter()) {
                 send.baseline = read3.cells;
                 send.ownsComposer = true;
@@ -140772,7 +140826,7 @@ ${detail.join("\n")}` : stripped;
           noteRendered(send) {
             this.checkFrame(send);
             if (!send.ownsComposer || send.tainted || !send.rendered) return false;
-            return sameRow(readComposer(this.host.adapter), send.rendered.cells);
+            return sameRow(readComposer(this.host.adapter, this.host.drawnComposer?.()), send.rendered.cells);
           }
           /** The FSM left idle while `send` held the composer: the CLI took it. */
           noteConfirmed(send) {
@@ -140944,7 +140998,7 @@ ${detail.join("\n")}` : stripped;
               send.tainted = "other input reached the PTY since this send was written";
               return;
             }
-            const read3 = readComposer(this.host.adapter);
+            const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
             if (!send.rendered) {
               const seen2 = classifyRender(read3, send.text);
               if ((seen2 === "own_chip" || seen2 === "own_literal") && read3.kind !== "unknown" && read3.kind !== "empty") {
@@ -140964,7 +141018,7 @@ ${detail.join("\n")}` : stripped;
             if (send.epoch !== this.epoch || !this.soleWriter()) return "other input reached the PTY, or another client can type into it";
             if (!send.ownsComposer || !send.baseline) return "the input row was not an empty prompt (exact read) right before the write";
             if (!send.rendered) return "this send was never seen rendered on the input row";
-            const read3 = readComposer(this.host.adapter);
+            const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
             if (!sameRow(read3, send.rendered.cells)) return `the input row is not exactly this send's body (${read3.kind})`;
             return null;
           }
@@ -140987,7 +141041,9 @@ ${detail.join("\n")}` : stripped;
             let prev = send.rendered.text;
             let presses = 0;
             let stalls = 0;
-            const limit = Array.from(prev).length;
+            const bodyCps = Array.from(prev);
+            const limit = bodyCps.length;
+            const drawnBlankDel = (content) => !!this.host.drawnComposer?.() && bodyCps.slice(0, limit - presses).join("") === content;
             const press = () => {
               presses += 1;
               this.delInFlight = true;
@@ -141024,7 +141080,7 @@ ${detail.join("\n")}` : stripped;
                 this.quarantine(send, lost);
                 return;
               }
-              const read3 = readComposer(this.host.adapter);
+              const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
               if (read3.kind === "empty" && sameVisibleRow(read3, baseline)) {
                 this.stepTimer = setTimeout(() => {
                   this.stepTimer = null;
@@ -141033,7 +141089,7 @@ ${detail.join("\n")}` : stripped;
                     this.noteConfirmed(send);
                     return;
                   }
-                  const again = readComposer(this.host.adapter);
+                  const again = readComposer(this.host.adapter, this.host.drawnComposer?.());
                   const lostAgain = owned();
                   if (lostAgain || again.kind !== "empty" || !sameVisibleRow(again, baseline)) {
                     this.quarantine(send, lostAgain ?? `the cleared input row did not stay exactly as it was before the write (${again.kind})`);
@@ -141044,6 +141100,11 @@ ${detail.join("\n")}` : stripped;
                 return;
               }
               const content = (read3.kind === "chip" || read3.kind === "text") && read3.row === row2 && rightChrome(read3.cells) === chrome && read3.cells.left === lead + read3.text ? read3.text : null;
+              if (content !== null && content === prev && presses < limit && drawnBlankDel(content) && bodyCps.slice(0, limit - presses + 1).join("") !== content) {
+                stalls = 0;
+                press();
+                return;
+              }
               if (content !== null && content === prev) {
                 if (++stalls > CLEAR_MAX_STALLS) {
                   this.quarantine(send, "a DEL press had no effect on the input row");
@@ -141070,7 +141131,7 @@ ${detail.join("\n")}` : stripped;
               this.quarantine(send, "other input reached the PTY before the re-paste");
               return;
             }
-            const read3 = readComposer(this.host.adapter);
+            const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
             if (!send.baseline || read3.kind !== "empty" || !sameVisibleRow(read3, send.baseline)) {
               this.quarantine(send, "the input row was not the empty baseline at the re-paste");
               return;
@@ -141159,7 +141220,7 @@ ${detail.join("\n")}` : stripped;
               const hold = this.hold;
               if (!hold) return;
               if (this.host.currentStatus() !== "idle") return;
-              if (!this.holdReleasable(hold.send, readComposer(this.host.adapter))) hold.matchSince = null;
+              if (!this.holdReleasable(hold.send, readComposer(this.host.adapter, this.host.drawnComposer?.()))) hold.matchSince = null;
               else {
                 hold.matchSince ??= Date.now();
                 if (Date.now() - hold.matchSince >= COMPOSER_EMPTY_HOLD_MS) {
@@ -141196,7 +141257,7 @@ ${detail.join("\n")}` : stripped;
               decline2("the transcript shows the turn started");
               return;
             }
-            const read3 = readComposer(this.host.adapter);
+            const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
             const ours = send.ownsComposer && send.epoch === this.epoch && this.soleWriter();
             if (!ours) {
               decline2("ownership of the composer is not provable (foreign input or no baseline)");
@@ -141261,7 +141322,7 @@ ${detail.join("\n")}` : stripped;
               this.noteConfirmed(send);
               return;
             }
-            const read3 = readComposer(this.host.adapter);
+            const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
             const seen2 = classifyRender(read3, send.text);
             const stillOurs = (seen2 === "own_chip" || seen2 === "own_literal") && send.epoch === this.epoch && this.soleWriter();
             if (evidence !== "present" && stillOurs) {
@@ -141362,6 +141423,7 @@ ${detail.join("\n")}` : stripped;
               currentStatus: () => host2.currentStatus(),
               submitKey: () => host2.spec.send_message?.submit_key ?? "\r",
               adapter: host2.adapter,
+              drawnComposer: () => host2.spec.send_message?.drawn_cursor_composer,
               writeOwnKeysGuarded: (keys2) => {
                 const written = this.host.adapter.writeIfInputUnchanged(keys2);
                 this.verdicts.noteOwnWrite();
@@ -228688,6 +228750,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
        *  terminal cannot read it exactly (see TerminalViewportBackend.getCursorRow). */
       getCursorRow() {
         return this.screen.getCursorRow();
+      }
+      /** Every active row while the CLI hides the terminal cursor, else null (drawn-cursor composers). */
+      getRowsIfCursorHidden() {
+        return this.screen.getRowsIfCursorHidden();
       }
       /** Current terminal geometry (columns × rows). Tracked here rather than
        *  read off the screen buffer so a resize is reflected immediately, before

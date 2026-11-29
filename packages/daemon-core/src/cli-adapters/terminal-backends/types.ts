@@ -28,5 +28,12 @@ export interface TerminalViewportBackend {
      * it exactly. Optional: without it every composer read is `unknown`.
      */
     getCursorRow?(): { row: number; col: number; left: string; right: string } | null;
+    /**
+     * Every active row (exact cells, active-screen row index), or null unless
+     * the terminal cursor is hidden. For CLIs that hide the real cursor and
+     * draw their own inside the composer (cursor-agent), where the cursor's
+     * row is not the composer. Optional.
+     */
+    getRowsIfCursorHidden?(): { row: number; text: string }[] | null;
     dispose(): void;
 }

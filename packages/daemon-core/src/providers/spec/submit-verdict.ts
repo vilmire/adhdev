@@ -103,7 +103,7 @@
 import { LOG } from '../../logging/logger.js';
 import { DispatchAcceptanceLog } from './dispatch-acceptance-log.js';
 import type { DispatchAcknowledgementWatermark } from '../../boot/stages/mesh-runtime.js';
-import { classifyRender, isStrictPrefixOf, readComposer, rightChrome, sameRow, sameVisibleRow, type ComposerRead, type ComposerScreen, type RowCells } from './composer-evidence.js';
+import { classifyRender, isStrictPrefixOf, readComposer, rightChrome, sameRow, sameVisibleRow, type ComposerRead, type ComposerScreen, type DrawnCursorComposer, type RowCells } from './composer-evidence.js';
 
 /** How long after the LAST submit key of a budget the verdict waits. */
 export const UNCONFIRMED_VERDICT_GAP_MS = 1_500;
@@ -194,6 +194,8 @@ export interface SubmitVerdictHost {
     /** The CLI's submit key (used by the bounded ambiguous-submit recovery). */
     submitKey?(): string;
     readonly adapter: VerdictScreen;
+    /** The spec's drawn-cursor composer declaration, if any (composer-evidence.ts). */
+    drawnComposer?(): DrawnCursorComposer | undefined;
     /** Write keys as the engine's own input, ONLY if the session host still has
      *  no other input since our accounted point — checked and written by the
      *  host in one step (review R8-1). false = refused or not possible. */
@@ -271,7 +273,7 @@ export class SubmitVerdictMachine {
         const send: CurrentSend = { ...(messageId ? { messageId } : {}), text, ...(bracketedPaste ? { bracketedPaste } : {}), epoch: this.epoch, ownsComposer: false, phase: 'watch', repasted: false, firstWrittenAt };
         this.current = send;
         if (this.isObserved(send)) {
-            const read = readComposer(this.host.adapter);
+            const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
             if (read.kind === 'empty' && this.soleWriter()) { send.baseline = read.cells; send.ownsComposer = true; this.watch(send); }
         }
         return send;
@@ -316,7 +318,7 @@ export class SubmitVerdictMachine {
     noteRendered(send: CurrentSend): boolean {
         this.checkFrame(send);
         if (!send.ownsComposer || send.tainted || !send.rendered) return false;
-        return sameRow(readComposer(this.host.adapter), send.rendered.cells);
+        return sameRow(readComposer(this.host.adapter, this.host.drawnComposer?.()), send.rendered.cells);
     }
 
     /** The FSM left idle while `send` held the composer: the CLI took it. */
@@ -452,7 +454,7 @@ export class SubmitVerdictMachine {
     private checkFrame(send: CurrentSend): void {
         if (this.current !== send || send.phase !== 'watch' || !send.ownsComposer || send.tainted) return;
         if (send.epoch !== this.epoch || !this.soleWriter()) { send.tainted = 'other input reached the PTY since this send was written'; return; }
-        const read = readComposer(this.host.adapter);
+        const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
         if (!send.rendered) {
             const seen = classifyRender(read, send.text);
             if ((seen === 'own_chip' || seen === 'own_literal') && read.kind !== 'unknown' && read.kind !== 'empty') {
@@ -474,7 +476,7 @@ export class SubmitVerdictMachine {
         if (send.epoch !== this.epoch || !this.soleWriter()) return 'other input reached the PTY, or another client can type into it';
         if (!send.ownsComposer || !send.baseline) return 'the input row was not an empty prompt (exact read) right before the write';
         if (!send.rendered) return 'this send was never seen rendered on the input row';
-        const read = readComposer(this.host.adapter);
+        const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
         if (!sameRow(read, send.rendered.cells)) return `the input row is not exactly this send's body (${read.kind})`;
         return null;
     }
@@ -498,7 +500,13 @@ export class SubmitVerdictMachine {
         let prev = send.rendered!.text;
         let presses = 0;
         let stalls = 0;
-        const limit = Array.from(prev).length;
+        const bodyCps = Array.from(prev);
+        const limit = bodyCps.length;
+        // A drawn-cursor composer is read up to its last non-blank cell (composer-evidence.ts), so a DEL of a
+        // blank our own body put there leaves the read unchanged. That press is explained exactly when what is
+        // left of our body after `presses` DELs reads as the row does now.
+        const drawnBlankDel = (content: string): boolean => !!this.host.drawnComposer?.()
+            && bodyCps.slice(0, limit - presses).join('') === content;
         const press = (): void => {
             presses += 1;
             // The ownership check above and this DEL must not be separable: the
@@ -524,13 +532,13 @@ export class SubmitVerdictMachine {
             if (this.host.currentStatus() !== 'idle') { this.noteConfirmed(send); return; }
             const lost = owned();
             if (lost) { this.quarantine(send, lost); return; }
-            const read = readComposer(this.host.adapter);
+            const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
             if (read.kind === 'empty' && sameVisibleRow(read, baseline)) {
                 this.stepTimer = setTimeout(() => {
                     this.stepTimer = null;
                     if (this.recovering !== send) return;
                     if (this.host.currentStatus() !== 'idle') { this.noteConfirmed(send); return; }
-                    const again = readComposer(this.host.adapter);
+                    const again = readComposer(this.host.adapter, this.host.drawnComposer?.());
                     const lostAgain = owned();
                     if (lostAgain || again.kind !== 'empty' || !sameVisibleRow(again, baseline)) { this.quarantine(send, lostAgain ?? `the cleared input row did not stay exactly as it was before the write (${again.kind})`); return; }
                     done();
@@ -539,6 +547,11 @@ export class SubmitVerdictMachine {
             }
             const content = (read.kind === 'chip' || read.kind === 'text') && read.row === row && rightChrome(read.cells) === chrome
                 && read.cells.left === lead + read.text ? read.text : null;
+            if (content !== null && content === prev && presses < limit && drawnBlankDel(content) && bodyCps.slice(0, limit - presses + 1).join('') !== content) {
+                stalls = 0;
+                press();
+                return;
+            }
             if (content !== null && content === prev) {
                 if (++stalls > CLEAR_MAX_STALLS) { this.quarantine(send, 'a DEL press had no effect on the input row'); return; }
                 this.stepTimer = setTimeout(step, CLEAR_STEP_MS);
@@ -563,7 +576,7 @@ export class SubmitVerdictMachine {
             this.quarantine(send, 'other input reached the PTY before the re-paste');
             return;
         }
-        const read = readComposer(this.host.adapter);
+        const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
         if (!send.baseline || read.kind !== 'empty' || !sameVisibleRow(read, send.baseline)) {
             this.quarantine(send, 'the input row was not the empty baseline at the re-paste');
             return;
@@ -647,7 +660,7 @@ export class SubmitVerdictMachine {
             const hold = this.hold;
             if (!hold) return;
             if (this.host.currentStatus() !== 'idle') return; // the engine's drain releases it as consumed
-            if (!this.holdReleasable(hold.send, readComposer(this.host.adapter))) hold.matchSince = null;
+            if (!this.holdReleasable(hold.send, readComposer(this.host.adapter, this.host.drawnComposer?.()))) hold.matchSince = null;
             else {
                 hold.matchSince ??= Date.now();
                 if (Date.now() - hold.matchSince >= COMPOSER_EMPTY_HOLD_MS) {
@@ -679,7 +692,7 @@ export class SubmitVerdictMachine {
             this.armHoldPoll();
         };
         if (evidence === 'present') { decline('the transcript shows the turn started'); return; }
-        const read = readComposer(this.host.adapter);
+        const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
         const ours = send.ownsComposer && send.epoch === this.epoch && this.soleWriter();
         if (!ours) { decline('ownership of the composer is not provable (foreign input or no baseline)'); return; }
         const seen = classifyRender(read, send.text);
@@ -725,7 +738,7 @@ export class SubmitVerdictMachine {
         const evidence = await this.nonConsumption(send);
         if (this.recovering !== send || this.current !== send) return;
         if (!this.host.slotTaken() || this.host.currentStatus() !== 'idle') { this.noteConfirmed(send); return; }
-        const read = readComposer(this.host.adapter);
+        const read = readComposer(this.host.adapter, this.host.drawnComposer?.());
         const seen = classifyRender(read, send.text);
         const stillOurs = (seen === 'own_chip' || seen === 'own_literal') && send.epoch === this.epoch && this.soleWriter();
         if (evidence !== 'present' && stillOurs) {

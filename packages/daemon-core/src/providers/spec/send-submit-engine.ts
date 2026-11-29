@@ -362,6 +362,7 @@ export class SendSubmitEngine {
             currentStatus: () => host.currentStatus(),
             submitKey: () => host.spec.send_message?.submit_key ?? '\r',
             adapter: host.adapter,
+            drawnComposer: () => host.spec.send_message?.drawn_cursor_composer,
             writeOwnKeysGuarded: (keys) => {
                 const written = this.host.adapter.writeIfInputUnchanged(keys);
                 this.verdicts.noteOwnWrite();

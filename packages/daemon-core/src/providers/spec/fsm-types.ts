@@ -481,6 +481,15 @@ export interface CliSpecV4 {
          * head arrived. Older daemons ignore the field.
          */
         echo_confirm?: 'head_and_tail' | 'tail';
+        /**
+         * For a CLI that hides the terminal cursor and draws its own inside the
+         * composer (cursor-agent), so the cursor's row is never the input row:
+         * the composer's prompt glyph and its fixed placeholder strings. While
+         * the terminal cursor is hidden, the submit verdict reads the one row
+         * starting with `lead` as the composer (providers/spec/composer-evidence.ts).
+         * Omitted → the cursor row is the composer. Older daemons ignore the field.
+         */
+        drawn_cursor_composer?: { lead: string; placeholders?: string[] };
         delay_ms_per_char?: number;
         /**
          * POSIX image-prompt delivery opt-in (claude-cli multi-image loss fix).

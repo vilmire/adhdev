@@ -57,6 +57,11 @@ export class TerminalScreen {
         return typeof this.terminal.getCursorRow === 'function' ? this.terminal.getCursorRow() : null;
     }
 
+    /** Every active row while the cursor is hidden, else null (see TerminalViewportBackend.getRowsIfCursorHidden). */
+    getRowsIfCursorHidden(): { row: number; text: string }[] | null {
+        return typeof this.terminal.getRowsIfCursorHidden === 'function' ? this.terminal.getRowsIfCursorHidden() : null;
+    }
+
     getCursorPosition(): { col: number; row: number } {
         if (typeof this.terminal.getCursorPosition !== 'function') return { col: 0, row: 0 };
         return this.terminal.getCursorPosition();

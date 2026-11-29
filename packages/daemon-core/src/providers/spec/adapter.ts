@@ -267,6 +267,11 @@ export class TerminalAdapter {
         return this.screen.getCursorRow();
     }
 
+    /** Every active row while the CLI hides the terminal cursor, else null (drawn-cursor composers). */
+    getRowsIfCursorHidden(): { row: number; text: string }[] | null {
+        return this.screen.getRowsIfCursorHidden();
+    }
+
     /** Current terminal geometry (columns × rows). Tracked here rather than
      *  read off the screen buffer so a resize is reflected immediately, before
      *  the next repaint. Consumed by the mesh_read_terminal viewport read. */

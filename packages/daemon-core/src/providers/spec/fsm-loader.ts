@@ -35,6 +35,12 @@ export function validateFsmSpec(raw: unknown): string[] {
     if (!spec.id) errs.push('id is required');
     if (!spec.binary) errs.push('binary is required');
     if (!spec.send_message?.submit_key) errs.push('send_message.submit_key is required');
+    const drawn = (spec.send_message as { drawn_cursor_composer?: unknown } | undefined)?.drawn_cursor_composer;
+    if (drawn !== undefined) {
+        const d = drawn as { lead?: unknown; placeholders?: unknown };
+        if (!d || typeof d !== 'object' || typeof d.lead !== 'string' || !d.lead.trim() || d.lead.length > 4) errs.push('send_message.drawn_cursor_composer.lead must be a 1-4 character prompt glyph');
+        if (d && d.placeholders !== undefined && (!Array.isArray(d.placeholders) || d.placeholders.some((p) => typeof p !== 'string' || !p.trim()))) errs.push('send_message.drawn_cursor_composer.placeholders must be non-empty strings');
+    }
 
     if (spec.pre_launch_trust !== undefined) {
         const t = spec.pre_launch_trust as { settings_path?: unknown; key?: unknown; scheme?: unknown };

@@ -10,6 +10,8 @@ type GhosttyVtViewport = {
     cursorRow: number;
     cursorCol: number;
     cursorPendingWrap: boolean;
+    /** DEC mode 25. */
+    cursorVisible?: boolean;
     activeOriginRow: number;
     activeScreen: 'primary' | 'alternate';
     lines?: Array<{ row: number; wrapped: boolean; wrapContinuation: boolean; cells?: GhosttyVtCell[] }>;
@@ -351,6 +353,24 @@ export class GhosttyVtTerminalBackend implements TerminalViewportBackend {
             .map((cell) => (cell.wideKind === 'spacer-tail' || cell.wideKind === 'spacer-head' ? '' : cell.text || ' '))
             .join('');
         return { row: vp.cursorRow, col: vp.cursorCol, left: text(line.cells.slice(0, vp.cursorCol)), right: text(line.cells.slice(vp.cursorCol)) };
+    }
+
+    /**
+     * See TerminalViewportBackend.getRowsIfCursorHidden. One native snapshot of
+     * every active row (cells joined exactly as getCursorRow joins them), only
+     * while the CLI has hidden the terminal cursor (DEC mode 25 off). Rows that
+     * are a piece of a soft-wrapped line are left out.
+     */
+    getRowsIfCursorHidden(): { row: number; text: string }[] | null {
+        if (this.disposed || typeof this.terminal.getViewport !== 'function') return null;
+        const vp = this.terminal.getViewport({ includeRows: 'all', cells: true });
+        if (vp.cursorVisible !== false || !vp.lines) return null;
+        const out: { row: number; text: string }[] = [];
+        for (const line of vp.lines) {
+            if (!line.cells || line.cells.length !== vp.cols || line.wrapped || line.wrapContinuation) continue;
+            out.push({ row: line.row, text: line.cells.map((cell) => (cell.wideKind === 'spacer-tail' || cell.wideKind === 'spacer-head' ? '' : cell.text || ' ')).join('') });
+        }
+        return out;
     }
 
     dispose(): void {
