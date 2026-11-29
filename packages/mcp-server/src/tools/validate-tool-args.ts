@@ -324,6 +324,7 @@ export const MESH_ACCEPTED_ARG_ALIASES: Readonly<Record<string, Readonly<Record<
     mesh_task_stage_decide: {
         [TOP_LEVEL_SCOPE]: {
             taskId: 'task_id',
+            ownerDecisionId: 'owner_decision_id',
         },
     },
     mesh_queue_requeue: {

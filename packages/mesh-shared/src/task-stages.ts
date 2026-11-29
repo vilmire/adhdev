@@ -115,6 +115,15 @@ export interface MeshTaskStageState {
     reviewerFailures?: number
     /** Coordinator-granted extra revision rounds (`mesh_task_stage_decide revise_once`). */
     extraRevisions?: number
+    /**
+     * Coordinator `revise_once`/`rereview` decisions that took the task past its automatic budget
+     * (daemon-core caps these; absent on legacy rows, where `extraRevisions` is the count).
+     */
+    coordinatorGrants?: number
+    /** Owner-answered decision item ids that each authorized one more round past the cap (each usable once). */
+    ownerGrantDecisionIds?: string[]
+    /** Review-driven revise rounds actually sent (automatic + granted). Absent on legacy rows. */
+    reviewRevisions?: number
     /** Why the parent is blocked, once it is. */
     blockedReason?: MeshStageBlockedReason
     /** The underlying error text when the reason alone does not say it (e.g. why no reviewer could be created). */

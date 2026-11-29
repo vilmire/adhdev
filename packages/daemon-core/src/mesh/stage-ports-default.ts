@@ -29,6 +29,7 @@ import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { MeshRuntimeStore } from './mesh-runtime-store.js';
+import { ownerRoundGrantRefusal } from './stage-round-cap-guard.js';
 import { withQueueLock } from './mesh-work-queue.js';
 import { enqueueTask } from './mesh-work-queue-enqueue.js';
 import { cancelTask } from './mesh-work-queue.js';
@@ -733,6 +734,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                     endTaskDispatchInFlight(parent.meshId, parent.id);
                 });
             },
+            ownerRoundGrantRefusal: (parent, decisionId) => ownerRoundGrantRefusal(store(), parent, decisionId),
             sessionAlive: sessionId => {
                 if (!sessionId) return false;
                 try { return !!(components.sessionRegistry?.has(sessionId) || components.instanceManager?.getInstance?.(sessionId)); } catch { return false; }

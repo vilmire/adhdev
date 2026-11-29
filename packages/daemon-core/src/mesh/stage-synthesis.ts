@@ -1,7 +1,8 @@
 // Review-in-task: text the pipeline authors — reviewer/revision messages and the parent's final report (§4.3, §5.4).
 // Pure. Reviewer- and implementer-authored text is wrapped as untrusted evidence, never as instructions.
 
-import { formatStageVerdictLine, type MeshReviewVerdict, type MeshTaskStageState, type MeshStageIndependenceUsed } from '@adhdev/mesh-shared';
+import { formatStageVerdictLine, type MeshReviewVerdict, type MeshTaskStagePlan, type MeshTaskStageState, type MeshStageIndependenceUsed } from '@adhdev/mesh-shared';
+import { stageRoundCapStatus } from './stage-pipeline.js';
 
 const wrap = (tag: string, body: string) => `<${tag}>\n${body.replace(/<\/?\s*(untrusted_[a-z_]+)\b[^>]*>/gi, '[tag removed]')}\n</${tag}>`;
 
@@ -43,7 +44,7 @@ export function buildRevisionMemo(opts: {
 
 export function buildFinalReport(opts: {
     outcome: 'completed' | 'blocked'; implementerSummary: string; state: MeshTaskStageState;
-    reviewerProvider?: string; skippedNoDiff?: boolean; blockedDetail?: string;
+    reviewerProvider?: string; skippedNoDiff?: boolean; blockedDetail?: string; plan?: MeshTaskStagePlan;
 }): string {
     const s = opts.state;
     const verdict: MeshReviewVerdict | 'skipped_no_diff' | undefined = opts.skippedNoDiff ? 'skipped_no_diff' : s.lastVerdict;
@@ -56,7 +57,15 @@ export function buildFinalReport(opts: {
         }));
     }
     if (s.blockedReason) lines.push(`blocked: ${s.blockedReason}${opts.blockedDetail ? ` — ${opts.blockedDetail}` : ''}`);
-    if (s.openFindings?.length) lines.push('Unresolved blocking/major findings:', ...s.openFindings.map(f => `- [${f.severity}] ${f.id}: ${f.claim}`));
+    const cap = opts.outcome === 'blocked' && opts.plan ? stageRoundCapStatus(opts.plan, s) : null;
+    if (cap) {
+        lines.push(`rounds: ${cap.reviewRounds} review round(s), ${cap.revisionsRun} revise round(s) — automatic cap ${cap.automaticRevisions} revise round(s), `
+            + `coordinator-granted ${cap.coordinatorGrantsUsed}/${cap.coordinatorGrantsMax}${cap.ownerGrants ? `, owner-granted ${cap.ownerGrants}` : ''}`);
+    }
+    if (s.openFindings?.length) {
+        lines.push(opts.outcome === 'blocked' ? 'The reviewer still objects to (unresolved blocking/major findings):' : 'Unresolved blocking/major findings:',
+            ...s.openFindings.map(f => `- [${f.severity}] ${f.id}: ${f.claim}`));
+    }
     if (s.openNits?.length) lines.push('Open nits:', ...s.openNits.map(f => `- [${f.severity}] ${f.id}: ${f.claim}`));
     if (s.selfCheck) lines.push(`self-check: ${s.selfCheck}`);
     const art = [...s.artifacts.diff.slice(-1), ...s.artifacts.selfCheck.slice(-1), ...s.artifacts.verdict.slice(-1)];
@@ -73,6 +82,13 @@ export function buildFinalReport(opts: {
             );
         }
     }
-    if (opts.outcome === 'blocked') lines.push('Decide with mesh_task_stage_decide {task_id, action: accept | revise_once | rereview | abandon}.');
+    if (opts.outcome === 'blocked') {
+        const actions = ['accept', ...(!cap || cap.reviseOnceAllowed ? ['revise_once'] : []), ...(!cap || cap.rereviewAllowed ? ['rereview'] : []), 'abandon'];
+        lines.push(`Decide with mesh_task_stage_decide {task_id, action: ${actions.join(' | ')}}.`);
+        if (cap && (!cap.reviseOnceAllowed || !cap.rereviewAllowed)) {
+            lines.push('Round cap reached: another revise_once/rereview is refused unless the owner authorizes it — register a decision item that names this task '
+                + '(mesh_mission_upsert items_add kind "decision") and pass its id as owner_decision_id once answered. Do not enqueue separate fix or review tasks for it.');
+        }
+    }
     return lines.join('\n');
 }

@@ -15,6 +15,7 @@ import {
     type MeshTaskMode,
 } from '@adhdev/mesh-shared';
 import { initialStageState } from './stage-state.js';
+import { assertNoUndecidedStageSourceReference } from './stage-round-cap-guard.js';
 import type {
     MeshEnqueueTaskOptions,
     MeshQueueMutationOptions,
@@ -206,6 +207,8 @@ export function enqueueTask(
     const stagePlan = stageChild ? null : resolveStagePlan(opts?.review, { taskMode: modeValidation.taskMode, difficulty: taskDifficulty, readonly }, { defaultOn: false });
     // No reviewer session can run in a light task's private worktree yet, so the review could never start.
     if (stagePlan && light) throw new Error('light_review_unsupported: in-task review is not supported for light tasks yet; enqueue a normal worktree task to get a review, or omit review.');
+    // Review-in-task round cap: no separate fix/review task for a stage task awaiting its decision.
+    if (!stageChild) assertNoUndecidedStageSourceReference(meshId, { message, dependsOn, inputArtifactIds: explicitInputArtifactIds });
     const result = withQueueLock(meshId, () => {
         if (MeshRuntimeStore.getInstance().findQueueEntryById(meshId, id)) {
             throw new Error(`duplicate_task_id: task '${id}' already exists in mesh '${meshId}'`);

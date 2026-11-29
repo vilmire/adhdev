@@ -5,7 +5,7 @@
 import { createHash } from 'node:crypto';
 import { recoverPendingStageReview, type StageReviewRecoveryHost, type StageReviewRecoveryRequest } from './stage-review-recovery.js';
 import { reviewIndependenceOf, type MeshReviewReport, type MeshStageArtifactFailure, type MeshTaskStageState } from '@adhdev/mesh-shared';
-import { reduceStage, type StageEffect, type StageEvent } from './stage-pipeline.js';
+import { reduceStage, stageDecideRefusal, stageRoundCapStatus, type StageEffect, type StageEvent } from './stage-pipeline.js';
 import { FINGERPRINT_V2, type StageArtifactRegisterResult, type StageRuntimePorts } from './stage-ports.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
 import { dropStageReport, peekStageReport } from './stage-report-stash.js';
@@ -621,7 +621,7 @@ export class StagePipelineRuntime {
     }
 
     /** `mesh_task_stage_decide` (§9.4) on a blocked stage parent. */
-    decide(meshId: string, parentId: string, action: 'accept' | 'revise_once' | 'rereview' | 'abandon', note?: string): Promise<{ ok: boolean; error?: string }> {
+    decide(meshId: string, parentId: string, action: 'accept' | 'revise_once' | 'rereview' | 'abandon', note?: string, opts?: { ownerDecisionId?: string }): Promise<{ ok: boolean; error?: string }> {
         let result: { ok: boolean; error?: string } = { ok: true };
         return this.serial(meshId, parentId, async () => {
             // serial() swallows a throw, so a refused write (writer_checkpoint_pending while the
@@ -679,9 +679,24 @@ export class StagePipelineRuntime {
                     }
                     return;
                 }
+                // Round cap: one more round past the automatic budget at most, then only with an owner answer.
+                // Checked before the row reopens, so a refusal leaves it blocked and decidable.
+                const ownerDecisionId = opts?.ownerDecisionId?.trim() || undefined;
+                if (ownerDecisionId) {
+                    const denied = this.ports.queue.ownerRoundGrantRefusal
+                        ? this.ports.queue.ownerRoundGrantRefusal(parent, ownerDecisionId)
+                        : 'stage_owner_decision_unverifiable: this daemon cannot verify owner decisions';
+                    if (denied) { result = { ok: false, error: denied }; return; }
+                }
+                const refusal = stageDecideRefusal(parentId, parent.stagePlan!, parent.stageState!, action, ownerDecisionId);
+                if (refusal) {
+                    this.ports.events.progress(meshId, parentId, `stage: ${action} refused — round cap reached`);
+                    result = { ok: false, error: refusal };
+                    return;
+                }
                 // Reopen: blocked → assigned (the reducer re-enters revising / awaiting_review).
                 this.ports.queue.mutate(meshId, parentId, e => { e.status = 'assigned'; });
-                await this.apply(meshId, parentId, { kind: action === 'revise_once' ? 'decide_revise_once' : 'decide_rereview', at: this.iso() });
+                await this.apply(meshId, parentId, { kind: action === 'revise_once' ? 'decide_revise_once' : 'decide_rereview', at: this.iso(), ...(ownerDecisionId ? { ownerDecisionId } : {}) });
             } catch (e: any) { result = { ok: false, error: String(e?.message || e) }; }
         }).then(() => result);
     }
@@ -938,12 +953,12 @@ export class StagePipelineRuntime {
                 const skipped = st.round === 0 && effect.status === 'completed';
                 const summary = peekStageReport(meshId, id)?.summary ?? 'Stage task finished.';
                 const text = buildFinalReport({
-                    outcome: effect.status, implementerSummary: summary, state: st, skippedNoDiff: skipped, blockedDetail: st.blockedDetail,
+                    outcome: effect.status, implementerSummary: summary, state: st, plan: parent.stagePlan, skippedNoDiff: skipped, blockedDetail: st.blockedDetail,
                     reviewerProvider: (st as MeshTaskStageState & { reviewerProvider?: string }).reviewerProvider,
                 });
                 const lifted = this.ports.queue.mutate(meshId, id, e => { e.stageState!.released = true; });
                 if (!lifted) return;
-                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text, evidence: { stage: { phase: 'done', rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason } } }, `stage_${effect.status}`);
+                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text, evidence: { stage: { phase: 'done', rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...(parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {}) } } }, `stage_${effect.status}`);
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text);
                 if (effect.status === 'completed') this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId, id);

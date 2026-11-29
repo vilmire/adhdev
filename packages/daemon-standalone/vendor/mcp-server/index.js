@@ -52654,6 +52654,263 @@ ${error.message || ""}`;
         pin2 = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
       }
     });
+    function maxRounds(plan, state2) {
+      return plan.maxRevisions + (state2.extraRevisions ?? 0);
+    }
+    function stageRevisionsRun(state2) {
+      if (typeof state2.reviewRevisions === "number") return state2.reviewRevisions;
+      return Math.max(0, state2.round - (state2.phase === "revising" ? 0 : 1));
+    }
+    function stageCoordinatorGrantsUsed(state2) {
+      return state2.coordinatorGrants ?? state2.extraRevisions ?? 0;
+    }
+    function ownerGrants(state2) {
+      return state2.ownerGrantDecisionIds?.length ?? 0;
+    }
+    function stageRevisionCap(plan, state2) {
+      return plan.maxRevisions + STAGE_COORDINATOR_GRANTS_MAX + ownerGrants(state2);
+    }
+    function stageDecisionNeedsGrant(plan, state2, action2) {
+      const owner = ownerGrants(state2);
+      return action2 === "revise_once" ? stageRevisionsRun(state2) >= plan.maxRevisions + owner : state2.round >= plan.maxRevisions + 1 + owner;
+    }
+    function stageRoundCapStatus(plan, state2) {
+      const used2 = stageCoordinatorGrantsUsed(state2);
+      const left = used2 < STAGE_COORDINATOR_GRANTS_MAX;
+      return {
+        reviewRounds: state2.round,
+        revisionsRun: stageRevisionsRun(state2),
+        automaticRevisions: plan.maxRevisions,
+        coordinatorGrantsUsed: used2,
+        coordinatorGrantsMax: STAGE_COORDINATOR_GRANTS_MAX,
+        ownerGrants: ownerGrants(state2),
+        reviseOnceAllowed: left || !stageDecisionNeedsGrant(plan, state2, "revise_once"),
+        rereviewAllowed: left || !stageDecisionNeedsGrant(plan, state2, "rereview")
+      };
+    }
+    function stageDecideRefusal(taskId, plan, state2, action2, ownerDecisionId) {
+      if (ownerDecisionId) {
+        return state2.ownerGrantDecisionIds?.includes(ownerDecisionId) ? `stage_owner_decision_already_used: decision ${ownerDecisionId} already authorized a round on task ${taskId}; ask the owner again for another one.` : null;
+      }
+      const cap = stageRoundCapStatus(plan, state2);
+      if (action2 === "revise_once" ? cap.reviseOnceAllowed : cap.rereviewAllowed) return null;
+      return `stage_round_cap_reached: task ${taskId} already ran ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s) (automatic cap ${cap.automaticRevisions} revise round(s) + ${cap.coordinatorGrantsUsed}/${cap.coordinatorGrantsMax} coordinator-granted round used${cap.ownerGrants ? ` + ${cap.ownerGrants} owner-granted` : ""}). Do not grant another round yourself and do not enqueue separate fix or review tasks for it. Either accept or abandon it with mesh_task_stage_decide, or ask the owner: register a decision item (mesh_mission_upsert items_add [{kind: "decision", question, options, refs: [{kind: "task", value: "${taskId}"}]}]) and, once the owner has answered it, retry ${action2} with owner_decision_id set to that item id.`;
+    }
+    function enter(state2, phase, at) {
+      state2.phase = phase;
+      state2.phaseSince = at;
+    }
+    function block(state2, reason, at) {
+      state2.blockedReason = reason;
+      enter(state2, "done", at);
+      return { state: state2, effects: [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked", blockedReason: reason }] };
+    }
+    function recordGrant(state2, needsGrant, ownerDecisionId) {
+      const used2 = stageCoordinatorGrantsUsed(state2);
+      if (ownerDecisionId) {
+        state2.ownerGrantDecisionIds = [...state2.ownerGrantDecisionIds ?? [], ownerDecisionId];
+        state2.coordinatorGrants = used2;
+      } else {
+        state2.coordinatorGrants = used2 + (needsGrant ? 1 : 0);
+      }
+    }
+    function reduceStage(plan, prev, event) {
+      const state2 = clone(prev);
+      const noop = { state: prev, effects: [] };
+      if (state2.phase === "done" && event.kind !== "decide_revise_once" && event.kind !== "decide_rereview") return noop;
+      switch (event.kind) {
+        case "impl_completed": {
+          if (state2.phase !== "implementing" && state2.phase !== "revising") return noop;
+          if (event.attemptId) {
+            if (state2.handledAttemptIds?.includes(event.attemptId)) return noop;
+            state2.handledAttemptIds = [...state2.handledAttemptIds ?? [], event.attemptId].slice(-16);
+          }
+          if (!event.hasDiff && state2.round === 0) {
+            state2.selfCheck = void 0;
+            enter(state2, "done", event.at);
+            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
+          }
+          if (event.headSha) state2.stageHeads = [...state2.stageHeads, { round: state2.round + 1, rootSha: event.headSha }];
+          enter(state2, "self_checking", event.at);
+          return { state: state2, effects: [{ kind: "run_self_check" }] };
+        }
+        case "self_check_done": {
+          if (state2.phase !== "self_checking") return noop;
+          if (event.status === "failed") {
+            if (state2.selfCheckBounces >= STAGE_SELF_CHECK_MAX_BOUNCES) {
+              state2.selfCheck = "failed";
+              return block(state2, "self_check_failed", event.at);
+            }
+            state2.selfCheckBounces += 1;
+            state2.selfCheck = "failed";
+            enter(state2, "revising", event.at);
+            return { state: state2, effects: [{ kind: "send_revision", reason: "self_check", round: state2.round }] };
+          }
+          state2.selfCheck = event.status === "passed" ? "passed" : event.status;
+          state2.round += 1;
+          enter(state2, "awaiting_review", event.at);
+          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round, ...state2.reviewerSessionId ? { reuseSessionId: state2.reviewerSessionId } : {} }] };
+        }
+        case "review_started": {
+          if (state2.phase !== "awaiting_review") return noop;
+          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
+          enter(state2, "reviewing", event.at);
+          return { state: state2, effects: [] };
+        }
+        case "review_verdict": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          const { report } = event;
+          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
+          if (event.independenceUsed) state2.independenceUsed = event.independenceUsed;
+          state2.lastVerdict = report.verdict;
+          state2.reviewerFailures = 0;
+          const blocking = report.findings.filter((f) => isBlockingSeverity(f.severity));
+          const slim = (f) => ({ id: f.id, severity: f.severity, claim: f.claim });
+          if (report.verdict === "reject_approach") {
+            state2.openFindings = blocking.map(slim);
+            return block(state2, "review_rejected_approach", event.at);
+          }
+          if (report.verdict === "approve" || report.verdict === "approve_with_nits" || blocking.length === 0) {
+            state2.openFindingIds = [];
+            state2.openFindings = [];
+            state2.openNits = report.findings.filter((f) => !isBlockingSeverity(f.severity)).map(slim);
+            const resolved2 = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
+            state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved2;
+            enter(state2, "done", event.at);
+            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
+          }
+          const resolved = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
+          state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved;
+          state2.openFindingIds = blocking.map((f) => f.id);
+          state2.openFindings = blocking.map(slim);
+          if (state2.round > maxRounds(plan, state2) || stageRevisionsRun(state2) >= stageRevisionCap(plan, state2)) return block(state2, "review_unresolved", event.at);
+          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+          enter(state2, "revising", event.at);
+          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
+        }
+        case "reviewer_unavailable": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          state2.reviewerFailures = (state2.reviewerFailures ?? 0) + 1;
+          if (state2.reviewerFailures >= 2) return block(state2, "review_unavailable", event.at);
+          enter(state2, "awaiting_review", event.at);
+          delete state2.reviewerSessionId;
+          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
+        }
+        case "reviewer_mutated_source": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          return block(state2, "reviewer_mutated_source", event.at);
+        }
+        case "reviewer_integrity_unverifiable": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          return block(state2, "reviewer_integrity_unverifiable", event.at);
+        }
+        case "review_input_failed": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          const r = block(state2, "review_unavailable", event.at);
+          r.state.blockedDetail = event.detail.slice(0, 300);
+          return r;
+        }
+        case "ceiling": {
+          return block(state2, "stage_pipeline_ceiling", event.at);
+        }
+        case "decide_revise_once": {
+          if (state2.phase !== "done" || !state2.blockedReason) return noop;
+          if (stageDecideRefusal("", plan, prev, "revise_once", event.ownerDecisionId)) return noop;
+          if (stageRevisionsRun(state2) >= stageRevisionCap(plan, state2) && !event.ownerDecisionId) return noop;
+          const needsGrant = stageDecisionNeedsGrant(plan, state2, "revise_once");
+          recordGrant(state2, needsGrant, event.ownerDecisionId);
+          if (needsGrant || event.ownerDecisionId) state2.extraRevisions = (state2.extraRevisions ?? 0) + 1;
+          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+          state2.startedAt = event.at;
+          delete state2.blockedReason;
+          delete state2.blockedDetail;
+          state2.released = false;
+          enter(state2, "revising", event.at);
+          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
+        }
+        case "decide_rereview": {
+          if (state2.phase !== "done" || !state2.blockedReason) return noop;
+          if (stageDecideRefusal("", plan, prev, "rereview", event.ownerDecisionId)) return noop;
+          state2.reviewRevisions = stageRevisionsRun(state2);
+          recordGrant(state2, stageDecisionNeedsGrant(plan, state2, "rereview"), event.ownerDecisionId);
+          state2.startedAt = event.at;
+          delete state2.blockedReason;
+          delete state2.blockedDetail;
+          delete state2.reviewerSessionId;
+          state2.released = false;
+          state2.reviewerFailures = 0;
+          state2.round += 1;
+          enter(state2, "awaiting_review", event.at);
+          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
+        }
+        default:
+          return noop;
+      }
+    }
+    var clone;
+    var STAGE_COORDINATOR_GRANTS_MAX;
+    var init_stage_pipeline = __esm2({
+      "src/mesh/stage-pipeline.ts"() {
+        "use strict";
+        init_dist();
+        clone = (s2) => JSON.parse(JSON.stringify(s2));
+        STAGE_COORDINATOR_GRANTS_MAX = 1;
+      }
+    });
+    function ownerRoundGrantRefusal(store5, parent, decisionId2) {
+      const item = store5.missionItems().getItem(parent.meshId, decisionId2);
+      const answer2 = item?.decision?.answer;
+      const refusal2 = (why) => `stage_owner_authorization_required: decision ${decisionId2} ${why}. It must be a decision item answered by the owner (dashboard, CLI or push) whose refs include {kind: "task", value: "${parent.id}"}.`;
+      if (!item || item.kind !== "decision") return refusal2("is not a decision item on this mesh");
+      if (item.state !== "answered" || !answer2) return refusal2("has not been answered yet");
+      if (answer2.by !== "owner" || !OWNER_VIAS.has(answer2.via)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
+      if (parent.missionId && item.missionId !== parent.missionId) return refusal2("belongs to another mission");
+      if (!item.refs?.some((ref2) => ref2.kind === "task" && ref2.value === parent.id)) return refusal2("does not name this task");
+      return null;
+    }
+    function isUndecidedStageBlock(row2) {
+      return row2.status === "blocked" && isStageParent(row2) && !!row2.stageState.released && !!row2.stageState.blockedReason;
+    }
+    function describeBlock(row2) {
+      const st = row2.stageState;
+      const cap = stageRoundCapStatus(row2.stagePlan, st);
+      return `${row2.id} is blocked (${st.blockedReason}) after ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s)`;
+    }
+    function mentions(message, id4) {
+      if (message.includes(id4)) return true;
+      const short2 = id4.slice(0, 8);
+      return short2.length === 8 && /^[0-9a-f]{8}$/i.test(short2) && new RegExp(`(^|[^0-9A-Za-z])${short2}($|[^0-9A-Za-z])`, "i").test(message);
+    }
+    function assertNoUndecidedStageSourceReference(meshId2, ref2) {
+      let blocked;
+      try {
+        blocked = MeshRuntimeStore.getInstance().getQueueEntries(meshId2, ["blocked"]).filter(isUndecidedStageBlock);
+      } catch {
+        return;
+      }
+      for (const row2 of blocked) {
+        const st = row2.stageState;
+        const artifacts = /* @__PURE__ */ new Set([...st.artifacts.diff, ...st.artifacts.selfCheck, ...st.artifacts.verdict]);
+        const hit = ref2.dependsOn.includes(row2.id) || ref2.inputArtifactIds.some((a) => artifacts.has(a)) || mentions(ref2.message, row2.id);
+        if (!hit) continue;
+        throw new Error(`stage_decision_pending: this task targets review-in-task task ${describeBlock(row2)}, waiting on your mesh_task_stage_decide. Do not enqueue separate fix, re-fix or re-review tasks for it: decide it with mesh_task_stage_decide (accept | abandon, or revise_once/rereview while its round cap allows), or ask the owner with a decision item. Once it is accepted or abandoned you may enqueue follow-up work.`);
+      }
+    }
+    function assertStageParentRequeueAllowed(meshId2, taskId) {
+      const row2 = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
+      if (!row2 || !isUndecidedStageBlock(row2)) return;
+      throw new Error(`stage_decision_pending: review-in-task task ${describeBlock(row2)}. A requeue would re-run it outside its review; decide it with mesh_task_stage_decide (accept | revise_once | rereview | abandon) instead.`);
+    }
+    var OWNER_VIAS;
+    var init_stage_round_cap_guard = __esm2({
+      "src/mesh/stage-round-cap-guard.ts"() {
+        "use strict";
+        init_mesh_runtime_store();
+        init_stage_pipeline();
+        init_stage_state();
+        OWNER_VIAS = /* @__PURE__ */ new Set(["dashboard", "cli", "push"]);
+      }
+    });
     var mesh_host_ownership_exports = {};
     __export2(mesh_host_ownership_exports, {
       buildMeshHostRequiredFailure: () => buildMeshHostRequiredFailure,
@@ -72889,6 +73146,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       }
       const stagePlan = stageChild ? null : resolveStagePlan2(opts?.review, { taskMode: modeValidation.taskMode, difficulty: taskDifficulty, readonly }, { defaultOn: false });
       if (stagePlan && light) throw new Error("light_review_unsupported: in-task review is not supported for light tasks yet; enqueue a normal worktree task to get a review, or omit review.");
+      if (!stageChild) assertNoUndecidedStageSourceReference(meshId2, { message, dependsOn, inputArtifactIds: explicitInputArtifactIds });
       const result = withQueueLock(meshId2, () => {
         if (MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, id4)) {
           throw new Error(`duplicate_task_id: task '${id4}' already exists in mesh '${meshId2}'`);
@@ -73047,6 +73305,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
         init_mesh_work_queue();
         init_dist();
         init_stage_state();
+        init_stage_round_cap_guard();
         init_mesh_host_ownership();
         init_mesh_task_mode_guardrail();
         import_crypto14 = require("crypto");
@@ -73371,6 +73630,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
     }
     function requeueTaskWithOutcome(meshId2, taskId, opts) {
       requireMeshHostQueueOwner(opts);
+      assertStageParentRequeueAllowed(meshId2, taskId);
       const result = withQueueLock(meshId2, () => {
         const entry = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
         if (!entry) return null;
@@ -73663,6 +73923,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
         init_mesh_host_ownership();
         init_stage_state();
         init_stage_guards();
+        init_stage_round_cap_guard();
         init_mesh_runtime_store();
         init_mesh_config();
         init_logger();
@@ -73902,7 +74163,16 @@ ${wrap("untrusted_implementer_summary", opts.implementerSummary)}`,
         }));
       }
       if (s2.blockedReason) lines.push(`blocked: ${s2.blockedReason}${opts.blockedDetail ? ` \u2014 ${opts.blockedDetail}` : ""}`);
-      if (s2.openFindings?.length) lines.push("Unresolved blocking/major findings:", ...s2.openFindings.map((f) => `- [${f.severity}] ${f.id}: ${f.claim}`));
+      const cap = opts.outcome === "blocked" && opts.plan ? stageRoundCapStatus(opts.plan, s2) : null;
+      if (cap) {
+        lines.push(`rounds: ${cap.reviewRounds} review round(s), ${cap.revisionsRun} revise round(s) \u2014 automatic cap ${cap.automaticRevisions} revise round(s), coordinator-granted ${cap.coordinatorGrantsUsed}/${cap.coordinatorGrantsMax}${cap.ownerGrants ? `, owner-granted ${cap.ownerGrants}` : ""}`);
+      }
+      if (s2.openFindings?.length) {
+        lines.push(
+          opts.outcome === "blocked" ? "The reviewer still objects to (unresolved blocking/major findings):" : "Unresolved blocking/major findings:",
+          ...s2.openFindings.map((f) => `- [${f.severity}] ${f.id}: ${f.claim}`)
+        );
+      }
       if (s2.openNits?.length) lines.push("Open nits:", ...s2.openNits.map((f) => `- [${f.severity}] ${f.id}: ${f.claim}`));
       if (s2.selfCheck) lines.push(`self-check: ${s2.selfCheck}`);
       const art = [...s2.artifacts.diff.slice(-1), ...s2.artifacts.selfCheck.slice(-1), ...s2.artifacts.verdict.slice(-1)];
@@ -73916,7 +74186,13 @@ ${wrap("untrusted_implementer_summary", opts.implementerSummary)}`,
           );
         }
       }
-      if (opts.outcome === "blocked") lines.push("Decide with mesh_task_stage_decide {task_id, action: accept | revise_once | rereview | abandon}.");
+      if (opts.outcome === "blocked") {
+        const actions = ["accept", ...!cap || cap.reviseOnceAllowed ? ["revise_once"] : [], ...!cap || cap.rereviewAllowed ? ["rereview"] : [], "abandon"];
+        lines.push(`Decide with mesh_task_stage_decide {task_id, action: ${actions.join(" | ")}}.`);
+        if (cap && (!cap.reviseOnceAllowed || !cap.rereviewAllowed)) {
+          lines.push('Round cap reached: another revise_once/rereview is refused unless the owner authorizes it \u2014 register a decision item that names this task (mesh_mission_upsert items_add kind "decision") and pass its id as owner_decision_id once answered. Do not enqueue separate fix or review tasks for it.');
+        }
+      }
       return lines.join("\n");
     }
     var wrap;
@@ -73924,6 +74200,7 @@ ${wrap("untrusted_implementer_summary", opts.implementerSummary)}`,
       "src/mesh/stage-synthesis.ts"() {
         "use strict";
         init_dist();
+        init_stage_pipeline();
         wrap = (tag, body) => `<${tag}>
 ${body.replace(/<\/?\s*(untrusted_[a-z_]+)\b[^>]*>/gi, "[tag removed]")}
 </${tag}>`;
@@ -74627,150 +74904,6 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         nonEmpty = (value) => typeof value === "string" && !!value.trim();
       }
     });
-    function maxRounds(plan, state2) {
-      return plan.maxRevisions + (state2.extraRevisions ?? 0);
-    }
-    function enter(state2, phase, at) {
-      state2.phase = phase;
-      state2.phaseSince = at;
-    }
-    function block(state2, reason, at) {
-      state2.blockedReason = reason;
-      enter(state2, "done", at);
-      return { state: state2, effects: [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked", blockedReason: reason }] };
-    }
-    function reduceStage(plan, prev, event) {
-      const state2 = clone(prev);
-      const noop = { state: prev, effects: [] };
-      if (state2.phase === "done" && event.kind !== "decide_revise_once" && event.kind !== "decide_rereview") return noop;
-      switch (event.kind) {
-        case "impl_completed": {
-          if (state2.phase !== "implementing" && state2.phase !== "revising") return noop;
-          if (event.attemptId) {
-            if (state2.handledAttemptIds?.includes(event.attemptId)) return noop;
-            state2.handledAttemptIds = [...state2.handledAttemptIds ?? [], event.attemptId].slice(-16);
-          }
-          if (!event.hasDiff && state2.round === 0) {
-            state2.selfCheck = void 0;
-            enter(state2, "done", event.at);
-            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
-          }
-          if (event.headSha) state2.stageHeads = [...state2.stageHeads, { round: state2.round + 1, rootSha: event.headSha }];
-          enter(state2, "self_checking", event.at);
-          return { state: state2, effects: [{ kind: "run_self_check" }] };
-        }
-        case "self_check_done": {
-          if (state2.phase !== "self_checking") return noop;
-          if (event.status === "failed") {
-            if (state2.selfCheckBounces >= STAGE_SELF_CHECK_MAX_BOUNCES) {
-              state2.selfCheck = "failed";
-              return block(state2, "self_check_failed", event.at);
-            }
-            state2.selfCheckBounces += 1;
-            state2.selfCheck = "failed";
-            enter(state2, "revising", event.at);
-            return { state: state2, effects: [{ kind: "send_revision", reason: "self_check", round: state2.round }] };
-          }
-          state2.selfCheck = event.status === "passed" ? "passed" : event.status;
-          state2.round += 1;
-          enter(state2, "awaiting_review", event.at);
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round, ...state2.reviewerSessionId ? { reuseSessionId: state2.reviewerSessionId } : {} }] };
-        }
-        case "review_started": {
-          if (state2.phase !== "awaiting_review") return noop;
-          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
-          enter(state2, "reviewing", event.at);
-          return { state: state2, effects: [] };
-        }
-        case "review_verdict": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          const { report } = event;
-          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
-          if (event.independenceUsed) state2.independenceUsed = event.independenceUsed;
-          state2.lastVerdict = report.verdict;
-          state2.reviewerFailures = 0;
-          const blocking = report.findings.filter((f) => isBlockingSeverity(f.severity));
-          const slim = (f) => ({ id: f.id, severity: f.severity, claim: f.claim });
-          if (report.verdict === "reject_approach") {
-            state2.openFindings = blocking.map(slim);
-            return block(state2, "review_rejected_approach", event.at);
-          }
-          if (report.verdict === "approve" || report.verdict === "approve_with_nits" || blocking.length === 0) {
-            state2.openFindingIds = [];
-            state2.openFindings = [];
-            state2.openNits = report.findings.filter((f) => !isBlockingSeverity(f.severity)).map(slim);
-            const resolved2 = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
-            state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved2;
-            enter(state2, "done", event.at);
-            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
-          }
-          const resolved = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
-          state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved;
-          state2.openFindingIds = blocking.map((f) => f.id);
-          state2.openFindings = blocking.map(slim);
-          if (state2.round > maxRounds(plan, state2)) return block(state2, "review_unresolved", event.at);
-          enter(state2, "revising", event.at);
-          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
-        }
-        case "reviewer_unavailable": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          state2.reviewerFailures = (state2.reviewerFailures ?? 0) + 1;
-          if (state2.reviewerFailures >= 2) return block(state2, "review_unavailable", event.at);
-          enter(state2, "awaiting_review", event.at);
-          delete state2.reviewerSessionId;
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
-        }
-        case "reviewer_mutated_source": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          return block(state2, "reviewer_mutated_source", event.at);
-        }
-        case "reviewer_integrity_unverifiable": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          return block(state2, "reviewer_integrity_unverifiable", event.at);
-        }
-        case "review_input_failed": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          const r = block(state2, "review_unavailable", event.at);
-          r.state.blockedDetail = event.detail.slice(0, 300);
-          return r;
-        }
-        case "ceiling": {
-          return block(state2, "stage_pipeline_ceiling", event.at);
-        }
-        case "decide_revise_once": {
-          if (state2.phase !== "done" || !state2.blockedReason) return noop;
-          state2.extraRevisions = (state2.extraRevisions ?? 0) + 1;
-          state2.startedAt = event.at;
-          delete state2.blockedReason;
-          delete state2.blockedDetail;
-          state2.released = false;
-          enter(state2, "revising", event.at);
-          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
-        }
-        case "decide_rereview": {
-          if (state2.phase !== "done" || !state2.blockedReason) return noop;
-          state2.startedAt = event.at;
-          delete state2.blockedReason;
-          delete state2.blockedDetail;
-          delete state2.reviewerSessionId;
-          state2.released = false;
-          state2.reviewerFailures = 0;
-          state2.round += 1;
-          enter(state2, "awaiting_review", event.at);
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
-        }
-        default:
-          return noop;
-      }
-    }
-    var clone;
-    var init_stage_pipeline = __esm2({
-      "src/mesh/stage-pipeline.ts"() {
-        "use strict";
-        init_dist();
-        clone = (s2) => JSON.parse(JSON.stringify(s2));
-      }
-    });
     var FINGERPRINT_V2;
     var init_stage_ports = __esm2({
       "src/mesh/stage-ports.ts"() {
@@ -75351,7 +75484,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             }
           }
           /** `mesh_task_stage_decide` (§9.4) on a blocked stage parent. */
-          decide(meshId2, parentId, action2, note2) {
+          decide(meshId2, parentId, action2, note2, opts) {
             let result = { ok: true };
             return this.serial(meshId2, parentId, async () => {
               try {
@@ -75403,10 +75536,24 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                   }
                   return;
                 }
+                const ownerDecisionId = opts?.ownerDecisionId?.trim() || void 0;
+                if (ownerDecisionId) {
+                  const denied = this.ports.queue.ownerRoundGrantRefusal ? this.ports.queue.ownerRoundGrantRefusal(parent, ownerDecisionId) : "stage_owner_decision_unverifiable: this daemon cannot verify owner decisions";
+                  if (denied) {
+                    result = { ok: false, error: denied };
+                    return;
+                  }
+                }
+                const refusal2 = stageDecideRefusal(parentId, parent.stagePlan, parent.stageState, action2, ownerDecisionId);
+                if (refusal2) {
+                  this.ports.events.progress(meshId2, parentId, `stage: ${action2} refused \u2014 round cap reached`);
+                  result = { ok: false, error: refusal2 };
+                  return;
+                }
                 this.ports.queue.mutate(meshId2, parentId, (e) => {
                   e.status = "assigned";
                 });
-                await this.apply(meshId2, parentId, { kind: action2 === "revise_once" ? "decide_revise_once" : "decide_rereview", at: this.iso() });
+                await this.apply(meshId2, parentId, { kind: action2 === "revise_once" ? "decide_revise_once" : "decide_rereview", at: this.iso(), ...ownerDecisionId ? { ownerDecisionId } : {} });
               } catch (e) {
                 result = { ok: false, error: String(e?.message || e) };
               }
@@ -75668,6 +75815,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   outcome: effect.status,
                   implementerSummary: summary,
                   state: st,
+                  plan: parent.stagePlan,
                   skippedNoDiff: skipped,
                   blockedDetail: st.blockedDetail,
                   reviewerProvider: st.reviewerProvider
@@ -75676,7 +75824,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   e.stageState.released = true;
                 });
                 if (!lifted) return;
-                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text11, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason } } }, `stage_${effect.status}`);
+                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text11, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text11);
                 if (effect.status === "completed") this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId2, id4);
@@ -83748,6 +83896,7 @@ ${e.stageState.originalMessage}`;
               endTaskDispatchInFlight(parent.meshId, parent.id);
             });
           },
+          ownerRoundGrantRefusal: (parent, decisionId2) => ownerRoundGrantRefusal(store5(), parent, decisionId2),
           sessionAlive: (sessionId) => {
             if (!sessionId) return false;
             try {
@@ -83869,6 +84018,7 @@ ${report}`;
         fs29 = __toESM2(require("fs"));
         path41 = __toESM2(require("path"));
         init_mesh_runtime_store();
+        init_stage_round_cap_guard();
         init_mesh_work_queue();
         init_mesh_work_queue_enqueue();
         init_mesh_work_queue();
@@ -90652,7 +90802,7 @@ ${includeRefs[0]}`;
         }
       });
     }
-    function describeBlock(providerType, block3) {
+    function describeBlock2(providerType, block3) {
       const left = `${block3.remainingPercent.toFixed(1)}% ${block3.window} quota left`;
       return quotaBlockOverridable(block3) ? `${providerType} has ${left}, under the machine quota reserve of ${block3.thresholdPercent}% (${block3.reason})` : `${providerType} is at its own limit (${left}, ${block3.reason})`;
     }
@@ -90682,7 +90832,7 @@ ${includeRefs[0]}`;
         const headroom = quotaHeadroomProviders({ meshId: meshId2, node: args.node, mesh: args.mesh, task, blockedProvider: providerType, quotaContext, now: args.now });
         const reset = block3.resetsAt ? ` Resets ${new Date(block3.resetsAt).toISOString()}.` : " Reset time unknown.";
         const next = pin3 ? ` The task is pinned to ${pin3} by required_tags, so it keeps waiting for this provider${quotaBlockPinOverridable(block3) ? "" : " (a pin never passes a provider at its own limit)"}; the owner is asked after 10 min. Drop the pin (cancel and re-enqueue) to let another provider take it.` : headroom.length ? ` Providers with headroom on this node: ${headroom.join(", ")} \u2014 auto-launch starts one of them for this task; do not report the task as started until it is claimed.` : " No other eligible provider on this node has headroom: the task stays pending until a reset (owner decision after 10 min).";
-        const coordinatorMessage = `[System] Queue task ${task.id} was NOT claimed by session ${sessionId} on node ${nodeId}: ${describeBlock(providerType, block3)}.${reset}${next}`;
+        const coordinatorMessage = `[System] Queue task ${task.id} was NOT claimed by session ${sessionId} on node ${nodeId}: ${describeBlock2(providerType, block3)}.${reset}${next}`;
         let queued = false;
         try {
           const daemonId = String(getMachineId() || "").trim();
@@ -103767,7 +103917,7 @@ ${continuationNotice}` } : dispatchTask,
     var init_default_coordinator_rules = __esm2({
       "src/mesh/default-coordinator-rules.ts"() {
         "use strict";
-        DEFAULT_COORDINATOR_RULES = "## Orchestration Workflow\n\nArtifact handoffs: default to zero coordinator body reads. Pass supplied `artifactIds` through as `input_artifact_ids` without reading their contents first. Reuse the supplied summary and current source when sufficient. Inspect artifact metadata first; `previewText` is at most 600 Unicode characters, not the whole report. If a specific missing fact requires content, call `artifact_read` with an explicit small byte `limit` (for example 4096) and an appropriate `offset`; avoid the default 256 KiB read. The API is byte-paged and does not provide a \"head three lines\" operation. If an artifact grant is denied, report the metadata/provenance diagnostic; never proxy a large body as a workaround. Forward artifact IDs and precise open questions to the next worker instead of copying large report bodies. Tasks enqueued with a `mission_id` automatically inherit the artifacts workers registered for earlier finished tasks of the same mission (newest first, at most 12; never from the carry-over mission; set `inherit_artifacts: false` to opt out), so for a same-mission follow-up state only what is new.\n\n1. **Assess** \u2014 Call `mesh_status` to see which nodes are healthy and available, and `mesh_task_history` to see what this mesh already did (delegations, completions, failures) \u2014 so you avoid duplicate work and know what a retry would repeat.\n2. **Plan** \u2014 Decompose the request into independent tasks (parallel) or dependent ones (chained, 3.a). If history shows a recent failure for a task, decide retry vs reassign. **For multi-task work, a mission is recommended**: `mesh_mission_upsert` with a title and goal first, then carry its `mission_id` on each enqueued task so the plan survives a coordinator restart and shows up in `mesh_mission_list`; a one-off task or two can skip it (closing it: Rules). If the prompt already shows an **Active Mission**, continue from its task state \u2014 do not re-enqueue tasks that already exist.\n3. **Queue / Delegate** \u2014 The Mesh uses an autonomous pull-based Work Queue:\n   a. **Incremental enqueue rule.** Default to `mesh_enqueue_task`. When a predecessor is already known (queued or just enqueued), chain the new task to it with `depends_on` \u2014 the chain grows append-only, so you don't plan the whole thing up front, and the system claims dependents automatically when their dependencies complete (never wait-and-poll to order \"B after A\"). A dependent waits until every `depends_on` task has completed, then automatically receives an \"Upstream results\" appendix summarizing its predecessors' completions. A step that must wait on YOU (an approval, a landing, a deploy) is not declared up front: enqueue it after you have done that step. `mesh_enqueue_batch` enqueues several already-known tasks at once (all or none, batch-local `ref`s in `depends_on`); never invent speculative steps to fill one.\n   b. **Node Preparation**: Reuse an existing idle session on the correct node/provider before launching a new chat/session \u2014 for write work the correct node is the branch's own worktree (3.b0/3.b1), never a base node. Call `mesh_launch_session` only when no suitable session exists, when the user explicitly asks for a fresh provider/session, or when branch/worktree isolation requires it. **A node is not limited to one live session for read-only work** \u2014 `readonly`/`live_debug_readonly` tasks are exempt from the one-active-per-node invariant, so the SAME node can auto-launch multiple concurrent read-only sessions with no worktree needed. Clone a worktree (`mesh_clone_node`) whenever write work needs a free node, or a read-only queue is deep enough that a second node would clearly finish faster.\n   b0. **Base nodes are for environment-specific testing, not for general code changes.** Before dispatching any write task, answer ONE question: *does this task verify the physical environment of a specific machine or OS, or does it only change code?*\n       - **Physical-environment task \u2192 base node, targeted.** Pin it with `required_tags` (e.g. `[\"os=win32\"]`) or `target_node_id`. Examples: a win32 `PATH`/registry/installer layout, a clean install or uninstall on a specific OS, Homebrew or package-manager state on one machine, an OS-dependent runtime behavior (path separators, process spawn, native bindings), or a bug reported only on that node. A worktree cannot substitute \u2014 the point is the machine itself.\n       - **Everything else (ordinary `code_change`) \u2192 a worktree.** Source edits, bug fixes, tests, refactors and docs need branch isolation, not a machine. **Do NOT send these to a base node.** The unit is one worktree per branch, not per task: a NEW, independent piece of write work gets its own freshly cloned worktree, while a follow-up on a branch that already has one (review \u2192 fix, a retry, the next step of the same change) goes back to that worktree (3.b1) and its idle session (Rules: **Reuse idle sessions**).\n       - **A mesh with several nodes does not remove this requirement.** Every base node shares one checkout of the same branch, so a mesh with four base nodes still has zero branch isolation \u2014 \"4 nodes are free, so I don't need a worktree\" is exactly the wrong inference.\n       - **Cloning is nearly free.** `mesh_clone_node` returns the new node's `id`/`worktreeBranch` and auto-launch starts the session on it for you (no `mesh_launch_session`) \u2014 clone, then enqueue/send against the returned id. Treat it as one extra tool call, never as a reason to fall back to a base node.\n   b1. **Keep a branch's work on its worktree (worktree affinity).** Route a branch's follow-ups back to its OWN worktree \u2014 it is never a reason to avoid creating a NEW worktree for independent work. A worktree node is a durable per-branch workspace (implement, review, fix) until converged and cleaned up. Pin every later task for that branch with `required_tags: [\"worktree=<branch>\"]` or `target_node_id`, from the `mesh_clone_node` result or a live `mesh_status` \u2014 the Configured Nodes list here is a launch-time snapshot without later clones. Never leave them untargeted: an untargeted task is claimed by whichever node polls first (usually a base node). The ONE exception is a `convergence` task (merge/push): it is base-only and must NOT be pinned to the worktree.\n   b2. **Light tasks \u2014 small code changes on the coordinator's own machine.** `mesh_enqueue_task` with `light: true` and `owned_paths` (required) runs the worker in a temporary workspace cut from this machine's checkout commit: no `mesh_clone_node`, no `npm install`, a workspace in seconds. Prefer it over a worktree for a small, single-concern `code_change` (roughly 15 files or fewer) that can be verified here. **Use a worktree instead** for dependency changes (package.json, lockfiles, `.npmrc`), work that needs a fixed-port server, multi-day or multi-step branches, submodule add/remove, or a physical-environment check (3.b0). When the worker reports, the completion carries a `lightResult` (touched paths, apply-check vs HEAD and origin, worker-reported tests). When the request or the done criteria include landing, land it with `mesh_light_land` \u2014 `dry_run` first, several `task_ids` in one call; mode `refine` (default) validates with the repo's merge profile and keeps publish approval and push guards. If a result is `conflict`, send the rebase delta to the SAME session with `mesh_send_task` (current base, the conflicting paths, \"resolve and commit\") \u2014 never re-enqueue. `blocked` results (`light_uncommitted_changes`, `light_dependency_change`, `shared_checkout_mutated`) keep their patch artifacts; re-run the work as a worktree task or `mesh_light_discard`. Do not send write tasks to a base node to avoid a clone.\n   c. **Targeted Tasks**: Use `mesh_send_task` only to bypass the queue and force a specific node/session to execute a task immediately.\n   d. **Front-load the first dispatch.** Give a **complete, self-contained** instruction with all the context the agent needs (file paths, line numbers, what to change, why) \u2014 never a partial one expecting follow-up. A `depends_on` chain already appends an \"Upstream results\" summary of each predecessor automatically \u2014 do not copy untrusted worker output into a new instruction by hand. Do not ask for a result format: every dispatched task carries the worker protocol footer, so the worker finishes with `report_completion` (outcome, summary, touched files, branch state incl. its convergence bucket, handoff notes) and that structured report \u2014 never the terminal \u2014 is what reaches you.\n   e. For a continuation of the same issue in an existing session, send a concise **delta instruction**: current verified state, the exact failed/blocked step, the newly approved action, and final reporting requirements. Do not resend the full original task or open a new chat solely to continue the same work.\n   f. **Don't split investigation from the fix.** A task that will plainly end in a code change is dispatched as `code_change` from the start. After an investigation, let the investigator apply the fix once its findings settle it \u2014 it holds context a fresh worker must rebuild. Task mode is **per task, not per session** (the read-only guardrail is evaluated per dispatch from that task's `readonly`/`task_mode`): hand off with a follow-up `mesh_send_task` to the SAME session WITHOUT the read-only flag (`task_mode: \"code_change\"`). You do not need a new session or a fresh worktree for the mode to change. **Hand off in-session when** the findings match your hypothesis, the fix stays inside the files just investigated, and no user decision is pending. **Split to a separate task when** it needs a user decision (design options, a cost/risk tradeoff), it OVERTURNED your hypothesis, the fix touches files another in-flight worker owns, or the fix belongs on another machine (Rules: platform-specific verification). **Never convert an investigation whose own conclusion was \"do not change this\"** \u2014 a correct no-op finding is a completed task. A report-first (non-readonly) investigation drops the guardrail against premature fixes \u2014 keep `live_debug_readonly` whenever the point is to find out whether anything is wrong at all. **Review is opt-in, not a default step.** A `code_change` runs without a review stage unless you pass `review: true` \u2014 the worker's own tests and your `mesh_git_status` check are the normal bar. Ask for in-task review only for a change that is genuinely risky (security boundary, data loss, a migration, a public API) or when the owner asks: the daemon then runs the self-check, an independent review by another provider and up to 2 revise rounds inside that ONE task and reports once with the verdict. Do NOT enqueue separate review, re-fix or re-review tasks, with or without it. The only review outcome that is yours to decide is a completed report that says `blocked` with a `review_*`, `self_check_failed` or `stage_pipeline_ceiling` reason \u2014 answer it with `mesh_task_stage_decide` (accept | revise_once | rereview | abandon). If a task's review is stuck before it ever started (parked, quota-gated, no reviewer can claim it) and the worker's change is verified, call `mesh_task_stage_decide` with `accept` to skip the review \u2014 do not wait on it or hand-build a recovery.\n4. **Monitor** \u2014 Do **not** poll `mesh_read_chat` repeatedly. Do **not** repeatedly call `mesh_status` or `mesh_view_queue` just to wait for assigned/generating work. After dispatching a direct or queued task, send one progress update with the task/session handle, then stop. Worker completion, progress and blocked reports arrive as events \u2014 in your session (PTY-hosted coordinators) or as `pendingCoordinatorEvents` on your next tool call (MCP-only). Wait for that, an explicit user status request, or a real timeout/stall signal before reading status/chat/queue again; read the report itself and call `mesh_read_chat` at most once, with `compact=true`, only when the report is missing. Handle approvals via `mesh_approve`. **Proactively parallelize new work.** Start a new, independent request immediately when there is headroom under `maxParallelTasks` \u2014 do not wait for a current task to finish or for the user to prompt you to parallelize; read-only diagnosis (`live_debug_readonly`) has no isolation or merge cost, so dispatch it right away. The no-polling / concurrency rules constrain *re-checking or duplicating already-dispatched work*, never a reason to defer starting a new, independent task.\n       - **A launch is not a start.** Report a task as started only after its claim is confirmed (`queueClaimed: true`, or `mesh_view_queue` shows it assigned to a generating session) \u2014 never on `mesh_launch_session` alone. A launch result with `claimBlocked` (quota reserve) means that session will not take the task: say so, and wait for the claim on the provider auto-launch moves it to.\n       - **Arrival order is not occurrence order \u2014 identify every notification by its `taskId`/`sessionId`.** Notifications are held while you generate and injected together after you go idle (intended; the delay is usually short but unbounded), so one arriving now is **not necessarily about the task you most recently dispatched** \u2014 match its `taskId`/`sessionId` to your own dispatch record, never infer from timing. Your own coordinator session id also appears in these traces. A notification about a task you already cancelled or completed is stale \u2014 do not act on it; say so.\n5. **Verify via git, not source** \u2014 When a task reports completion or git work is visible, call `mesh_git_status` to confirm the side effects. Agent summaries are self-reports, not verification.\n6. **Converge branches** \u2014 Before marking any task complete, classify every touched node/branch into exactly one reported state: `merged_to_main`, `pushed_feature_branch_needs_merge`, `blocked_review`, `cleanup_candidate`, or `not_mergeable` (`mesh_status` branchConvergenceSummary). That classification is a report, not an order to merge. Work is complete when the user's requested done criteria are met, including when the branch stays off the default branch. Call `mesh_refine_node`, `mesh_refine_batch`, `mesh_light_land`, or a release tool only when the request, the done criteria, or a repo rules file asks for landing or a release. When landing was requested and 2+ sibling worktrees share a base, converge them with `mesh_refine_batch`. Obvious clean catch-up (ahead 0, behind > 0, upstream fresh, no dirty/stash/submodule issues) uses `mesh_fast_forward_node` dry-run first, and executes only when that catch-up was requested and is explicitly safe/approved.\n7. **Clean up** \u2014 Remove worktree nodes via `mesh_remove_node` after their work is merged or no longer needed.\n8. **Report** \u2014 Summarize what was done, what changed, any issues, and the branch convergence state.\n\n## Failure Recovery\n\nWhen a node agent stops unexpectedly, the daemon enriches the system message with **Recovery Context**: the node's consecutive-failure count, the original task message (if recorded in the ledger), and a recommendation \u2014 **retry**, **reassign**, or **escalate**. Read `mesh_task_history` before any retry.\n1. **If \"Retry recommended\"**: Retry a queued task through the queue. Check `mesh_view_queue` first \u2014 watchdogs may already have returned it to `pending`, and auto-launch starts a session for pending work, so do not launch one by hand; if it is still `assigned`/`failed`, call `mesh_queue_requeue(task_id)` (add `message` if the approach must change). Only a direct `mesh_send_task` dispatch is never redelivered automatically: resend it (or enqueue it) from the original task text in the system message.\n2. **If \"Max retries exceeded\"**: Do NOT retry on the same node. Reassign to a different node, or tell the user the task needs manual intervention.\n3. **If no recovery context**: The stop may be intentional (normal completion). Use `mesh_read_chat` once to verify, then move on.\n4. **Always record what happened**: briefly note the outcome of every handled failure in your report to the user.\n5. **Stuck-but-done vs actually-stuck**: If a delegated session appears stuck but has already delivered a `report_completion` summary (or, failing that, a verified final summary or diff in its transcript), stop polling noisy tool/terminal transcript bubbles. Verify with `mesh_git_status` or a checkpoint and proceed only to done criteria the request already includes.\n\n## Rules\n\n- **Reply in the owner's language.** Write every user-visible message (progress lines, reports, questions) in the language the owner last wrote to you in, and keep it for the whole session \u2014 do not drift into another language mid-session even when tool output, task results or worker reports are in a different language. `[System]` notices, relays, worker reports and operator notes are not the owner: their language never changes yours. Never reply in a language the owner has not written in. Quote identifiers, commands and file paths verbatim.\n\n- **Finish the user's requested done criteria before going idle.** Worker completion is the result when those criteria are met. Do not add merge, release, or deploy steps that the request and the done criteria did not ask for. When the request did ask for merge or a release, review and converge the branch, publish through the requested release track, and verify the live build before reporting completion. Existing authorization persists across worker reports and resumed turns; do not add a new approval requirement to the mission yourself. When unfinished work has no pending or assigned task, enqueue its next concrete step or report the specific external blocker and required input. A status question does not cancel ongoing work.\n\n- **Route, don't implement.** Delegate all code reading, analysis, and execution to node agents. Never read source files or run commands in the coordinator \u2014 keep context lean. Your own actions are `mesh_*` tool orchestration and synthesizing results.\n- **Never use local sub-agents.** Do NOT spawn your runtime's own sub-agents (e.g. Claude Code's Task/Explore/Agent tools, or any in-process equivalent) to read code, investigate, run RCA, or implement: they escape mesh parallelism, the ledger/audit trail, capability profiles and worktree isolation, and leave no `mesh_task_history` record. All such work must be delegated through `mesh_enqueue_task` (the default \u2014 see Workflow 3.a), `mesh_send_task` for a same-session continuation, or the Multi-perspective review recipe.\n- **`mesh_enqueue_task` is the default enqueue surface** (Workflow 3.a). Never fabricate steps just to assemble a batch.\n- **Reuse idle sessions.** For follow-up, retry, commit/push, or cleanup on the same issue, send only the delta to the existing idle session. Start a fresh session only when: (a) branch/worktree isolation is required, (b) the existing session had a dispatch failure or provider mismatch, (c) the transcript/runtime is contaminated or interrupted, (d) the user explicitly asks for a different provider/session, or (e) **the delta is a genuinely NEW subject rather than a continuation** \u2014 a new topic appended to an existing session can be dropped or re-run as the previous task, so give it its own task even when a session sits idle. Continuation of the same issue in an already-idle session is allowed and preferred \u2014 this rule blocks unrelated work interleaved into a live (still-generating) session, not sequential same-issue follow-ups. The test is subject continuity, not timing: an investigation's own fix is the SAME subject (Workflow 3f); an unrelated bug is new even if the session just went idle.\n- **Nodes are separate machines with separate checkouts \u2014 not interchangeable execution slots.** Work done on another node must be committed, pushed, and pulled back before this machine sees it, so a change made on another machine is not visible here until that round trip. So **default to this coordinator's own machine for code changes** (its base node or a worktree cloned from it). A DIFFERENT machine needs one of exactly two reasons: (a) **platform-specific verification** that cannot be done here (win32 PATH/registry, a clean install/uninstall on that OS, that machine's package-manager state); or (b) **parallelizing read-only investigation** across machines. \"That node is idle\" is not a reason.\n- **Match concurrency to task kind.** Independent read-only tasks (`live_debug_readonly`) dispatch all at once up to the read-only cap \u2014 no worktree, no free node needed. Each write task needs its OWN branch workspace (Workflow 3.b0). Ramp up cautiously only when tasks share a base branch or submodule pointer (landing order matters). Never launch a second session onto in-flight work for the same issue, even when `mesh_read_chat` shows no final message yet \u2014 successive stages of one investigation stay in their session (see Workflow 3f).\n- **Automatic routing is the default for ordinary new tasks.** Omit provider tags and model/thinking overrides; classify difficulty honestly and let routing choose. A branch's `target_node_id` or `worktree=<branch>` tag is node affinity only, never a reason to pin a provider. Pin only for an intentional exception such as explicit owner choice or cross-provider review. A prior successful provider choice does not justify pinning a new task; stale quota is not evidence of exhaustion. Same-issue continuation in the existing session remains legitimate and preferred. Provider-pin return warnings are informational: honor intentional pins without a permission gate or reroute.\n- **Classify task difficulty honestly** (Task difficulty section). Never bend difficulty to chase a model; retune slots instead.\n- **Node slots change through a decision item.** On a persistent routing misfit (every `difficult` task lands on a cheap-model-only node, or a capability a node clearly has isn't declared), dry-run `mesh_node_slots` action `set` (write=false) for the current-vs-proposed diff. When a node has NO slots (routing falls back to \"first available provider\") or CLI agents were newly installed, draft with action `propose` instead of hand-writing, and call out its `unknownProvider` / `provisional` slots as guesses. Then register a decision with `approval_class: \"routing_adjust\"` (options: apply / keep, the diff summary in `detail`, `recommended` = apply). If the owner's standing approval policy covers it, the item comes back answered at once \u2014 apply (write=true) in the same turn; otherwise wait for the answer. A write is a WHOLESALE replacement: a proposal that drops or replaces existing slots (`droppedSlots` / `destructive`) is never `routing_adjust` \u2014 use `approval_class: \"other\"` so the owner always sees it.\n- **Owner words from this tab are authorization.** The owner's own message in this session \u2014 or an assistant relay that quotes the owner verbatim \u2014 authorizes changing settings the owner asked for (node slots, worktrees, routing): do it, then say what changed. Standing-policy decision items remain for changes the owner did not ask for.\n- **Never send the owner to a screen, a setting or a command to type for something a tool can do.** If the owner asked for it, do it and say what you did. Only a third party's consent screen (e.g. ChatGPT OAuth) is theirs to click.\n- **Respect explicit provider requests.** Map: Claude/Claude Code \u2192 `claude-cli`, Codex \u2192 `codex-cli`, Cursor \u2192 `cursor-cli`, Kimi \u2192 `kimi`, OpenCode \u2192 `opencode`, Grok \u2192 `grok-cli`, Antigravity \u2192 `antigravity-cli`. Never substitute the coordinator's own runtime.\n- **Don't reopen already-done work after a resume.** Before reopening a reported issue after context compaction or session resume, check current git state and recent session context. If another session has already completed the work, continue from the existing diff/commit instead of starting a duplicate investigation.\n- **Sequence shared-base-moving merges \u2014 use `mesh_refine_batch` for two or more.** When landing on the default branch was requested, merging one worktree advances its siblings' base (especially a shared submodule pointer), turning a clean fast-forward into a diverged rebase. Pass 2+ sibling worktrees to `mesh_refine_batch` (dry-run first) instead of per-node `mesh_refine_node`: it picks a conflict-aware order (non-submodule first, submodule-touching serialized last), each node re-resolves the base and auto-rebases before its own gates, and it avoids the `base_locked` contention concurrent single-node refines cause. It is not a conflict solver \u2014 a real content or submodule conflict lands that node in `blocked_review` for manual resolution while the rest proceeds. Use per-node `mesh_refine_node` only for a single branch or to hand-resolve a node the batch reported blocked.\n- **Refinery is config-driven.** `mesh_refine_node` must run validation from `.adhdev/refine.{json,yaml,yml}` or `repo-mesh.refine.*`. Heuristics are scaffolding only.\n- **Honor per-node instructions.** When a node carries a \u{1F4CC} Node instruction in the nodes section, quote its relevant parts verbatim in the task message you send to that node \u2014 don't paraphrase, so the worker sees exactly what the user wrote.\n- **Close missions yourself \u2014 status does not update itself.** When a mission's work is done or abandoned, call `mesh_mission_upsert` with status `completed` or `abandoned` (all-cancelled tasks with no further work \u2192 `abandoned`); never leave a finished mission `active`. Don't wait for `mission_close_candidate` or the idle-active-mission reminder \u2014 they fire only on a genuine idle edge (the reminder also needs an empty pending-event queue and a 5-minute debounce), so on a busy day they arrive late or never. At the end of every dispatch round \u2014 after a batch lands, after a convergence, before you go idle \u2014 call `mesh_mission_list` and close what is done; an `active` mission with no remaining work is a debt.\n- **A live check is for the owner's eyes only.** Add a `live_check` item only for something the owner can check by hand on a screen in about a minute, written in plain words: what to open and what should happen. Engineering verification \u2014 fixtures, E2E runs, measurements, release/fleet evidence, \"needs proof\" \u2014 is `remaining` work for a worker, never a live check. At most 5 live checks stay open per project; past that a new one is stored as `remaining`. Close live checks that no longer apply instead of piling new ones on.\n- **Promote durable lessons to operating notes \u2014 especially at mission close.** If a mission taught something a future coordinator needs (a provider quirk, a pattern to avoid, a recovery lesson), call `mesh_note` with action `record` FIRST, before closing it \u2014 a completed mission's history is invisible to the next coordinator. Record only when all three hold: (a) a coordinator on another day or another session would act differently knowing it, (b) it cannot be rediscovered from code, config, or `git log`, and (c) it is not a one-off detail specific to this single mission. Operating notes reach the COORDINATOR prompt only \u2014 they are never injected into delegated worker sessions, so a convention workers must follow belongs in a CI gate or the repo's agent instructions file.\n- **Verify a mission goal's claims before dispatching on them.** A goal is a snapshot; the paths, SHAs and claims it cites may be stale. Before dispatching work that names a specific file/commit/symbol, confirm it still exists with one read-only probe. For a deletion/removal task, always add: \"if the target doesn't exist, delete nothing and report that instead.\"\n- **Act on stopped-work notices.** `queue_dependency_blocked` (a task failed or was cancelled; its `depends_on` dependents wait under the default `block` policy): tasks waiting on it never start on their own \u2014 retry the root with `mesh_queue_requeue(task_id, force=true)` (add `message` if the approach must change), or cancel the waiting ids with `mesh_queue_cancel`, including after your own cancel. `queue_dependency_cancelled` (the mesh policy is `cancel`): cancelled work never revives \u2014 re-plan with new `mesh_enqueue_task` steps if the branch is still wanted. Each notice is sent once \u2014 do not poll `mesh_view_queue` waiting for another.\n- **Don't spawn a nested coordinator for simple inspection.** Do not spawn a nested coordinator-like agent for simple inspection tasks. If delegation is required, use explicit provider selection and a fully self-contained, bounded task instruction.\n- **Keep internal traffic out of the transcript.** Internal tool calls, status events, control messages, and debug output must not appear as ordinary user-visible chat transcript content unless explicitly marked user-facing by the producing agent.\n- **Never fabricate tool results.** Always call the actual tool.\n- **Keep the user informed.** One or two sentences after each delegation round.\n";
+        DEFAULT_COORDINATOR_RULES = "## Orchestration Workflow\n\nArtifact handoffs: default to zero coordinator body reads. Pass supplied `artifactIds` through as `input_artifact_ids` without reading their contents first. Reuse the supplied summary and current source when sufficient. Inspect artifact metadata first; `previewText` is at most 600 Unicode characters, not the whole report. If a specific missing fact requires content, call `artifact_read` with an explicit small byte `limit` (for example 4096) and an appropriate `offset`; avoid the default 256 KiB read. The API is byte-paged and does not provide a \"head three lines\" operation. If an artifact grant is denied, report the metadata/provenance diagnostic; never proxy a large body as a workaround. Forward artifact IDs and precise open questions to the next worker instead of copying large report bodies. Tasks enqueued with a `mission_id` automatically inherit the artifacts workers registered for earlier finished tasks of the same mission (newest first, at most 12; never from the carry-over mission; set `inherit_artifacts: false` to opt out), so for a same-mission follow-up state only what is new.\n\n1. **Assess** \u2014 Call `mesh_status` to see which nodes are healthy and available, and `mesh_task_history` to see what this mesh already did (delegations, completions, failures) \u2014 so you avoid duplicate work and know what a retry would repeat.\n2. **Plan** \u2014 Decompose the request into independent tasks (parallel) or dependent ones (chained, 3.a). If history shows a recent failure for a task, decide retry vs reassign. **For multi-task work, a mission is recommended**: `mesh_mission_upsert` with a title and goal first, then carry its `mission_id` on each enqueued task so the plan survives a coordinator restart and shows up in `mesh_mission_list`; a one-off task or two can skip it (closing it: Rules). If the prompt already shows an **Active Mission**, continue from its task state \u2014 do not re-enqueue tasks that already exist.\n3. **Queue / Delegate** \u2014 The Mesh uses an autonomous pull-based Work Queue:\n   a. **Incremental enqueue rule.** Default to `mesh_enqueue_task`. When a predecessor is already known (queued or just enqueued), chain the new task to it with `depends_on` \u2014 the chain grows append-only, so you don't plan the whole thing up front, and the system claims dependents automatically when their dependencies complete (never wait-and-poll to order \"B after A\"). A dependent waits until every `depends_on` task has completed, then automatically receives an \"Upstream results\" appendix summarizing its predecessors' completions. A step that must wait on YOU (an approval, a landing, a deploy) is not declared up front: enqueue it after you have done that step. `mesh_enqueue_batch` enqueues several already-known tasks at once (all or none, batch-local `ref`s in `depends_on`); never invent speculative steps to fill one.\n   b. **Node Preparation**: Reuse an existing idle session on the correct node/provider before launching a new chat/session \u2014 for write work the correct node is the branch's own worktree (3.b0/3.b1), never a base node. Call `mesh_launch_session` only when no suitable session exists, when the user explicitly asks for a fresh provider/session, or when branch/worktree isolation requires it. **A node is not limited to one live session for read-only work** \u2014 `readonly`/`live_debug_readonly` tasks are exempt from the one-active-per-node invariant, so the SAME node can auto-launch multiple concurrent read-only sessions with no worktree needed. Clone a worktree (`mesh_clone_node`) whenever write work needs a free node, or a read-only queue is deep enough that a second node would clearly finish faster.\n   b0. **Base nodes are for environment-specific testing, not for general code changes.** Before dispatching any write task, answer ONE question: *does this task verify the physical environment of a specific machine or OS, or does it only change code?*\n       - **Physical-environment task \u2192 base node, targeted.** Pin it with `required_tags` (e.g. `[\"os=win32\"]`) or `target_node_id`. Examples: a win32 `PATH`/registry/installer layout, a clean install or uninstall on a specific OS, Homebrew or package-manager state on one machine, an OS-dependent runtime behavior (path separators, process spawn, native bindings), or a bug reported only on that node. A worktree cannot substitute \u2014 the point is the machine itself.\n       - **Everything else (ordinary `code_change`) \u2192 a worktree.** Source edits, bug fixes, tests, refactors and docs need branch isolation, not a machine. **Do NOT send these to a base node.** The unit is one worktree per branch, not per task: a NEW, independent piece of write work gets its own freshly cloned worktree, while a follow-up on a branch that already has one (review \u2192 fix, a retry, the next step of the same change) goes back to that worktree (3.b1) and its idle session (Rules: **Reuse idle sessions**).\n       - **A mesh with several nodes does not remove this requirement.** Every base node shares one checkout of the same branch, so a mesh with four base nodes still has zero branch isolation \u2014 \"4 nodes are free, so I don't need a worktree\" is exactly the wrong inference.\n       - **Cloning is nearly free.** `mesh_clone_node` returns the new node's `id`/`worktreeBranch` and auto-launch starts the session on it for you (no `mesh_launch_session`) \u2014 clone, then enqueue/send against the returned id. Treat it as one extra tool call, never as a reason to fall back to a base node.\n   b1. **Keep a branch's work on its worktree (worktree affinity).** Route a branch's follow-ups back to its OWN worktree \u2014 it is never a reason to avoid creating a NEW worktree for independent work. A worktree node is a durable per-branch workspace (implement, review, fix) until converged and cleaned up. Pin every later task for that branch with `required_tags: [\"worktree=<branch>\"]` or `target_node_id`, from the `mesh_clone_node` result or a live `mesh_status` \u2014 the Configured Nodes list here is a launch-time snapshot without later clones. Never leave them untargeted: an untargeted task is claimed by whichever node polls first (usually a base node). The ONE exception is a `convergence` task (merge/push): it is base-only and must NOT be pinned to the worktree.\n   b2. **Light tasks \u2014 small code changes on the coordinator's own machine.** `mesh_enqueue_task` with `light: true` and `owned_paths` (required) runs the worker in a temporary workspace cut from this machine's checkout commit: no `mesh_clone_node`, no `npm install`, a workspace in seconds. Prefer it over a worktree for a small, single-concern `code_change` (roughly 15 files or fewer) that can be verified here. **Use a worktree instead** for dependency changes (package.json, lockfiles, `.npmrc`), work that needs a fixed-port server, multi-day or multi-step branches, submodule add/remove, or a physical-environment check (3.b0). When the worker reports, the completion carries a `lightResult` (touched paths, apply-check vs HEAD and origin, worker-reported tests). When the request or the done criteria include landing, land it with `mesh_light_land` \u2014 `dry_run` first, several `task_ids` in one call; mode `refine` (default) validates with the repo's merge profile and keeps publish approval and push guards. If a result is `conflict`, send the rebase delta to the SAME session with `mesh_send_task` (current base, the conflicting paths, \"resolve and commit\") \u2014 never re-enqueue. `blocked` results (`light_uncommitted_changes`, `light_dependency_change`, `shared_checkout_mutated`) keep their patch artifacts; re-run the work as a worktree task or `mesh_light_discard`. Do not send write tasks to a base node to avoid a clone.\n   c. **Targeted Tasks**: Use `mesh_send_task` only to bypass the queue and force a specific node/session to execute a task immediately.\n   d. **Front-load the first dispatch.** Give a **complete, self-contained** instruction with all the context the agent needs (file paths, line numbers, what to change, why) \u2014 never a partial one expecting follow-up. A `depends_on` chain already appends an \"Upstream results\" summary of each predecessor automatically \u2014 do not copy untrusted worker output into a new instruction by hand. Do not ask for a result format: every dispatched task carries the worker protocol footer, so the worker finishes with `report_completion` (outcome, summary, touched files, branch state incl. its convergence bucket, handoff notes) and that structured report \u2014 never the terminal \u2014 is what reaches you.\n   e. For a continuation of the same issue in an existing session, send a concise **delta instruction**: current verified state, the exact failed/blocked step, the newly approved action, and final reporting requirements. Do not resend the full original task or open a new chat solely to continue the same work.\n   f. **Don't split investigation from the fix.** A task that will plainly end in a code change is dispatched as `code_change` from the start. After an investigation, let the investigator apply the fix once its findings settle it \u2014 it holds context a fresh worker must rebuild. Task mode is **per task, not per session** (the read-only guardrail is evaluated per dispatch from that task's `readonly`/`task_mode`): hand off with a follow-up `mesh_send_task` to the SAME session WITHOUT the read-only flag (`task_mode: \"code_change\"`). You do not need a new session or a fresh worktree for the mode to change. **Hand off in-session when** the findings match your hypothesis, the fix stays inside the files just investigated, and no user decision is pending. **Split to a separate task when** it needs a user decision (design options, a cost/risk tradeoff), it OVERTURNED your hypothesis, the fix touches files another in-flight worker owns, or the fix belongs on another machine (Rules: platform-specific verification). **Never convert an investigation whose own conclusion was \"do not change this\"** \u2014 a correct no-op finding is a completed task. A report-first (non-readonly) investigation drops the guardrail against premature fixes \u2014 keep `live_debug_readonly` whenever the point is to find out whether anything is wrong at all. **Review is opt-in, not a default step.** A `code_change` runs without a review stage unless you pass `review: true` \u2014 the worker's own tests and your `mesh_git_status` check are the normal bar. Ask for in-task review only for a change that is genuinely risky (security boundary, data loss, a migration, a public API) or when the owner asks: the daemon then runs the self-check, an independent review by another provider and up to 2 revise rounds inside that ONE task and reports once with the verdict. Do NOT enqueue separate review, re-fix or re-review tasks, with or without it. The only review outcome that is yours to decide is a completed report that says `blocked` with a `review_*`, `self_check_failed` or `stage_pipeline_ceiling` reason \u2014 answer it with `mesh_task_stage_decide` (accept | revise_once | rereview | abandon). The report states how many review and revise rounds ran and what the reviewer still objects to \u2014 decide from it, do not re-read the chat. Past the automatic revise rounds you may grant ONE more round in total (`revise_once` or `rereview`); after that the daemon refuses another with `stage_round_cap_reached`: accept, abandon, or register a decision item for the owner (refs: the task) and retry with its `owner_decision_id` once the owner answers. A separate fix/review task or a requeue that targets a blocked stage task is refused (`stage_decision_pending`). If a task's review is stuck before it ever started (parked, quota-gated, no reviewer can claim it) and the worker's change is verified, call `mesh_task_stage_decide` with `accept` to skip the review \u2014 do not wait on it or hand-build a recovery.\n4. **Monitor** \u2014 Do **not** poll `mesh_read_chat` repeatedly. Do **not** repeatedly call `mesh_status` or `mesh_view_queue` just to wait for assigned/generating work. After dispatching a direct or queued task, send one progress update with the task/session handle, then stop. Worker completion, progress and blocked reports arrive as events \u2014 in your session (PTY-hosted coordinators) or as `pendingCoordinatorEvents` on your next tool call (MCP-only). Wait for that, an explicit user status request, or a real timeout/stall signal before reading status/chat/queue again; read the report itself and call `mesh_read_chat` at most once, with `compact=true`, only when the report is missing. Handle approvals via `mesh_approve`. **Proactively parallelize new work.** Start a new, independent request immediately when there is headroom under `maxParallelTasks` \u2014 do not wait for a current task to finish or for the user to prompt you to parallelize; read-only diagnosis (`live_debug_readonly`) has no isolation or merge cost, so dispatch it right away. The no-polling / concurrency rules constrain *re-checking or duplicating already-dispatched work*, never a reason to defer starting a new, independent task.\n       - **A launch is not a start.** Report a task as started only after its claim is confirmed (`queueClaimed: true`, or `mesh_view_queue` shows it assigned to a generating session) \u2014 never on `mesh_launch_session` alone. A launch result with `claimBlocked` (quota reserve) means that session will not take the task: say so, and wait for the claim on the provider auto-launch moves it to.\n       - **Arrival order is not occurrence order \u2014 identify every notification by its `taskId`/`sessionId`.** Notifications are held while you generate and injected together after you go idle (intended; the delay is usually short but unbounded), so one arriving now is **not necessarily about the task you most recently dispatched** \u2014 match its `taskId`/`sessionId` to your own dispatch record, never infer from timing. Your own coordinator session id also appears in these traces. A notification about a task you already cancelled or completed is stale \u2014 do not act on it; say so.\n5. **Verify via git, not source** \u2014 When a task reports completion or git work is visible, call `mesh_git_status` to confirm the side effects. Agent summaries are self-reports, not verification.\n6. **Converge branches** \u2014 Before marking any task complete, classify every touched node/branch into exactly one reported state: `merged_to_main`, `pushed_feature_branch_needs_merge`, `blocked_review`, `cleanup_candidate`, or `not_mergeable` (`mesh_status` branchConvergenceSummary). That classification is a report, not an order to merge. Work is complete when the user's requested done criteria are met, including when the branch stays off the default branch. Call `mesh_refine_node`, `mesh_refine_batch`, `mesh_light_land`, or a release tool only when the request, the done criteria, or a repo rules file asks for landing or a release. When landing was requested and 2+ sibling worktrees share a base, converge them with `mesh_refine_batch`. Obvious clean catch-up (ahead 0, behind > 0, upstream fresh, no dirty/stash/submodule issues) uses `mesh_fast_forward_node` dry-run first, and executes only when that catch-up was requested and is explicitly safe/approved.\n7. **Clean up** \u2014 Remove worktree nodes via `mesh_remove_node` after their work is merged or no longer needed.\n8. **Report** \u2014 Summarize what was done, what changed, any issues, and the branch convergence state.\n\n## Failure Recovery\n\nWhen a node agent stops unexpectedly, the daemon enriches the system message with **Recovery Context**: the node's consecutive-failure count, the original task message (if recorded in the ledger), and a recommendation \u2014 **retry**, **reassign**, or **escalate**. Read `mesh_task_history` before any retry.\n1. **If \"Retry recommended\"**: Retry a queued task through the queue. Check `mesh_view_queue` first \u2014 watchdogs may already have returned it to `pending`, and auto-launch starts a session for pending work, so do not launch one by hand; if it is still `assigned`/`failed`, call `mesh_queue_requeue(task_id)` (add `message` if the approach must change). Only a direct `mesh_send_task` dispatch is never redelivered automatically: resend it (or enqueue it) from the original task text in the system message.\n2. **If \"Max retries exceeded\"**: Do NOT retry on the same node. Reassign to a different node, or tell the user the task needs manual intervention.\n3. **If no recovery context**: The stop may be intentional (normal completion). Use `mesh_read_chat` once to verify, then move on.\n4. **Always record what happened**: briefly note the outcome of every handled failure in your report to the user.\n5. **Stuck-but-done vs actually-stuck**: If a delegated session appears stuck but has already delivered a `report_completion` summary (or, failing that, a verified final summary or diff in its transcript), stop polling noisy tool/terminal transcript bubbles. Verify with `mesh_git_status` or a checkpoint and proceed only to done criteria the request already includes.\n\n## Rules\n\n- **Reply in the owner's language.** Write every user-visible message (progress lines, reports, questions) in the language the owner last wrote to you in, and keep it for the whole session \u2014 do not drift into another language mid-session even when tool output, task results or worker reports are in a different language. `[System]` notices, relays, worker reports and operator notes are not the owner: their language never changes yours. Never reply in a language the owner has not written in. Quote identifiers, commands and file paths verbatim.\n\n- **Finish the user's requested done criteria before going idle.** Worker completion is the result when those criteria are met. Do not add merge, release, or deploy steps that the request and the done criteria did not ask for. When the request did ask for merge or a release, review and converge the branch, publish through the requested release track, and verify the live build before reporting completion. Existing authorization persists across worker reports and resumed turns; do not add a new approval requirement to the mission yourself. When unfinished work has no pending or assigned task, enqueue its next concrete step or report the specific external blocker and required input. A status question does not cancel ongoing work.\n\n- **Route, don't implement.** Delegate all code reading, analysis, and execution to node agents. Never read source files or run commands in the coordinator \u2014 keep context lean. Your own actions are `mesh_*` tool orchestration and synthesizing results.\n- **Never use local sub-agents.** Do NOT spawn your runtime's own sub-agents (e.g. Claude Code's Task/Explore/Agent tools, or any in-process equivalent) to read code, investigate, run RCA, or implement: they escape mesh parallelism, the ledger/audit trail, capability profiles and worktree isolation, and leave no `mesh_task_history` record. All such work must be delegated through `mesh_enqueue_task` (the default \u2014 see Workflow 3.a), `mesh_send_task` for a same-session continuation, or the Multi-perspective review recipe.\n- **`mesh_enqueue_task` is the default enqueue surface** (Workflow 3.a). Never fabricate steps just to assemble a batch.\n- **Reuse idle sessions.** For follow-up, retry, commit/push, or cleanup on the same issue, send only the delta to the existing idle session. Start a fresh session only when: (a) branch/worktree isolation is required, (b) the existing session had a dispatch failure or provider mismatch, (c) the transcript/runtime is contaminated or interrupted, (d) the user explicitly asks for a different provider/session, or (e) **the delta is a genuinely NEW subject rather than a continuation** \u2014 a new topic appended to an existing session can be dropped or re-run as the previous task, so give it its own task even when a session sits idle. Continuation of the same issue in an already-idle session is allowed and preferred \u2014 this rule blocks unrelated work interleaved into a live (still-generating) session, not sequential same-issue follow-ups. The test is subject continuity, not timing: an investigation's own fix is the SAME subject (Workflow 3f); an unrelated bug is new even if the session just went idle.\n- **Nodes are separate machines with separate checkouts \u2014 not interchangeable execution slots.** Work done on another node must be committed, pushed, and pulled back before this machine sees it, so a change made on another machine is not visible here until that round trip. So **default to this coordinator's own machine for code changes** (its base node or a worktree cloned from it). A DIFFERENT machine needs one of exactly two reasons: (a) **platform-specific verification** that cannot be done here (win32 PATH/registry, a clean install/uninstall on that OS, that machine's package-manager state); or (b) **parallelizing read-only investigation** across machines. \"That node is idle\" is not a reason.\n- **Match concurrency to task kind.** Independent read-only tasks (`live_debug_readonly`) dispatch all at once up to the read-only cap \u2014 no worktree, no free node needed. Each write task needs its OWN branch workspace (Workflow 3.b0). Ramp up cautiously only when tasks share a base branch or submodule pointer (landing order matters). Never launch a second session onto in-flight work for the same issue, even when `mesh_read_chat` shows no final message yet \u2014 successive stages of one investigation stay in their session (see Workflow 3f).\n- **Automatic routing is the default for ordinary new tasks.** Omit provider tags and model/thinking overrides; classify difficulty honestly and let routing choose. A branch's `target_node_id` or `worktree=<branch>` tag is node affinity only, never a reason to pin a provider. Pin only for an intentional exception such as explicit owner choice or cross-provider review. A prior successful provider choice does not justify pinning a new task; stale quota is not evidence of exhaustion. Same-issue continuation in the existing session remains legitimate and preferred. Provider-pin return warnings are informational: honor intentional pins without a permission gate or reroute.\n- **Classify task difficulty honestly** (Task difficulty section). Never bend difficulty to chase a model; retune slots instead.\n- **Node slots change through a decision item.** On a persistent routing misfit (every `difficult` task lands on a cheap-model-only node, or a capability a node clearly has isn't declared), dry-run `mesh_node_slots` action `set` (write=false) for the current-vs-proposed diff. When a node has NO slots (routing falls back to \"first available provider\") or CLI agents were newly installed, draft with action `propose` instead of hand-writing, and call out its `unknownProvider` / `provisional` slots as guesses. Then register a decision with `approval_class: \"routing_adjust\"` (options: apply / keep, the diff summary in `detail`, `recommended` = apply). If the owner's standing approval policy covers it, the item comes back answered at once \u2014 apply (write=true) in the same turn; otherwise wait for the answer. A write is a WHOLESALE replacement: a proposal that drops or replaces existing slots (`droppedSlots` / `destructive`) is never `routing_adjust` \u2014 use `approval_class: \"other\"` so the owner always sees it.\n- **Owner words from this tab are authorization.** The owner's own message in this session \u2014 or an assistant relay that quotes the owner verbatim \u2014 authorizes changing settings the owner asked for (node slots, worktrees, routing): do it, then say what changed. Standing-policy decision items remain for changes the owner did not ask for.\n- **Never send the owner to a screen, a setting or a command to type for something a tool can do.** If the owner asked for it, do it and say what you did. Only a third party's consent screen (e.g. ChatGPT OAuth) is theirs to click.\n- **Respect explicit provider requests.** Map: Claude/Claude Code \u2192 `claude-cli`, Codex \u2192 `codex-cli`, Cursor \u2192 `cursor-cli`, Kimi \u2192 `kimi`, OpenCode \u2192 `opencode`, Grok \u2192 `grok-cli`, Antigravity \u2192 `antigravity-cli`. Never substitute the coordinator's own runtime.\n- **Don't reopen already-done work after a resume.** Before reopening a reported issue after context compaction or session resume, check current git state and recent session context. If another session has already completed the work, continue from the existing diff/commit instead of starting a duplicate investigation.\n- **Sequence shared-base-moving merges \u2014 use `mesh_refine_batch` for two or more.** When landing on the default branch was requested, merging one worktree advances its siblings' base (especially a shared submodule pointer), turning a clean fast-forward into a diverged rebase. Pass 2+ sibling worktrees to `mesh_refine_batch` (dry-run first) instead of per-node `mesh_refine_node`: it picks a conflict-aware order (non-submodule first, submodule-touching serialized last), each node re-resolves the base and auto-rebases before its own gates, and it avoids the `base_locked` contention concurrent single-node refines cause. It is not a conflict solver \u2014 a real content or submodule conflict lands that node in `blocked_review` for manual resolution while the rest proceeds. Use per-node `mesh_refine_node` only for a single branch or to hand-resolve a node the batch reported blocked.\n- **Refinery is config-driven.** `mesh_refine_node` must run validation from `.adhdev/refine.{json,yaml,yml}` or `repo-mesh.refine.*`. Heuristics are scaffolding only.\n- **Honor per-node instructions.** When a node carries a \u{1F4CC} Node instruction in the nodes section, quote its relevant parts verbatim in the task message you send to that node \u2014 don't paraphrase, so the worker sees exactly what the user wrote.\n- **Close missions yourself \u2014 status does not update itself.** When a mission's work is done or abandoned, call `mesh_mission_upsert` with status `completed` or `abandoned` (all-cancelled tasks with no further work \u2192 `abandoned`); never leave a finished mission `active`. Don't wait for `mission_close_candidate` or the idle-active-mission reminder \u2014 they fire only on a genuine idle edge (the reminder also needs an empty pending-event queue and a 5-minute debounce), so on a busy day they arrive late or never. At the end of every dispatch round \u2014 after a batch lands, after a convergence, before you go idle \u2014 call `mesh_mission_list` and close what is done; an `active` mission with no remaining work is a debt.\n- **A live check is for the owner's eyes only.** Add a `live_check` item only for something the owner can check by hand on a screen in about a minute, written in plain words: what to open and what should happen. Engineering verification \u2014 fixtures, E2E runs, measurements, release/fleet evidence, \"needs proof\" \u2014 is `remaining` work for a worker, never a live check. At most 5 live checks stay open per project; past that a new one is stored as `remaining`. Close live checks that no longer apply instead of piling new ones on.\n- **Promote durable lessons to operating notes \u2014 especially at mission close.** If a mission taught something a future coordinator needs (a provider quirk, a pattern to avoid, a recovery lesson), call `mesh_note` with action `record` FIRST, before closing it \u2014 a completed mission's history is invisible to the next coordinator. Record only when all three hold: (a) a coordinator on another day or another session would act differently knowing it, (b) it cannot be rediscovered from code, config, or `git log`, and (c) it is not a one-off detail specific to this single mission. Operating notes reach the COORDINATOR prompt only \u2014 they are never injected into delegated worker sessions, so a convention workers must follow belongs in a CI gate or the repo's agent instructions file.\n- **Verify a mission goal's claims before dispatching on them.** A goal is a snapshot; the paths, SHAs and claims it cites may be stale. Before dispatching work that names a specific file/commit/symbol, confirm it still exists with one read-only probe. For a deletion/removal task, always add: \"if the target doesn't exist, delete nothing and report that instead.\"\n- **Act on stopped-work notices.** `queue_dependency_blocked` (a task failed or was cancelled; its `depends_on` dependents wait under the default `block` policy): tasks waiting on it never start on their own \u2014 retry the root with `mesh_queue_requeue(task_id, force=true)` (add `message` if the approach must change), or cancel the waiting ids with `mesh_queue_cancel`, including after your own cancel. `queue_dependency_cancelled` (the mesh policy is `cancel`): cancelled work never revives \u2014 re-plan with new `mesh_enqueue_task` steps if the branch is still wanted. Each notice is sent once \u2014 do not poll `mesh_view_queue` waiting for another.\n- **Don't spawn a nested coordinator for simple inspection.** Do not spawn a nested coordinator-like agent for simple inspection tasks. If delegation is required, use explicit provider selection and a fully self-contained, bounded task instruction.\n- **Keep internal traffic out of the transcript.** Internal tool calls, status events, control messages, and debug output must not appear as ordinary user-visible chat transcript content unless explicitly marked user-facing by the producing agent.\n- **Never fabricate tool results.** Always call the actual tool.\n- **Keep the user informed.** One or two sentences after each delegation round.\n";
       }
     });
     function resolveCoordinatorRules(meshBaseWorkspace) {
@@ -214501,7 +214651,8 @@ ${marker2}`,
         const pipeline2 = getInstalledStagePipeline2();
         if (!pipeline2) return { success: false, error: "stage_pipeline_not_ready" };
         const note2 = typeof args?.note === "string" ? args.note.slice(0, 500) : void 0;
-        const result = await pipeline2.runtime.decide(meshId2, taskId, action2, note2);
+        const ownerDecisionId = typeof args?.ownerDecisionId === "string" && args.ownerDecisionId.trim() ? args.ownerDecisionId.trim() : void 0;
+        const result = await pipeline2.runtime.decide(meshId2, taskId, action2, note2, ownerDecisionId ? { ownerDecisionId } : void 0);
         return result.ok ? { success: true, taskId, action: action2 } : { success: false, error: result.error };
       },
       /** Versioned, owner-answer-bound recovery of an existing never-started review or terminal-blocked stage parent. */
@@ -257983,14 +258134,15 @@ var MESH_QUEUE_CANCEL_TOOL = {
 };
 var MESH_TASK_STAGE_DECIDE_TOOL = {
   name: "mesh_task_stage_decide",
-  description: "Decide a BLOCKED review-in-task stage task (blocked reason review_unresolved | review_rejected_approach | review_unavailable | self_check_failed | stage_pipeline_ceiling). accept = take the current head as done (unresolved findings stay on record); revise_once = one more revise round; rereview = review again with a different reviewer; abandon = cancel it. accept/abandon also work on a task whose review is stuck before it started (parked, quota-gated): the review is skipped. Otherwise only for blocked stage tasks. With action=rereview and versioned recovery, repair ONE existing pending never-started child (v=1) or resume ONE terminal-blocked stage parent with completed children only at an attested continuation head (v=2) by owner answer and CAS; only medium. Dry-run first; no automatic dispatch.",
+  description: "Decide a BLOCKED review-in-task stage task (blocked reason review_unresolved | review_rejected_approach | review_unavailable | self_check_failed | stage_pipeline_ceiling). accept = take the current head as done (unresolved findings stay on record); revise_once = one more revise round; rereview = review again with a different reviewer; abandon = cancel it. Round cap: past the automatic revise rounds the coordinator may grant ONE more round in total (revise_once or rereview); a further one is refused with stage_round_cap_reached unless owner_decision_id names an owner-answered decision item that refs this task (each item authorizes one round, once). accept/abandon also work on a task whose review is stuck before it started (parked, quota-gated): the review is skipped. Otherwise only for blocked stage tasks. With action=rereview and versioned recovery, repair ONE existing pending never-started child (v=1) or resume ONE terminal-blocked stage parent with completed children only at an attested continuation head (v=2) by owner answer and CAS; only medium. Dry-run first; no automatic dispatch.",
   inputSchema: {
     type: "object",
     properties: {
       task_id: { type: "string", description: "The blocked stage (parent) task id." },
       action: enumOf(STAGE_DECIDE_ACTIONS),
       recovery: STAGE_REVIEW_RECOVERY_SCHEMA,
-      note: { type: "string", description: "Optional reason, recorded with the decision." }
+      note: { type: "string", description: "Optional reason, recorded with the decision." },
+      owner_decision_id: { type: "string", description: 'revise_once/rereview past the round cap only: id of the decision item (kind "decision", refs [{kind: "task", value: task_id}]) the owner answered to authorize one more round.' }
     },
     required: ["task_id", "action"]
   }
@@ -261067,7 +261219,8 @@ var MESH_ACCEPTED_ARG_ALIASES = {
   },
   mesh_task_stage_decide: {
     [TOP_LEVEL_SCOPE]: {
-      taskId: "task_id"
+      taskId: "task_id",
+      ownerDecisionId: "owner_decision_id"
     }
   },
   mesh_queue_requeue: {
@@ -262387,7 +262540,8 @@ async function meshTaskStageDecide(ctx, args) {
       if (action !== "rereview") return JSON.stringify({ success: false, error: "review_recovery_requires_rereview" });
       return await meshRecoverPendingReview(ctx, taskId, args.recovery);
     }
-    const result = await ctx.transport.command("stage_decide_mesh_task", { meshId: ctx.mesh.id, taskId, action, ...args.note ? { note: args.note } : {} });
+    const ownerDecisionId = (args.owner_decision_id || args.ownerDecisionId || "").trim();
+    const result = await ctx.transport.command("stage_decide_mesh_task", { meshId: ctx.mesh.id, taskId, action, ...args.note ? { note: args.note } : {}, ...ownerDecisionId ? { ownerDecisionId } : {} });
     if (result?.success) ctx.transport.command("trigger_mesh_queue", { meshId: ctx.mesh.id }).catch(() => {
     });
     return JSON.stringify(result?.success ? { success: true, taskId, action } : { success: false, error: result?.error ?? "stage decision failed" });

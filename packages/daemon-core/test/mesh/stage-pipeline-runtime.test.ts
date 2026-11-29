@@ -1319,3 +1319,105 @@ describe('stage effect retry bound and stale parent (live 2026-11-07 c8b231ee)',
         expect(JSON.stringify(completedIds.map(id => h.rows.get(id)))).toBe(priorChildrenSnap);
     });
 });
+
+describe('stage round cap (one coordinator-granted round past the automatic budget)', () => {
+    /** Drive a default plan (2 automatic revise rounds) to its review_unresolved block: 3 reviews, 2 revisions. */
+    async function exhaustAutomatic(h: ReturnType<typeof harness>) {
+        await h.implDone('a1');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        await h.implDone('a2');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        await h.implDone('a3');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1'), h.f('F2')] });
+        expect(h.parent().status).toBe('blocked');
+        expect(h.parent().stageState!.blockedReason).toBe('review_unresolved');
+        expect(h.log.revisions).toHaveLength(2);
+    }
+
+    it('refuses a second coordinator revise_once/rereview past the cap, across a runtime restart', async () => {
+        // Live 2026-11-29: repeated revise_once decisions each opened another round — a 4th revise round ran.
+        const h = harness();
+        await exhaustAutomatic(h);
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once')).toEqual({ ok: true });
+        await h.implDone('a4');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F2')] });
+        expect(h.parent().status).toBe('blocked');
+        expect(h.log.revisions).toHaveLength(3);
+        // A restarted daemon reads the same persisted counters.
+        const restarted = new StagePipelineRuntime(h.ports);
+        for (const action of ['revise_once', 'rereview'] as const) {
+            const r = await restarted.decide(MESH, PARENT, action);
+            expect(r.ok).toBe(false);
+            expect(r.error).toMatch(/^stage_round_cap_reached: task p1 already ran 4 review round\(s\) and 3 revise round\(s\)/);
+            expect(r.error).toMatch(/owner_decision_id/);
+            expect(r.error).toMatch(/accept or abandon/);
+        }
+        expect(h.parent().status).toBe('blocked');
+        expect(h.log.revisions).toHaveLength(3);
+        // accept/abandon stay available.
+        expect(await restarted.decide(MESH, PARENT, 'accept')).toEqual({ ok: true });
+    });
+
+    it('a rereview spends the same single allowance as revise_once', async () => {
+        const h = harness();
+        await exhaustAutomatic(h);
+        expect((await h.rt.decide(MESH, PARENT, 'rereview')).ok).toBe(true);
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F2')] });
+        expect(h.parent().status).toBe('blocked');
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once')).error).toMatch(/^stage_round_cap_reached/);
+        expect(h.log.revisions).toHaveLength(2);
+    });
+
+    it('a resume inside the automatic budget (time ceiling) does not spend the allowance', async () => {
+        const h = harness();
+        await h.implDone('a1');
+        h.advance(5 * 3600_000);
+        await h.rt.tick(); await h.rt.idle();
+        expect(h.parent().stageState!.blockedReason).toBe('stage_pipeline_ceiling');
+        expect((await h.rt.decide(MESH, PARENT, 'rereview')).ok).toBe(true);
+        expect(h.parent().stageState!.coordinatorGrants).toBe(0);
+        expect(h.parent().stageState!.round).toBe(2);
+    });
+
+    it('a legacy row that already took two revise_once grants is refused', async () => {
+        const h = harness();
+        await exhaustAutomatic(h);
+        h.parent().stageState!.extraRevisions = 2;
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once')).error).toMatch(/^stage_round_cap_reached/);
+    });
+
+    it('an owner-answered decision authorizes exactly one more round, once', async () => {
+        const h = harness();
+        h.ports.queue.ownerRoundGrantRefusal = (_p, id) => (id === 'dec1' || id === 'dec2' ? null : `stage_owner_authorization_required: decision ${id} has not been answered yet`);
+        await exhaustAutomatic(h);
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once')).ok).toBe(true);
+        await h.implDone('a4');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F2')] });
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once', undefined, { ownerDecisionId: 'nope' })).error).toMatch(/^stage_owner_authorization_required/);
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once', undefined, { ownerDecisionId: 'dec1' })).toEqual({ ok: true });
+        expect(h.parent().stageState!.ownerGrantDecisionIds).toEqual(['dec1']);
+        await h.implDone('a5');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F2')] });
+        expect(h.parent().status).toBe('blocked');
+        expect(h.log.revisions).toHaveLength(4);
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once', undefined, { ownerDecisionId: 'dec1' })).error).toMatch(/^stage_owner_decision_already_used/);
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once')).error).toMatch(/^stage_round_cap_reached/);
+        expect((await h.rt.decide(MESH, PARENT, 'rereview', undefined, { ownerDecisionId: 'dec2' })).ok).toBe(true);
+    });
+
+    it('the blocked report states the rounds run and what the reviewer still objects to', async () => {
+        const h = harness();
+        await exhaustAutomatic(h);
+        const first = h.log.notices.at(-1)!.report;
+        expect(first).toMatch(/rounds: 3 review round\(s\), 2 revise round\(s\) — automatic cap 2 revise round\(s\), coordinator-granted 0\/1/);
+        expect(first).toMatch(/The reviewer still objects to[^\n]*:\n- \[major\] F1: claim F1\n- \[major\] F2: claim F2/);
+        expect(first).toMatch(/action: accept \| revise_once \| rereview \| abandon/);
+        expect((await h.rt.decide(MESH, PARENT, 'revise_once')).ok).toBe(true);
+        await h.implDone('a4');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F2')] });
+        const last = h.log.notices.at(-1)!.report;
+        expect(last).toMatch(/rounds: 4 review round\(s\), 3 revise round\(s\) — automatic cap 2 revise round\(s\), coordinator-granted 1\/1/);
+        expect(last).toMatch(/action: accept \| abandon\}/);
+        expect(last).toMatch(/Round cap reached/);
+    });
+});

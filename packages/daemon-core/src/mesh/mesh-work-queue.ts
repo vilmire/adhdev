@@ -1,6 +1,7 @@
 import { requireMeshHostQueueOwner } from './mesh-host-ownership.js';
 import { isStagePipelineParked, isStageParent } from './stage-state.js';
 import { isManagedStageChild } from './stage-guards.js';
+import { assertStageParentRequeueAllowed } from './stage-round-cap-guard.js';
 import { MeshRuntimeStore } from './mesh-runtime-store.js';
 import type { MeshClaimRefusal } from './mesh-runtime-store.js';
 import type { MeshQueueHead } from './mesh-runtime-store-queue-reads.js';
@@ -717,6 +718,7 @@ export function requeueTaskWithOutcome(
     } & MeshQueueMutationOptions,
 ): MeshRequeueOutcome | null {
     requireMeshHostQueueOwner(opts);
+    assertStageParentRequeueAllowed(meshId, taskId);
     const result = withQueueLock(meshId, (): (MeshRequeueOutcome & { cascaded: MeshWorkQueueEntry[]; missionAffected: boolean }) | null => {
         const entry = MeshRuntimeStore.getInstance().findQueueEntryById(meshId, taskId);
         if (!entry) return null;

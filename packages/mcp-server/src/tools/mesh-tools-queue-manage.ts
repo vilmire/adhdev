@@ -550,7 +550,7 @@ export async function meshQueueRevise(ctx: MeshContext, args: { task_id: string;
 /** Review-in-task §9.4: decide a blocked stage task (daemon command `stage_decide_mesh_task`). */
 export async function meshTaskStageDecide(
     ctx: MeshContext,
-    args: { task_id?: string; taskId?: string; action?: string; note?: string; recovery?: StageReviewRecoveryArgs },
+    args: { task_id?: string; taskId?: string; action?: string; note?: string; owner_decision_id?: string; ownerDecisionId?: string; recovery?: StageReviewRecoveryArgs },
 ): Promise<string> {
     const taskId = (args.task_id || args.taskId || '').trim();
     const action = (args.action || '').trim();
@@ -560,7 +560,8 @@ export async function meshTaskStageDecide(
             if (action !== 'rereview') return JSON.stringify({ success: false, error: 'review_recovery_requires_rereview' });
             return await meshRecoverPendingReview(ctx, taskId, args.recovery);
         }
-        const result = await ctx.transport.command('stage_decide_mesh_task', { meshId: ctx.mesh.id, taskId, action, ...(args.note ? { note: args.note } : {}) });
+        const ownerDecisionId = (args.owner_decision_id || args.ownerDecisionId || '').trim();
+        const result = await ctx.transport.command('stage_decide_mesh_task', { meshId: ctx.mesh.id, taskId, action, ...(args.note ? { note: args.note } : {}), ...(ownerDecisionId ? { ownerDecisionId } : {}) });
         if (result?.success) ctx.transport.command('trigger_mesh_queue', { meshId: ctx.mesh.id }).catch(() => {});
         return JSON.stringify(result?.success ? { success: true, taskId, action } : { success: false, error: result?.error ?? 'stage decision failed' });
     } catch (e: any) {

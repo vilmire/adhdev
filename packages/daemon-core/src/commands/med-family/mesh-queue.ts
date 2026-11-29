@@ -236,7 +236,8 @@ export const meshQueueHandlers: Record<string, MedFamilyHandler> = {
         const pipeline = getInstalledStagePipeline();
         if (!pipeline) return { success: false, error: 'stage_pipeline_not_ready' };
         const note = typeof args?.note === 'string' ? args.note.slice(0, 500) : undefined;
-        const result = await pipeline.runtime.decide(meshId, taskId, action as 'accept' | 'revise_once' | 'rereview' | 'abandon', note);
+        const ownerDecisionId = typeof args?.ownerDecisionId === 'string' && args.ownerDecisionId.trim() ? args.ownerDecisionId.trim() : undefined;
+        const result = await pipeline.runtime.decide(meshId, taskId, action as 'accept' | 'revise_once' | 'rereview' | 'abandon', note, ownerDecisionId ? { ownerDecisionId } : undefined);
         return result.ok ? { success: true, taskId, action } : { success: false, error: result.error };
     },
 

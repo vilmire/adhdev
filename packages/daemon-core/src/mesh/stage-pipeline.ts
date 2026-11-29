@@ -31,8 +31,9 @@ export type StageEvent =
     /** The review child could not be created for a lasting reason (e.g. its input evidence is invalid). */
     | { kind: 'review_input_failed'; detail: string; at: string }
     | { kind: 'ceiling'; at: string }
-    | { kind: 'decide_revise_once'; at: string }
-    | { kind: 'decide_rereview'; at: string };
+    /** `ownerDecisionId`: an owner-answered decision the runtime verified, authorizing one round past the cap. */
+    | { kind: 'decide_revise_once'; at: string; ownerDecisionId?: string }
+    | { kind: 'decide_rereview'; at: string; ownerDecisionId?: string };
 
 export type StageEffect =
     | { kind: 'run_self_check' }
@@ -50,6 +51,99 @@ function maxRounds(plan: MeshTaskStagePlan, state: MeshTaskStageState): number {
     return plan.maxRevisions + (state.extraRevisions ?? 0);
 }
 
+// ─── Round cap (one task, counted on its own persisted stage state) ─────
+//
+// Automatic budget: `plan.maxRevisions` revise rounds (default 2) and one review per round plus the
+// first. The coordinator may take the task past that budget at most STAGE_COORDINATOR_GRANTS_MAX
+// times (`revise_once` or `rereview`, one shared allowance); anything further needs an owner-answered
+// decision item (each authorizes one more round, once). A `revise_once`/`rereview` that only resumes
+// work still inside the automatic budget (a time-ceiling or reviewer-infrastructure block) is free.
+// All counters live on `stageState`, which requeue, restart and a reviewer change carry unchanged.
+
+/**
+ * One coordinator-granted round past the automatic budget. One is enough to let the coordinator
+ * overrule a reviewer it believes is wrong (rereview) or land a near-done fix (revise_once); a
+ * reviewer and implementer still disagreeing after that is a judgment call the owner must make
+ * (each round is ~30–60 min of two agents' time — live 2026-11-29: four revise rounds ran ~2 h).
+ */
+export const STAGE_COORDINATOR_GRANTS_MAX = 1;
+
+/** Review-driven revise rounds already sent (legacy rows: estimated from the round counter). */
+export function stageRevisionsRun(state: MeshTaskStageState): number {
+    if (typeof state.reviewRevisions === 'number') return state.reviewRevisions;
+    return Math.max(0, state.round - (state.phase === 'revising' ? 0 : 1));
+}
+
+/** Coordinator grants already spent (legacy rows predate the counter: every revise_once was one). */
+export function stageCoordinatorGrantsUsed(state: MeshTaskStageState): number {
+    return state.coordinatorGrants ?? state.extraRevisions ?? 0;
+}
+
+function ownerGrants(state: MeshTaskStageState): number {
+    return state.ownerGrantDecisionIds?.length ?? 0;
+}
+
+/** Hard ceiling on revise rounds: the automatic budget + the coordinator allowance + owner grants. */
+export function stageRevisionCap(plan: MeshTaskStagePlan, state: MeshTaskStageState): number {
+    return plan.maxRevisions + STAGE_COORDINATOR_GRANTS_MAX + ownerGrants(state);
+}
+
+/**
+ * Whether this decision would run a round past the automatic budget (plus owner grants). Coordinator
+ * grants are deliberately not part of the baseline: the one allowance covers one round past the
+ * automatic budget of either kind, so a rereview grant does not also buy a revise round.
+ */
+export function stageDecisionNeedsGrant(plan: MeshTaskStagePlan, state: MeshTaskStageState, action: 'revise_once' | 'rereview'): boolean {
+    const owner = ownerGrants(state);
+    return action === 'revise_once'
+        ? stageRevisionsRun(state) >= plan.maxRevisions + owner
+        : state.round >= plan.maxRevisions + 1 + owner;
+}
+
+export interface StageRoundCapStatus {
+    reviewRounds: number;
+    revisionsRun: number;
+    automaticRevisions: number;
+    coordinatorGrantsUsed: number;
+    coordinatorGrantsMax: number;
+    ownerGrants: number;
+    /** Whether a coordinator `revise_once`/`rereview` without owner_decision_id would be accepted now. */
+    reviseOnceAllowed: boolean;
+    rereviewAllowed: boolean;
+}
+
+export function stageRoundCapStatus(plan: MeshTaskStagePlan, state: MeshTaskStageState): StageRoundCapStatus {
+    const used = stageCoordinatorGrantsUsed(state);
+    const left = used < STAGE_COORDINATOR_GRANTS_MAX;
+    return {
+        reviewRounds: state.round, revisionsRun: stageRevisionsRun(state), automaticRevisions: plan.maxRevisions,
+        coordinatorGrantsUsed: used, coordinatorGrantsMax: STAGE_COORDINATOR_GRANTS_MAX, ownerGrants: ownerGrants(state),
+        reviseOnceAllowed: left || !stageDecisionNeedsGrant(plan, state, 'revise_once'),
+        rereviewAllowed: left || !stageDecisionNeedsGrant(plan, state, 'rereview'),
+    };
+}
+
+/**
+ * Null when the coordinator may take this decision; otherwise the refusal it is shown. An owner grant
+ * (verified by the runtime) is always allowed, once per decision item.
+ */
+export function stageDecideRefusal(
+    taskId: string, plan: MeshTaskStagePlan, state: MeshTaskStageState, action: 'revise_once' | 'rereview', ownerDecisionId?: string,
+): string | null {
+    if (ownerDecisionId) {
+        return state.ownerGrantDecisionIds?.includes(ownerDecisionId)
+            ? `stage_owner_decision_already_used: decision ${ownerDecisionId} already authorized a round on task ${taskId}; ask the owner again for another one.`
+            : null;
+    }
+    const cap = stageRoundCapStatus(plan, state);
+    if (action === 'revise_once' ? cap.reviseOnceAllowed : cap.rereviewAllowed) return null;
+    return `stage_round_cap_reached: task ${taskId} already ran ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s) `
+        + `(automatic cap ${cap.automaticRevisions} revise round(s) + ${cap.coordinatorGrantsUsed}/${cap.coordinatorGrantsMax} coordinator-granted round used`
+        + `${cap.ownerGrants ? ` + ${cap.ownerGrants} owner-granted` : ''}). Do not grant another round yourself and do not enqueue separate fix or review tasks for it. `
+        + `Either accept or abandon it with mesh_task_stage_decide, or ask the owner: register a decision item (mesh_mission_upsert items_add [{kind: "decision", question, options, refs: [{kind: "task", value: "${taskId}"}]}]) `
+        + `and, once the owner has answered it, retry ${action} with owner_decision_id set to that item id.`;
+}
+
 function enter(state: MeshTaskStageState, phase: MeshTaskStageState['phase'], at: string): void {
     state.phase = phase;
     state.phaseSince = at;
@@ -59,6 +153,17 @@ function block(state: MeshTaskStageState, reason: MeshStageBlockedReason, at: st
     state.blockedReason = reason;
     enter(state, 'done', at);
     return { state, effects: [{ kind: 'cancel_review_children' }, { kind: 'release', status: 'blocked', blockedReason: reason }] };
+}
+
+function recordGrant(state: MeshTaskStageState, needsGrant: boolean, ownerDecisionId: string | undefined): void {
+    // Materialize the legacy count first so an owner grant cannot be mistaken for a coordinator one.
+    const used = stageCoordinatorGrantsUsed(state);
+    if (ownerDecisionId) {
+        state.ownerGrantDecisionIds = [...(state.ownerGrantDecisionIds ?? []), ownerDecisionId];
+        state.coordinatorGrants = used;
+    } else {
+        state.coordinatorGrants = used + (needsGrant ? 1 : 0);
+    }
 }
 
 /** Pure transition. Events that do not apply to the current phase are no-ops (idempotent replays). */
@@ -135,7 +240,8 @@ export function reduceStage(plan: MeshTaskStagePlan, prev: MeshTaskStageState, e
             state.openFindingIds = blocking.map(f => f.id);
             state.openFindings = blocking.map(slim);
             // Revisions used so far == round - 1; the round-N verdict may trigger revision N only while N <= max.
-            if (state.round > maxRounds(plan, state)) return block(state, 'review_unresolved', event.at);
+            if (state.round > maxRounds(plan, state) || stageRevisionsRun(state) >= stageRevisionCap(plan, state)) return block(state, 'review_unresolved', event.at);
+            state.reviewRevisions = stageRevisionsRun(state) + 1;
             enter(state, 'revising', event.at);
             return { state, effects: [{ kind: 'send_revision', reason: 'review', round: state.round }] };
         }
@@ -167,7 +273,14 @@ export function reduceStage(plan: MeshTaskStagePlan, prev: MeshTaskStageState, e
         }
         case 'decide_revise_once': {
             if (state.phase !== 'done' || !state.blockedReason) return noop;
-            state.extraRevisions = (state.extraRevisions ?? 0) + 1;
+            // Defense in depth: the runtime refuses this before reopening the row.
+            if (stageDecideRefusal('', plan, prev, 'revise_once', event.ownerDecisionId)) return noop;
+            if (stageRevisionsRun(state) >= stageRevisionCap(plan, state) && !event.ownerDecisionId) return noop;
+            const needsGrant = stageDecisionNeedsGrant(plan, state, 'revise_once');
+            recordGrant(state, needsGrant, event.ownerDecisionId);
+            // Only a round past the budget raises the automatic cap; a resume inside it keeps the cap.
+            if (needsGrant || event.ownerDecisionId) state.extraRevisions = (state.extraRevisions ?? 0) + 1;
+            state.reviewRevisions = stageRevisionsRun(state) + 1;
             // An explicit decision opens a fresh ceiling window: measured from the original
             // start, a task the ceiling blocked re-blocks on the next sweep (live 2026-11-06, c1cdb3f7).
             state.startedAt = event.at;
@@ -179,6 +292,9 @@ export function reduceStage(plan: MeshTaskStagePlan, prev: MeshTaskStageState, e
         }
         case 'decide_rereview': {
             if (state.phase !== 'done' || !state.blockedReason) return noop;
+            if (stageDecideRefusal('', plan, prev, 'rereview', event.ownerDecisionId)) return noop;
+            state.reviewRevisions = stageRevisionsRun(state);
+            recordGrant(state, stageDecisionNeedsGrant(plan, state, 'rereview'), event.ownerDecisionId);
             state.startedAt = event.at;
             delete state.blockedReason;
             delete state.blockedDetail;
