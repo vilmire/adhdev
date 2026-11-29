@@ -52,8 +52,12 @@ jobs:
   publish-preview:
     if: >-
       github.repository == 'vilmire/adhdev' &&
+      github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'vilmire/adhdev/.github/workflows/publish-preview.yml@refs/heads/main' &&
+      github.actor == 'vilmire' &&
       github.actor_id == '5513793' &&
+      github.repository_owner_id == '5513793' &&
       github.triggering_actor == 'vilmire' &&
       inputs.root_sha != '' &&
       inputs.oss_sha == github.sha &&
@@ -66,7 +70,6 @@ jobs:
       actions: read
       contents: read
       id-token: write
-
     steps:
       - uses: actions/checkout@v5
         with:
@@ -80,12 +83,17 @@ jobs:
           node-version: 22
           cache: 'npm'
 
-      - name: Verify exact pinned OSS source and preview RC version
+      - name: Verify owner dispatch, environment policy and signed preview cohort
         env:
+          GH_TOKEN: ${{ github.token }}
           EXPECTED_ROOT_SHA: ${{ inputs.root_sha }}
           EXPECTED_OSS_SHA: ${{ inputs.oss_sha }}
           PREVIEW_VERSION: ${{ inputs.preview_version }}
+          NPM_PACKAGE: ${{ inputs.npm_package }}
+          APPROVED_COHORT_JSON: ${{ inputs.approved_cohort_json }}
           GATE_RUN_ID: ${{ inputs.gate_run_id }}
+          GATE_ATTESTATION_SIGNATURE: ${{ inputs.gate_attestation_signature }}
+          ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY: ${{ vars.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -106,6 +114,10 @@ jobs:
             echo "❌ gate_run_id must be a numeric GitHub Actions workflow run ID (got: $GATE_RUN_ID)"
             exit 1
           fi
+          node scripts/publish-preview-npm.mjs --verify-only --preview-version "$PREVIEW_VERSION" --npm-package "$NPM_PACKAGE"
+
+      - name: Verify committed Ghostty prebuilts (release gate)
+        run: bash packages/ghostty-vt-node/scripts/check-release-prebuilts.sh
 
       - name: Verify package lock is in sync and install dependencies
         run: |
@@ -113,9 +125,6 @@ jobs:
           git diff --exit-code -- package-lock.json
           npm ci --include=optional
           npm install --no-save @rollup/rollup-linux-x64-gnu lightningcss-linux-x64-gnu @tailwindcss/oxide-linux-x64-gnu
-
-      - name: Verify committed Ghostty prebuilts (release gate)
-        run: bash packages/ghostty-vt-node/scripts/check-release-prebuilts.sh
 
       - name: Pin isolated npm CLI for OIDC Trusted Publishing
         run: |

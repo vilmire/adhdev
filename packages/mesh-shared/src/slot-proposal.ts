@@ -109,21 +109,21 @@ export const CLI_SLOT_RECIPES: Readonly<Record<string, readonly CliSlotRecipe[]>
     'antigravity-cli': [
         {
             model: 'Gemini 3.8 Flash (High)',
-            modelCandidates: ['Gemini 3.8 Flash (High)', 'Gemini 4 Argon (Low)', 'Gemini 3.7 Flash (High)', 'Gemini 3.1 Pro (High)'],
+            modelCandidates: ['Gemini 3.8 Flash (High)', 'Gemini 4 Neon (Low)', 'Gemini 3.7 Flash (High)', 'Gemini 3.1 Pro (High)'],
             difficulty: ['easy'],
             maxParallel: 2,
             rationale: 'Cheap capacity for easy tasks.',
         },
         {
-            model: 'Gemini 4 Argon (Medium)',
-            modelCandidates: ['Gemini 4 Argon (Medium)', 'Gemini 3.8 Flash (High)', 'Gemini 3.7 Flash (High)', 'Gemini 3.1 Pro (High)'],
+            model: 'Gemini 4 Neon (Medium)',
+            modelCandidates: ['Gemini 4 Neon (Medium)', 'Gemini 3.8 Flash (High)', 'Gemini 3.7 Flash (High)', 'Gemini 3.1 Pro (High)'],
             difficulty: ['medium'],
             maxParallel: 2,
-            rationale: 'Balanced Argon tier for medium tasks.',
+            rationale: 'Balanced Neon tier for medium tasks.',
         },
         {
-            model: 'Gemini 4 Argon (High)',
-            modelCandidates: ['Gemini 4 Argon (High)', 'Gemini 3.8 Flash (High)', 'Gemini 3.1 Pro (High)'],
+            model: 'Gemini 4 Neon (High)',
+            modelCandidates: ['Gemini 4 Neon (High)', 'Gemini 3.8 Flash (High)', 'Gemini 3.1 Pro (High)'],
             difficulty: ['difficult'],
             maxParallel: 1,
             rationale: 'Reserved for hard tasks; capped at 1 to bound cost.',

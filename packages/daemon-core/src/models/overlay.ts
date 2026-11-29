@@ -106,11 +106,17 @@ export function buildModelOverlayPatch(
     const options: string[] = [];
     const valueMap: Record<string, string> = {};
     for (const model of models) {
+        // AGY can still advertise Argon after the manifest has redirected its pins.
+        const argonTier = snapshot.provider === 'antigravity-cli'
+            ? /^gemini-4-argon-(low|medium|high)$/.exec(model.slug)?.[1]
+            : undefined;
+        if (argonTier && manifest?.modelLaunchValueMap?.[model.slug] === `gemini-4-neon-${argonTier}`) continue;
         const option = model.label || model.slug;
         if (valueMap[option]) continue; // two slugs, one label — first wins
         options.push(option);
         valueMap[option] = model.slug;
     }
+    if (options.length === 0) return {};
     // ★Retain manifest entries for labels the CLI no longer reports. The label
     // is gone from the picker either way, but a session that REMEMBERED it
     // still resolves to the right slug instead of passing a human label to the

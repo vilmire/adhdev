@@ -26,8 +26,8 @@ describe('buildSlotProposal — mapping table → slots', () => {
                 type: 'antigravity-cli',
                 expect: [
                     { provider: 'antigravity-cli', model: 'Gemini 3.8 Flash (High)', difficulty: ['easy'], maxParallel: 2 },
-                    { provider: 'antigravity-cli', model: 'Gemini 4 Argon (Medium)', difficulty: ['medium'], maxParallel: 2 },
-                    { provider: 'antigravity-cli', model: 'Gemini 4 Argon (High)', difficulty: ['difficult'], maxParallel: 1 },
+                    { provider: 'antigravity-cli', model: 'Gemini 4 Neon (Medium)', difficulty: ['medium'], maxParallel: 2 },
+                    { provider: 'antigravity-cli', model: 'Gemini 4 Neon (High)', difficulty: ['difficult'], maxParallel: 1 },
                 ],
             },
             { type: 'cursor-cli', expect: [{ provider: 'cursor-cli', model: 'auto', difficulty: ['easy'], maxParallel: 1 }] },
@@ -41,39 +41,53 @@ describe('buildSlotProposal — mapping table → slots', () => {
     })
 
     it('prefers live discovery modelOptions over static primary recipe model when the primary is absent', () => {
-        // Pre-1.4.2 discovery snapshot lacking Gemini 4 Argon falls back to the
+        // Pre-1.4.2 discovery snapshot lacking Gemini 4 Neon falls back to the
         // best available model in the live discovery list instead of proposing
         // an unavailable model label.
-        const preArgon = buildSlotProposal([
+        const preNeon = buildSlotProposal([
             {
                 type: 'antigravity-cli',
                 modelOptions: ['Gemini 3.8 Flash (High)', 'Claude Sonnet 4.6 (Thinking)'],
             },
         ])
-        expect(preArgon.proposedSlots.map(s => ({ difficulty: s.difficulty, model: s.model }))).toEqual([
+        expect(preNeon.proposedSlots.map(s => ({ difficulty: s.difficulty, model: s.model }))).toEqual([
             { difficulty: ['easy'], model: 'Gemini 3.8 Flash (High)' },
             { difficulty: ['medium'], model: 'Gemini 3.8 Flash (High)' },
             { difficulty: ['difficult'], model: 'Gemini 3.8 Flash (High)' },
         ])
 
-        // v1.4.2+ discovery snapshot with Gemini 4 Argon selects the current
-        // Argon High / Argon Medium / 3.8 Flash High labels.
-        const withArgon = buildSlotProposal([
+        // A discovery snapshot with Gemini 4 Neon selects the current
+        // Neon High / Neon Medium / 3.8 Flash High labels.
+        const withNeon = buildSlotProposal([
             {
                 type: 'antigravity-cli',
                 modelOptions: [
-                    'Gemini 4 Argon (High)',
-                    'Gemini 4 Argon (Medium)',
-                    'Gemini 4 Argon (Low)',
+                    'Gemini 4 Neon (XHigh)',
+                    'Gemini 4 Neon (High)',
+                    'Gemini 4 Neon (Medium)',
+                    'Gemini 4 Neon (Low)',
                     'Gemini 3.8 Flash (High)',
                 ],
             },
         ])
-        expect(withArgon.proposedSlots.map(s => ({ difficulty: s.difficulty, model: s.model }))).toEqual([
+        expect(withNeon.proposedSlots.map(s => ({ difficulty: s.difficulty, model: s.model }))).toEqual([
             { difficulty: ['easy'], model: 'Gemini 3.8 Flash (High)' },
-            { difficulty: ['medium'], model: 'Gemini 4 Argon (Medium)' },
-            { difficulty: ['difficult'], model: 'Gemini 4 Argon (High)' },
+            { difficulty: ['medium'], model: 'Gemini 4 Neon (Medium)' },
+            { difficulty: ['difficult'], model: 'Gemini 4 Neon (High)' },
         ])
+    })
+
+    it('uses Neon Low for the easy fallback and never revives an old Argon discovery label', () => {
+        const lowOnly = buildSlotProposal([{ type: 'antigravity-cli', modelOptions: ['Gemini 4 Neon (Low)'] }])
+        expect(lowOnly.proposedSlots[0]).toMatchObject({ model: 'Gemini 4 Neon (Low)', difficulty: ['easy'], maxParallel: 2 })
+        const stale = buildSlotProposal([{
+            type: 'antigravity-cli',
+            modelOptions: ['Gemini 4 Argon (Low)', 'Gemini 4 Argon (Medium)', 'Gemini 4 Argon (High)'],
+        }])
+        expect(stale.proposedSlots.map(s => s.model)).toEqual([
+            'Gemini 3.8 Flash (High)', 'Gemini 4 Neon (Medium)', 'Gemini 4 Neon (High)',
+        ])
+        expect(stale.proposedSlots.every(s => s.thinkingLevel === undefined)).toBe(true)
     })
 
     it('gives claude-cli two slots — a wide sonnet slot and a capped opus slot', () => {
