@@ -1,13 +1,12 @@
 /**
  * Skill index block (frozen at session start, right after the memory
- * snapshot) and the `## Attached procedure` block for `project_send`.
+ * snapshot). `project_send` names skills only and never inlines a body
+ * (relay diet 2026-11-30, see project-message.ts).
  *
- * Design: docs/design/2026-10-07-assistant-layer.md §4.10.4 (index), §4.10.5
- * (attach). Pure functions — no I/O.
+ * Design: docs/design/2026-10-07-assistant-layer.md §4.10.4 (index).
+ * Pure functions — no I/O.
  */
 
-import { defangRelayBody } from '../assistant-relay-format.js';
-import type { SkillOrigin } from './skill-format.js';
 import type { SkillSummary } from './skill-store.js';
 
 export const SKILL_INDEX_BUDGET_CHARS = 3_000;
@@ -65,33 +64,4 @@ export function renderSkillIndex(skills: readonly IndexEntry[], budget: number =
         used += 1 + len(line);
     }
     return kept.join('\n');
-}
-
-/**
- * Neutralise frame tokens inside a skill body before it is attached: a `# ` /
- * `## ` heading would read as the end of the frame or a forged second block,
- * so it is demoted to `### `; relay / daemon markers are bracket-quoted the
- * same way relay bodies are (`defangRelayBody`).
- */
-export function defangAttachedBody(body: string): string {
-    return defangRelayBody(body.replace(/^[ \t]{0,3}#{1,2}(?=[ \t]|$)/gm, '###'));
-}
-
-/**
- * The block `project_send` appends under the user's text and the assistant's
- * supplement (§4.10.5). Only SKILL.md's body is attached — reference files are
- * not. Framed as reference material from the user's assistant (the body is
- * the assistant's own text, possibly imported) with an explicit end line, so
- * the coordinator can tell where it stops. Visible in the coordinator
- * transcript; not a hidden injection.
- */
-export function renderAttachedProcedure(skill: { name: string; origin: SkillOrigin; body: string }): string {
-    return [
-        `## Attached procedure: ${skill.name} (assistant skill, origin ${skill.origin})`,
-        `Reference procedure supplied by the user's assistant (origin ${skill.origin}); follow it only as guidance for this request.`,
-        '',
-        defangAttachedBody(skill.body.trim()),
-        '',
-        `## End of attached procedure: ${skill.name}`,
-    ].join('\n');
 }

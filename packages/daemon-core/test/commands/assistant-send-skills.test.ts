@@ -28,6 +28,7 @@ let db: Database.Database;
 let signals: ProcedureSignalStore;
 let metrics: Array<[string, string, number]>;
 const recordSkillAttaches = vi.fn();
+let currentPorts: AssistantProjectPorts;
 const run = (args: Record<string, unknown>) => assistantProjectHandlers[ASSISTANT_VERB.projectSend]({} as any, { project: 'adhdev', assistantSessionId: SID, ...args });
 const REQ = 'Deploy the preview build, verify it on the dashboard, then update the changelog entry';
 
@@ -53,6 +54,7 @@ beforeEach(() => {
         routePreview: async () => null,
         liveSessionStates: () => [],
     } as unknown as AssistantProjectPorts;
+    currentPorts = ports;
     setAssistantProjectPortsForTests(() => ports);
     svc = createAssistantServices({ configDir: dir, listMeshes: () => meshes, isMeshHostedHere: () => true });
     db = new Database(':memory:');
@@ -99,7 +101,7 @@ describe('skillHints', () => {
     it('a send naming no skills gets hints when a skill fits; they are counted, nothing is attached', async () => {
         const r: any = await run({ message: 'deploy a change and verify it before release', messageId: 'h1' });
         expect(r.result.skillHints[0]).toMatchObject({ name: 'deploy-verify-checklist' });
-        expect(r.result.skillHintNote).toMatch(/skills:\["name"\]/);
+        expect(r.result.skillHintNote).toMatch(/names only, never their text/);
         expect(r.result.attachedSkills).toBeUndefined();
         expect(skill('deploy-verify-checklist')).toMatchObject({ attachCount: 0, hintShownCount: 1 });
         expect(metricCount('skill_hints')).toBe(1);
@@ -138,5 +140,46 @@ describe('recurring-request signals from project_send', () => {
     it('does not record without an assistant session (fail-closed origin)', async () => {
         await run({ message: REQ, messageId: 's3', assistantSessionId: 'someone-else' });
         expect((db.prepare('SELECT COUNT(*) AS n FROM assistant_procedure_signals').get() as { n: number }).n).toBe(0);
+    });
+});
+
+describe('relay diet: a short owner question stays short on the coordinator side', () => {
+    // Live-transcript shape (2026-11-30): a one-line status question forwarded with
+    // a long assistant note and the full text of two skill procedures on every message.
+    const OWNER = '세션 다 노는데 된 거냐';
+    const sentText = () => {
+        const calls = (currentPorts.execute as any).mock.calls as Array<[string, any]>;
+        return calls.filter(([cmd]) => cmd === 'send_chat').at(-1)![1].text as string;
+    };
+
+    it('passes skill names only — no SKILL.md body reaches the coordinator', async () => {
+        const r: any = await run({ message: OWNER, supplement: 'Status question only.', skills: ['mesh-dispatch-hygiene', 'deploy-verify-checklist'], messageId: 'd1' });
+        expect(r.success).toBe(true);
+        const text = sentText();
+        console.log(`[relay-diet] owner=${OWNER.length} chars, relayed=${text.length} chars`);
+        expect(text.startsWith(`${OWNER}\n\n`)).toBe(true);
+        expect(text).not.toContain('Attached procedure');
+        for (const name of ['mesh-dispatch-hygiene', 'deploy-verify-checklist']) {
+            const body = svc.skills.readForAttach(name)!.body.trim();
+            expect(text).not.toContain(body.split('\n').find((l) => l.trim().length > 20)!);
+            expect(text).toContain(name);
+        }
+        expect(text.length).toBeLessThan(OWNER.length + 300);
+        expect(r.result.attachedSkills).toEqual(['mesh-dispatch-hygiene', 'deploy-verify-checklist']);
+    });
+
+    it('refuses an over-long assistant note instead of forwarding it; the owner words are never capped', async () => {
+        const longNote = 'The owner sees every session idle and asks whether the work is done. '.repeat(10);
+        expect(await run({ message: OWNER, supplement: longNote, messageId: 'd2' })).toMatchObject({ success: false, code: 'supplement_too_long' });
+        const longOwner = '전부 끝났는지 확인해줘. '.repeat(200);
+        const ok: any = await run({ message: longOwner, supplement: 'Short note.', messageId: 'd3' });
+        expect(ok.success).toBe(true);
+        expect(sentText().startsWith(`${longOwner}\n\n`)).toBe(true);
+    });
+
+    it('skill hints no longer tell the assistant to attach the skill to the send', async () => {
+        const r: any = await run({ message: 'deploy a change and verify it before release', messageId: 'd4' });
+        expect(r.result.skillHints[0]).toMatchObject({ name: 'deploy-verify-checklist' });
+        expect(r.result.skillHintNote).not.toMatch(/skills:\["name"\]/);
     });
 });

@@ -109,10 +109,11 @@ const PROJECT_SEND_TOOL: AssistantToolSchema = {
   name: 'project_send',
   description:
     'Send a request to a project\'s coordinator (launching one if none is running) and return immediately with '
-    + '{status: accepted|queued|duplicate, launched}. `message` is the user\'s words exactly as written; your own '
-    + 'additions go in `supplement`, which the project sees labelled as yours. `duplicate` means a send with the same '
+    + '{status: accepted|queued|duplicate, launched}. `message` is the user\'s words exactly as written — a question stays '
+    + 'a question. `supplement` is an optional short note labelled as yours (≤ 2 sentences, 400 chars max): only context '
+    + 'the project cannot see. `duplicate` means a send with the same '
     + '`messageId` already arrived — do not send it again. The coordinator\'s reply arrives later as a relay — do not '
-    + 'wait or poll for it. `skills` attaches up to 2 of your skills\' bodies below the message. When you name no skills the '
+    + 'wait or poll for it. `skills` names up to 2 of your skills (names only; their text is never sent). When you name no skills the '
     + 'result may carry `skillHints` — skills that fit the request. `attachments` forwards '
     + 'images the owner just uploaded in this chat (artifact ids you were told in the owner\'s message) to the project as '
     + 'read-only project artifacts; never invent ids, and send them only to the project the owner named. '
@@ -126,7 +127,7 @@ const PROJECT_SEND_TOOL: AssistantToolSchema = {
       message: { type: 'string', description: 'The user\'s request, verbatim (not translated or paraphrased). Required.' },
       supplement: {
         type: 'string',
-        description: 'Optional: your own additions (context, clarifications), sent below the message and labelled as the assistant\'s.',
+        description: 'Optional, ≤ 2 sentences (refused over 400 chars): context the project cannot see, labelled as yours. Never restate or expand the user\'s words, turn a question into instructions, or paste a procedure.',
       },
       messageId: {
         type: 'string',
@@ -136,7 +137,7 @@ const PROJECT_SEND_TOOL: AssistantToolSchema = {
         type: 'array',
         items: { type: 'string' },
         maxItems: 2,
-        description: 'Optional: up to 2 skill names whose SKILL.md body is attached as a framed "## Attached procedure: <name>" reference block (12,000 chars total, refused rather than truncated).',
+        description: 'Optional: up to 2 of your skill names, sent as names only in your note. The skill text is never sent.',
       },
       attachments: {
         type: 'array',

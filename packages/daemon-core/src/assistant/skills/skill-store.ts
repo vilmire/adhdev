@@ -257,7 +257,7 @@ export class AssistantSkillStore {
         };
     }
 
-    /** Body + origin for `## Attached procedure` (does not count as a view). */
+    /** Existence check for a skill named on `project_send` (does not count as a view). The body is never sent. */
     readForAttach(name: string): { name: string; origin: SkillOrigin; body: string } | null {
         const d = this.readDir(name);
         if (!d || d.problem) return null;
@@ -267,7 +267,7 @@ export class AssistantSkillStore {
     private readonly attachSeen = new Set<string>();
 
     /**
-     * `project_send` attached these skills' bodies to message `messageId`: the
+     * `project_send` named these skills (names only) on message `messageId`: the
      * USE count. Once per (message, skill) — a retried send does not double
      * count. Revives stale / archived skills like `view()`. Returns the names
      * counted. Never touches `viewCount`.

@@ -210,6 +210,14 @@ describe('routing, notice and tool-boundary rules', () => {
         expect(ASSISTANT_FIXED_RULES).toContain('`duplicate`');
     });
 
+    it('relays a short owner question as a question with a short note and never pastes skills (relay diet 2026-11-30)', () => {
+        expect(ASSISTANT_FIXED_RULES).toContain('a question stays a question, not a work order');
+        expect(ASSISTANT_FIXED_RULES).toMatch(/`supplement` \(≤ 2 sentences, shown as yours\): only context the project cannot see/);
+        expect(ASSISTANT_FIXED_RULES).toContain('Never paste a skill into `project_send`');
+        // The old instruction that made the assistant attach procedures to every send is gone.
+        expect(ASSISTANT_FIXED_RULES).not.toMatch(/name a fit in `skills`|skill choice/);
+    });
+
     it('drives projects hosted on another machine by relay; an unreachable host is reported, never faked (owner decision 2026-10-08)', () => {
         expect(ASSISTANT_FIXED_RULES).not.toMatch(/read-only/);
         expect(ASSISTANT_FIXED_RULES).not.toMatch(/open the project there|project_hosted_elsewhere/);

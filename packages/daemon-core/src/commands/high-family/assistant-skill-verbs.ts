@@ -121,7 +121,7 @@ export function noteSendSkills(svc: AssistantServices, input: SendSkillNoteInput
     return input.hints.length
         ? {
             skillHints: [...input.hints],
-            skillHintNote: 'Skills that may fit this request. To use one, pass skills:["name"] on your next project_send for it.',
+            skillHintNote: 'Skills that may fit this request: read one with skill_view if it helps you. project_send passes skill names only, never their text; the project follows its own rules.',
         }
         : {};
 }
