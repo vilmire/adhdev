@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { computeApprovedCohortAttestation, signRootCohortGateStatement } from './publish-preview-npm.mjs';
-import { approvedBinding, assertArtifactDigest, assertRun, cpuEligibility, runners, verifyRows } from './verify-preview-native.mjs';
+import { approvedBinding, assertArtifactDigest, assertRun, cpuEligibility, canaryElf, parseGuestResult, runners, verifyEmulated, verifyRows } from './verify-preview-native.mjs';
 
 const repo = 'vilmire/adhdev';
 const workflow = '.github/workflows/publish-preview.yml';
@@ -152,7 +152,7 @@ test('the RC2 publisher directly depends on authenticated proof before receiving
   const publisher = yaml.split('  publish-preview:\n')[1];
   assert.match(native, /runner: \[ubuntu-24\.04, ubuntu-26\.04\]/);
   assert.doesNotMatch(native + proof, /id-token|environment:|write/);
-  assert.match(proof, /needs: native-verify/);
+  assert.match(proof, /needs: \[native-physical-proof, native-emulated\]/);
   assert.match(publisher, /needs: native-proof[\s\S]*needs\.native-proof\.result == 'success'[\s\S]*id-token: write/);
   assert.match(publisher, /verify-preview-native\.mjs static[\s\S]*npm ci --include=optional/);
 });
@@ -199,4 +199,79 @@ test('gate key uses the shared override and fallback without accepting a foreign
     if (previous === undefined) delete process.env[keyName];
     else process.env[keyName] = previous;
   }
+});
+
+test('TCG fallback requires real Linux x64 AVX-512 evidence in both physical rows', () => {
+  const data = evidence(['ineligible', 'ineligible']);
+  assert.equal(verifyRows({ ...data, allowAllIneligible: true }), 'all-ineligible');
+  data.receipts[0].system = 'unknown';
+  data.receipts[0].avx512FlagCount = 0;
+  assert.throws(() => verifyRows({ ...data, allowAllIneligible: true }), /native_proof_receipt_mismatch/);
+});
+
+test('TCG serial protocol rejects fake exit status, missing flags and duplicate markers', () => {
+  const row = 'RC2-TCG Linux x86_64 v22.22.0 127 1 0 SIGILL 0 0';
+  assert.equal(parseGuestResult(row + '\r\n').canarySignal, 'SIGILL');
+  for (const bad of [
+    row.replace('1 0 SIGILL', '0 0 SIGILL'), row.replace('SIGILL', '132'),
+    row.replace('SIGILL', 'SIGSEGV'), row.replace('0 0', '0 1'),
+    row + '\n' + row, JSON.stringify({ status: 'pass' }), '',
+  ]) assert.throws(() => parseGuestResult(bad), /native_proof_tcg_guest_result_invalid/);
+});
+
+test('emulated proof binds the specific hosted attempt and observed SIGILL', () => {
+  function fixture() {
+    const job = {
+      id: 85, name: 'RC2 TCG native verification (ubuntu-24.04)',
+      status: 'completed', conclusion: 'success', head_sha: ossSha, run_id: Number(runId), run_attempt: 1,
+      labels: ['ubuntu-24.04'], runner_group_name: 'GitHub Actions', runner_name: 'GitHub Actions 14',
+      steps: ['Execute RC2 TCG native verification', 'Upload RC2 native verification receipt']
+        .map(name => ({ name, conclusion: 'success' })),
+    };
+    const artifact = {
+      id: 86, name: `rc2-tcg-${runId}-1`, expired: false, workflow_run: { id: Number(runId), head_sha: ossSha },
+      digest: `sha256:${'a'.repeat(64)}`,
+    };
+    const receipt = {
+      schema: 'rc2-hosted-tcg-v1', ...binding, runner: 'ubuntu-24.04', runnerName: job.runner_name,
+      mode: 'emulated', accelerator: 'tcg', cpu: 'Haswell-noTSX', system: 'Linux', arch: 'x86_64',
+      node: 'v22.22.0', abi: '127', flagsLineCount: 1, avx512FlagCount: 0,
+      canarySignal: 'SIGILL', fullGateExit: 0, archiveConsumerExit: 0,
+      kernelPackage: 'linux-image-6.8.0-100-generic', qemuVersion: 'QEMU emulator version 8.2.2',
+      kernelSha256: 'a'.repeat(64), initramfsSha256: 'b'.repeat(64), canarySha256: createHash('sha256').update(canaryElf(true)).digest('hex'),
+    };
+    return { binding, physical: 'all-ineligible', jobs: [job], artifacts: [artifact], receipt, readReceipt: () => receipt };
+  }
+  assert.doesNotThrow(() => verifyEmulated(fixture()));
+  for (const mutate of [
+    data => { data.physical = 'physical'; }, data => { data.jobs[0].run_attempt = 2; },
+    data => { data.jobs[0].labels.push('self-hosted'); }, data => { data.artifacts = []; },
+    data => { data.receipt.avx512FlagCount = 1; }, data => { data.receipt.canarySignal = '132'; },
+    data => { data.receipt.fullGateExit = 1; }, data => { data.receipt.canarySha256 = 'c'.repeat(64); }, data => { data.receipt.artifacts = []; },
+    data => { data.receipt.cohortSha256 = 'wrong'; }, data => { data.receipt.ossSha = rootSha; },
+  ]) {
+    const data = fixture();
+    mutate(data);
+    assert.throws(() => verifyEmulated(data), /native_proof_tcg_/);
+  }
+  const data = fixture();
+  data.artifacts = [];
+  data.jobs[0].conclusion = 'skipped';
+  data.physical = 'physical';
+  assert.doesNotThrow(() => verifyEmulated(data));
+});
+
+test('fixed canary is a static x86-64 executable with the EVEX instruction at entry', () => {
+  const elf = canaryElf(true);
+  const control = canaryElf(false);
+  assert.equal(elf.subarray(0, 7).toString('hex'), '7f454c46020101');
+  assert.equal(elf.readUInt16LE(16), 2);
+  assert.equal(elf.readUInt16LE(18), 62);
+  assert.equal(elf.readUInt16LE(56), 1);
+  assert.equal(elf.readUInt32LE(64), 1);
+  assert.equal(elf.readUInt32LE(68), 5);
+  const offset = Number(elf.readBigUInt64LE(24) - elf.readBigUInt64LE(80) + elf.readBigUInt64LE(72));
+  assert.equal(offset, 120);
+  assert.equal(elf.subarray(offset).toString('hex'), '62f17d48efc0b83c00000031ff0f05');
+  assert.deepEqual(elf.subarray(offset + 6), control.subarray(offset));
 });
