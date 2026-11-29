@@ -49,7 +49,8 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  publish-preview:
+  native-verify:
+    name: RC2 native verification (${{ matrix.runner }})
     if: >-
       github.repository == 'vilmire/adhdev' &&
       github.event_name == 'workflow_dispatch' &&
@@ -63,7 +64,119 @@ jobs:
       inputs.oss_sha == github.sha &&
       inputs.approved_cohort_json != '' &&
       inputs.gate_run_id != '' &&
-      inputs.gate_attestation_signature != ''
+      inputs.gate_attestation_signature != '' &&
+      inputs.preview_version == '1.0.83-rc.2' &&
+      github.run_attempt == '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+
+      - name: Execute RC2 native verification
+        env:
+          EXPECTED_ROOT_SHA: ${{ inputs.root_sha }}
+          EXPECTED_OSS_SHA: ${{ inputs.oss_sha }}
+          PREVIEW_VERSION: ${{ inputs.preview_version }}
+          NPM_PACKAGE: ${{ inputs.npm_package }}
+          APPROVED_COHORT_JSON: ${{ inputs.approved_cohort_json }}
+          GATE_RUN_ID: ${{ inputs.gate_run_id }}
+          GATE_ATTESTATION_SIGNATURE: ${{ inputs.gate_attestation_signature }}
+          ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY: ${{ vars.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY }}
+          NATIVE_RUNNER_LABEL: ${{ matrix.runner }}
+        run: node scripts/verify-preview-native.mjs probe
+
+      - name: Upload RC2 native verification receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rc2-native-${{ matrix.runner }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-receipt.json
+          if-no-files-found: error
+          retention-days: 3
+
+  native-proof:
+    name: Verify RC2 native receipts before publisher
+    needs: native-verify
+    if: >-
+      github.repository == 'vilmire/adhdev' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'vilmire/adhdev/.github/workflows/publish-preview.yml@refs/heads/main' &&
+      github.actor == 'vilmire' &&
+      github.actor_id == '5513793' &&
+      github.repository_owner_id == '5513793' &&
+      github.triggering_actor == 'vilmire' &&
+      inputs.root_sha != '' &&
+      inputs.oss_sha == github.sha &&
+      inputs.approved_cohort_json != '' &&
+      inputs.gate_run_id != '' &&
+      inputs.gate_attestation_signature != '' &&
+      inputs.preview_version == '1.0.83-rc.2' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+
+      - name: Authenticate both native rows and the signed cohort
+        env:
+          EXPECTED_ROOT_SHA: ${{ inputs.root_sha }}
+          EXPECTED_OSS_SHA: ${{ inputs.oss_sha }}
+          PREVIEW_VERSION: ${{ inputs.preview_version }}
+          NPM_PACKAGE: ${{ inputs.npm_package }}
+          APPROVED_COHORT_JSON: ${{ inputs.approved_cohort_json }}
+          GATE_RUN_ID: ${{ inputs.gate_run_id }}
+          GATE_ATTESTATION_SIGNATURE: ${{ inputs.gate_attestation_signature }}
+          ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY: ${{ vars.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-preview-native.mjs verify
+
+  publish-preview:
+    needs: native-proof
+    if: >-
+      !cancelled() &&
+      github.repository == 'vilmire/adhdev' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'vilmire/adhdev/.github/workflows/publish-preview.yml@refs/heads/main' &&
+      github.actor == 'vilmire' &&
+      github.actor_id == '5513793' &&
+      github.repository_owner_id == '5513793' &&
+      github.triggering_actor == 'vilmire' &&
+      inputs.root_sha != '' &&
+      inputs.oss_sha == github.sha &&
+      inputs.approved_cohort_json != '' &&
+      inputs.gate_run_id != '' &&
+      inputs.gate_attestation_signature != '' &&
+      ((inputs.preview_version == '1.0.83-rc.2' &&
+        github.run_attempt == '1' && needs.native-proof.result == 'success') ||
+       (inputs.preview_version != '1.0.83-rc.2' && needs.native-proof.result == 'skipped'))
     runs-on: ubuntu-26.04
     environment: npm-preview
     permissions:
@@ -116,7 +229,12 @@ jobs:
           fi
           node scripts/publish-preview-npm.mjs --verify-only --preview-version "$PREVIEW_VERSION" --npm-package "$NPM_PACKAGE"
 
+      - name: Verify RC2 static checkout prebuilt invariants
+        if: inputs.preview_version == '1.0.83-rc.2'
+        run: node scripts/verify-preview-native.mjs static
+
       - name: Verify committed Ghostty prebuilts (release gate)
+        if: inputs.preview_version != '1.0.83-rc.2'
         run: bash packages/ghostty-vt-node/scripts/check-release-prebuilts.sh
 
       - name: Verify package lock is in sync and install dependencies
