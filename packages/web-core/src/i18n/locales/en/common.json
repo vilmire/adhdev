@@ -402,7 +402,7 @@
         "noProvidersShort": "No agents available",
         "advancedOptions": "Advanced options",
         "agent": "Agent",
-        "defaultResolvesTo": "Default resolves to {{model}}",
+        "defaultResolvesTo": "Leave empty to use the CLI's own default model",
         "title": "Start session",
         "close": "Close new session dialog",
         "detectedLocally": "Detected locally",

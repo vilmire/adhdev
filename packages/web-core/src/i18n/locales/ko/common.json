@@ -402,7 +402,7 @@
         "noProvidersShort": "사용 가능한 에이전트 없음",
         "advancedOptions": "고급 옵션",
         "agent": "에이전트",
-        "defaultResolvesTo": "기본값은 {{model}}로 해석됩니다",
+        "defaultResolvesTo": "비워 두면 CLI 자체 기본 모델을 씁니다",
         "title": "세션 시작",
         "close": "새 세션 대화상자 닫기",
         "detectedLocally": "로컬에서 감지됨",

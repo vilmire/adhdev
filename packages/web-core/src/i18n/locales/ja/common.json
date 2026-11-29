@@ -402,7 +402,7 @@
         "noProvidersShort": "利用できるエージェントがありません",
         "advancedOptions": "詳細オプション",
         "agent": "エージェント",
-        "defaultResolvesTo": "デフォルトは {{model}} になります",
+        "defaultResolvesTo": "空欄なら CLI 自身の既定モデルを使います",
         "title": "セッションを開始",
         "close": "新規セッションダイアログを閉じる",
         "detectedLocally": "ローカルで検出済み",

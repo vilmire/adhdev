@@ -233,12 +233,13 @@ export function NewSessionModelThinkingFields({
                     <span className="text-2xs text-text-muted">{t('newSession.model')}</span>
                     <LaunchOptionField value={model} options={modelOptions} onChange={onModelChange}
                         allowCustom className={FIELD_CLASS} disabled={busy} />
-                    {/* Phase E: what "provider default" resolves to — the daemon records
-                        the same value (discovery models[0], else the manifest's first
-                        option), which is exactly this list's head. */}
+                    {/* An empty model passes no model flag, so the CLI runs its OWN default (its account
+                        or config default), which need not be this list's head: live 2026-11-30, cursor-agent
+                        ran Composer 2.5 (refused on a Free plan) while this hint promised "auto". Say only
+                        what is true. */}
                     {modelOptions.length > 0 && !model.trim() && (
                         <span className="text-2xs text-text-muted" data-testid="new-session-default-model">
-                            {t('newSession.defaultResolvesTo', { model: modelOptions[0], defaultValue: 'Default resolves to {{model}}' })}
+                            {t('newSession.defaultResolvesTo', { defaultValue: "Leave empty to use the CLI's own default model" })}
                         </span>
                     )}
                 </label>

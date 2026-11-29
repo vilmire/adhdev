@@ -174,10 +174,12 @@ describe('DashboardNewSessionDialog — launch provenance (Phase E)', () => {
         expect(onLaunchProvider.mock.calls[0][3]).toMatchObject({ initialModel: 'opus', modelSource: 'user' })
     })
 
-    it('no model → no source, and the dialog shows what the default resolves to', async () => {
+    it('no model → no source, and the dialog says the CLI\'s own default is used (never names a model it does not pass)', async () => {
         const onLaunchProvider = vi.fn(async () => ({ ok: true }))
         render(onLaunchProvider)
-        expect(document.body.querySelector('[data-testid="new-session-default-model"]')?.textContent).toContain('opus')
+        const hint = document.body.querySelector('[data-testid="new-session-default-model"]')?.textContent ?? ''
+        expect(hint).toMatch(/own default model/i)
+        expect(hint).not.toContain('opus')
         await launch()
         const opts = onLaunchProvider.mock.calls[0][3] as any
         expect(opts.initialModel).toBeNull()

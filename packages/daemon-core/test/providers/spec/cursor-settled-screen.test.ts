@@ -150,3 +150,45 @@ describe('cursor-cli parser — live 80-col screen (truecolor prompt box, soft-w
         expect(assistant[0]).not.toMatch(/Edited|Composer|follow-up|qa-cursor\.txt \+1|▎|\/tmp\/ws/);
     });
 });
+
+describe('cursor-cli FSM — a turn that ends without the context-percent footer (live 2026-11-30)', () => {
+    // Live (standalone, cursor-agent 2026.10.22 and 2026.11.22): a fresh session's footer is the bare model label
+    // and the path (`Auto` / `~`), with no `· N%` until a turn has used context. When the turn ends in an error
+    // (weekly usage limit, model unavailable on the plan) or the Enter never took, that footer stays, and the
+    // percent-footer busy→idle never fired: the session showed "generating" for good.
+    const PROMPT_BOX = ['', ' → Reply with just the word ok. Do not run any tools.', ''];
+    const BARE_FOOTER = ['  Auto', '  ~'];
+    const ERROR_SCREEN = [
+        '  Cursor Agent', '  v2026.11.22-e9042b2', '  Tip: Use /mcp to connect Cursor to your tools and data sources.', '',
+        ...PROMPT_BOX, '', ...BARE_FOOTER, '',
+        '  Error: Weekly usage limit reached. It resets in 3 days.', '  Upgrade your plan for more weekly usage.',
+    ];
+    const REDRAWN_SCREEN = ['  Cursor Agent', '  v2026.11.22-e9042b2', '  Tip: Type ? in the prompt bar to show in-app hints.', '', ...PROMPT_BOX, '', ...BARE_FOOTER];
+    const BUSY_BARE_FOOTER = [
+        '  Cursor Agent', '', ' ⠘⠣ Composing  5 tokens', '',
+        '  → Add a follow-up                                       ctrl+c to stop', '', ...BARE_FOOTER,
+    ];
+
+    it('an error under the bare footer settles to idle once the screen has held for 10 s', () => {
+        expect(fire('busy', ERROR_SCREEN, 15_000)).toBe('idle');
+        expect(fire('busy', REDRAWN_SCREEN, 15_000)).toBe('idle');
+    });
+
+    it('not before: the gap between the Enter and the first spinner frame is not a finished turn', () => {
+        expect(fire('busy', REDRAWN_SCREEN, 3_000)).toBeNull();
+        expect(fire('busy', ERROR_SCREEN, 9_000)).toBeNull();
+    });
+
+    it('a spinner or the stop hint keeps it busy however long the bare footer holds', () => {
+        expect(fire('busy', BUSY_BARE_FOOTER, 60_000)).toBeNull();
+    });
+
+    it('the settled bare-footer screen never flips idle back to busy', () => {
+        expect(fire('idle', ERROR_SCREEN)).toBeNull();
+        expect(fire('idle', REDRAWN_SCREEN)).toBeNull();
+    });
+
+    it('the percent footer keeps its own 2.5 s rule (unchanged)', () => {
+        expect(fire('busy', settled(FOOTER_TWO_LINE), 3_000)).toBe('idle');
+    });
+});

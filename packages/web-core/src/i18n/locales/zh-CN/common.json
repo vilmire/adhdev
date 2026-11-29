@@ -402,7 +402,7 @@
         "noProvidersShort": "没有可用的代理",
         "advancedOptions": "高级选项",
         "agent": "代理",
-        "defaultResolvesTo": "默认将解析为 {{model}}",
+        "defaultResolvesTo": "留空则使用 CLI 自身的默认模型",
         "title": "开始会话",
         "close": "关闭新建会话对话框",
         "detectedLocally": "本地已检测到",

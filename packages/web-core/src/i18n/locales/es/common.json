@@ -402,7 +402,7 @@
         "noProvidersShort": "No hay agentes disponibles",
         "advancedOptions": "Opciones avanzadas",
         "agent": "Agente",
-        "defaultResolvesTo": "El valor por defecto se resuelve a {{model}}",
+        "defaultResolvesTo": "Si se deja vacío, se usa el modelo predeterminado del propio CLI",
         "title": "Iniciar sesión",
         "close": "Cerrar el diálogo de nueva sesión",
         "detectedLocally": "Detectado localmente",
