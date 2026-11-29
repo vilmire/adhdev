@@ -15,6 +15,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 
 import { LOG } from '../../src/logging/logger.js';
+import { expandModelLaunchArgs } from '../../src/commands/model-launch-args.js';
 import { parseModels } from '../../src/models/parse.js';
 import {
     buildModelOverlayPatch,
@@ -344,6 +345,28 @@ describe('P1 — antigravity label/slug handling', () => {
         expect(patch.modelLaunchValueMap?.['Gemini 4 Argon (High)']).toBe('gemini-4-argon-high');
         expect(patch.modelLaunchValueMap?.['Gemini 4 Argon']).toBeUndefined();
         expect(JSON.stringify(manifest)).toBe(original);
+    });
+
+    it.each(['low', 'medium', 'high'])('preserves the Neon redirect when AGY still advertises Argon %s', level => {
+        const tier = level[0].toUpperCase() + level.slice(1);
+        const oldSlug = `gemini-4-argon-${level}`;
+        const oldLabel = `Gemini 4 Argon (${tier})`;
+        const newSlug = `gemini-4-neon-${level}`;
+        const newLabel = `Gemini 4 Neon (${tier})`;
+        const manifest = {
+            modelOptions: [newLabel, 'Gemini 3.8 Flash (High)'],
+            modelLaunchValueMap: { [oldSlug]: newSlug, [oldLabel]: newSlug, [newLabel]: newSlug },
+        };
+        const argon = { slug: oldSlug, label: oldLabel };
+        const models = [argon, { slug: newSlug, label: newLabel }, snapshot.models[0]];
+        for (const inventory of [models, [argon]]) {
+            const launchProvider = { ...manifest, ...buildModelOverlayPatch({ ...snapshot, models: inventory }, manifest) };
+            for (const pin of [oldSlug, oldLabel, newLabel]) {
+                expect(expandModelLaunchArgs(['--model', '{{model}}'], pin, launchProvider.modelLaunchValueMap))
+                    .toEqual(['--model', newSlug]);
+            }
+            expect(launchProvider.modelOptions).toEqual(manifest.modelOptions);
+        }
     });
 
     it('a REMEMBERED selection still resolves to the right slug — no migration needed', () => {

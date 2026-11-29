@@ -27849,21 +27849,21 @@ ${renderWorkerProtocolFooter2(input)}`;
           "antigravity-cli": [
             {
               model: "Gemini 3.8 Flash (High)",
-              modelCandidates: ["Gemini 3.8 Flash (High)", "Gemini 4 Argon (Low)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
+              modelCandidates: ["Gemini 3.8 Flash (High)", "Gemini 4 Neon (Low)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
               difficulty: ["easy"],
               maxParallel: 2,
               rationale: "Cheap capacity for easy tasks."
             },
             {
-              model: "Gemini 4 Argon (Medium)",
-              modelCandidates: ["Gemini 4 Argon (Medium)", "Gemini 3.8 Flash (High)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
+              model: "Gemini 4 Neon (Medium)",
+              modelCandidates: ["Gemini 4 Neon (Medium)", "Gemini 3.8 Flash (High)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
               difficulty: ["medium"],
               maxParallel: 2,
-              rationale: "Balanced Argon tier for medium tasks."
+              rationale: "Balanced Neon tier for medium tasks."
             },
             {
-              model: "Gemini 4 Argon (High)",
-              modelCandidates: ["Gemini 4 Argon (High)", "Gemini 3.8 Flash (High)", "Gemini 3.1 Pro (High)"],
+              model: "Gemini 4 Neon (High)",
+              modelCandidates: ["Gemini 4 Neon (High)", "Gemini 3.8 Flash (High)", "Gemini 3.1 Pro (High)"],
               difficulty: ["difficult"],
               maxParallel: 1,
               rationale: "Reserved for hard tasks; capped at 1 to bound cost."
@@ -116762,11 +116762,14 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       const options = [];
       const valueMap = {};
       for (const model of models) {
+        const argonTier = snapshot.provider === "antigravity-cli" ? /^gemini-4-argon-(low|medium|high)$/.exec(model.slug)?.[1] : void 0;
+        if (argonTier && manifest?.modelLaunchValueMap?.[model.slug] === `gemini-4-neon-${argonTier}`) continue;
         const option = model.label || model.slug;
         if (valueMap[option]) continue;
         options.push(option);
         valueMap[option] = model.slug;
       }
+      if (options.length === 0) return {};
       const merged = { ...manifest?.modelLaunchValueMap || {}, ...valueMap };
       return { modelOptions: options, modelLaunchValueMap: merged };
     }
@@ -249150,21 +249153,21 @@ var CLI_SLOT_RECIPES = Object.freeze({
   "antigravity-cli": [
     {
       model: "Gemini 3.8 Flash (High)",
-      modelCandidates: ["Gemini 3.8 Flash (High)", "Gemini 4 Argon (Low)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
+      modelCandidates: ["Gemini 3.8 Flash (High)", "Gemini 4 Neon (Low)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
       difficulty: ["easy"],
       maxParallel: 2,
       rationale: "Cheap capacity for easy tasks."
     },
     {
-      model: "Gemini 4 Argon (Medium)",
-      modelCandidates: ["Gemini 4 Argon (Medium)", "Gemini 3.8 Flash (High)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
+      model: "Gemini 4 Neon (Medium)",
+      modelCandidates: ["Gemini 4 Neon (Medium)", "Gemini 3.8 Flash (High)", "Gemini 3.7 Flash (High)", "Gemini 3.1 Pro (High)"],
       difficulty: ["medium"],
       maxParallel: 2,
-      rationale: "Balanced Argon tier for medium tasks."
+      rationale: "Balanced Neon tier for medium tasks."
     },
     {
-      model: "Gemini 4 Argon (High)",
-      modelCandidates: ["Gemini 4 Argon (High)", "Gemini 3.8 Flash (High)", "Gemini 3.1 Pro (High)"],
+      model: "Gemini 4 Neon (High)",
+      modelCandidates: ["Gemini 4 Neon (High)", "Gemini 3.8 Flash (High)", "Gemini 3.1 Pro (High)"],
       difficulty: ["difficult"],
       maxParallel: 1,
       rationale: "Reserved for hard tasks; capped at 1 to bound cost."
