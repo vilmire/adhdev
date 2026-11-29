@@ -108,10 +108,123 @@ jobs:
           if-no-files-found: error
           retention-days: 3
 
+  native-physical-proof:
+    name: Authenticate RC2 physical native rows
+    needs: native-verify
+    outputs:
+      physical: ${{ steps.classify.outputs.physical }}
+    if: >-
+      github.repository == 'vilmire/adhdev' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'vilmire/adhdev/.github/workflows/publish-preview.yml@refs/heads/main' &&
+      github.actor == 'vilmire' &&
+      github.actor_id == '5513793' &&
+      github.repository_owner_id == '5513793' &&
+      github.triggering_actor == 'vilmire' &&
+      inputs.root_sha != '' &&
+      inputs.oss_sha == github.sha &&
+      inputs.approved_cohort_json != '' &&
+      inputs.gate_run_id != '' &&
+      inputs.gate_attestation_signature != '' &&
+      inputs.preview_version == '1.0.83-rc.2' &&
+      github.run_attempt == '1'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+
+      - name: Authenticate both native rows and the signed cohort
+        id: classify
+        env:
+          EXPECTED_ROOT_SHA: ${{ inputs.root_sha }}
+          EXPECTED_OSS_SHA: ${{ inputs.oss_sha }}
+          PREVIEW_VERSION: ${{ inputs.preview_version }}
+          NPM_PACKAGE: ${{ inputs.npm_package }}
+          APPROVED_COHORT_JSON: ${{ inputs.approved_cohort_json }}
+          GATE_RUN_ID: ${{ inputs.gate_run_id }}
+          GATE_ATTESTATION_SIGNATURE: ${{ inputs.gate_attestation_signature }}
+          ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY: ${{ vars.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/verify-preview-native.mjs classify
+
+  native-emulated:
+    name: RC2 TCG native verification (ubuntu-24.04)
+    needs: native-physical-proof
+    if: >-
+      github.repository == 'vilmire/adhdev' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.workflow_ref == 'vilmire/adhdev/.github/workflows/publish-preview.yml@refs/heads/main' &&
+      github.actor == 'vilmire' &&
+      github.actor_id == '5513793' &&
+      github.repository_owner_id == '5513793' &&
+      github.triggering_actor == 'vilmire' &&
+      inputs.root_sha != '' &&
+      inputs.oss_sha == github.sha &&
+      inputs.approved_cohort_json != '' &&
+      inputs.gate_run_id != '' &&
+      inputs.gate_attestation_signature != '' &&
+      inputs.preview_version == '1.0.83-rc.2' &&
+      github.run_attempt == '1' &&
+      needs.native-physical-proof.outputs.physical == 'all-ineligible'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          ref: ${{ github.sha }}
+          submodules: recursive
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22.22.0'
+          package-manager-cache: false
+
+      - name: Execute RC2 TCG native verification
+        env:
+          EXPECTED_ROOT_SHA: ${{ inputs.root_sha }}
+          EXPECTED_OSS_SHA: ${{ inputs.oss_sha }}
+          PREVIEW_VERSION: ${{ inputs.preview_version }}
+          NPM_PACKAGE: ${{ inputs.npm_package }}
+          APPROVED_COHORT_JSON: ${{ inputs.approved_cohort_json }}
+          GATE_RUN_ID: ${{ inputs.gate_run_id }}
+          GATE_ATTESTATION_SIGNATURE: ${{ inputs.gate_attestation_signature }}
+          ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY: ${{ vars.ADHDEV_PREVIEW_GATE_VERIFY_PUBLIC_KEY }}
+          NATIVE_RUNNER_LABEL: ubuntu-24.04
+        run: node scripts/verify-preview-native.mjs emulate
+
+      - name: Upload RC2 native verification receipt
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: rc2-tcg-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/native-receipt.json
+          if-no-files-found: error
+          retention-days: 3
+
   native-proof:
     name: Verify RC2 native receipts before publisher
-    needs: native-verify
+    needs: [native-physical-proof, native-emulated]
     if: >-
+      !cancelled() &&
+      needs.native-physical-proof.result == 'success' &&
+      ((needs.native-physical-proof.outputs.physical == 'physical' && needs.native-emulated.result == 'skipped') ||
+       (needs.native-physical-proof.outputs.physical == 'all-ineligible' && needs.native-emulated.result == 'success')) &&
       github.repository == 'vilmire/adhdev' &&
       github.event_name == 'workflow_dispatch' &&
       github.ref == 'refs/heads/main' &&

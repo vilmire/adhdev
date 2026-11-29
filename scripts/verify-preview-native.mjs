@@ -17,6 +17,10 @@ const ghosttyIntegrity = 'sha512-PPicoVwBLAgAwHp7zuSe8dBCU0VZ+oq+6PhKiVs66ua7HI2
 const ghosttyDir = 'packages/ghostty-vt-node';
 const receiptFile = 'native-receipt.json';
 const probeStep = 'Execute RC2 native verification';
+const vmJob = 'RC2 TCG native verification (ubuntu-24.04)';
+const vmStep = 'Execute RC2 TCG native verification';
+const vmRunner = 'ubuntu-24.04';
+const vmArtifact = runId => `rc2-tcg-${runId}-1`;
 const uploadStep = 'Upload RC2 native verification receipt';
 const hash = (algorithm, bytes, format = 'hex') => createHash(algorithm).update(bytes).digest(format);
 const artifactName = (runner, runId) => `rc2-native-${runner}-${runId}-1`;
@@ -99,7 +103,7 @@ function checkStatic() {
   run(process.execPath, [`${ghosttyDir}/scripts/scrub-gha-workspace-paths.mjs`, '--check']);
 }
 
-async function checkArchive(binding, directory) {
+async function downloadArchive(binding, directory) {
   const expected = binding.artifacts.find(item => item.name === ghostty);
   const record = await fetchRegistryVersionRecord(ghostty, version);
   const next = await fetchRegistryVersionRecord(ghostty, 'next');
@@ -117,6 +121,14 @@ async function checkArchive(binding, directory) {
   }
   const archive = join(directory, 'ghostty.tgz');
   writeFileSync(archive, bytes, { mode: 0o400, flag: 'wx' });
+  return archive;
+}
+
+function checkArchive(archive, expected, directory) {
+  const bytes = readFileSync(archive);
+  if (hash('sha256', bytes) !== expected.sha256 || `sha512-${hash('sha512', bytes, 'base64')}` !== expected.integrity) {
+    throw new Error('native_proof_ghostty_tarball_conflict');
+  }
   const members = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n');
   if (members.length !== expected.filesCount || new Set(members).size !== members.length) {
     throw new Error('native_proof_ghostty_files_count_mismatch');
@@ -145,7 +157,81 @@ export function assertRun(runData, binding) {
   }
 }
 
-export function verifyRows({ binding, jobs, artifacts, readReceipt }) {
+function hostedJob(job, runner) {
+  return Array.isArray(job.labels) && !job.labels.includes('self-hosted')
+    && job.labels.length === 1 && job.labels[0] === runner
+    && job.runner_group_name === 'GitHub Actions' && job.runner_name?.startsWith('GitHub Actions ');
+}
+
+// ELF64 ET_EXEC, one RX PT_LOAD, entry immediately following its headers.
+export function canaryElf(avx512) {
+  const exit = Buffer.from('b83c00000031ff0f05', 'hex');
+  const code = avx512 ? Buffer.concat([Buffer.from('62f17d48efc0', 'hex'), exit]) : exit;
+  const elf = Buffer.alloc(120 + code.length);
+  Buffer.from('7f454c4602010100', 'hex').copy(elf);
+  elf.writeUInt16LE(2, 16);
+  elf.writeUInt16LE(62, 18);
+  elf.writeUInt32LE(1, 20);
+  elf.writeBigUInt64LE(0x400078n, 24);
+  elf.writeBigUInt64LE(64n, 32);
+  elf.writeUInt16LE(64, 52);
+  elf.writeUInt16LE(56, 54);
+  elf.writeUInt16LE(1, 56);
+  elf.writeUInt32LE(1, 64);
+  elf.writeUInt32LE(5, 68);
+  elf.writeBigUInt64LE(0x400000n, 80);
+  elf.writeBigUInt64LE(0x400000n, 88);
+  elf.writeBigUInt64LE(BigInt(elf.length), 96);
+  elf.writeBigUInt64LE(BigInt(elf.length), 104);
+  elf.writeBigUInt64LE(4096n, 112);
+  code.copy(elf, 120);
+  return elf;
+}
+
+export function parseGuestResult(output) {
+  const rows = output.split('\n').filter(line => line.startsWith('RC2-TCG '));
+  const fields = rows[0]?.trim().split(' ');
+  if (rows.length !== 1 || fields.length !== 10
+    || fields.slice(1, 5).join(' ') !== 'Linux x86_64 v22.22.0 127'
+    || !/^1$/.test(fields[5]) || fields[6] !== '0' || fields[7] !== 'SIGILL'
+    || fields[8] !== '0' || fields[9] !== '0') {
+    throw new Error('native_proof_tcg_guest_result_invalid');
+  }
+  return { system: fields[1], arch: fields[2], node: fields[3], abi: fields[4], flagsLineCount: Number(fields[5]),
+    avx512FlagCount: Number(fields[6]), canarySignal: fields[7], fullGateExit: Number(fields[8]), archiveConsumerExit: Number(fields[9]) };
+}
+
+export function verifyEmulated({ binding, jobs, artifacts, readReceipt, physical }) {
+  const matches = artifacts.filter(a => a.name.startsWith('rc2-tcg-'));
+  const matchingJobs = jobs.filter(j => j.name === vmJob);
+  if (physical === 'physical' && !matches.length && matchingJobs.length === 1 && matchingJobs[0].conclusion === 'skipped') return;
+  const [job] = matchingJobs;
+  const [artifact] = matches;
+  if (physical !== 'all-ineligible' || matchingJobs.length !== 1 || matches.length !== 1
+    || !Number.isSafeInteger(job.id) || job.id <= 0 || !hostedJob(job, vmRunner)
+    || job.status !== 'completed' || job.conclusion !== 'success'
+    || job.head_sha !== binding.ossSha || String(job.run_id) !== binding.runId || job.run_attempt !== binding.attempt
+    || ![vmStep, uploadStep].every(name => job.steps?.filter(s => s.name === name && s.conclusion === 'success').length === 1)
+    || artifact.name !== vmArtifact(binding.runId) || artifact.expired !== false
+    || String(artifact.workflow_run?.id) !== binding.runId || artifact.workflow_run?.head_sha !== binding.ossSha
+    || !/^sha256:[a-f0-9]{64}$/.test(artifact.digest ?? '') || !Number.isSafeInteger(artifact.id) || artifact.id <= 0) {
+    throw new Error('native_proof_tcg_unverified');
+  }
+  const receipt = readReceipt(artifact);
+  const expected = { schema: 'rc2-hosted-tcg-v1', ...binding, runner: vmRunner, runnerName: job.runner_name,
+    mode: 'emulated', accelerator: 'tcg', cpu: 'Haswell-noTSX', system: 'Linux', arch: 'x86_64',
+    node: 'v22.22.0', abi: '127', flagsLineCount: 1, avx512FlagCount: 0,
+    canarySignal: 'SIGILL', fullGateExit: 0, archiveConsumerExit: 0 };
+  if (!Object.keys(expected).every(key => JSON.stringify(receipt?.[key]) === JSON.stringify(expected[key]))
+    || !/^linux-image-[0-9.]+-[0-9]+-generic$/.test(receipt?.kernelPackage ?? '')
+    || !/^QEMU emulator version [0-9.]+/.test(receipt?.qemuVersion ?? '')
+    || !/^[a-f0-9]{64}$/.test(receipt?.kernelSha256 ?? '') || !/^[a-f0-9]{64}$/.test(receipt?.initramfsSha256 ?? '')
+    || receipt?.canarySha256 !== hash('sha256', canaryElf(true))) {
+    throw new Error('native_proof_tcg_receipt_mismatch');
+  }
+}
+
+export function verifyRows({ binding, jobs, artifacts, readReceipt, allowAllIneligible = false }) {
   let passed = 0;
   const jobIds = new Set();
   const expectedNames = runners.map(runner => artifactName(runner, binding.runId));
@@ -160,10 +246,7 @@ export function verifyRows({ binding, jobs, artifacts, readReceipt }) {
     if (matchingJobs.length !== 1 || !Number.isSafeInteger(job.id) || job.id <= 0 || jobIds.has(job.id)
       || job.status !== 'completed' || job.conclusion !== 'success'
       || job.head_sha !== binding.ossSha || String(job.run_id) !== binding.runId || job.run_attempt !== binding.attempt
-      || !Array.isArray(job.labels) || job.labels.includes('self-hosted')
-      || job.labels.length !== 1 || job.labels[0] !== runner
-      || job.runner_group_name !== 'GitHub Actions'
-      || !job.runner_name?.startsWith('GitHub Actions ')
+      || !hostedJob(job, runner)
       || ![probeStep, uploadStep].every(name => job.steps?.filter(step => step.name === name && step.conclusion === 'success').length === 1)) {
       throw new Error(`native_proof_job_not_verified: ${runner}`);
     }
@@ -188,13 +271,14 @@ export function verifyRows({ binding, jobs, artifacts, readReceipt }) {
         || receipt.system !== 'Linux' || receipt.arch !== 'x86_64' || receipt.avx512FlagCount !== 0))
       || (receipt.status === 'ineligible' && (receipt.eligibility !== 'ineligible'
         || receipt.fullGate !== false || receipt.archiveConsumer !== false
-        || (receipt.system === 'Linux' && receipt.arch === 'x86_64'
-          && (!Number.isSafeInteger(receipt.avx512FlagCount) || receipt.avx512FlagCount <= 0))))) {
+        || receipt.system !== 'Linux' || receipt.arch !== 'x86_64'
+        || !Number.isSafeInteger(receipt.avx512FlagCount) || receipt.avx512FlagCount <= 0))) {
       throw new Error(`native_proof_receipt_mismatch: ${runner}`);
     }
     if (receipt.status === 'pass') passed++;
   }
-  if (!passed) throw new Error('native_proof_no_eligible_pass');
+  if (!passed && !allowAllIneligible) throw new Error('native_proof_no_eligible_pass');
+  return passed ? 'physical' : 'all-ineligible';
 }
 
 export function assertArtifactDigest(zip, digest) {
@@ -205,7 +289,7 @@ function githubApi(endpoint, options = {}) {
   return execFileSync('gh', ['api', endpoint], { maxBuffer: 2 * 1024 * 1024, ...options });
 }
 
-function verifyRunEvidence(binding, directory) {
+function verifyRunEvidence(binding, directory, mode) {
   const endpoint = `repos/${repo}/actions/runs/${binding.runId}`;
   const json = path => JSON.parse(githubApi(path));
   assertRun(json(endpoint), binding);
@@ -214,8 +298,7 @@ function verifyRunEvidence(binding, directory) {
   if (jobs.total_count !== jobs.jobs.length || artifacts.total_count !== artifacts.artifacts.length) {
     throw new Error('native_proof_incomplete_listing');
   }
-  verifyRows({
-    binding, jobs: jobs.jobs, artifacts: artifacts.artifacts, readReceipt: artifact => {
+  const readReceipt = artifact => {
       const zip = githubApi(`repos/${repo}/actions/artifacts/${artifact.id}/zip`);
       assertArtifactDigest(zip, artifact.digest);
       const archive = join(directory, `${artifact.id}.zip`);
@@ -223,8 +306,15 @@ function verifyRunEvidence(binding, directory) {
       const members = execFileSync('unzip', ['-Z1', archive], { encoding: 'utf8' }).trim();
       if (members !== receiptFile) throw new Error('native_proof_artifact_members_mismatch');
       return JSON.parse(execFileSync('unzip', ['-p', archive, receiptFile], { maxBuffer: 64 * 1024 }));
-    },
-  });
+  };
+  const evidence = { binding, jobs: jobs.jobs, artifacts: artifacts.artifacts, readReceipt };
+  const physical = verifyRows({ ...evidence, allowAllIneligible: true });
+  if (mode === 'classify') {
+    if (artifacts.artifacts.some(a => a.name.startsWith('rc2-tcg-'))) throw new Error('native_proof_unexpected_tcg_artifact');
+    writeFileSync(process.env.GITHUB_OUTPUT, `physical=${physical}\n`, { flag: 'a' });
+  } else {
+    verifyEmulated({ ...evidence, physical });
+  }
 }
 
 async function main(mode) {
@@ -232,14 +322,45 @@ async function main(mode) {
     checkStatic();
     return;
   }
+  if (mode === 'guest-archive') {
+    checkArchive('/ghostty.tgz', { sha256: ghosttySha, integrity: ghosttyIntegrity, filesCount: 35 }, '/tmp/consumer');
+    return;
+  }
   const binding = approvedBinding(process.env, git('rev-parse', 'HEAD'));
   const directory = mkdtempSync(join(process.env.RUNNER_TEMP, 'rc2-native-'));
   try {
-    if (mode === 'verify') {
-      verifyRunEvidence(binding, directory);
+    if (mode === 'verify' || mode === 'classify') {
+      verifyRunEvidence(binding, directory, mode);
       return;
     }
     const runner = process.env.NATIVE_RUNNER_LABEL;
+    if (mode === 'emulate') {
+      if (runner !== vmRunner || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+        || process.version !== 'v22.22.0' || !process.env.RUNNER_NAME) throw new Error('native_proof_invalid_tcg_context');
+      if (binding.artifacts.find(item => item.name === ghostty).filesCount !== 35) {
+        throw new Error('native_proof_ghostty_files_count_mismatch');
+      }
+      await downloadArchive(binding, directory);
+      writeFileSync(join(directory, 'avx512'), canaryElf(true), { mode: 0o500, flag: 'wx' });
+      writeFileSync(join(directory, 'control'), canaryElf(false), { mode: 0o500, flag: 'wx' });
+      const output = execFileSync('bash', ['scripts/verify-preview-native-tcg.sh', directory, binding.ossSha], {
+        encoding: 'utf8', timeout: 9 * 60_000, maxBuffer: 1024 * 1024, stdio: ['ignore', 'pipe', 'inherit'],
+        env: { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', HOME: directory, LANG: 'C', LC_ALL: 'C' },
+      });
+      const guest = parseGuestResult(output);
+      const receipts = {
+        schema: 'rc2-hosted-tcg-v1', ...binding, runner, runnerName: process.env.RUNNER_NAME,
+        mode: 'emulated', accelerator: 'tcg', cpu: 'Haswell-noTSX', ...guest,
+        kernelPackage: readFileSync(join(directory, 'kernel-package'), 'utf8').trim(),
+        qemuVersion: readFileSync(join(directory, 'qemu-version'), 'utf8').split('\n')[0],
+        kernelSha256: hash('sha256', readFileSync(join(directory, 'vmlinuz'))),
+        initramfsSha256: hash('sha256', readFileSync(join(directory, 'guest.cpio.gz'))),
+        canarySha256: hash('sha256', readFileSync(join(directory, 'guest', 'avx512'))),
+      };
+      console.log('RC2 emulated TCG full gate and archive consumer passed after a real SIGILL canary');
+      writeFileSync(join(process.env.RUNNER_TEMP, receiptFile), JSON.stringify(receipts), { mode: 0o400, flag: 'wx' });
+      return;
+    }
     if (mode !== 'probe' || !runners.includes(runner) || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
       || process.version !== 'v22.22.0' || !process.env.RUNNER_NAME) {
       throw new Error('native_proof_invalid_probe_context');
@@ -256,7 +377,8 @@ async function main(mode) {
     const eligible = eligibility === 'eligible';
     if (eligible) {
       run('bash', [`${ghosttyDir}/scripts/check-release-prebuilts.sh`]);
-      await checkArchive(binding, directory);
+      const archive = await downloadArchive(binding, directory);
+      checkArchive(archive, binding.artifacts.find(item => item.name === ghostty), directory);
     }
     const receipt = {
       schema: 'rc2-hosted-native-v1', ...binding, runner, runnerName: process.env.RUNNER_NAME,
