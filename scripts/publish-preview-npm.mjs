@@ -958,17 +958,22 @@ export async function evaluatePreviewIdempotency(record, { fetchRecord = fetchRe
   const { name, version, integrity } = record;
   const existing = await fetchRecord(name, version);
   const nextTag = await fetchRecord(name, 'next');
+  if (nextTag?.version === version) {
+    const nextIntegrity = nextTag.dist?.integrity;
+    if (nextIntegrity !== integrity) {
+      throw new Error(`registry_bytes_differ: ${name}@next points to ${version} with integrity ${nextIntegrity || '<none>'}, expected ${integrity}`);
+    }
+  }
   if (existing !== null) {
     const remoteIntegrity = existing?.dist?.integrity;
     if (remoteIntegrity !== integrity) {
       throw new Error(`registry_bytes_differ: ${name}@${version} already exists on npm with integrity ${remoteIntegrity || '<none>'}, which differs from reviewed local tarball integrity ${integrity}`);
     }
-    if (nextTag && nextTag.version === version && nextTag?.dist?.integrity === integrity) {
-      return { action: 'skip' };
-    }
-    return { action: 'dist-tag' };
   }
-  return { action: 'publish' };
+  // These endpoints can replicate independently. Either can prove the version
+  // is present, and readback still requires both to agree before continuing.
+  if (nextTag?.version === version) return { action: 'skip' };
+  return { action: existing === null ? 'publish' : 'dist-tag' };
 }
 
 export async function publishOssPreviewRelease({
@@ -993,7 +998,8 @@ export async function publishOssPreviewRelease({
   ghApiJson = defaultGhApiJson,
   verifyEnvironment = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN),
   verifyGateRun = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN || process.env.GATE_RUN_ID || process.env.GATE_ATTESTATION_SIGNATURE),
-  pollAttempts = 18,
+  // 41 waits with 1/2/4/8s backoff and a 10s cap allow 385s for replication.
+  pollAttempts = 42,
   pollDelayMs = 10_000,
 }) {
   assertOidcAmbientCredentials(env);
@@ -1145,6 +1151,7 @@ export async function publishOssPreviewRelease({
           fetchRecord,
           pollAttempts,
           pollDelayMs,
+          pollBackoff: true,
         });
       }
 
@@ -1179,6 +1186,7 @@ export async function publishOssPreviewRelease({
         fetchRecord,
         pollAttempts,
         pollDelayMs,
+        pollBackoff: true,
       });
     }
 
