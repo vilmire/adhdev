@@ -27,7 +27,8 @@ describe('schedule commands', () => {
         for (const name of ['schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report']) {
             expect([...reg.get(name)!.sources!].sort()).toEqual(['p2p', 'standalone', 'ws']);
         }
-        expect([...reg.get('assistant_schedule')!.sources!].sort()).toEqual(['ipc', 'standalone']);
+        // `schedule` is a remote work-tier tool, so the remote assistant (external_agent) may call it too.
+        expect([...reg.get('assistant_schedule')!.sources!].sort()).toEqual(['external_agent', 'ipc', 'standalone']);
     });
 
     it('the assistant tool verb is rejected from owner transports, owner commands from ipc', async () => {
