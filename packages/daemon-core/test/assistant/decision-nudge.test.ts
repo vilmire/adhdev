@@ -172,12 +172,12 @@ describe('digest "needs you" section', () => {
     it('is appended to the digest text; no section → the digest is unchanged', () => {
         const enqueue = vi.fn();
         const mk = (section: string) => new AssistantDigestScheduler({
-            liveSessionId: () => 's', isReady: () => true, modalOpen: () => false, digestHour: () => new Date(0).getHours(), lastDigestAt: () => null,
-            followsProjects: () => true, relayBusy: () => false, enqueue, decisionSection: () => section, recordDigest: () => {},
+            liveSessionId: () => 's', isReady: () => true, modalOpen: () => false,
+            followsProjects: () => true, relayBusy: () => false, enqueue, decisionSection: () => section,
         });
-        expect(mk('Owner decisions waiting: 1 open').evaluate(0)).toMatchObject({ fired: true });
+        expect(mk('Owner decisions waiting: 1 open').fire(0)).toMatchObject({ fired: true });
         expect(enqueue.mock.calls[0][0].text).toBe(`${DIGEST_INPUT_TEXT}\n\nOwner decisions waiting: 1 open`);
-        mk('').evaluate(0);
+        mk('').fire(0);
         expect(enqueue.mock.calls[1][0].text).toBe(DIGEST_INPUT_TEXT);
     });
 });

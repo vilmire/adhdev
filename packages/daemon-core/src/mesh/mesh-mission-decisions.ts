@@ -45,7 +45,9 @@ export const DECISION_INTERPRETED_FROM_MAX = 500;
 
 export type DecisionActor =
     | { by: 'owner'; via: DecisionAnswerVia; /** Provenance when the answer was relayed (e.g. `push_relay`); recorded on the answer and the event. */ ingress?: string }
-    | { by: 'auto_recommended'; via: 'auto' };
+    | { by: 'auto_recommended'; via: 'auto' }
+    /** The owner's standing approval policy answered at creation (approval-policy/, design 2026-11-29). Undoable like any answer. */
+    | { by: 'standing_policy'; via: 'auto' };
 
 export interface DecisionAnswerRequest {
     meshId: string;
@@ -460,7 +462,7 @@ export function listRecentlyAnswered(meshId: string, sinceMs: number): RecentlyA
             answer: i.decision!.answer!,
             revision: i.decision!.answerRevision ?? 1,
             ...(i.decision!.delivery ? { deliveryState: i.decision!.delivery.state } : {}),
-            autoApplied: i.decision!.answer!.by === 'auto_recommended',
+            autoApplied: i.decision!.answer!.by === 'auto_recommended' || i.decision!.answer!.by === 'standing_policy',
             options: i.decision!.options.map(o => ({ id: o.id, label: o.label, ...(o.detail ? { detail: o.detail } : {}) })),
             ...(i.decision!.recommended ? { recommended: i.decision!.recommended } : {}),
             allowFreeText: i.decision!.allowFreeText,

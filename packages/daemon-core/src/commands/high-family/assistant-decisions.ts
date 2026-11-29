@@ -120,6 +120,7 @@ const decisionRequest = assistantVerb(ASSISTANT_VERB.decisionRequest, async (por
     const payload = {
         question: args.question, options: args.options, context: args.context, missionId: args.missionId,
         recommended: args.recommended, urgency: args.urgency, dueAt: args.dueAt, onDue: args.onDue, allowFreeText: args.allowFreeText,
+        approvalClass: args.approvalClass,
     };
     if (p.remote) {
         const clean = Object.fromEntries(Object.entries(payload).filter(([, v]) => v !== undefined));

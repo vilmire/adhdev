@@ -239,7 +239,7 @@ export function registerDecisionRequest(meshId: string, args: Record<string, unk
     }
     const options = Array.isArray(args.options) ? args.options : [];
     const item: Record<string, unknown> = { kind: 'decision', question, options };
-    for (const k of ['context', 'recommended', 'urgency', 'dueAt', 'onDue', 'allowFreeText'] as const) {
+    for (const k of ['context', 'recommended', 'urgency', 'dueAt', 'onDue', 'allowFreeText', 'approvalClass'] as const) {
         if (args[k] !== undefined) item[k] = args[k];
     }
     const { result } = upsertStructuredMission(meshId, missionId ? { id: missionId, itemsAdd: [item] } : { toCarryOver: true, itemsAdd: [item] }, { actor: 'daemon' });
@@ -252,6 +252,9 @@ export function registerDecisionRequest(meshId: string, args: Record<string, unk
         state: r.state,
         ...(r.deduped ? { deduped: true } : {}),
         ...(r.answer ? { answer: r.answer } : {}),
+        // The standing approval policy answered at creation: the caller proceeds in the same turn.
+        ...(r.autoAnswered ? { autoAnswered: true } : {}),
+        ...(r.standingPolicySkipped ? { standingPolicySkipped: r.standingPolicySkipped } : {}),
         ...(result.warnings.length ? { warnings: result.warnings } : {}),
     };
 }

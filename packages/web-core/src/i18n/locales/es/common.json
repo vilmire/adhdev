@@ -4460,6 +4460,193 @@
                 "needs_reapproval": "Algo cambió. Aprueba de nuevo para continuar."
             }
         },
+        "scheduledJobs": {
+            "sectionTitle": "Tareas programadas",
+            "sectionDescription": "Resúmenes, recordatorios y avisos recurrentes a las horas que elijas. Las horas siguen la zona horaria de tu dispositivo, salvo que elijas una fija.",
+            "noMachines": "Aún no hay ninguna máquina conectada.",
+            "chooseMachine": "Elige una máquina para gestionar sus tareas programadas.",
+            "machine": "Máquina",
+            "offline": "Esta máquina está sin conexión.",
+            "loading": "Cargando tareas programadas…",
+            "loadFailed": "No se pudieron cargar las tareas programadas. Puede que el daemon sea de una versión anterior.",
+            "retry": "Reintentar",
+            "tzNotReported": "Zona horaria: el reloj de esta máquina (abre el panel desde tu dispositivo y pasará a usar el tuyo).",
+            "tzLine": "Las horas de «seguir mi dispositivo» usan {{zone}}.",
+            "empty": "No hay tareas programadas. Añade una abajo o restaura las predeterminadas.",
+            "off": "Desactivada",
+            "nextRun": "Próxima ejecución: {{when}}",
+            "nextRunNone": "Sin ejecuciones próximas",
+            "byAssistant": "creada por tu asistente",
+            "enabledToggle": "Activar o desactivar {{name}}",
+            "edit": "Editar",
+            "delete": "Eliminar",
+            "add": "Añadir tarea…",
+            "restoreDefaults": "Restaurar tareas predeterminadas",
+            "restoredCount": "Tareas predeterminadas restauradas: {{count}}",
+            "saveFailed": "No se pudo guardar la tarea programada.",
+            "zoneDevice": "mi dispositivo ({{zone}})",
+            "quietShort": "silencio {{from}}–{{to}}",
+            "daysDaily": "Todos los días",
+            "daysWeekdays": "Días laborables",
+            "daysCustom": "Elegir días",
+            "weekday": {
+                "0": "dom",
+                "1": "lun",
+                "2": "mar",
+                "3": "mié",
+                "4": "jue",
+                "5": "vie",
+                "6": "sáb"
+            },
+            "template": {
+                "assistant_summary": {
+                    "name": "Resumen de proyectos",
+                    "description": "Pide a tu asistente un resumen breve de los proyectos que sigue."
+                },
+                "approval_digest": {
+                    "name": "Resumen de aprobaciones automáticas",
+                    "description": "Envía una notificación con cuántas aprobaciones se resolvieron solas. No se envía nada si no hubo ninguna."
+                },
+                "needs_you_digest": {
+                    "name": "Resumen de pendientes tuyos",
+                    "description": "Envía una notificación con cuántas decisiones y comprobaciones en vivo siguen esperándote."
+                },
+                "assistant_message": {
+                    "name": "Mensaje al asistente",
+                    "description": "Envía tu texto fijo al asistente a esa hora, por ejemplo una revisión semanal. El texto no sale de esta máquina."
+                },
+                "quota_digest": {
+                    "name": "Resumen de cuota",
+                    "description": "Envía una notificación con cuántas CLI tienen poca cuota o la han agotado (solo cifras)."
+                }
+            },
+            "problem": {
+                "name": "Ponle un nombre a la tarea.",
+                "times": "Usa de 1 a 6 horas válidas, separadas al menos 15 minutos.",
+                "message": "Escribe un mensaje de hasta 1.000 caracteres.",
+                "projects": "Indica al menos un proyecto.",
+                "weekdays": "Elige al menos un día.",
+                "timeZone": "Elige una zona horaria.",
+                "quiet": "Las horas de silencio necesitan dos horas distintas."
+            },
+            "editor": {
+                "editTitle": "Editar tarea",
+                "newTitle": "Nueva tarea",
+                "name": "Nombre",
+                "message": "Mensaje al asistente",
+                "messagePlaceholder": "p. ej. Revisa las actualizaciones de dependencias de mis proyectos",
+                "summaryScope": "Alcance",
+                "scopeFollowed": "Todos los proyectos que sigue el asistente",
+                "scopeSelected": "Solo estos proyectos",
+                "projectsPlaceholder": "Nombres de proyecto, separados por comas",
+                "times": "Horas",
+                "addTime": "Añadir hora",
+                "removeTime": "Quitar",
+                "days": "Días",
+                "timeZone": "Zona horaria",
+                "tzDevice": "Seguir mi dispositivo",
+                "tzFixed": "Zona horaria fija",
+                "quiet": "Horas de silencio",
+                "quietHint": "Una notificación que cae dentro de las horas de silencio espera a que terminen.",
+                "quietAssistantNote": "Las horas de silencio solo afectan a las notificaciones; esta tarea llega a tu asistente a su hora.",
+                "save": "Guardar",
+                "saving": "Guardando…",
+                "cancel": "Cancelar"
+            }
+        },
+        "approvalPolicy": {
+            "sectionTitle": "Política de aprobaciones",
+            "sectionDescription": "Decide una vez qué tipos de aprobación dejan de preguntarse. Las comprobaciones que te protegen (sin force push, sin datos personales en commits públicos, pruebas) siguen ejecutándose siempre.",
+            "machine": "Equipo",
+            "chooseMachine": "Elige un equipo para ver su política de aprobaciones.",
+            "noMachines": "Todavía no hay ningún equipo conectado.",
+            "offline": "Este equipo está sin conexión.",
+            "loading": "Cargando…",
+            "loadError": "No se pudo cargar la política de aprobaciones.",
+            "retry": "Reintentar",
+            "saveFailed": "No se pudo guardar la política de aprobaciones.",
+            "unconfigured": "Aún no hay política: se pregunta cada aprobación, como antes.",
+            "presetFast": "Rápido (recomendado)",
+            "presetFastHint": "Activa los tipos cotidianos de abajo; los arriesgados siguen desactivados.",
+            "presetCareful": "Cuidadoso",
+            "presetCarefulHint": "Lo desactiva todo: pregúntame siempre.",
+            "presetsHint": "Se aplica a los proyectos alojados en este equipo. «Rápido» solo activa los nueve primeros tipos.",
+            "neverEnable": "No se puede activar nunca.",
+            "alwaysAsk": "Siempre se pregunta.",
+            "offWarning": "Mientras esté desactivado, el trabajo espera tu aprobación cada vez.",
+            "group": {
+                "publish": "Publicar y subir",
+                "housekeeping": "Mantenimiento",
+                "risky": "Arriesgado (desactivado por defecto)",
+                "judgement": "Tu criterio"
+            },
+            "classes": {
+                "public_publish": {
+                    "label": "Publicar en repositorios públicos",
+                    "description": "Si pasan las comprobaciones (sin force, sin datos personales), los commits verificados van a la rama main pública sin esperarte."
+                },
+                "private_push": {
+                    "label": "Subir a repositorios privados",
+                    "description": "El trabajo verificado se sube de inmediato a tu main privado."
+                },
+                "submodule_publish": {
+                    "label": "Publicar commits de submódulos",
+                    "description": "Los commits a los que apunta un proyecto se publican en main del submódulo tras las mismas comprobaciones."
+                },
+                "worktree_lifecycle": {
+                    "label": "Crear y limpiar carpetas de trabajo",
+                    "description": "Los agentes crean carpetas de trabajo y las borran cuando la rama se fusiona o tiene copia."
+                },
+                "process_cleanup": {
+                    "label": "Detener procesos atascados en segundo plano",
+                    "description": "Se terminan los procesos huérfanos o colgados que inició ADHDev (primero de forma suave)."
+                },
+                "maintenance_restart": {
+                    "label": "Reiniciar en reposo",
+                    "description": "ADHDev puede reiniciar el daemon o el host de sesiones cuando no hay nada en ejecución."
+                },
+                "routing_adjust": {
+                    "label": "Ajustar la asignación de tareas",
+                    "description": "Los agentes pueden subir la dificultad de una tarea o añadir huecos de worker (nunca quitar ni reemplazar)."
+                },
+                "validation_runs": {
+                    "label": "Ejecutar pruebas y comprobaciones",
+                    "description": "Las suites de pruebas, los gates y las mediciones puntuales se ejecutan sin preguntar."
+                },
+                "unpushed_history_rewrite": {
+                    "label": "Ordenar historial sin publicar",
+                    "description": "Los commits que no existen en ningún otro sitio pueden reescribirse (los originales se guardan)."
+                },
+                "force_push": {
+                    "label": "Force push",
+                    "description": "Sobrescribir el historial de un remoto."
+                },
+                "published_history_rewrite": {
+                    "label": "Reescribir historial publicado",
+                    "description": "Cambiar commits que ya son públicos."
+                },
+                "prod_release": {
+                    "label": "Lanzamiento a producción",
+                    "description": "Etiquetar y desplegar en producción."
+                },
+                "delete_unmerged_work": {
+                    "label": "Borrar trabajo sin fusionar",
+                    "description": "Eliminar ramas o trabajo que nunca se fusionó."
+                },
+                "secrets_billing": {
+                    "label": "Secretos, facturación y cuentas",
+                    "description": "Claves, pagos y ajustes de cuenta."
+                },
+                "design_choice": {
+                    "label": "Decisiones de diseño",
+                    "description": "Preguntas de compromiso en las que eliges una dirección."
+                },
+                "other": {
+                    "label": "Todo lo demás",
+                    "description": "Cualquier cosa no listada arriba."
+                }
+            }
+        },
         "driverPermissions": {
             "sectionTitle": "Permisos de los controladores",
             "sectionDescription": "Elige lo que pueden hacer los controladores instalados en una máquina sin preguntar cada vez. Todo está desactivado por defecto.",

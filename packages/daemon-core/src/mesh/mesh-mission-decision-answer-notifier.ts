@@ -16,7 +16,7 @@ export interface DecisionAnsweredEvent {
     action: 'answered' | 'changed' | 'undone';
     revision: number;
     /** Who answered (absent on an undo). */
-    by?: 'owner' | 'auto_recommended';
+    by?: 'owner' | 'auto_recommended' | 'standing_policy';
     via?: 'dashboard' | 'assistant' | 'push' | 'cli' | 'auto';
     optionId?: string;
 }

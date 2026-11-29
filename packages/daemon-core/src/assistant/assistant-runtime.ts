@@ -83,6 +83,8 @@ export interface AssistantRuntime {
     readonly review: AssistantReviewScheduler;
     /** Remote-hosted project result path (polls hosts of open remote threads). */
     readonly remotePoller: AssistantRemoteRelayPoller;
+    /** Delivery of the `assistant_summary` / `assistant_message` scheduled-job templates (called by the schedule loop). */
+    readonly digest: AssistantDigestScheduler;
     isActive(): boolean;
     activate(reason: AssistantActivationReason): void;
     /** MCP-only pull: activates, then claims queued relays/signals. */
@@ -405,15 +407,12 @@ export function wireAssistantRuntime(
         liveSessionId,
         isReady: (sid) => instanceReady(instanceOf(components, sid)),
         modalOpen: (sid) => instanceModalOpen(instanceOf(components, sid)),
-        digestHour: () => registry.read()?.digestHour,
-        lastDigestAt: () => registry.read()?.lastDigestAt ?? null,
         followsProjects: () => store.openThreads().length > 0,
         relayBusy: () => relay.hasPendingInput(),
         enqueue: (input) => relay.enqueueInput(input),
         decisionSection: (now) => formatDecisionDigestSection(decisionWatch.snapshot(), now),
         // Only meshes whose missions live in THIS daemon's store yield entries (a member holds none).
         missionGitSection: () => formatMissionGitDigestSection(getAssistantServices().listMeshes().map(m => ({ project: m.name, digest: collectMissionGitDigest(m.id) }))),
-        recordDigest: (at) => registry.recordDigest(at),
     });
 
     // Meshes this daemon is a member of (no meshes.json record here): the
@@ -600,8 +599,7 @@ export function wireAssistantRuntime(
             void terminalDelivery?.tick().catch(e => LOG.warn('Assistant', `terminal watch delivery failed: ${(e as Error).message}`));
             const r = reviewScheduler.evaluate(now);
             if (r.fired) LOG.info('Assistant', `idle review turn queued (${r.messageId})`);
-            const d = digestScheduler.evaluate(now);
-            if (d.fired) LOG.info('Assistant', `daily digest queued (${d.messageId})`);
+            // The daily digest is a scheduled job now (schedules/): the schedule loop calls `runtime.digest.fire`.
             if (liveSessionId() && now - lastDecisionRefresh >= DECISION_REFRESH_EVERY_MS && !decisionRefreshing) {
                 lastDecisionRefresh = now;
                 decisionRefreshing = true;
@@ -764,6 +762,7 @@ export function wireAssistantRuntime(
         metrics,
         review: reviewScheduler,
         remotePoller,
+        digest: digestScheduler,
         isActive: () => active,
         activate,
         async pull(callerSessionId) {

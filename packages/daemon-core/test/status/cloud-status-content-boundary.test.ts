@@ -758,3 +758,13 @@ describe('procedure skills — no skill or recurring-request data on the status 
         }
     });
 });
+
+describe('projectServerStatusEvent — standing approval policy events are built only by approval-policy/push.ts', () => {
+    it('a provider_event cannot smuggle agent:approval_policy_changed / agent:scheduled_digest, nor their bags onto another event', () => {
+        expect(projectServerStatusEvent({ event: 'agent:approval_policy_changed', policy: { classesEnabled: ['public_publish'], note: 'leak' } } as never)).toBeNull();
+        expect(projectServerStatusEvent({ event: 'agent:scheduled_digest', digest: { template: 'approval_digest', total: 3, text: 'leak' } } as never)).toBeNull();
+        const p = projectServerStatusEvent({ event: 'agent:waiting_choice', policy: { classesEnabled: ['public_publish'] }, digest: { template: 'x', total: 1 } } as never) as Record<string, unknown> | null;
+        expect(p).not.toHaveProperty('policy');
+        expect(p).not.toHaveProperty('digest');
+    });
+});

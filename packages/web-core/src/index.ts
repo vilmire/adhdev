@@ -319,6 +319,11 @@ export { ProjectTransferSection } from './components/settings/ProjectTransferSec
 export type { ProjectTransferSectionProps, ProjectTransferMachine } from './components/settings/ProjectTransferSection'
 export { DriverGrantsPanel } from './components/settings/driverGrants'
 export { DriverPermissionsSection } from './components/settings/DriverPermissionsSection'
+export { ScheduledJobsSection } from './components/settings/ScheduledJobsSection'
+export type { ScheduledJobsSectionProps, ScheduledJobsMachine } from './components/settings/ScheduledJobsSection'
+export { ApprovalPolicySection } from './components/settings/ApprovalPolicySection'
+export type { ApprovalPolicySectionProps, ApprovalPolicyMachine } from './components/settings/ApprovalPolicySection'
+export { OwnerTimezoneReporter } from './components/settings/OwnerTimezoneReporter'
 export type { DriverPermissionsSectionProps, DriverPermissionsMachine, DriverGrantsDriverView, DriverGrantView } from './components/settings/DriverPermissionsSection'
 
 // ── Icons ──

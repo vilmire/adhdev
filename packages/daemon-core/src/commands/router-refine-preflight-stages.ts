@@ -23,6 +23,7 @@ import {
     runMeshRefineSubmoduleReachabilityGate,
 } from '../mesh/mesh-refine-gates.js';
 import type { RefineContext, RefineStageOutcome } from '../mesh/mesh-refine-gates.js';
+import { isClassEnabled } from '../approval-policy/policy-store.js';
 
     /**
      * patch_equivalence stage: preflight that the worktree branch's cumulative patch is
@@ -165,12 +166,15 @@ export async function refineSubmoduleReachabilityStage(self: DaemonCommandRouter
             const submoduleReachabilityStarted = Date.now();
             const autoPublishSubmoduleMainCommits = resolveRefineryAutoPublishSubmoduleMainCommits(mesh, node.workspace);
             const submoduleReachability = await runMeshRefineSubmoduleReachabilityGate(repoRoot, patchEquivalence.mergedTree || branchHead, {
-                allowAutoPublishSubmoduleMainCommits: autoPublishSubmoduleMainCommits.enabled,
+                // Standing policy: `submodule_publish` on also lets the Refinery publish the gitlink commit itself
+                // (the publish still runs every guard; see StandingPublishContext in mesh-refine-gitlink-utils).
+                allowAutoPublishSubmoduleMainCommits: autoPublishSubmoduleMainCommits.enabled || isClassEnabled(ctx.meshId, 'submodule_publish'),
                 autoPublishPolicySource: autoPublishSubmoduleMainCommits.source,
+                standingPolicy: { meshId: ctx.meshId },
                 worktreeRoot: node.workspace,
                 approvedPublishShas: ctx.args?.approvedPublishShas,
                 beforePublish: ctx.approvedRuntime?.checkPublication,
-                ...((!ctx.approvedRuntime || ctx.approvedRuntime.publishRoot) && !resolveMeshPolicy((mesh as any)?.policy).requireApprovalForPush ? { rootCommit: branchHead, rootBranch: baseBranch } : {}),
+                ...((!ctx.approvedRuntime || ctx.approvedRuntime.publishRoot) && (!resolveMeshPolicy((mesh as any)?.policy).requireApprovalForPush || isClassEnabled(ctx.meshId, 'private_push')) ? { rootCommit: branchHead, rootBranch: baseBranch } : {}),
             });
             recordMeshRefineStage(refineStages, 'submodule_reachability', submoduleReachability.status, submoduleReachabilityStarted, {
                 checked: submoduleReachability.checked,

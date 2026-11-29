@@ -4457,6 +4457,193 @@
                 "needs_reapproval": "Something changed. Approve again to continue."
             }
         },
+        "scheduledJobs": {
+            "sectionTitle": "Scheduled jobs",
+            "sectionDescription": "Recurring summaries, reminders and alerts at the times you choose. Times follow your device's time zone unless you pick a fixed one.",
+            "noMachines": "No machine is connected yet.",
+            "chooseMachine": "Choose a machine to manage its scheduled jobs.",
+            "machine": "Machine",
+            "offline": "This machine is offline.",
+            "loading": "Loading scheduled jobs…",
+            "loadFailed": "Could not load the scheduled jobs. The daemon may be an older version.",
+            "retry": "Try again",
+            "tzNotReported": "Time zone: this machine's own clock (open the dashboard from your device and it switches to yours).",
+            "tzLine": "\"Follow my device\" times use {{zone}}.",
+            "empty": "No scheduled jobs. Add one below or restore the defaults.",
+            "off": "Off",
+            "nextRun": "Next run: {{when}}",
+            "nextRunNone": "No upcoming run",
+            "byAssistant": "set up by your assistant",
+            "enabledToggle": "Switch {{name}} on or off",
+            "edit": "Edit",
+            "delete": "Delete",
+            "add": "Add a job…",
+            "restoreDefaults": "Restore default jobs",
+            "restoredCount": "Default jobs restored: {{count}}",
+            "saveFailed": "Could not save the scheduled job.",
+            "zoneDevice": "my device ({{zone}})",
+            "quietShort": "quiet {{from}}–{{to}}",
+            "daysDaily": "Every day",
+            "daysWeekdays": "Weekdays",
+            "daysCustom": "Choose days",
+            "weekday": {
+                "0": "Sun",
+                "1": "Mon",
+                "2": "Tue",
+                "3": "Wed",
+                "4": "Thu",
+                "5": "Fri",
+                "6": "Sat"
+            },
+            "template": {
+                "assistant_summary": {
+                    "name": "Project summary",
+                    "description": "Asks your assistant for a short summary of the projects it follows."
+                },
+                "approval_digest": {
+                    "name": "Auto-approval summary",
+                    "description": "Pushes how many approvals were handled automatically. Nothing is sent when there were none."
+                },
+                "needs_you_digest": {
+                    "name": "Needs-you summary",
+                    "description": "Pushes how many decisions and live checks still wait for you."
+                },
+                "assistant_message": {
+                    "name": "Message to the assistant",
+                    "description": "Sends your fixed text to the assistant at that time, for example a weekly check. The text stays on this machine."
+                },
+                "quota_digest": {
+                    "name": "Quota summary",
+                    "description": "Pushes how many CLIs are low or out of quota (counts only)."
+                }
+            },
+            "problem": {
+                "name": "Give the job a name.",
+                "times": "Use 1 to 6 valid times, at least 15 minutes apart.",
+                "message": "Write a message of up to 1,000 characters.",
+                "projects": "Name at least one project.",
+                "weekdays": "Choose at least one day.",
+                "timeZone": "Choose a time zone.",
+                "quiet": "The quiet hours need two different times."
+            },
+            "editor": {
+                "editTitle": "Edit job",
+                "newTitle": "New job",
+                "name": "Name",
+                "message": "Message to the assistant",
+                "messagePlaceholder": "e.g. Check dependency updates for my projects",
+                "summaryScope": "Cover",
+                "scopeFollowed": "All projects the assistant follows",
+                "scopeSelected": "Only these projects",
+                "projectsPlaceholder": "Project names, separated by commas",
+                "times": "Times",
+                "addTime": "Add a time",
+                "removeTime": "Remove",
+                "days": "Days",
+                "timeZone": "Time zone",
+                "tzDevice": "Follow my device",
+                "tzFixed": "Fixed time zone",
+                "quiet": "Quiet hours",
+                "quietHint": "A push that falls inside the quiet hours waits until they end.",
+                "quietAssistantNote": "Quiet hours apply to pushes only; this job goes to your assistant at its time.",
+                "save": "Save",
+                "saving": "Saving…",
+                "cancel": "Cancel"
+            }
+        },
+        "approvalPolicy": {
+            "sectionTitle": "Approval policy",
+            "sectionDescription": "Decide once which kinds of approval ADHDev should stop asking about. Checks that protect you (no force push, no personal info in public commits, tests) always still run.",
+            "machine": "Machine",
+            "chooseMachine": "Choose a machine to see its approval policy.",
+            "noMachines": "No machine is connected yet.",
+            "offline": "This machine is offline.",
+            "loading": "Loading…",
+            "loadError": "Could not load the approval policy.",
+            "retry": "Retry",
+            "saveFailed": "Could not save the approval policy.",
+            "unconfigured": "No policy set yet: every approval is asked, as before.",
+            "presetFast": "Fast (recommended)",
+            "presetFastHint": "Turn on the everyday kinds below; risky ones stay off.",
+            "presetCareful": "Careful",
+            "presetCarefulHint": "Turn everything off: ask me every time.",
+            "presetsHint": "Applies to the projects hosted on this machine. Fast turns on only the first nine kinds.",
+            "neverEnable": "Can never be turned on.",
+            "alwaysAsk": "Always asked.",
+            "offWarning": "While this is off, work waits for your approval every time.",
+            "group": {
+                "publish": "Publishing and pushing",
+                "housekeeping": "Housekeeping",
+                "risky": "Risky (off by default)",
+                "judgement": "Your judgement"
+            },
+            "classes": {
+                "public_publish": {
+                    "label": "Publish to public repositories",
+                    "description": "When checks pass (no force, no personal info), verified commits go to the public main branch without waiting for you."
+                },
+                "private_push": {
+                    "label": "Push to private repositories",
+                    "description": "Verified work is pushed to your private main branch right away."
+                },
+                "submodule_publish": {
+                    "label": "Publish submodule commits",
+                    "description": "Commits a project points at are published to the submodule's main branch after the same checks."
+                },
+                "worktree_lifecycle": {
+                    "label": "Create and clean up work folders",
+                    "description": "Agents create work folders and remove them once the branch is merged or backed up."
+                },
+                "process_cleanup": {
+                    "label": "Stop stuck background processes",
+                    "description": "Orphaned or hung processes started by ADHDev are ended (gentle stop first)."
+                },
+                "maintenance_restart": {
+                    "label": "Restart while idle",
+                    "description": "ADHDev may restart the daemon or session host while nothing is running."
+                },
+                "routing_adjust": {
+                    "label": "Adjust task routing",
+                    "description": "Agents may raise a task's difficulty or add worker slots (never remove or replace one)."
+                },
+                "validation_runs": {
+                    "label": "Run tests and checks",
+                    "description": "Test suites, gates and one-off measurements run without asking."
+                },
+                "unpushed_history_rewrite": {
+                    "label": "Tidy unpublished history",
+                    "description": "Commits that exist nowhere else can be rewritten (originals are backed up)."
+                },
+                "force_push": {
+                    "label": "Force push",
+                    "description": "Overwrite history on a remote."
+                },
+                "published_history_rewrite": {
+                    "label": "Rewrite published history",
+                    "description": "Change commits that are already public."
+                },
+                "prod_release": {
+                    "label": "Production release",
+                    "description": "Tag and deploy to production."
+                },
+                "delete_unmerged_work": {
+                    "label": "Delete unmerged work",
+                    "description": "Remove branches or work that was never merged."
+                },
+                "secrets_billing": {
+                    "label": "Secrets, billing and accounts",
+                    "description": "Keys, payments and account settings."
+                },
+                "design_choice": {
+                    "label": "Design choices",
+                    "description": "Trade-off questions where you pick a direction."
+                },
+                "other": {
+                    "label": "Everything else",
+                    "description": "Anything not listed above."
+                }
+            }
+        },
         "driverPermissions": {
             "sectionTitle": "Driver permissions",
             "sectionDescription": "Choose what drivers installed on a machine may do without asking each time. Everything is off by default.",

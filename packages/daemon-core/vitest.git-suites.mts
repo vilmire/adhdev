@@ -27,6 +27,7 @@
  * runtime.
  */
 export const GIT_HEAVY_SUITES: string[] = [
+  'test/approval-policy/standing-publish-l1.test.ts',
   'test/transfer/remote-project-scope.test.ts',
   'test/mesh/host-handoff/two-daemon-handoff.test.ts',
   'test/mesh/light-workspace.test.ts',

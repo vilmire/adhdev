@@ -41,6 +41,8 @@ export const ASSISTANT_TOOLS = [
     'decision_request',
     'session_control',
     'file_transfer',
+    'approval_policy',
+    'schedule',
 ] as const
 
 export type AssistantTool = typeof ASSISTANT_TOOLS[number]
@@ -86,6 +88,10 @@ export const ASSISTANT_VERB = {
     sessionControl: 'assistant_session_control',
     /** Request / status / cancel the assistant's own project file transfers (owner approves in the dashboard; file-transfer design section 6). */
     fileTransfer: 'assistant_file_transfer',
+    /** Standing approval policy get / set (design 2026-11-29-standing-approval-policy §3.2b): widening needs the owner-chat execution authorization. */
+    approvalPolicy: 'assistant_approval_policy',
+    /** List / upsert / delete / restore the owner's scheduled jobs (scheduled-jobs design 2026-11-29 S4). */
+    schedule: 'assistant_schedule',
     // assistant-side daemon verbs without a tool of the same name
     launch: 'launch_assistant',
     pendingRelays: 'assistant_pending_relays',
@@ -133,6 +139,8 @@ export const ASSISTANT_TOOL_VERBS: Readonly<Record<AssistantTool, AssistantVerb>
     decision_request: ASSISTANT_VERB.decisionRequest,
     session_control: ASSISTANT_VERB.sessionControl,
     file_transfer: ASSISTANT_VERB.fileTransfer,
+    approval_policy: ASSISTANT_VERB.approvalPolicy,
+    schedule: ASSISTANT_VERB.schedule,
 }
 
 /**
@@ -141,7 +149,7 @@ export const ASSISTANT_TOOL_VERBS: Readonly<Record<AssistantTool, AssistantVerb>
  * because they cause effects (a coordinator message or launch, a new
  * project), and MCP clients use readOnlyHint to skip confirmation.
  */
-export const ASSISTANT_WRITE_TOOLS: readonly AssistantTool[] = ['project_watch', 'assistant_action', 'memory', 'skill_manage', 'project_note', 'project_send', 'project_add', 'project_attach_remote', 'launch_defaults_set', 'decision_answer', 'decision_request', 'session_control', 'file_transfer']
+export const ASSISTANT_WRITE_TOOLS: readonly AssistantTool[] = ['project_watch', 'assistant_action', 'memory', 'skill_manage', 'project_note', 'project_send', 'project_add', 'project_attach_remote', 'launch_defaults_set', 'decision_answer', 'decision_request', 'session_control', 'file_transfer', 'approval_policy', 'schedule']
 
 /** Owner-only verbs: never reachable from the assistant's MCP server (no `ipc`). */
 export const ASSISTANT_OWNER_VERBS: readonly AssistantVerb[] = [

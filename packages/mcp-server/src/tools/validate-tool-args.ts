@@ -369,6 +369,7 @@ export const MESH_ACCEPTED_ARG_ALIASES: Readonly<Record<string, Readonly<Record<
             dueAt: 'due_at',
             onDue: 'on_due',
             allowFreeText: 'allow_free_text',
+            approvalClass: 'approval_class',
         },
     },
     mesh_mission_list: {

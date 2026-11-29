@@ -3,6 +3,7 @@ import { matchesProviderApprovalTarget, projectProviderApproval } from '../statu
 import { getAssistantRegistry } from './assistant-registry.js';
 import { getAssistantServices } from './assistant-services.js';
 import { isNegativeApprovalLabel } from '../providers/approval-utils.js';
+import { prepareOwnerPolicyChat } from './assistant-policy-ingress.js';
 
 interface Instance { getState?(): any; getActionState?(): any }
 function actionState(instance: Instance | null | undefined) {
@@ -100,6 +101,12 @@ export function prepareOwnerActionChat(components: ActionComponents, source: unk
     selection?: unknown, expectedModal?: unknown, expectedApprovalTarget?: unknown) {
     const state = assistantExecutionState(components);
     if (sessionId !== state.sessionId || !['p2p', 'ws', 'standalone'].includes(String(source))) return { success: true as const, text };
+    // Standing approval policy widening (design 2026-11-29 §3.2b): same owner-chat capability, its own consent kind.
+    if (selection === undefined && (text.startsWith('/approval-policy ') || /approval\s+preset/i.test(text))) {
+        const policyChat = prepareOwnerPolicyChat(components, source, sessionId, text);
+        if (!policyChat.success) return policyChat;
+        if (policyChat.text !== text) return policyChat;
+    }
     let raw: unknown = selection;
     if (selection === undefined && text.startsWith('/assistant-action ')) {
         try { raw = JSON.parse(text.slice('/assistant-action '.length)); } catch { return { success: false as const, code: 'invalid_assistant_action' }; }

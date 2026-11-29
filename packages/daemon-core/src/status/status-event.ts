@@ -30,6 +30,7 @@ import { TURN_WIRE_EVENT_NAMES, projectTurnWireEvent, type TurnWireEvent } from 
 import type { TurnBusEvent } from '../mesh/turn-ledger/types.js';
 import { createApprovalEscalationGate } from './approval-escalation.js';
 import { createDecisionPushEmitter } from './decision-push.js';
+import { createApprovalPolicyPushEmitter } from '../approval-policy/push.js';
 
 /** The two wire names `turn-ledger/bus-projection.ts` now solely produces from a
  *  committed turn (wiring-unification C1/C5). A `provider_event` still carrying
@@ -75,6 +76,8 @@ export function toDaemonStatusEventName(value: unknown): DaemonStatusEventPayloa
         case 'agent:stopped':
         case 'monitor:no_progress':
         case 'agent:decision_needed':
+        case 'agent:approval_policy_changed':
+        case 'agent:scheduled_digest':
             return value;
         default:
             return null;
@@ -290,6 +293,10 @@ export function projectServerStatusEvent(
     // `agent:decision_needed` is produced ONLY by projectDecisionPushEvent (decision-push.ts);
     // a provider_event may never smuggle one (or a `decision` bag) onto the wire.
     if (eventName === 'agent:decision_needed') {
+        return null;
+    }
+    // Same for the standing-approval-policy pushes: only approval-policy/push.ts builds them.
+    if (eventName === 'agent:approval_policy_changed' || eventName === 'agent:scheduled_digest') {
         return null;
     }
 
@@ -563,7 +570,12 @@ export function createStatusEventEmitter(bus: Pick<SessionLifecycleBus, 'on'>, d
     const unsubDecisionPush = deps.sendServer
         ? createDecisionPushEmitter({ sendServer: (payload) => { sendServer(payload); } })
         : () => {};
+    // Standing-approval-policy pushes (counts/class ids only; server leg only).
+    const unsubApprovalPolicyPush = deps.sendServer
+        ? createApprovalPolicyPushEmitter({ sendServer: (payload) => { sendServer(payload); } })
+        : () => {};
     return () => {
+        unsubApprovalPolicyPush();
         unsubDecisionPush();
         unsubProviderEvent();
         unsubTurn();

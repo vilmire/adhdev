@@ -371,6 +371,10 @@ export const TOOL_ANNOTATIONS: Record<string, ToolBehaviorAnnotations> = {
   file_transfer: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   project_host_handoff: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   session_control: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  // get reads; set rewrites the owner's standing approval policy (widening needs the owner-chat authorization).
+  // list reads; upsert/delete change the owner's schedules (delete removes a job, upsert merges into an existing one).
+  schedule: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  approval_policy: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
 };
 
 /**

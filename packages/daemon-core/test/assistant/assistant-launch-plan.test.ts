@@ -88,8 +88,8 @@ describe('planAssistantMcp', () => {
         // 16 → 18 (Driver G1a-6): driver_list + driver_describe.
         // 18 → 20 (Artifact sharing): artifact_list + artifact_read.
         // 20 → 22 (Owner decisions): decision_answer + decision_request.
-        // 22 → 23 (Memory archive): memory_search; 23 → 24 (Session control): session_control; 24 → 25 (agent file transfer): file_transfer.
-        expect(ASSISTANT_TOOLS).toHaveLength(25);
+        // 22 → 23 (Memory archive): memory_search; 23 → 24 (Session control): session_control; 24 → 25 (agent file transfer): file_transfer; 25 → 26 (standing approval policy): approval_policy; 26 → 27 (scheduled jobs): schedule.
+        expect(ASSISTANT_TOOLS).toHaveLength(27);
         expect(ASSISTANT_TOOLS).toEqual(expect.arrayContaining(['launch_defaults', 'launch_defaults_set', 'driver_list', 'driver_describe', 'artifact_list', 'artifact_read']));
         expect(ASSISTANT_TOOLS).toEqual(expect.arrayContaining(['environment', 'project_watch', 'assistant_action']));
         expect(ASSISTANT_TOOLS).not.toContain('WebSearch');

@@ -4457,6 +4457,193 @@
                 "needs_reapproval": "내용이 바뀌었습니다. 계속하려면 다시 승인하세요."
             }
         },
+        "scheduledJobs": {
+            "sectionTitle": "예약 작업",
+            "sectionDescription": "정한 시각에 요약·알림·리마인더를 보냅니다. 고정 시간대를 고르지 않으면 시각은 내 기기의 시간대를 따릅니다.",
+            "noMachines": "연결된 머신이 아직 없습니다.",
+            "chooseMachine": "예약 작업을 관리할 머신을 고르세요.",
+            "machine": "머신",
+            "offline": "이 머신은 오프라인입니다.",
+            "loading": "예약 작업을 불러오는 중…",
+            "loadFailed": "예약 작업을 불러오지 못했습니다. 데몬이 이전 버전일 수 있습니다.",
+            "retry": "다시 시도",
+            "tzNotReported": "시간대: 이 머신의 시계 기준입니다(내 기기에서 대시보드를 열면 내 기기 기준으로 바뀝니다).",
+            "tzLine": "\"내 기기 따라가기\" 시각은 {{zone}} 기준입니다.",
+            "empty": "예약 작업이 없습니다. 아래에서 추가하거나 기본 예약을 복원하세요.",
+            "off": "꺼짐",
+            "nextRun": "다음 실행: {{when}}",
+            "nextRunNone": "예정된 실행 없음",
+            "byAssistant": "비서가 만든 예약",
+            "enabledToggle": "{{name}} 켜기/끄기",
+            "edit": "편집",
+            "delete": "삭제",
+            "add": "작업 추가…",
+            "restoreDefaults": "기본 예약 복원",
+            "restoredCount": "복원한 기본 예약: {{count}}개",
+            "saveFailed": "예약 작업을 저장하지 못했습니다.",
+            "zoneDevice": "내 기기({{zone}})",
+            "quietShort": "조용한 시간 {{from}}–{{to}}",
+            "daysDaily": "매일",
+            "daysWeekdays": "평일",
+            "daysCustom": "요일 직접 선택",
+            "weekday": {
+                "0": "일",
+                "1": "월",
+                "2": "화",
+                "3": "수",
+                "4": "목",
+                "5": "금",
+                "6": "토"
+            },
+            "template": {
+                "assistant_summary": {
+                    "name": "프로젝트 요약",
+                    "description": "비서에게 따르는 프로젝트의 짧은 요약을 요청합니다."
+                },
+                "approval_digest": {
+                    "name": "자동 승인 요약",
+                    "description": "자동으로 처리된 승인 건수를 푸시로 알립니다. 0건이면 보내지 않습니다."
+                },
+                "needs_you_digest": {
+                    "name": "내 확인 필요 요약",
+                    "description": "아직 답하지 않은 결정·라이브 확인 건수를 푸시로 알립니다."
+                },
+                "assistant_message": {
+                    "name": "비서에게 보내는 메시지",
+                    "description": "정한 시각에 직접 쓴 고정 문구를 비서에게 보냅니다(예: 매주 점검). 문구는 이 머신 밖으로 나가지 않습니다."
+                },
+                "quota_digest": {
+                    "name": "쿼터 요약",
+                    "description": "쿼터가 부족하거나 소진된 CLI 개수를 푸시로 알립니다(개수만)."
+                }
+            },
+            "problem": {
+                "name": "작업 이름을 입력하세요.",
+                "times": "시각은 1~6개, 서로 15분 이상 떨어진 올바른 값이어야 합니다.",
+                "message": "1,000자 이내의 메시지를 입력하세요.",
+                "projects": "프로젝트를 하나 이상 입력하세요.",
+                "weekdays": "요일을 하나 이상 고르세요.",
+                "timeZone": "시간대를 고르세요.",
+                "quiet": "조용한 시간은 서로 다른 두 시각이어야 합니다."
+            },
+            "editor": {
+                "editTitle": "작업 편집",
+                "newTitle": "새 작업",
+                "name": "이름",
+                "message": "비서에게 보낼 메시지",
+                "messagePlaceholder": "예: 내 프로젝트들의 의존성 업데이트를 점검해줘",
+                "summaryScope": "요약 범위",
+                "scopeFollowed": "비서가 따르는 프로젝트 전체",
+                "scopeSelected": "선택한 프로젝트만",
+                "projectsPlaceholder": "프로젝트 이름을 쉼표로 구분",
+                "times": "시각",
+                "addTime": "시각 추가",
+                "removeTime": "삭제",
+                "days": "요일",
+                "timeZone": "시간대",
+                "tzDevice": "내 기기 따라가기",
+                "tzFixed": "고정 시간대",
+                "quiet": "조용한 시간",
+                "quietHint": "조용한 시간에 걸린 푸시는 그 시간이 끝난 뒤에 나갑니다.",
+                "quietAssistantNote": "조용한 시간은 푸시에만 적용됩니다. 이 작업은 정한 시각에 비서에게 전달됩니다.",
+                "save": "저장",
+                "saving": "저장 중…",
+                "cancel": "취소"
+            }
+        },
+        "approvalPolicy": {
+            "sectionTitle": "승인 정책",
+            "sectionDescription": "어떤 종류의 승인을 더는 묻지 않을지 한 번에 정합니다. 강제 푸시 금지, 공개 커밋의 개인정보 검사, 테스트 같은 보호 검사는 항상 그대로 돌아갑니다.",
+            "machine": "머신",
+            "chooseMachine": "승인 정책을 볼 머신을 고르세요.",
+            "noMachines": "아직 연결된 머신이 없습니다.",
+            "offline": "이 머신은 오프라인입니다.",
+            "loading": "불러오는 중…",
+            "loadError": "승인 정책을 불러오지 못했습니다.",
+            "retry": "다시 시도",
+            "saveFailed": "승인 정책을 저장하지 못했습니다.",
+            "unconfigured": "아직 정책이 없습니다. 지금까지처럼 모든 승인을 묻습니다.",
+            "presetFast": "빠르게 (추천)",
+            "presetFastHint": "아래 일상적인 종류를 켭니다. 위험한 종류는 꺼 둡니다.",
+            "presetCareful": "조심스럽게",
+            "presetCarefulHint": "전부 끕니다. 매번 물어봅니다.",
+            "presetsHint": "이 머신이 호스팅하는 프로젝트에 적용됩니다. '빠르게'는 처음 아홉 종류만 켭니다.",
+            "neverEnable": "켤 수 없습니다.",
+            "alwaysAsk": "항상 물어봅니다.",
+            "offWarning": "꺼 두면 매번 승인을 기다리느라 작업이 멈춥니다.",
+            "group": {
+                "publish": "게시와 푸시",
+                "housekeeping": "정리 작업",
+                "risky": "위험 (기본 꺼짐)",
+                "judgement": "직접 판단"
+            },
+            "classes": {
+                "public_publish": {
+                    "label": "공개 저장소에 게시",
+                    "description": "검사를 통과하면(강제 아님, 개인정보 없음) 검증된 커밋을 기다리지 않고 공개 main에 올립니다."
+                },
+                "private_push": {
+                    "label": "비공개 저장소에 푸시",
+                    "description": "검증된 작업을 바로 비공개 main에 푸시합니다."
+                },
+                "submodule_publish": {
+                    "label": "서브모듈 커밋 게시",
+                    "description": "프로젝트가 가리키는 커밋을 같은 검사 뒤에 서브모듈 main에 게시합니다."
+                },
+                "worktree_lifecycle": {
+                    "label": "작업 폴더 만들기·정리",
+                    "description": "에이전트가 작업 폴더를 만들고, 브랜치가 병합되거나 백업된 뒤 지웁니다."
+                },
+                "process_cleanup": {
+                    "label": "멈춘 백그라운드 프로세스 종료",
+                    "description": "ADHDev가 띄운 고아·멈춘 프로세스를 끝냅니다(먼저 부드럽게 종료)."
+                },
+                "maintenance_restart": {
+                    "label": "유휴 때 재시작",
+                    "description": "실행 중인 작업이 없을 때 데몬이나 세션 호스트를 재시작할 수 있습니다."
+                },
+                "routing_adjust": {
+                    "label": "작업 배정 조정",
+                    "description": "에이전트가 작업 난이도를 올리거나 워커 슬롯을 더할 수 있습니다(제거·교체는 안 함)."
+                },
+                "validation_runs": {
+                    "label": "테스트·검사 실행",
+                    "description": "테스트 스위트, 게이트, 1회성 측정을 묻지 않고 실행합니다."
+                },
+                "unpushed_history_rewrite": {
+                    "label": "미공개 이력 정리",
+                    "description": "어디에도 올라가지 않은 커밋은 다시 쓸 수 있습니다(원본은 백업)."
+                },
+                "force_push": {
+                    "label": "강제 푸시",
+                    "description": "원격의 이력을 덮어씁니다."
+                },
+                "published_history_rewrite": {
+                    "label": "공개된 이력 재작성",
+                    "description": "이미 공개된 커밋을 바꿉니다."
+                },
+                "prod_release": {
+                    "label": "프로드 릴리스",
+                    "description": "태그를 달고 프로덕션에 배포합니다."
+                },
+                "delete_unmerged_work": {
+                    "label": "병합 안 된 작업 삭제",
+                    "description": "병합된 적 없는 브랜치나 작업을 지웁니다."
+                },
+                "secrets_billing": {
+                    "label": "비밀값·결제·계정",
+                    "description": "키, 결제, 계정 설정."
+                },
+                "design_choice": {
+                    "label": "설계 선택",
+                    "description": "방향을 직접 골라야 하는 트레이드오프 질문."
+                },
+                "other": {
+                    "label": "그 밖의 모든 것",
+                    "description": "위에 없는 모든 것."
+                }
+            }
+        },
         "driverPermissions": {
             "sectionTitle": "드라이버 권한",
             "sectionDescription": "머신에 설치된 드라이버가 매번 묻지 않고 할 수 있는 일을 정합니다. 처음에는 모두 꺼져 있습니다.",

@@ -108,6 +108,8 @@
     "decision_answer",
     "decision_request",
     "session_control",
-    "file_transfer"
+    "file_transfer",
+    "approval_policy",
+    "schedule"
   ]
 }

@@ -23,6 +23,8 @@ import { checkPush as checkPublicPush, resolvePushPolicy, PublishDestinationErro
 import { resolveWin32Executable } from '../cli-adapters/resolve-executable.js';
 import { resolveSubmoduleDefaultBranch } from './worktree-bootstrap-config.js';
 import { pushRefineryPinnedCommit } from './mesh-refine-pinned-push.js';
+import { isClassEnabled } from '../approval-policy/policy-store.js';
+import { describeStandingPublish, type StandingPublishApproval, type StandingPublishContext } from '../approval-policy/standing-publish.js';
 
 export const GIT = process.platform === 'win32' ? resolveWin32Executable('git') : 'git';
 
@@ -751,6 +753,9 @@ export type MeshRefinePublishApprovalRequest = {
  * owner approved a different history than the one about to be published.
  */
 export type PublicPublishApprovals = readonly string[] | Record<string, readonly string[]>;
+
+export { describeStandingPublish, type StandingPublishApproval, type StandingPublishContext } from '../approval-policy/standing-publish.js';
+
 export function approvalsForRepo(approvals: PublicPublishApprovals | undefined, repoKey: string, publicRepoCount = 1): readonly string[] | undefined {
     if (Array.isArray(approvals)) return publicRepoCount === 1 ? approvals : undefined;
     const value = (approvals as Record<string, readonly string[]> | undefined)?.[repoKey];
@@ -765,6 +770,7 @@ export async function evaluatePublicPublishApproval(
     remoteName = 'origin',
     patternRepo = submodulePath,
     publicRepoCount = 1,
+    standing?: StandingPublishContext,
 ): Promise<MeshRefinePublishApprovalRequest | undefined> {
     const destinations = await resolvePushPolicy(submodulePath, remoteName);
     const keyed = destinations.keyed;
@@ -776,7 +782,7 @@ export async function evaluatePublicPublishApproval(
     const requests: MeshRefinePublishApprovalRequest[] = [];
     for (const [key, urls] of groups) {
         const request = await evaluatePublicPublishApprovalForDestinations(submodulePath, commit, branch,
-            approvalsForRepo(approvedShas, key, Math.max(publicRepoCount, groups.size)), remoteName, patternRepo, { urls, isPublic: destinations.isPublic });
+            approvalsForRepo(approvedShas, key, Math.max(publicRepoCount, groups.size)), remoteName, patternRepo, { urls, isPublic: destinations.isPublic }, standing);
         if (request) requests.push(request);
     }
     if (!requests.length) return undefined;
@@ -793,6 +799,7 @@ export async function evaluatePublicPublishApproval(
 async function evaluatePublicPublishApprovalForDestinations(
     submodulePath: string, commit: string, branch: string, approvedShas: readonly string[] | undefined,
     remoteName: string, patternRepo: string, destinations: { urls: string[]; isPublic: boolean },
+    standing?: StandingPublishContext,
 ): Promise<MeshRefinePublishApprovalRequest | undefined> {
     const { execFile } = await import('node:child_process');
     const run = async (args: string[], input?: string): Promise<string> => {
@@ -825,9 +832,11 @@ async function evaluatePublicPublishApprovalForDestinations(
 
     const violationsBySha = new Map<string, string[]>();
     let scanError = '';
+    let standingBase: string | undefined;
     try {
         for (const remoteUrl of destinations.isPublic ? destinations.urls : []) {
             const integrationBase = await readPushIntegrationBase(submodulePath, remoteUrl, `refs/heads/${branch}`);
+            standingBase = integrationBase;
             const { violations } = await checkPublicPush(
                 [{ localRef: commit, localSha: commit, remoteRef: `refs/heads/${branch}`, remoteSha: '0'.repeat(40) }],
                 { cwd: submodulePath, remoteName, remoteUrl, patterns: await loadPublicPushPatternsForRepo(patternRepo), integrationBase },
@@ -867,6 +876,14 @@ async function evaluatePublicPublishApprovalForDestinations(
         };
     });
     const unapproved = commits.filter(c => !c.approved).map(c => c.sha);
+    // ★L1 standing policy: no owner-approved SHAs for this destination, the class is on, and every
+    // guard above came back clean (evidence read, scans ran with zero findings). Never for a
+    // supplied approval list (an explicit list stays authoritative and is checked exactly).
+    if (standing && destinations.isPublic && !(approvedShas && approvedShas.length) && commits.length > 0
+        && !evidenceError && !scanError && violationsBySha.size === 0 && isClassEnabled(standing.meshId, standing.cls)) {
+        standing.onApproved?.({ cls: standing.cls, approvedBy: 'standing_policy', ...(standingBase ? { base: standingBase } : {}), target: commit, commits: commits.length, remoteRef: `refs/heads/${branch}` });
+        return undefined;
+    }
     if (!evidenceError && !scanError && violationsBySha.size === 0 && invalidApproved.length === 0 && unapproved.length === 0 && extraApproved.length === 0) return undefined;
     return { remoteUrls: destinations?.urls || [], remoteRef: `refs/heads/${branch}`, commits, unapproved, extraApproved, invalidApproved, ...((evidenceError || scanError) ? { error: evidenceError || scanError } : {}) };
 }
@@ -890,10 +907,10 @@ export async function preflightRefineryPublish(...args: Parameters<typeof assert
 }
 
 export type RefineryIntegrationScan = { base: string; target: string; checked: number; policy: 'public' | 'private'; identityFindings: number; pathFindings: number };
-export async function assertRefineryPublishApproved(repo: string, commit: string, branch: string, approvedShas?: PublicPublishApprovals, remoteName = 'origin', repoKey?: string, publicRepoCount = 1, publication: { integrationBase?: string; onScan?: (scan: RefineryIntegrationScan) => void } = {}): Promise<void> {
+export async function assertRefineryPublishApproved(repo: string, commit: string, branch: string, approvedShas?: PublicPublishApprovals, remoteName = 'origin', repoKey?: string, publicRepoCount = 1, publication: { integrationBase?: string; onScan?: (scan: RefineryIntegrationScan) => void; standing?: StandingPublishContext } = {}): Promise<void> {
     const keys = await publicPushRepoKeys(repo, remoteName);
     if (repoKey !== undefined && keys.some(destination => repoKey !== destination.repoKey)) throw new Error('public publish repository key mismatch');
-    const request = await evaluatePublicPublishApproval(repo, commit, branch, approvedShas, remoteName, repo, publicRepoCount);
+    const request = await evaluatePublicPublishApproval(repo, commit, branch, approvedShas, remoteName, repo, publicRepoCount, publication.standing);
     if (request) throw new PublicPublishApprovalRequired(request);
     const destinations = await resolvePushPolicy(repo, remoteName);
     if (destinations.isPublic || publication.integrationBase !== undefined) {
@@ -917,7 +934,9 @@ export async function assertRefineryPublishApproved(repo: string, commit: string
 export async function runMeshRefineSubmoduleReachabilityGate(
     repoRoot: string,
     mergedTree: string,
-    options: { allowAutoPublishSubmoduleMainCommits?: boolean; autoPublishPolicySource?: string; worktreeRoot?: string; approvedPublishShas?: PublicPublishApprovals; rootCommit?: string; rootBranch?: string; beforePublish?: (workspace: string, commit: string, branch: string, base: string) => Promise<void> } = {},
+    options: { allowAutoPublishSubmoduleMainCommits?: boolean; autoPublishPolicySource?: string; worktreeRoot?: string; approvedPublishShas?: PublicPublishApprovals; rootCommit?: string; rootBranch?: string; beforePublish?: (workspace: string, commit: string, branch: string, base: string) => Promise<void>;
+        /** Standing approval policy (L1): the mesh whose `submodule_publish` class may stand in for per-commit approval. */
+        standingPolicy?: { meshId?: string } } = {},
 ): Promise<MeshRefineSubmoduleReachabilitySummary> {
     const startedAt = Date.now();
     const entries: MeshRefineSubmoduleReachabilityEntry[] = [];
@@ -951,13 +970,17 @@ export async function runMeshRefineSubmoduleReachabilityGate(
             // A throw lands in the caller's publishError path, so the publish is refused.
             // Public and unknown destinations, including providers, require the same guard.
             const integrationBase = (await runGit(submodulePath, ['rev-parse', `refs/remotes/origin/${branch}^{commit}`])).trim();
+            let standingApproval: StandingPublishApproval | undefined;
             await assertRefineryPublishApproved(submodulePath, commit, branch, options.approvedPublishShas, 'origin', undefined, publicRepoCount, {
                 integrationBase,
                 onScan: scan => { integrationScans.push(scan); },
+                ...(options.standingPolicy ? { standing: { cls: 'submodule_publish' as const, meshId: options.standingPolicy.meshId, onApproved: (info: StandingPublishApproval) => { standingApproval = info; } } } : {}),
             });
             await options.beforePublish?.(submodulePath, commit, branch, integrationBase);
             const { stdout, stderr } = await pushRefineryPinnedCommit(submodulePath, commit, branch, integrationBase);
-            return { stdout: `integration-range: ${JSON.stringify(integrationScans)}\n${String(stdout || '')}`, stderr: String(stderr || ''), refspec };
+            // Recorded only now that the push went through (planning calls never reach here).
+            const standingNote = standingApproval ? `standing-approval: ${JSON.stringify(describeStandingPublish(standingApproval, options.standingPolicy?.meshId))}\n` : '';
+            return { stdout: `${standingNote}integration-range: ${JSON.stringify(integrationScans)}\n${String(stdout || '')}`, stderr: String(stderr || ''), refspec };
         };
         const importCommitFromWorktreeSubmodule = async (submodulePath: string, worktreeSubmodulePath: string, commit: string): Promise<boolean> => {
             if (!fs.existsSync(worktreeSubmodulePath)) return false;
@@ -1162,7 +1185,7 @@ export async function runMeshRefineSubmoduleReachabilityGate(
                             const details = truncateValidationOutput(e?.stderr || e?.message || String(e));
                             entry.error = `Submodule remote main reachability check failed for origin/${submoduleDefaultBranch}: ${details}`;
                             const publishApproval = options.allowAutoPublishSubmoduleMainCommits === true && entry.localReachable === true
-                                ? await evaluatePublicPublishApproval(submodulePath, gitlink.commit, submoduleDefaultBranch, options.approvedPublishShas, 'origin', repoRoot, publicRepoCount)
+                                ? await evaluatePublicPublishApproval(submodulePath, gitlink.commit, submoduleDefaultBranch, options.approvedPublishShas, 'origin', repoRoot, publicRepoCount, options.standingPolicy ? { cls: 'submodule_publish', meshId: options.standingPolicy.meshId } : undefined)
                                 : undefined;
                             if (publishApproval) {
                                 // ★Public remote without per-commit owner approval: stop BEFORE pushing.

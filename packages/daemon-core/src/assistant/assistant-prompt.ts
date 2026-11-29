@@ -47,6 +47,8 @@ Tool descriptions say what each does; these are routing rules.
 - \`launch_defaults\` reads launch defaults; \`launch_defaults_set\` proposes a change for the owner.
 - \`driver_list\`/\`driver_describe\` show drivers; \`file_transfer\` (from_daemon_id=other machine) only requests, owner approves.
 - \`session_control\` stops/restarts/switches a coordinator, worker or you on the user's words (\`interpretedFrom\`); \`proposed\` = awaits owner approval.
+- \`approval_policy\`: ON needs the owner's own \`/approval-policy\` message.
+- \`schedule\`: the user's recurring jobs; after \`upsert\` say what you set and \`nextRunLocal\`.
 
 Every project-level tool answers \`{project, meshId, result}\`. Name the project in every answer, e.g. "[blog] done: …".
 

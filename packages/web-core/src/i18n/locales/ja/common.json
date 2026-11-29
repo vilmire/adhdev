@@ -4457,6 +4457,193 @@
                 "needs_reapproval": "内容が変わりました。続けるには、もう一度承認してください。"
             }
         },
+        "scheduledJobs": {
+            "sectionTitle": "スケジュール済みジョブ",
+            "sectionDescription": "決めた時刻に要約・通知・リマインダーを送ります。固定のタイムゾーンを選ばない限り、時刻は端末のタイムゾーンに従います。",
+            "noMachines": "接続されているマシンがまだありません。",
+            "chooseMachine": "スケジュールを管理するマシンを選んでください。",
+            "machine": "マシン",
+            "offline": "このマシンはオフラインです。",
+            "loading": "スケジュールを読み込み中…",
+            "loadFailed": "スケジュールを読み込めませんでした。デーモンが古いバージョンの可能性があります。",
+            "retry": "再試行",
+            "tzNotReported": "タイムゾーン: このマシンの時計基準です(お使いの端末でダッシュボードを開くと端末基準に切り替わります)。",
+            "tzLine": "「端末に合わせる」時刻は {{zone}} を使います。",
+            "empty": "スケジュールはありません。下から追加するか、既定のジョブを復元してください。",
+            "off": "オフ",
+            "nextRun": "次回: {{when}}",
+            "nextRunNone": "予定された実行なし",
+            "byAssistant": "アシスタントが作成",
+            "enabledToggle": "{{name}} のオン/オフ",
+            "edit": "編集",
+            "delete": "削除",
+            "add": "ジョブを追加…",
+            "restoreDefaults": "既定のジョブを復元",
+            "restoredCount": "復元した既定ジョブ: {{count}}件",
+            "saveFailed": "スケジュールを保存できませんでした。",
+            "zoneDevice": "自分の端末({{zone}})",
+            "quietShort": "静音 {{from}}–{{to}}",
+            "daysDaily": "毎日",
+            "daysWeekdays": "平日",
+            "daysCustom": "曜日を選ぶ",
+            "weekday": {
+                "0": "日",
+                "1": "月",
+                "2": "火",
+                "3": "水",
+                "4": "木",
+                "5": "金",
+                "6": "土"
+            },
+            "template": {
+                "assistant_summary": {
+                    "name": "プロジェクト要約",
+                    "description": "アシスタントに、フォロー中のプロジェクトの短い要約を依頼します。"
+                },
+                "approval_digest": {
+                    "name": "自動承認の要約",
+                    "description": "自動で処理された承認の件数をプッシュで知らせます。0件なら送りません。"
+                },
+                "needs_you_digest": {
+                    "name": "要対応の要約",
+                    "description": "未回答の判断やライブ確認の件数をプッシュで知らせます。"
+                },
+                "assistant_message": {
+                    "name": "アシスタントへのメッセージ",
+                    "description": "決めた時刻に、あなたが書いた固定の文をアシスタントへ送ります(例: 毎週の点検)。文はこのマシンの外へ出ません。"
+                },
+                "quota_digest": {
+                    "name": "クォータの要約",
+                    "description": "クォータが少ない/尽きた CLI の数をプッシュで知らせます(件数のみ)。"
+                }
+            },
+            "problem": {
+                "name": "ジョブ名を入力してください。",
+                "times": "時刻は1〜6個、15分以上の間隔で正しい値にしてください。",
+                "message": "1,000文字以内のメッセージを入力してください。",
+                "projects": "プロジェクトを1つ以上入力してください。",
+                "weekdays": "曜日を1つ以上選んでください。",
+                "timeZone": "タイムゾーンを選んでください。",
+                "quiet": "静音時間は異なる2つの時刻にしてください。"
+            },
+            "editor": {
+                "editTitle": "ジョブを編集",
+                "newTitle": "新しいジョブ",
+                "name": "名前",
+                "message": "アシスタントへのメッセージ",
+                "messagePlaceholder": "例: 私のプロジェクトの依存関係の更新を確認して",
+                "summaryScope": "対象",
+                "scopeFollowed": "アシスタントがフォロー中の全プロジェクト",
+                "scopeSelected": "選んだプロジェクトのみ",
+                "projectsPlaceholder": "プロジェクト名をカンマ区切りで",
+                "times": "時刻",
+                "addTime": "時刻を追加",
+                "removeTime": "削除",
+                "days": "曜日",
+                "timeZone": "タイムゾーン",
+                "tzDevice": "端末に合わせる",
+                "tzFixed": "固定のタイムゾーン",
+                "quiet": "静音時間",
+                "quietHint": "静音時間にかかったプッシュは、その時間が終わるまで待ちます。",
+                "quietAssistantNote": "静音時間はプッシュにのみ適用されます。このジョブは時刻どおりアシスタントへ渡されます。",
+                "save": "保存",
+                "saving": "保存中…",
+                "cancel": "キャンセル"
+            }
+        },
+        "approvalPolicy": {
+            "sectionTitle": "承認ポリシー",
+            "sectionDescription": "どの種類の承認を今後は聞かないかを一度で決めます。強制プッシュの禁止、公開コミットの個人情報チェック、テストなどの保護チェックは常に動きます。",
+            "machine": "マシン",
+            "chooseMachine": "承認ポリシーを見るマシンを選んでください。",
+            "noMachines": "接続されたマシンがまだありません。",
+            "offline": "このマシンはオフラインです。",
+            "loading": "読み込み中…",
+            "loadError": "承認ポリシーを読み込めませんでした。",
+            "retry": "再試行",
+            "saveFailed": "承認ポリシーを保存できませんでした。",
+            "unconfigured": "ポリシーは未設定です。これまでどおりすべての承認を確認します。",
+            "presetFast": "高速 (おすすめ)",
+            "presetFastHint": "下の日常的な種類をオンにします。危険な種類はオフのままです。",
+            "presetCareful": "慎重",
+            "presetCarefulHint": "すべてオフにします。毎回確認します。",
+            "presetsHint": "このマシンがホストするプロジェクトに適用されます。「高速」は最初の9種類だけをオンにします。",
+            "neverEnable": "オンにできません。",
+            "alwaysAsk": "常に確認します。",
+            "offWarning": "オフの間は、毎回承認を待つため作業が止まります。",
+            "group": {
+                "publish": "公開とプッシュ",
+                "housekeeping": "後片付け",
+                "risky": "危険 (既定でオフ)",
+                "judgement": "あなたの判断"
+            },
+            "classes": {
+                "public_publish": {
+                    "label": "公開リポジトリへの公開",
+                    "description": "チェックを通れば(強制なし・個人情報なし)、検証済みのコミットを待たずに公開 main へ送ります。"
+                },
+                "private_push": {
+                    "label": "非公開リポジトリへのプッシュ",
+                    "description": "検証済みの作業をすぐ非公開 main にプッシュします。"
+                },
+                "submodule_publish": {
+                    "label": "サブモジュールのコミットを公開",
+                    "description": "プロジェクトが指すコミットを同じチェックの後にサブモジュールの main へ公開します。"
+                },
+                "worktree_lifecycle": {
+                    "label": "作業フォルダの作成と片付け",
+                    "description": "エージェントが作業フォルダを作り、ブランチのマージまたはバックアップ後に削除します。"
+                },
+                "process_cleanup": {
+                    "label": "止まったバックグラウンドプロセスの終了",
+                    "description": "ADHDev が起動した孤立・停止中のプロセスを終了します(まず穏やかに停止)。"
+                },
+                "maintenance_restart": {
+                    "label": "アイドル時の再起動",
+                    "description": "実行中の作業がないとき、デーモンやセッションホストを再起動することがあります。"
+                },
+                "routing_adjust": {
+                    "label": "タスク割り当ての調整",
+                    "description": "エージェントがタスクの難易度を上げたり、ワーカースロットを増やしたりできます(削除・入れ替えはしません)。"
+                },
+                "validation_runs": {
+                    "label": "テストとチェックの実行",
+                    "description": "テストスイート、ゲート、1回限りの計測を確認なしで実行します。"
+                },
+                "unpushed_history_rewrite": {
+                    "label": "未公開履歴の整理",
+                    "description": "どこにもないコミットは書き換えられます(元はバックアップ)。"
+                },
+                "force_push": {
+                    "label": "強制プッシュ",
+                    "description": "リモートの履歴を上書きします。"
+                },
+                "published_history_rewrite": {
+                    "label": "公開済み履歴の書き換え",
+                    "description": "すでに公開されたコミットを変更します。"
+                },
+                "prod_release": {
+                    "label": "本番リリース",
+                    "description": "タグを付けて本番にデプロイします。"
+                },
+                "delete_unmerged_work": {
+                    "label": "未マージの作業の削除",
+                    "description": "マージされていないブランチや作業を削除します。"
+                },
+                "secrets_billing": {
+                    "label": "シークレット・課金・アカウント",
+                    "description": "キー、支払い、アカウント設定。"
+                },
+                "design_choice": {
+                    "label": "設計の選択",
+                    "description": "方向を自分で選ぶトレードオフの質問。"
+                },
+                "other": {
+                    "label": "その他すべて",
+                    "description": "上にないすべて。"
+                }
+            }
+        },
         "driverPermissions": {
             "sectionTitle": "ドライバーの権限",
             "sectionDescription": "マシンにインストールされたドライバーが、毎回確認せずに行えることを選びます。初期状態ではすべてオフです。",

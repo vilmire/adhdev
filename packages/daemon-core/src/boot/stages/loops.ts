@@ -43,6 +43,10 @@ import { resolveProbeLocation } from '../../mesh/turn-ledger/targets.js';
 import { readLiveHeldRuntime } from '../../mesh/mesh-node-git-refresher.js';
 import { workerSessionHealthFor } from '../../mesh/turn-ledger/worker-session-health.js';
 import { createTurnScheduler, startTurnScheduler } from '../../mesh/turn-ledger/scheduler.js';
+import { startScheduleLoop } from '../../schedules/schedule-runtime.js';
+import { setScheduleHostPorts } from '../../schedules/schedule-host-ports.js';
+import { notifyScheduledDigest } from '../../approval-policy/push.js';
+import { summarizeStandingApprovals } from '../../approval-policy/digest.js';
 import { closeInterruptedPlainAttemptsOnBoot, createRuntimeBackgroundWorkMonitor, reconcileOrphanedPlainAttemptsOnBoot, registerProbeTranscriptAnalyzer } from './mesh-runtime.js';
 
 /**
@@ -311,6 +315,14 @@ export async function startLoops(s7: MeshRuntimeStage): Promise<Disposer> {
     const stopNewWorkHold = startNewWorkHoldLifecycle(components);
     const stopHostHandoff = startHostHandoffTicker(components);
     startTurnLoops(components as TurnWiredComponents);
+    // Scheduled jobs (design 2026-11-29): daemon-level 1-minute loop, independent of the assistant runtime.
+    // Digest push + standing-approval summary come from approval-policy/ (the push leg is a no-op
+    // until the status layer registers its server listener, e.g. standalone has none).
+    setScheduleHostPorts({
+        pushDigest: (p) => notifyScheduledDigest(p),
+        approvalSummary: (since) => summarizeStandingApprovals(since),
+    });
+    const stopSchedules = startScheduleLoop({ router: s7.router as never });
 
     let disposed = false;
     const restoreAbort = new AbortController();
@@ -367,6 +379,7 @@ export async function startLoops(s7: MeshRuntimeStage): Promise<Disposer> {
         s7.cdpInitializer.stop();
         stopNewWorkHold();
         stopHostHandoff();
+        stopSchedules();
         stopTurnLoops(components as TurnWiredComponents);
         try { s7.router.meshNodeStatePusher.stop(); } catch { /* noop */ }
         try { s7.router.localMeshNodeGitWatch.stop(); } catch { /* noop */ }

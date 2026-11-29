@@ -17,6 +17,8 @@ import {
     AppearanceSettingsSection,
     FileTransferCard,
     DriverPermissionsSection,
+    ScheduledJobsSection,
+    ApprovalPolicySection,
     useBaseDaemons,
     useTransport,
     IconSettings,
@@ -454,6 +456,22 @@ export default function StandaloneSettings() {
                 description={t('settings.fileTransfer.description')}
             >
                 <FileTransferCard />
+            </Section>
+
+            {/* ═══ Approval policy (this machine: which kinds of approval run without asking; presets) ═══ */}
+            <Section
+                title={t('settings.approvalPolicy.sectionTitle')}
+                description={t('settings.approvalPolicy.sectionDescription')}
+            >
+                <ApprovalPolicySection />
+            </Section>
+
+            {/* ═══ Scheduled jobs (this machine; times follow this browser's time zone) ═══ */}
+            <Section
+                title={t('settings.scheduledJobs.sectionTitle')}
+                description={t('settings.scheduledJobs.sectionDescription')}
+            >
+                <ScheduledJobsSection />
             </Section>
 
             {/* ═══ Driver permissions (this machine, owner-only) ═══ */}

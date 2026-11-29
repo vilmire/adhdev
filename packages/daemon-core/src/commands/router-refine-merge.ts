@@ -13,7 +13,8 @@ import { notifyMeshCoordinator } from '../mesh/mesh-events.js';
 import { buildRefineJobKey } from './router-refine-jobs.js';
 import { probeRefineBaseCas, describeRefineBaseCasStage, buildRefineBaseCasBlockedResult } from '../mesh/mesh-refine-base-cas.js';
 import { gitChildEnv } from '../git/git-locale.js';
-import { assertRefineryPublishApproved, PublicPublishApprovalRequired } from '../mesh/mesh-refine-gitlink-utils.js';
+import { assertRefineryPublishApproved, describeStandingPublish, PublicPublishApprovalRequired, type StandingPublishApproval } from '../mesh/mesh-refine-gitlink-utils.js';
+import { effectiveRequireApprovalForPush } from '../approval-policy/policy-store.js';
 import { resolveMeshPolicy } from '../repo-mesh-types.js';
 import { checkRefinePublicationContract, hasRefineApprovalContract } from '../mesh/mesh-refine-publication-contract.js';
 import { devNull } from 'node:os';
@@ -331,7 +332,15 @@ export async function runRefineMergeAndFinalizeLocked(self: DaemonCommandRouter,
             // destructive worktree/branch cleanup once the push is proven — a push failure
             // must leave the worktree + branch ref intact so a retry can re-push without
             // reconstructing anything, and the batch must NOT count the node as merged.
-            const requireApprovalForPush: boolean = Boolean(ctx.approvedRuntime && !ctx.approvedRuntime.publishRoot) || resolveMeshPolicy((mesh as any)?.policy).requireApprovalForPush;
+            // ★Standing approval policy (design 2026-11-29 §3.4): `private_push` on = do not defer the push.
+            // The non-force pinned push and the public-publish guard below are unchanged, so a public
+            // root still needs `public_publish` (or exact approved SHAs); an approved runtime that must
+            // not publish stays deferred.
+            const requireApprovalForPush: boolean = effectiveRequireApprovalForPush({
+                approvedRuntimeBlocksPublish: Boolean(ctx.approvedRuntime && !ctx.approvedRuntime.publishRoot),
+                meshPolicyRequires: resolveMeshPolicy((mesh as any)?.policy).requireApprovalForPush,
+                meshId,
+            });
 
             let pushResult: Record<string, unknown> | undefined;
             if (!requireApprovalForPush) {
@@ -344,8 +353,10 @@ export async function runRefineMergeAndFinalizeLocked(self: DaemonCommandRouter,
                     const publishCommit = tip.trim();
                     const approvedTarget = args?.approvedTargetShas?.[nodeId];
                     if (approvedTarget !== undefined && publishCommit !== approvedTarget) throw new Error('approved_target_mismatch: final publication target changed');
+                    let standingApproval: StandingPublishApproval | undefined;
                     await assertRefineryPublishApproved(repoRoot, publishCommit, baseBranch, args?.approvedPublishShas, 'origin', undefined, Math.max(1, submoduleReachability?.publicRepoCount || 0), {
                         integrationBase: baseHead,
+                        standing: { cls: 'public_publish', meshId, onApproved: info => { standingApproval = info; } },
                         onScan: scan => recordMeshRefineStage(refineStages, 'integration_range', scan.identityFindings || (scan.policy === 'public' && scan.pathFindings) ? 'failed' : 'passed', pushStarted, scan),
                     });
                     // Push exactly what was approved/scanned, even if the branch moves.
@@ -353,6 +364,8 @@ export async function runRefineMergeAndFinalizeLocked(self: DaemonCommandRouter,
                     await pushRefineryPinnedCommit(repoRoot, publishCommit, baseBranch, baseHead, execFileAsync);
                     pushResult = { pushed: true, remote: 'origin', branch: baseBranch, durationMs: Date.now() - pushStarted };
                     recordMeshRefineStage(refineStages, 'push', 'passed', pushStarted, pushResult);
+                    // The push went through under the owner's standing policy: leave a stage record (who approved, base→target, commit count).
+                    if (standingApproval) recordMeshRefineStage(refineStages, 'publish_approval', 'passed', pushStarted, describeStandingPublish(standingApproval, meshId));
                 } catch (e: any) {
                     if (e instanceof PublicPublishApprovalRequired) {
                         recordMeshRefineStage(refineStages, 'push', 'skipped', pushStarted, { reason: 'publish_approval_required' });

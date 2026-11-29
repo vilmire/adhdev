@@ -24,9 +24,13 @@ export function parseAssistantAction(raw: unknown): AssistantAction | null {
 }
 const actionKey = (a: AssistantAction) => JSON.stringify([a.meshId, a.targetSessionId, a.action, a.button]);
 
+/** Standing-approval-policy WIDENING consent (design 2026-11-29 §3.2b): same daemon-issued OWNER-origin capability, bound to one exact change. */
+interface PolicyConsent { origin: 'OWNER'; sessionId: string; changeKey: string; expiresAt: number; policyRevision: number }
+
 export class AssistantExecution {
     private attestation: Attestation | null = null;
     private consents = new Map<string, Consent>();
+    private policyConsents = new Map<string, PolicyConsent>();
     /**
      * Bind execution to this exact live assistant session (runtime + adapter
      * identity). Any CLI may act once the owner turns execution on (owner
@@ -37,7 +41,7 @@ export class AssistantExecution {
      * dashboard says which. Every action still needs fresh owner consent.
      */
     attest(sessionId: string, runtime: object | null, adapter: object | null, provider: string, args: readonly string[], restriction: string): void {
-        this.attestation = null; this.consents.clear();
+        this.attestation = null; this.consents.clear(); this.policyConsents.clear();
         if (!runtime || !adapter) return;
         const locked = restriction === 'enforced' && provider === 'claude-cli'
             && args.filter(a => a.startsWith('--tools')).length === 1
@@ -63,6 +67,31 @@ export class AssistantExecution {
         this.consents.set(authorization, { origin: 'OWNER', sessionId: state.sessionId!, action: { ...action }, modal: modalIdentity(modal), expiresAt, policyRevision: state.policyRevision ?? 0,
             approvalTarget: approvalTarget ? { modalKey: approvalTarget.modalKey, attemptId: approvalTarget.attemptId, generation: approvalTarget.generation } : null });
         return { success: true as const, authorization, expiresAt };
+    }
+    /**
+     * Mint a single-use authorization for ONE exact approval-policy change (`changeKey`), from the
+     * owner's own chat turn only. Same gates as {@link issue}: owner origin, execution available.
+     */
+    issuePolicy(source: unknown, state: ExecutionState, changeKey: string, now = Date.now()) {
+        if (!['p2p', 'ws', 'standalone'].includes(String(source))) return { success: false as const, code: 'owner_origin_required' };
+        if (!this.available(state)) return { success: false as const, code: state.enabled ? 'assistant_execution_not_enforced' : 'assistant_execution_off' };
+        for (const [token, c] of this.policyConsents) if (c.expiresAt <= now) this.policyConsents.delete(token);
+        if (this.policyConsents.size >= 16) return { success: false as const, code: 'assistant_consent_capacity' };
+        const authorization = randomBytes(32).toString('hex');
+        const expiresAt = now + 2 * 60_000;
+        this.policyConsents.set(authorization, { origin: 'OWNER', sessionId: state.sessionId!, changeKey, expiresAt, policyRevision: state.policyRevision ?? 0 });
+        return { success: true as const, authorization, expiresAt };
+    }
+    /** Redeem (and burn) a policy-change authorization; fails on a different change, session, expiry or replay. */
+    consumePolicy(token: unknown, state: ExecutionState, changeKey: string, now = Date.now()) {
+        if (!this.available(state)) return { success: false as const, code: state.enabled ? 'assistant_execution_not_enforced' : 'assistant_execution_off' };
+        const c = typeof token === 'string' ? this.policyConsents.get(token) : undefined;
+        if (!c) return { success: false as const, code: 'invalid_or_replayed_consent' };
+        if (c.expiresAt <= now) { this.policyConsents.delete(token as string); return { success: false as const, code: 'expired_consent' }; }
+        if (c.policyRevision !== (state.policyRevision ?? 0)) return { success: false as const, code: 'consent_policy_changed' };
+        if (c.origin !== 'OWNER' || c.sessionId !== state.sessionId || c.changeKey !== changeKey) return { success: false as const, code: 'consent_target_or_action_mismatch' };
+        this.policyConsents.delete(token as string);
+        return { success: true as const };
     }
     consume(token: unknown, state: ExecutionState, action: AssistantAction, modal: unknown, now = Date.now()) {
         if (!this.available(state)) return { success: false as const, code: state.enabled ? 'assistant_execution_not_enforced' : 'assistant_execution_off' };
