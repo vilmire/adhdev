@@ -253,7 +253,8 @@ describe('Repo Mesh coordinator prompt', () => {
       mesh: { id: 'mesh_1', name: 'M', repoIdentity: 'github.com/acme/x', nodes: [{ id: 'n', workspace: '/r', daemonId: 'd', userOverrides: {}, policy: {} }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' } as any,
       coordinatorCliType: 'claude-cli',
     })
-    expect(prompt).toContain('the owner approves, by telling the assistant in chat or in the dashboard')
+    expect(prompt).toContain('they approve in the dashboard or by telling the assistant')
+    expect(prompt).toContain('Do not ask again or re-request the same transfer')
     expect(prompt).toContain('file_transfer_routine')
     expect(prompt).not.toContain('the owner approves in the dashboard')
   })

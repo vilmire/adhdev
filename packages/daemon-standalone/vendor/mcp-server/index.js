@@ -104731,7 +104731,7 @@ Index only \u2014 each tool's own description carries its parameters and contrac
 - Approvals: \`mesh_approve\` (yes/no), \`mesh_answer_question\` (multi-choice questions \u2014 never \`mesh_approve\`), \`mesh_list_pending_approvals\`
 - Missions & ledger: \`mesh_mission_upsert\`, \`mesh_mission_list\` (the authority for "what work remains"; \`git: true\` adds each mission's \`gitState\`), \`mesh_mission_git_eval\` (are this mission's referenced commits on the default branch? \`landed\` is NOT done, \`unknown\` is NOT "not landed"), Releases (a named group of missions plus deploy facts): \`mesh_release_upsert\`, \`mesh_release_scope\` (add/move/remove missions \u2014 membership is only ever what you set; the daemon merely suggests), \`mesh_release_list\`, \`mesh_release_record_deploy\`, \`mesh_release_changelog_draft\` (set each mission's user-facing \`release_note\` on \`mesh_mission_upsert\` first; the draft never edits CHANGELOG.md), \`mesh_task_history\` (ledger by task, kind, time or node), \`mesh_ledger_query\` (deprecated alias of \`mesh_task_history\`), \`mesh_reconcile_ledger\`, \`mesh_note\`
 - Nodes & convergence: \`mesh_clone_node\`, \`mesh_add_node\`, \`mesh_reattach_source_parent\` (owner CAS repair; dry-run first), \`mesh_attach_remote\` (owner-named machine only), \`mesh_host_pairing\` (a machine already attached gets \`host_pin_missing\` on remote artifacts: \`create_code\` on the host, then \`pin_host_key\` on that member), \`mesh_remove_node\`, \`mesh_retry_node_bootstrap\` (retry a failed worktree bootstrap), \`mesh_recover_node_identity\` (existing local node identity CAS repair; dry-run first), \`mesh_checkpoint\`, \`mesh_fast_forward_node\`, \`mesh_refine_node\`, \`mesh_refine_batch\`, \`mesh_review_inbox\`, \`mesh_cleanup_worktree_nodes\`, \`mesh_cleanup_sessions\`, \`mesh_restart_daemon\`
-- File transfer: \`mesh_file_transfer\` (request/status/cancel moving project files between machines, source may be another node (from_node_id); you only REQUEST - the owner approves, by telling the assistant in chat or in the dashboard (a routine transfer may be covered by the standing class \`file_transfer_routine\`), unless both machines auto-approve and nothing is replaced; secrets are never sent; existing_path overwrite always needs the owner)
+- File transfer: \`mesh_file_transfer\` (request/status/cancel moving project files between machines, source may be another node (from_node_id); you only REQUEST and never approve. The result says whether it was approved already (the owner's standing policy \`file_transfer_routine\` covers a routine new-folder transfer) or is waiting for the owner; if waiting, tell the owner in one line what you asked for and that they approve in the dashboard or by telling the assistant, then go on with other work. Do not ask again or re-request the same transfer. Secrets are never sent; a transfer that replaces existing files needs the owner's approval in the dashboard)
 - Setup & config: \`mesh_create\`, \`mesh_init\`, \`mesh_config\`, \`mesh_node_slots\`
 
 When to reach for the rarely used ones:
@@ -206233,7 +206233,7 @@ ${marker2}`,
         `${files} files, ${mb(rec8.totalBytes)}, ${rec8.selection.excluded.length} excluded`,
         o ? `${o.newFiles.length} new, ${o.replaced.length} replaced (originals are backed up for 7 days)` : "into a new folder",
         relayPossible ? "may use a relay if no direct connection" : "direct connection only",
-        "Approve here sends your approval to both machines."
+        o && o.replaced.length > 0 ? "It replaces files, so only this screen can approve it. Approve here approves it on both machines." : "Approve here, or tell the assistant in chat. Either way it is approved on both machines."
       ];
       return clip3(parts.join(". "), 580);
     }
@@ -207232,7 +207232,7 @@ ${marker2}`,
       if (waiting2.length <= 1 || quoteNamesTransfer(proof.interpretedFrom, rec8.id)) return null;
       return "TRANSFER_AMBIGUOUS";
     }
-    function ownerDecisionProblem(rec8, decision, proof, skewMs = 0) {
+    function ownerDecisionProblem(rec8, decision, proof, skewMs = 0, policyFromOtherEnd = false) {
       if (!rec8.requestedBy) return "NOT_AGENT_REQUEST";
       if (TERMINAL_STATES.has(rec8.state)) return "TRANSFER_FINISHED";
       if (proof.basis === "owner_turn" && rec8.createdAt > proof.openedAt + skewMs) return "TRANSFER_NEWER_THAN_OWNER_MESSAGE";
@@ -207241,7 +207241,7 @@ ${marker2}`,
       if ((rec8.overwrite?.replaced.length ?? 0) > 0 || rec8.selection.targetMode === "existing_path" && !rec8.overwrite) return "OVERWRITE_NEEDS_DASHBOARD";
       if (proof.basis === "standing_policy") {
         if (transferDecisionApprovalClass(rec8) !== "file_transfer_routine") return "NOT_ROUTINE";
-        if (!isClassEnabled(proof.meshId || void 0, "file_transfer_routine")) return "STANDING_POLICY_OFF";
+        if (!policyFromOtherEnd && !isClassEnabled(proof.meshId || void 0, "file_transfer_routine")) return "STANDING_POLICY_OFF";
       }
       return null;
     }
@@ -207275,7 +207275,7 @@ ${marker2}`,
       }
     }
     async function decideOwnedTransfer(engine2, rec8, decision, proof, opts) {
-      const problem = ownerDecisionProblem(rec8, decision, proof, opts.skewMs ?? 0);
+      const problem = ownerDecisionProblem(rec8, decision, proof, opts.skewMs ?? 0, opts.policyFromOtherEnd === true);
       if (problem) return fail4(problem);
       const via = proof.basis === "owner_turn" ? "assistant" : "standing_policy";
       if (decision === "reject") {
@@ -207326,7 +207326,8 @@ ${marker2}`,
       return decideOwnedTransfer(engine2, rec8, decision, proof, {
         relayTo: fromForwarder ? rec8.peerDaemonId : null,
         relayedBy: sender,
-        skewMs: PEER_CLOCK_SKEW_MS
+        skewMs: PEER_CLOCK_SKEW_MS,
+        policyFromOtherEnd: fromOtherEnd && proof.basis === "standing_policy"
       });
     }
     async function applyStandingTransferApproval(engine2, rec8, meshId2, itemId) {

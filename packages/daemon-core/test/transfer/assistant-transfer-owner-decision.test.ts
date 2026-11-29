@@ -355,13 +355,14 @@ describe('owner_decision peer op (transfer control plane)', () => {
     expect(b.engine.get(rec.id)!.localApproval).toBeUndefined();
   });
 
-  it('the standing basis needs the receiver\'s own policy and is never accepted from a forwarder', async () => {
+  it('the standing basis is taken from the other end (one owner, one policy) and never from a forwarder', async () => {
     const r = await call({ ...REQ, from_daemon_id: 'daemon_mach_s', from_workspace: 'ssrc' });
     const rec = s.engine.get(r.transferId)!;
     expect(await s.engine.handlePeerOp('daemon_mach_a', { op: 'owner_decision', transferId: rec.id, decision: 'approve', proof: { basis: 'standing_policy', meshId } })).toMatchObject({ ok: false, code: 'PEER_UNAUTHORIZED' });
     const local = await call(REQ);
     const lrec = a.engine.get(local.transferId)!;
-    expect(await b.engine.handlePeerOp('daemon_mach_a', { op: 'owner_decision', transferId: lrec.id, selectionDigest: lrec.selectionDigest, decision: 'approve', proof: { basis: 'standing_policy', meshId } })).toMatchObject({ ok: false, code: 'STANDING_POLICY_OFF' });
+    expect(await b.engine.handlePeerOp('daemon_mach_a', { op: 'owner_decision', transferId: lrec.id, selectionDigest: lrec.selectionDigest, decision: 'approve', proof: { basis: 'standing_policy', meshId } })).toMatchObject({ ok: true, decision: 'approve' });
+    expect(b.engine.get(lrec.id)!.localApproval).toMatchObject({ via: 'standing_policy', relayedBy: 'daemon_mach_a' });
   });
 });
 

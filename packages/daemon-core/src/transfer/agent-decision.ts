@@ -41,7 +41,9 @@ export function transferContext(rec: TransferRecord, labels: TransferDecisionLab
     `${files} files, ${mb(rec.totalBytes)}, ${rec.selection.excluded.length} excluded`,
     o ? `${o.newFiles.length} new, ${o.replaced.length} replaced (originals are backed up for 7 days)` : 'into a new folder',
     relayPossible ? 'may use a relay if no direct connection' : 'direct connection only',
-    'Approve here sends your approval to both machines.',
+    o && o.replaced.length > 0
+      ? 'It replaces files, so only this screen can approve it. Approve here approves it on both machines.'
+      : 'Approve here, or tell the assistant in chat. Either way it is approved on both machines.',
   ];
   return clip(parts.join('. '), 580);
 }

@@ -15,7 +15,9 @@
  *   - for an owner_turn decision on the source: the daemon that forwarded the agent request
  *     (`requestedBy.viaDaemonId`, stamped by the transport at request time), which then relays to the target.
  * and re-checks the record itself: agent-requested, still waiting, nothing replaced, created before the
- * owner's message; for the standing basis also its OWN policy and its own routine classification.
+ * owner's message; for the standing basis its own routine classification. It does not need its own policy
+ * on as well: both ends are the same owner's machines (same-account, non-revoked peer), so the policy that
+ * answered on the end holding the decision is the owner's policy (owner 2026-11-30).
  * Chat approval never covers a transfer that replaces files: the owner sees that list in the dashboard.
  */
 import { daemonIdsEquivalent } from '@adhdev/mesh-shared';
@@ -67,7 +69,7 @@ export function ambiguityProblem(engine: ProjectTransferEngine, rec: TransferRec
 }
 
 /** Record-level checks every daemon runs before acting on a non-dashboard owner decision. */
-export function ownerDecisionProblem(rec: TransferRecord, decision: OwnerTransferDecision, proof: OwnerDecisionProof, skewMs = 0): string | null {
+export function ownerDecisionProblem(rec: TransferRecord, decision: OwnerTransferDecision, proof: OwnerDecisionProof, skewMs = 0, policyFromOtherEnd = false): string | null {
   if (!rec.requestedBy) return 'NOT_AGENT_REQUEST';
   if (TERMINAL_STATES.has(rec.state)) return 'TRANSFER_FINISHED';
   if (proof.basis === 'owner_turn' && rec.createdAt > proof.openedAt + skewMs) return 'TRANSFER_NEWER_THAN_OWNER_MESSAGE';
@@ -76,7 +78,10 @@ export function ownerDecisionProblem(rec: TransferRecord, decision: OwnerTransfe
   if ((rec.overwrite?.replaced.length ?? 0) > 0 || (rec.selection.targetMode === 'existing_path' && !rec.overwrite)) return 'OVERWRITE_NEEDS_DASHBOARD';
   if (proof.basis === 'standing_policy') {
     if (transferDecisionApprovalClass(rec) !== 'file_transfer_routine') return 'NOT_ROUTINE';
-    if (!isClassEnabled(proof.meshId || undefined, 'file_transfer_routine')) return 'STANDING_POLICY_OFF';
+    // One owner, one policy: the other end is a same-account, non-revoked peer (checked by the caller) whose
+    // standing policy answered the decision, so this end does not need the class turned on as well. It still
+    // classifies the transfer itself (routine, no overwrite) above and here.
+    if (!policyFromOtherEnd && !isClassEnabled(proof.meshId || undefined, 'file_transfer_routine')) return 'STANDING_POLICY_OFF';
   }
   return null;
 }
@@ -126,9 +131,9 @@ export async function decideOwnedTransfer(
   rec: TransferRecord,
   decision: OwnerTransferDecision,
   proof: OwnerDecisionProof,
-  opts: { relayTo: string | null; relayedBy?: string; skewMs?: number },
+  opts: { relayTo: string | null; relayedBy?: string; skewMs?: number; policyFromOtherEnd?: boolean },
 ): Promise<Reply> {
-  const problem = ownerDecisionProblem(rec, decision, proof, opts.skewMs ?? 0);
+  const problem = ownerDecisionProblem(rec, decision, proof, opts.skewMs ?? 0, opts.policyFromOtherEnd === true);
   if (problem) return fail(problem);
   const via = proof.basis === 'owner_turn' ? 'assistant' as const : 'standing_policy' as const;
   if (decision === 'reject') {
@@ -183,6 +188,7 @@ export async function handleOwnerDecisionPeerOp(engine: ProjectTransferEngine, s
     relayTo: fromForwarder ? rec.peerDaemonId : null,
     relayedBy: sender,
     skewMs: PEER_CLOCK_SKEW_MS,
+    policyFromOtherEnd: fromOtherEnd && proof.basis === 'standing_policy',
   });
 }
 
