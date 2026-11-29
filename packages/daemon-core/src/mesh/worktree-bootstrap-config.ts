@@ -1,4 +1,5 @@
 import { existsSync, readFileSync } from 'fs';
+import { formatBootstrapFailureReason, parseBootstrapFailureReason } from './bootstrap-failure-reason.js';
 import { join, resolve as pathResolve } from 'path';
 import { execFile, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -62,6 +63,8 @@ export interface WorktreeBootstrapState extends MeshAsyncJobLifecycle {
      * `status`, which stays 'running' for a queued run.
      */
     queuePosition?: number;
+    /** Classified failure line from the bootstrap command's output (`code: detail`), when it printed one. */
+    failureReason?: string;
 }
 
 // Fix (3) safety net: a worktree node whose bootstrap state is stuck 'running' far longer than
@@ -772,6 +775,8 @@ async function runMeshWorktreeBootstrapUnqueued(mesh: any, workspace: string, ru
             state.status = 'failed';
             state.exitCode = exitCode;
             state.error = error?.message || String(error);
+            const classified = parseBootstrapFailureReason(error?.stderr, error?.stdout, error?.message);
+            if (classified) state.failureReason = formatBootstrapFailureReason(classified);
             state.completedAt = new Date().toISOString();
             state.commandsRun?.push({
                 command: command.command,

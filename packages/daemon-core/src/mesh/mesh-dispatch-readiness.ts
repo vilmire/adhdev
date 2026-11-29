@@ -51,6 +51,7 @@ import { existsSync, readFileSync, statSync } from 'node:fs';
 import { isAbsolute, join, resolve } from 'node:path';
 import { normalizeMeshWorkspaceForCompare } from '@adhdev/mesh-shared';
 import { LOG } from '../logging/logger.js';
+import { formatBootstrapFailureReason, parseBootstrapFailureReason } from './bootstrap-failure-reason.js';
 import { loadMeshWorktreeBootstrapConfig, MESH_WORKTREE_BOOTSTRAP_CONFIG_LOCATIONS, runMeshWorktreeBootstrap } from './worktree-bootstrap-config.js';
 import { releaseWorkspaceMutationLease, tryAcquireWorkspaceMutationLease } from './mesh-auto-fast-forward.js';
 
@@ -179,9 +180,14 @@ interface ReadinessRecord {
 const readinessByWorkspace = new Map<string, ReadinessRecord>();
 const preparing = new Map<string, Promise<DispatchPreparationResult>>();
 
+/** Max preparation attempts per (workspace state fingerprint, failure reason) before the recorded failure is returned without spawning. */
+export const DISPATCH_PREPARATION_MAX_FAILED_ATTEMPTS = 2;
+interface FailedPreparation { fingerprint: string; reason: string; count: number; detail: string; warned: boolean }
+const failedPreparations = new Map<string, FailedPreparation>();
+
 export type DispatchPreparationOutcome = 'ready' | 'not_needed' | 'conflict' | 'cancelled' | 'failed' | 'not_configured' | 'joined';
-export interface DispatchPreparationResult { outcome: DispatchPreparationOutcome; diagnosis: DispatchReadinessDiagnosis; detail?: string }
-export type DispatchPreparationRunner = (mesh: any, workspace: string) => Promise<{ status?: string; error?: string }>;
+export interface DispatchPreparationResult { outcome: DispatchPreparationOutcome; diagnosis: DispatchReadinessDiagnosis; detail?: string; /** Classified failure code (e.g. toolchain_missing) or 'unknown'; set when outcome is 'failed'. */ reason?: string }
+export type DispatchPreparationRunner = (mesh: any, workspace: string) => Promise<{ status?: string; error?: string; failureReason?: string }>;
 
 function keyOf(workspace: string): string { return normalizeMeshWorkspaceForCompare(workspace) || workspace; }
 
@@ -225,6 +231,16 @@ export function prepareDispatchReadiness(mesh: any, workspace: string, opts?: {
     const before = currentDispatchReadiness(mesh, workspace).diagnosis;
     if (before.ready || !before.blockers.some(b => b.preparable)) return Promise.resolve({ outcome: 'not_needed', diagnosis: before });
     if (opts?.signal?.aborted) return Promise.resolve({ outcome: 'cancelled', diagnosis: before });
+    const prior = failedPreparations.get(key);
+    if (prior && prior.fingerprint === before.fingerprint && prior.count >= DISPATCH_PREPARATION_MAX_FAILED_ATTEMPTS) {
+        // Same workspace state, same reason, attempts exhausted: answer from the record, spawn nothing.
+        currentDispatchReadiness(mesh, workspace).preparationFailed = prior.detail;
+        if (!prior.warned) {
+            prior.warned = true;
+            LOG.warn('MeshQueue', `DISPATCH READINESS: preparation of ${workspace} stopped after ${prior.count} failed attempts for the same workspace state (${prior.detail}) — fix the cause or change the workspace to retry`);
+        }
+        return Promise.resolve({ outcome: 'failed', diagnosis: before, reason: prior.reason, detail: `${prior.detail} (not retried: ${prior.count} attempts already failed for this workspace state)` });
+    }
     if (!declaredInputs(mesh, workspace)) return Promise.resolve({ outcome: 'not_configured', diagnosis: before });
     if (!tryAcquireWorkspaceMutationLease(workspace)) return Promise.resolve({ outcome: 'conflict', diagnosis: before, detail: 'workspace mutation lease is held (auto fast-forward or another preparation)' });
 
@@ -244,21 +260,34 @@ export function prepareDispatchReadiness(mesh: any, workspace: string, opts?: {
         try {
             const first = await Promise.race([work.then(state => ({ state }), error => ({ error })), stop]);
             if (first === 'cancelled') return { outcome: 'cancelled', diagnosis: before };
-            if (first === 'timeout') return { outcome: 'failed', diagnosis: before, detail: 'preparation exceeded its bound' };
+            if (first === 'timeout') return { outcome: 'failed', diagnosis: before, reason: 'unknown', detail: 'preparation exceeded its bound' };
             const after = currentDispatchReadiness(mesh, workspace).diagnosis;
-            if ('error' in first) return { outcome: 'failed', diagnosis: after, detail: String((first.error as any)?.message ?? first.error) };
+            if ('error' in first) {
+                const message = String((first.error as any)?.message ?? first.error);
+                const classified = parseBootstrapFailureReason(message);
+                return { outcome: 'failed', diagnosis: after, reason: classified?.code ?? 'unknown', detail: classified ? formatBootstrapFailureReason(classified) : message };
+            }
             const status = first.state?.status;
             if (after.ready) return { outcome: 'ready', diagnosis: after };
-            return { outcome: 'failed', diagnosis: after, detail: `bootstrap ${status ?? 'ended'}${first.state?.error ? `: ${first.state.error}` : ''}; ${after.blockers.map(b => b.detail).join('; ')}` };
+            // Prefer the classified reason (toolchain_missing, submodule_missing, ...) over the opaque command echo.
+            const classified = parseBootstrapFailureReason(first.state?.failureReason ? `[refine-bootstrap] FAILURE_REASON=${first.state.failureReason.replace(': ', ' ')}` : undefined, first.state?.error);
+            const lead = classified ? formatBootstrapFailureReason(classified) : `bootstrap ${status ?? 'ended'}${first.state?.error ? `: ${first.state.error}` : ''}`;
+            return { outcome: 'failed', diagnosis: after, reason: classified?.code ?? 'unknown', detail: `${lead}; ${after.blockers.map(b => b.detail).join('; ')}` };
         } finally {
             if (timer) clearTimeout(timer);
             if (onAbort) opts?.signal?.removeEventListener('abort', onAbort);
         }
     })();
     const tracked = run.then(result => {
+        if (result.outcome === 'ready') failedPreparations.delete(key);
         if (result.outcome === 'failed') {
             const record = currentDispatchReadiness(mesh, workspace);
             record.preparationFailed = result.detail ?? 'preparation did not make the workspace ready';
+            // Cap key: (workspace, state fingerprint, reason). Same reason on an unchanged state counts up; anything else restarts at 1.
+            const reason = result.reason ?? 'unknown';
+            const prev = failedPreparations.get(key);
+            const sameState = !!prev && prev.reason === reason && prev.fingerprint === before.fingerprint;
+            failedPreparations.set(key, { fingerprint: record.diagnosis.fingerprint, reason, count: sameState ? prev!.count + 1 : 1, detail: record.preparationFailed, warned: false });
             LOG.warn('MeshQueue', `DISPATCH READINESS: preparation of ${workspace} failed (${record.preparationFailed}) — claims proceed as before for this workspace state`);
         }
         return result;
@@ -296,4 +325,5 @@ export function dispatchReadinessClaimVerdict(mesh: any, workspace: string | und
 export function __resetDispatchReadinessForTests(): void {
     readinessByWorkspace.clear();
     preparing.clear();
+    failedPreparations.clear();
 }
