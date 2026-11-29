@@ -31,6 +31,7 @@ import { isNoteExpired, OPERATING_NOTE_CATEGORY_TTL_DAYS } from './mesh-operatin
 import { MESH_TASK_DIFFICULTIES, renderCoordinatorWorkerSection } from '@adhdev/mesh-shared';
 import { IDENTITY } from '../track-identity.js';
 import { renderStandingApprovalLines } from '../approval-policy/prompt-section.js';
+import { effectiveApprovalClasses } from '../approval-policy/policy-store.js';
 
 /**
  * Cheap, locally-derived "what just happened" snapshot for the coordinator
@@ -938,7 +939,18 @@ function buildPolicySection(policy: RepoMeshPolicy, meshId?: string): string {
     // private pushes are not standing-approved; with no policy file nothing changes.
     const standing = renderStandingApprovalLines(meshId);
     if (policy.requireApprovalForPush && !standing.pushAskSuppressed) rules.push('- **Ask for user approval** before pushing to remote (the refine path enforces it)');
-    if (policy.allowAutoPublishSubmoduleMainCommits) {
+    // Public / not-proven-private remotes: the owner's standing classes decide whether Refinery publishes
+    // after its guards or stops with publish_approval_required (design 2026-11-29 §3.4). The prompt must
+    // say the same thing the daemon does, or the coordinator asks for an approval that is already standing.
+    const effective = effectiveApprovalClasses(meshId);
+    const publicStanding = effective.public_publish || effective.submodule_publish;
+    if (publicStanding) {
+        rules.push('- Publishing to a public / not-proven-private remote (including oss and adhdev-providers) is covered by the owner\'s standing approval policy (' + [effective.public_publish ? '`public_publish`' : '', effective.submodule_publish ? '`submodule_publish`' : ''].filter(Boolean).join(', ') + '): Refinery publishes non-force once its identity and personal-path guards pass — do not ask. If a refine still stops with `publish_approval_required`, a guard or an uncovered class stopped it: report the reason it lists instead of asking for a blanket approval.');
+    }
+    if (policy.allowAutoPublishSubmoduleMainCommits && publicStanding) {
+        rules.push('- Refinery may auto-publish unreachable submodule gitlink commits to a PROVEN PRIVATE submodule origin/main (non-force, after validation and patch-equivalence pass).');
+    }
+    if (policy.allowAutoPublishSubmoduleMainCommits && !publicStanding) {
         rules.push('- Refinery may auto-publish unreachable submodule gitlink commits to a PROVEN PRIVATE submodule origin/main (non-force, after validation and patch-equivalence pass). A remote not proven private (including oss and adhdev-providers) is NEVER published automatically: the refine stops with `publish_approval_required` listing every commit (sha, subject, author/committer, guard scan). Show that list to the owner and, only after explicit approval, rerun with a per-repo `approved_publish_shas` mapping (`oss`, `adhdev-providers`, `root`; keys for other submodules are their paths), each set resolving uniquely in the repository and pending set to exactly those full commit SHAs (ambiguous, missing or extra entries are refused; flat arrays are accepted only when exactly one public repo is pending; missing private pattern config refuses public publish)');
     }
     rules.push('- **Ask for user approval** before destructive git operations (force push, reset, etc.)');

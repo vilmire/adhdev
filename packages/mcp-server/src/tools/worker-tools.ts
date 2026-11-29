@@ -37,6 +37,7 @@ import {
   callWorkerArtifactRead,
 } from './artifact-tools.js';
 import {
+  APPROVAL_CLASSES,
   WORKER_BRANCH_STATES,
   WORKER_REPORT_OUTCOMES,
   WORKER_REPORT_SUMMARY_MAX_CHARS,
@@ -167,6 +168,14 @@ export const REPORT_COMPLETION_TOOL = {
             options: { type: 'array', items: { type: 'object', properties: { label: { type: 'string' }, detail: { type: 'string' } } }, description: '0–5 options {label, detail?}; none = free-text answer.' },
             recommended: { type: 'string', description: 'Option id (a–e) or label you recommend.' },
             urgency: { type: 'string', enum: ['normal', 'blocking'], description: 'blocking = work is stalled until answered.' },
+            approval_class: {
+              type: 'string',
+              enum: [...APPROVAL_CLASSES],
+              description:
+                'What kind of approval this is (default `other`). When the owner\'s standing approval policy covers that kind '
+                + 'and you gave `recommended`, the item is answered at once — the coordinator is told and continues. '
+                + 'Use `design_choice` for a real trade-off; a question mentioning a risky operation is always asked.',
+            },
           },
         },
       },

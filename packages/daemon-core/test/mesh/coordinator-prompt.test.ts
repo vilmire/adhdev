@@ -718,7 +718,9 @@ describe('Repo Mesh coordinator prompt', () => {
     expect(prompt).toContain('require each submodule commit to be reachable from the configured submodule remote main branch')
     expect(prompt).toContain('`submodule_reachability_failed`')
     expect(prompt).toContain('keep the public convergence bucket as `blocked_review`')
-    expect(prompt).toContain("ask the user for explicit approval to push/publish the unreachable submodule commit(s) to the submodule's default branch")
+    // Standing approval policy (2026-11-29): covered → Refinery publishes after its guards; otherwise a decision item, never a chat ask.
+    expect(prompt).toContain("standing approval policy class `submodule_publish` is on")
+    expect(prompt).toContain("register a decision with `approval_class: \"submodule_publish\"` to push/publish the unreachable submodule commit(s) to the submodule's default branch")
     expect(prompt).toContain('then rerun `mesh_refine_node`')
     expect(prompt).toContain('Submodule reachability = publish-needed')
     expect(prompt).toContain('A clean worktree branch → `mesh_refine_node`')

@@ -150,6 +150,17 @@ describe('assistant widening authorization (D6 reuse)', () => {
 });
 
 describe('L2 decision auto-answer', () => {
+    it('a worker-raised decision (report_completion decisions_needed) with approval_class is auto-answered like a coordinator one', async () => {
+        const { applyWorkerReportToMission } = await import('../../src/mesh/mesh-mission-structured.js');
+        const q = { question: 'Run the flaky suite once more?', options: [{ label: 'Run it' }, { label: 'Skip' }], recommended: 'a', approval_class: 'validation_runs' };
+        const off = applyWorkerReportToMission(meshId, 'task_w1', { decisionsNeeded: [q] });
+        expect(item(off.decisions[0]!.id!).state).toBe('open');
+        on('validation_runs');
+        const covered = applyWorkerReportToMission(meshId, 'task_w2', { decisionsNeeded: [{ ...q, question: 'Run the other flaky suite once more?' }] });
+        const it2 = item(covered.decisions[0]!.id!);
+        expect(it2.state).toBe('answered');
+        expect(it2.decision!.answer).toMatchObject({ by: 'standing_policy' });
+    });
     it('policy off: asks (open, no auto answer)', () => {
         const { itemId, result } = ask();
         expect(item(itemId).state).toBe('open');
@@ -290,5 +301,16 @@ describe('coordinator prompt rendering', () => {
         expect(a.pushAskSuppressed).toBe(false);
         on('private_push');
         expect(renderStandingApprovalLines(meshId).pushAskSuppressed).toBe(true);
+    });
+    it('the public-publish policy line follows the standing classes (no blanket "ask the owner" once covered)', async () => {
+        const { buildCoordinatorSystemPrompt } = await import('../../src/mesh/coordinator-prompt.js');
+        const mesh: any = { id: meshId, name: 'm', repoIdentity: 'github.com/x/y', nodes: [], policy: { allowAutoPublishSubmoduleMainCommits: true } };
+        const before = buildCoordinatorSystemPrompt({ mesh, coordinatorCliType: 'claude-cli' });
+        expect(before).toContain('is NEVER published automatically');
+        on('submodule_publish');
+        const after = buildCoordinatorSystemPrompt({ mesh, coordinatorCliType: 'claude-cli' });
+        expect(after).not.toContain('is NEVER published automatically');
+        expect(after).toContain("covered by the owner's standing approval policy (`submodule_publish`)");
+        expect(after).toContain('auto-publish unreachable submodule gitlink commits to a PROVEN PRIVATE');
     });
 });

@@ -23798,7 +23798,7 @@ var require_dist3 = __commonJS({
     var dist_exports = {};
     __export2(dist_exports, {
       ALL_ASSISTANT_TOOL_SCHEMAS: () => ALL_ASSISTANT_TOOL_SCHEMAS3,
-      APPROVAL_CLASSES: () => APPROVAL_CLASSES,
+      APPROVAL_CLASSES: () => APPROVAL_CLASSES2,
       APPROVAL_CLASSES_DEFAULT_ON: () => APPROVAL_CLASSES_DEFAULT_ON,
       APPROVAL_CLASSES_L1: () => APPROVAL_CLASSES_L1,
       APPROVAL_CLASSES_NEVER_AUTO: () => APPROVAL_CLASSES_NEVER_AUTO,
@@ -27052,7 +27052,7 @@ ${renderWorkerProtocolFooter2(input)}`;
       return { undeclaredTouched, unusedDeclarations };
     }
     function isApprovalClass(value) {
-      return typeof value === "string" && APPROVAL_CLASSES.includes(value);
+      return typeof value === "string" && APPROVAL_CLASSES2.includes(value);
     }
     function isApprovalClassEnableable(cls) {
       return !APPROVAL_CLASSES_NEVER_ENABLEABLE.includes(cls);
@@ -27062,7 +27062,7 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function approvalPresetClasses(preset) {
       const out = {};
-      for (const cls of APPROVAL_CLASSES) {
+      for (const cls of APPROVAL_CLASSES2) {
         out[cls] = preset === "fast" && APPROVAL_CLASSES_DEFAULT_ON.includes(cls);
       }
       return out;
@@ -28232,7 +28232,7 @@ ${renderWorkerProtocolFooter2(input)}`;
     var TURN_IPC_COMMANDS2;
     var isTurnIpcCommand2;
     var MAX_OWNED_PATHS2;
-    var APPROVAL_CLASSES;
+    var APPROVAL_CLASSES2;
     var APPROVAL_CLASSES_DEFAULT_ON;
     var APPROVAL_CLASSES_NEVER_ENABLEABLE;
     var APPROVAL_CLASSES_NEVER_AUTO;
@@ -29992,7 +29992,7 @@ ${renderWorkerProtocolFooter2(input)}`;
         ];
         isTurnIpcCommand2 = makeGuard32(TURN_IPC_COMMANDS2);
         MAX_OWNED_PATHS2 = 64;
-        APPROVAL_CLASSES = [
+        APPROVAL_CLASSES2 = [
           "public_publish",
           "private_push",
           "submodule_publish",
@@ -37618,7 +37618,7 @@ if (command) {
     }
     function effectiveApprovalClasses(meshId2) {
       const out = {};
-      for (const cls of APPROVAL_CLASSES) out[cls] = isClassEnabled(meshId2, cls);
+      for (const cls of APPROVAL_CLASSES2) out[cls] = isClassEnabled(meshId2, cls);
       return out;
     }
     function resolveRequestedClasses(change) {
@@ -37665,7 +37665,7 @@ if (command) {
         meshOverrides: Object.fromEntries(Object.entries(current5.meshOverrides).map(([k, v]) => [k, { ...v }]))
       };
       const changes = [];
-      for (const cls of APPROVAL_CLASSES) {
+      for (const cls of APPROVAL_CLASSES2) {
         const want = resolved.requested[cls];
         if (want === void 0) continue;
         const from = isClassEnabled(change.meshId, cls);
@@ -37705,7 +37705,7 @@ if (command) {
       if (!resolved.ok) return [];
       const policy = readApprovalPolicy();
       const storedAtScope = (cls) => change.meshId ? policy?.meshOverrides[change.meshId]?.[cls] : policy?.classes[cls];
-      return APPROVAL_CLASSES.filter((cls) => resolved.requested[cls] === true && (!isClassEnabled(change.meshId, cls) || storedAtScope(cls) !== true));
+      return APPROVAL_CLASSES2.filter((cls) => resolved.requested[cls] === true && (!isClassEnabled(change.meshId, cls) || storedAtScope(cls) !== true));
     }
     function effectiveRequireApprovalForPush(opts) {
       return opts.approvedRuntimeBlocksPublish || opts.meshPolicyRequires && !isClassEnabled(opts.meshId, "private_push");
@@ -103679,9 +103679,9 @@ ${continuationNotice}` } : dispatchTask,
       }
     });
     function renderStandingApprovalLines(meshId2, effective = effectiveApprovalClasses(meshId2)) {
-      const on = APPROVAL_CLASSES.filter((c) => effective[c] && isApprovalClassAutoEligible(c));
+      const on = APPROVAL_CLASSES2.filter((c) => effective[c] && isApprovalClassAutoEligible(c));
       if (on.length === 0) return { lines: [], pushAskSuppressed: false };
-      const ask = APPROVAL_CLASSES.filter((c) => !on.includes(c) && c !== "design_choice" && c !== "other");
+      const ask = APPROVAL_CLASSES2.filter((c) => !on.includes(c) && c !== "design_choice" && c !== "other");
       const lines = [
         `- **Standing approvals (the owner's policy) \u2014 do NOT ask for these kinds; proceed and say what you did in your final message:** ${on.map((c) => `\`${c}\``).join(", ")}. If you still need to record one as a decision item, set \`approval_class\` and a \`recommended\` option: it is answered immediately (\`autoAnswered\`) \u2014 continue in the same turn. The daemon keeps every guard (non-force push, identity/personal-path scans, validation) regardless; a risky wording (force, reset --hard, rm -rf, prod, secrets, tokens) is still asked.`,
         `- **Ask the owner (decision item with \`approval_class\`) for these kinds:** ${ask.map((c) => `\`${c}\``).join(", ")}; design / trade-off questions are asked as \`design_choice\` or \`other\` and are never auto-answered.`
@@ -104107,7 +104107,15 @@ ${buildSafetyTailSection(coordinatorCliType)}`,
       const rules = [];
       const standing = renderStandingApprovalLines(meshId2);
       if (policy.requireApprovalForPush && !standing.pushAskSuppressed) rules.push("- **Ask for user approval** before pushing to remote (the refine path enforces it)");
-      if (policy.allowAutoPublishSubmoduleMainCommits) {
+      const effective = effectiveApprovalClasses(meshId2);
+      const publicStanding = effective.public_publish || effective.submodule_publish;
+      if (publicStanding) {
+        rules.push("- Publishing to a public / not-proven-private remote (including oss and adhdev-providers) is covered by the owner's standing approval policy (" + [effective.public_publish ? "`public_publish`" : "", effective.submodule_publish ? "`submodule_publish`" : ""].filter(Boolean).join(", ") + "): Refinery publishes non-force once its identity and personal-path guards pass \u2014 do not ask. If a refine still stops with `publish_approval_required`, a guard or an uncovered class stopped it: report the reason it lists instead of asking for a blanket approval.");
+      }
+      if (policy.allowAutoPublishSubmoduleMainCommits && publicStanding) {
+        rules.push("- Refinery may auto-publish unreachable submodule gitlink commits to a PROVEN PRIVATE submodule origin/main (non-force, after validation and patch-equivalence pass).");
+      }
+      if (policy.allowAutoPublishSubmoduleMainCommits && !publicStanding) {
         rules.push("- Refinery may auto-publish unreachable submodule gitlink commits to a PROVEN PRIVATE submodule origin/main (non-force, after validation and patch-equivalence pass). A remote not proven private (including oss and adhdev-providers) is NEVER published automatically: the refine stops with `publish_approval_required` listing every commit (sha, subject, author/committer, guard scan). Show that list to the owner and, only after explicit approval, rerun with a per-repo `approved_publish_shas` mapping (`oss`, `adhdev-providers`, `root`; keys for other submodules are their paths), each set resolving uniquely in the repository and pending set to exactly those full commit SHAs (ambiguous, missing or extra entries are refused; flat arrays are accepted only when exactly one public repo is pending; missing private pattern config refuses public publish)");
       }
       rules.push("- **Ask for user approval** before destructive git operations (force push, reset, etc.)");
@@ -104154,6 +104162,7 @@ ${rules.join("\n")}`;
         init_dist();
         init_track_identity();
         init_prompt_section();
+        init_policy_store();
         PROMPT_SOFT_CAP_BYTES = 96 * 1024;
         OPERATING_NOTES_PROMPT_CAP = 20;
         OPERATING_NOTE_MAX_CHARS = 300;
@@ -219348,7 +219357,7 @@ Every project-level tool answers \`{project, meshId, result}\`. Name the project
         global: policy?.classes ?? {},
         meshOverrides: policy?.meshOverrides ?? {},
         ...policy?.updatedAt ? { updatedAt: policy.updatedAt, updatedBy: policy.updatedBy } : {},
-        vocabulary: { classes: [...APPROVAL_CLASSES], fastPreset: [...APPROVAL_CLASSES_DEFAULT_ON], l1: [...APPROVAL_CLASSES_L1] }
+        vocabulary: { classes: [...APPROVAL_CLASSES2], fastPreset: [...APPROVAL_CLASSES_DEFAULT_ON], l1: [...APPROVAL_CLASSES_L1] }
       };
     }
     function readChange(args) {
@@ -253847,6 +253856,24 @@ function findOwnershipConflicts(candidate, inFlight) {
   }
   return conflicts;
 }
+var APPROVAL_CLASSES = [
+  "public_publish",
+  "private_push",
+  "submodule_publish",
+  "worktree_lifecycle",
+  "process_cleanup",
+  "maintenance_restart",
+  "routing_adjust",
+  "validation_runs",
+  "unpushed_history_rewrite",
+  "force_push",
+  "published_history_rewrite",
+  "prod_release",
+  "delete_unmerged_work",
+  "secrets_billing",
+  "design_choice",
+  "other"
+];
 var MISSION_LIMITS = {
   summary: 300,
   outcomeReason: 500,
@@ -268110,7 +268137,12 @@ var REPORT_COMPLETION_TOOL = {
             context: { type: "string", description: "What the owner needs to know to decide (\u2264600 chars)." },
             options: { type: "array", items: { type: "object", properties: { label: { type: "string" }, detail: { type: "string" } } }, description: "0\u20135 options {label, detail?}; none = free-text answer." },
             recommended: { type: "string", description: "Option id (a\u2013e) or label you recommend." },
-            urgency: { type: "string", enum: ["normal", "blocking"], description: "blocking = work is stalled until answered." }
+            urgency: { type: "string", enum: ["normal", "blocking"], description: "blocking = work is stalled until answered." },
+            approval_class: {
+              type: "string",
+              enum: [...APPROVAL_CLASSES],
+              description: "What kind of approval this is (default `other`). When the owner's standing approval policy covers that kind and you gave `recommended`, the item is answered at once \u2014 the coordinator is told and continues. Use `design_choice` for a real trade-off; a question mentioning a risky operation is always asked."
+            }
           }
         }
       },
