@@ -85,7 +85,7 @@ const staged: HighFamilyHandler = async (ctx, args) => {
     if (bad) return fail('staged_kind_owner_only', 'only staged memory (mem-), skill (skl-) and note (note-) writes can be resolved from chat; other cards stay with the owner', { id: bad.slice(0, 60) });
     const decision = str(raw.decision);
     if (decision !== 'approve' && decision !== 'reject') return fail('invalid_args', "decision must be 'approve' or 'reject'");
-    const allowed = gateOwnerTurn(raw, { action: 'staged.resolve', targets: ids });
+    const allowed = gateOwnerTurn(raw, { action: `staged.${decision}`, targets: ids });
     if (!allowed.ok) return allowed.result;
     const svc = getAssistantServices();
     const results: Array<Record<string, unknown>> = [];

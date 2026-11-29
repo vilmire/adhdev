@@ -243,7 +243,7 @@ describe('staged — resolve held writes on the owner\'s words', () => {
         expect(no).toMatchObject({ success: true, results: [{ id: noteId, success: true, result: 'discarded' }] });
         expect(svc.notes.list()).toEqual([]);
         expect(svc.memory.listStaged()).toEqual([]);
-        expect(audit().map((a) => [a.action, a.granted])).toEqual([['staged.resolve', true], ['staged.resolve', true]]);
+        expect(audit().map((a) => [a.action, a.granted])).toEqual([['staged.approve', true], ['staged.reject', true]]);
     });
 
     it('refused from a relay turn, with a fabricated quote, and for external_agent; nothing is resolved', async () => {
@@ -365,6 +365,25 @@ describe('remote_assistant', () => {
         expect(await remote({ action: 'set_server_access', enabled: true, interpretedFrom: 'turn on remote assistant access' })).toMatchObject({ success: false, code: 'server_unreachable' });
         unregister();
         expect(await remote({ action: 'set_server_access', enabled: false })).toMatchObject({ code: 'not_available_on_this_daemon' });
+    });
+});
+
+describe('confused deputy — the quote must ask for THIS action', () => {
+    it('a turn opened by an unrelated request cannot widen the policy, enable remote tools or interrupt, even with a valid quote', async () => {
+        ownerSays('how is the blog project doing today');
+        expect(await policy({ action: 'set', classes: { public_publish: true }, interpretedFrom: 'how is the blog project doing' }))
+            .toMatchObject({ success: false, code: 'interpreted_from_not_this_action' });
+        expect(await remote({ action: 'set_owner_tools', ownerTools: ['decision_answer'], interpretedFrom: 'how is the blog project doing' }))
+            .toMatchObject({ success: false, code: 'interpreted_from_not_this_action' });
+        expect(await send({ message: 'x', mode: 'interrupt', interpretedFrom: 'how is the blog project doing' }))
+            .toMatchObject({ success: false, code: 'interpreted_from_not_this_action' });
+    });
+    it('approving a staged write needs words that ask to apply it; rejecting needs words that ask to drop it', async () => {
+        relayOpens();
+        const m = await memory({ action: 'add', target: 'memory', text: 'prefer long summaries' });
+        ownerSays('drop that memory');
+        expect(await staged({ action: 'resolve', ids: [m.stagedId], decision: 'approve', interpretedFrom: 'drop that memory' }))
+            .toMatchObject({ success: false, code: 'interpreted_from_not_this_action' });
     });
 });
 

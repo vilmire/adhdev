@@ -153,8 +153,56 @@ export function checkOwnerTurnAction(
         recordOwnerTurnUse(use, { granted: false, code: quote.code, ...(typeof interpretedFrom === 'string' ? { interpretedFrom } : {}) });
         return { ok: false, code: quote.code, error: quoteRefusalText(quote.code) };
     }
+    // Bind the authority to the ACTION, not just to "the owner said something this turn": the quoted
+    // owner words must express this kind of request. Otherwise a turn opened by "how is project X?"
+    // could authorise a policy widening that injected project output asked for (confused deputy).
+    const intent = ownerIntentFor(use.action, use.targets ?? []);
+    if (intent && !intent.test(quote.quote)) {
+        recordOwnerTurnUse(use, { granted: false, code: 'interpreted_from_not_this_action', interpretedFrom: quote.quote });
+        return {
+            ok: false,
+            code: 'interpreted_from_not_this_action',
+            error: 'The quoted owner words do not ask for this kind of change. Act only when the owner asked for it in this turn; otherwise ask them.',
+        };
+    }
     recordOwnerTurnUse(use, { granted: true, messageId: authority.messageId, interpretedFrom: quote.quote });
     return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId };
+}
+
+/**
+ * What the owner's quoted words must express for each owner-gated action (Korean + English).
+ * Deliberately broad wording per action kind, but the quote has to be ABOUT that kind of change.
+ */
+const OWNER_INTENT: ReadonlyArray<[RegExp, RegExp]> = [
+    [/^approval_policy\./, /승인|허락|묻지|물어보|물어봐|확인\s*(없이|안\s*받)|프리셋|자동|approv|ask(ing)?\s+(me\s+)?less|don'?t\s+ask|stop\s+asking|preset|auto/i],
+    [/^staged\.approve$/, /적용|반영|저장|기억|넣어|승인|확정|apply|approve|save|keep|accept/i],
+    [/^staged\.reject$/, /버려|삭제|취소|빼|지워|거절|무시|discard|reject|drop|delete|cancel|ignore/i],
+    [/^remote_assistant\./, /원격|chat\s*gpt|챗\s*gpt|챗지피티|dots?\b|닷츠|외부\s*(에이전트|ai)|remote|external\s+agent|connect|연결/i],
+    [/^project_send\.(interrupt|steer)$/, /멈춰|멈추|중단|그만|먼저|당장|바로|지금|바꿔|대신|끼어|stop|interrupt|first|right\s+now|instead|switch|steer|change\s+course/i],
+];
+
+/** Naming the kind of approval being changed also expresses the intent ("turn on routine publishing"). */
+const APPROVAL_CLASS_WORDS: Readonly<Record<string, RegExp>> = {
+    public_publish: /publish|게시|공개|배포/i,
+    submodule_publish: /publish|submodule|게시|서브모듈/i,
+    private_push: /push|푸시|publish|게시/i,
+    worktree_lifecycle: /worktree|워크트리/i,
+    process_cleanup: /process|프로세스|kill|종료|정리/i,
+    maintenance_restart: /restart|재시작|maintenance|유지보수/i,
+    routing_adjust: /rout|slot|슬롯|라우팅|배정|provider|프로바이더/i,
+    validation_runs: /test|테스트|검증|gate|게이트|validation/i,
+    unpushed_history_rewrite: /rebase|history|이력|amend|리베이스/i,
+    file_transfer_routine: /transfer|전송|파일|file/i,
+};
+
+/** The intent check for an action; for a policy widening, naming one of the target classes also counts. */
+export function ownerIntentFor(action: string, targets: readonly string[] = []): { test(text: string): boolean } | null {
+    let base: RegExp | null = null;
+    for (const [pattern, intent] of OWNER_INTENT) if (pattern.test(action)) { base = intent; break; }
+    if (!base) return null;
+    if (!/^approval_policy\./.test(action)) return base;
+    const classWords = targets.map(t => APPROVAL_CLASS_WORDS[t]).filter((r): r is RegExp => !!r);
+    return { test: (text: string) => base!.test(text) || classWords.some(r => r.test(text)) };
 }
 
 function refusalText(code: OwnerTurnDenial): string {

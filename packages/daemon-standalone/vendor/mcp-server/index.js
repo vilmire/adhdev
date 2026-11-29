@@ -156525,8 +156525,28 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         recordOwnerTurnUse(use, { granted: false, code: quote.code, ...typeof interpretedFrom === "string" ? { interpretedFrom } : {} });
         return { ok: false, code: quote.code, error: quoteRefusalText(quote.code) };
       }
+      const intent = ownerIntentFor(use.action, use.targets ?? []);
+      if (intent && !intent.test(quote.quote)) {
+        recordOwnerTurnUse(use, { granted: false, code: "interpreted_from_not_this_action", interpretedFrom: quote.quote });
+        return {
+          ok: false,
+          code: "interpreted_from_not_this_action",
+          error: "The quoted owner words do not ask for this kind of change. Act only when the owner asked for it in this turn; otherwise ask them."
+        };
+      }
       recordOwnerTurnUse(use, { granted: true, messageId: authority.messageId, interpretedFrom: quote.quote });
       return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId };
+    }
+    function ownerIntentFor(action2, targets = []) {
+      let base = null;
+      for (const [pattern, intent] of OWNER_INTENT) if (pattern.test(action2)) {
+        base = intent;
+        break;
+      }
+      if (!base) return null;
+      if (!/^approval_policy\./.test(action2)) return base;
+      const classWords = targets.map((t) => APPROVAL_CLASS_WORDS[t]).filter((r) => !!r);
+      return { test: (text11) => base.test(text11) || classWords.some((r) => r.test(text11)) };
     }
     function refusalText(code) {
       return code === "server_stamped" ? "This owner message reached the daemon through the server relay, which never grants owner authority. Ask the owner to send it from the dashboard chat." : "No owner message is behind this call: this action works only on the owner's own message that opened the current turn (not a relay, notice, review or digest). Ask the owner, then act when they reply.";
@@ -156542,6 +156562,8 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     var QUOTE_MIN_CHARS;
     var INTERPRETED_FROM_MAX_CHARS;
     var auditDirOverride;
+    var OWNER_INTENT;
+    var APPROVAL_CLASS_WORDS;
     var init_owner_turn_authority = __esm2({
       "src/assistant/owner-turn-authority.ts"() {
         "use strict";
@@ -156554,6 +156576,25 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         QUOTE_MIN_CHARS = 4;
         INTERPRETED_FROM_MAX_CHARS = 1e3;
         auditDirOverride = null;
+        OWNER_INTENT = [
+          [/^approval_policy\./, /승인|허락|묻지|물어보|물어봐|확인\s*(없이|안\s*받)|프리셋|자동|approv|ask(ing)?\s+(me\s+)?less|don'?t\s+ask|stop\s+asking|preset|auto/i],
+          [/^staged\.approve$/, /적용|반영|저장|기억|넣어|승인|확정|apply|approve|save|keep|accept/i],
+          [/^staged\.reject$/, /버려|삭제|취소|빼|지워|거절|무시|discard|reject|drop|delete|cancel|ignore/i],
+          [/^remote_assistant\./, /원격|chat\s*gpt|챗\s*gpt|챗지피티|dots?\b|닷츠|외부\s*(에이전트|ai)|remote|external\s+agent|connect|연결/i],
+          [/^project_send\.(interrupt|steer)$/, /멈춰|멈추|중단|그만|먼저|당장|바로|지금|바꿔|대신|끼어|stop|interrupt|first|right\s+now|instead|switch|steer|change\s+course/i]
+        ];
+        APPROVAL_CLASS_WORDS = {
+          public_publish: /publish|게시|공개|배포/i,
+          submodule_publish: /publish|submodule|게시|서브모듈/i,
+          private_push: /push|푸시|publish|게시/i,
+          worktree_lifecycle: /worktree|워크트리/i,
+          process_cleanup: /process|프로세스|kill|종료|정리/i,
+          maintenance_restart: /restart|재시작|maintenance|유지보수/i,
+          routing_adjust: /rout|slot|슬롯|라우팅|배정|provider|프로바이더/i,
+          validation_runs: /test|테스트|검증|gate|게이트|validation/i,
+          unpushed_history_rewrite: /rebase|history|이력|amend|리베이스/i,
+          file_transfer_routine: /transfer|전송|파일|file/i
+        };
       }
     });
     function pathOf(configDir) {
@@ -220111,7 +220152,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       if (bad4) return fail19("staged_kind_owner_only", "only staged memory (mem-), skill (skl-) and note (note-) writes can be resolved from chat; other cards stay with the owner", { id: bad4.slice(0, 60) });
       const decision = str31(raw.decision);
       if (decision !== "approve" && decision !== "reject") return fail19("invalid_args", "decision must be 'approve' or 'reject'");
-      const allowed = gateOwnerTurn(raw, { action: "staged.resolve", targets: ids });
+      const allowed = gateOwnerTurn(raw, { action: `staged.${decision}`, targets: ids });
       if (!allowed.ok) return allowed.result;
       const svc = getAssistantServices();
       const results = [];
