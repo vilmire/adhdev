@@ -129,7 +129,13 @@ function snapshot(root) {
   return { root: sourceHash(root), oss: sourceHash(path.join(root, 'oss')) };
 }
 function stageOutputs(root) {
-  for (const [repo, dir] of [[root, 'packages/daemon-cloud/vendor/mcp-server'], [path.join(root, 'oss'), 'packages/daemon-standalone/vendor/mcp-server']]) git(repo, ['add', '-A', '--', dir]);
+  for (const [repo, dir] of [[root, 'packages/daemon-cloud/vendor/mcp-server'], [path.join(root, 'oss'), 'packages/daemon-standalone/vendor/mcp-server']]) {
+    // The root daemon-cloud vendor copy is a generated, gitignored artifact on current main
+    // (built by prepack / prebuild-test-deps). `git add` of an ignored path fails, so only
+    // stage a vendor dir the repo still tracks (legacy branches and fixtures).
+    if (repo === root && !git(repo, ['ls-files', '--', dir])) continue;
+    git(repo, ['add', '-A', '--', dir]);
+  }
 }
 function receipt(repo, layer, state, stateDir) {
   const name = layer === 'oss' ? RECEIPT : ROOT_RECEIPT;
