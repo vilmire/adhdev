@@ -384,12 +384,12 @@ export async function verifyRegistryPublicationReadback({
   fetchRecord = fetchRegistryVersionRecord,
   pollAttempts = 18,
   pollDelayMs = 10_000,
+  pollBackoff = false,
 }) {
   let lastVersionRecord = null;
   let lastTagRecord = null;
   for (let attempt = 1; attempt <= pollAttempts; attempt += 1) {
     lastVersionRecord = await fetchRecord(packageName, version);
-    lastTagRecord = await fetchRecord(packageName, expectedDistTag);
     if (lastVersionRecord !== null) {
       const remoteIntegrity = lastVersionRecord?.dist?.integrity;
       if (remoteIntegrity && remoteIntegrity !== expectedIntegrity) {
@@ -397,8 +397,16 @@ export async function verifyRegistryPublicationReadback({
           `registry_readback_bytes_differ: ${packageName}@${version} on npm has integrity ${remoteIntegrity}, expected ${expectedIntegrity}`,
         );
       }
+    }
+    lastTagRecord = await fetchRecord(packageName, expectedDistTag);
+    if (lastTagRecord?.version === version && lastTagRecord.dist?.integrity && lastTagRecord.dist.integrity !== expectedIntegrity) {
+      throw new Error(
+        `registry_readback_bytes_differ: ${packageName}@${expectedDistTag} points to ${version} with integrity ${lastTagRecord.dist.integrity}, expected ${expectedIntegrity}`,
+      );
+    }
+    if (lastVersionRecord !== null) {
       if (
-        remoteIntegrity === expectedIntegrity
+        lastVersionRecord?.dist?.integrity === expectedIntegrity
         && lastTagRecord !== null
         && lastTagRecord.version === version
         && lastTagRecord?.dist?.integrity === expectedIntegrity
@@ -407,7 +415,8 @@ export async function verifyRegistryPublicationReadback({
       }
     }
     if (attempt < pollAttempts && pollDelayMs > 0) {
-      await new Promise((r) => setTimeout(r, pollDelayMs));
+      const delay = pollBackoff ? Math.min(pollDelayMs, 1000 * 2 ** (attempt - 1)) : pollDelayMs;
+      await new Promise((r) => setTimeout(r, delay));
     }
   }
   const tagVer = lastTagRecord?.version ?? '<none>';
