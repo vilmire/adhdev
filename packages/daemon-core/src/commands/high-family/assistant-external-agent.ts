@@ -203,27 +203,40 @@ const remoteCall: HighFamilyHandler = async (ctx, rawArgs) => {
     return { success: ok, result: capRemoteResult(verbResult) };
 };
 
-const policyGet: HighFamilyHandler = async () => ({
-    success: true,
-    ownerTools: getAssistantRegistry().remoteOwnerTools(),
-    available: ownerTierTools(),
-});
+/** The owner-tool toggle list and the owner-tier tools it may name (shared by the dashboard command and the assistant's `remote_assistant` tool). */
+export function remoteOwnerToolsView(): { ownerTools: string[]; available: AssistantTool[] } {
+    return { ownerTools: getAssistantRegistry().remoteOwnerTools(), available: ownerTierTools() };
+}
+
+/**
+ * Validate and store the owner-tool toggle list (replace semantics). The CALLER decides who may call this
+ * (dashboard owner command, or the assistant on the owner's words when turning something on).
+ */
+export function applyRemoteOwnerTools(list: unknown):
+    | { ok: true; before: string[]; ownerTools: string[]; enabled: string[] }
+    | { ok: false; result: CommandRouterResult } {
+    if (!Array.isArray(list) || list.length > 32 || !list.every((t) => typeof t === 'string')) {
+        return { ok: false, result: refuse('invalid_args', 'ownerTools must be an array of tool names') };
+    }
+    const available = new Set<string>(ownerTierTools());
+    const unknown = (list as string[]).filter((t) => !available.has(t));
+    if (unknown.length > 0) return { ok: false, result: refuse('invalid_args', 'ownerTools may only name owner-tier tools', { unknown: unknown.slice(0, 8), available: ownerTierTools() }) };
+    const before = getAssistantRegistry().remoteOwnerTools();
+    const ownerTools = getAssistantRegistry().setRemoteOwnerTools(list as string[]);
+    // Audit (tool names only): who may drive the owner's approvals is a trust decision worth a log line.
+    LOG.info('AssistantRemote', `remote owner tools ${before.join(',') || '(none)'} -> ${ownerTools.join(',') || '(none)'}`);
+    return { ok: true, before, ownerTools, enabled: ownerTools.filter((t) => !before.includes(t)) };
+}
+
+const policyGet: HighFamilyHandler = async () => ({ success: true, ...remoteOwnerToolsView() });
 
 const policySet: HighFamilyHandler = async (_ctx, rawArgs) => {
     const raw = (rawArgs ?? {}) as Record<string, unknown>;
     const args = stripRouterInternalArgs(raw) as Record<string, unknown>;
     if (Object.keys(args).some((k) => k !== 'ownerTools')) return refuse('invalid_args', 'unexpected fields');
-    if (!Array.isArray(args.ownerTools) || args.ownerTools.length > 32 || !args.ownerTools.every((t) => typeof t === 'string')) {
-        return refuse('invalid_args', 'ownerTools must be an array of tool names');
-    }
-    const available = new Set<string>(ownerTierTools());
-    const unknown = (args.ownerTools as string[]).filter((t) => !available.has(t));
-    if (unknown.length > 0) return refuse('invalid_args', 'ownerTools may only name owner-tier tools', { unknown: unknown.slice(0, 8), available: ownerTierTools() });
-    const before = getAssistantRegistry().remoteOwnerTools();
-    const ownerTools = getAssistantRegistry().setRemoteOwnerTools(args.ownerTools as string[]);
-    // Audit (tool names only): who may drive the owner's approvals is a trust decision worth a log line.
-    LOG.info('AssistantRemote', `remote owner tools ${before.join(',') || '(none)'} -> ${ownerTools.join(',') || '(none)'}`);
-    return { success: true, ownerTools, available: ownerTierTools() };
+    const applied = applyRemoteOwnerTools(args.ownerTools);
+    if (!applied.ok) return applied.result;
+    return { success: true, ownerTools: applied.ownerTools, available: ownerTierTools() };
 };
 
 export const assistantExternalAgentHandlers = {

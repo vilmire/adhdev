@@ -68,6 +68,7 @@ import { setAssistantHumanInputSink } from './assistant-human-input.js';
 import { getAssistantProjectPorts, setAssistantRelayHooks, type AssistantProjectPorts } from './assistant-project-ports.js';
 import { AssistantRemoteRelayPoller, REMOTE_POLL_MS, isSelfHealableRevocationReason } from './assistant-remote-relay.js';
 import { rebuildFollowerWakeRateLimitFromStore } from '../commands/high-family/assistant-remote.js';
+import { setCoordinatorMcpOwnerNotifier } from '../mesh/coordinator-mcp-watch.js';
 
 export const ASSISTANT_RELAY_TICK_MS = 60_000;
 const METRICS_PRUNE_EVERY_MS = 60 * 60_000;
@@ -633,6 +634,22 @@ export function wireAssistantRuntime(
     });
     offs.push(() => disposeSessionControlRuntime());
 
+    // A coordinator that never reached its adhdev-mesh tools even after the daemon's own restart
+    // (mesh/coordinator-mcp-watch.ts): tell the owner through the assistant instead of asking them to
+    // run a command (design 2026-11-30-owner-words-authorization §3.6). Ids and counts only.
+    setCoordinatorMcpOwnerNotifier((subject, detail) => {
+        const sid = registry.read()?.sessionId ?? null;
+        if (!sid) return;
+        const tried = detail.restarts > 0 ? `the daemon already restarted it ${detail.restarts} time(s)${detail.restartError ? ' and the restart failed' : ''}` : 'no restart was attempted';
+        relay.enqueueInput({
+            source: 'relay',
+            text: `[ADHDev notice] The ${subject.cliType} coordinator of project mesh ${subject.meshId} could not connect to its project tools; ${tried}. Tell the owner in one line and offer to start a fresh coordinator (session_control).`,
+            messageId: `coord-mcp-${subject.sessionId}-${detail.restarts}`,
+            forSessionId: sid,
+        });
+    });
+    offs.push(() => setCoordinatorMcpOwnerNotifier(null));
+
     const activate = (reason: AssistantActivationReason): void => {
         if (reason === 'project_send' || reason === 'pull') sawCaller = true;
         if (active || disposed) return;
@@ -729,10 +746,14 @@ export function wireAssistantRuntime(
     // PTY write) into the assistant session → input log (human).
     setAssistantHumanInputSink({
         chat: (r) => {
-            relay.recordHumanSubmit(r.sessionIds, r.messageId, r.outcome, r.unverified === true && r.source === 'ipc');
+            relay.recordHumanSubmit(r.sessionIds, r.messageId, r.outcome, r.unverified === true && r.source === 'ipc', {
+                ...(typeof r.text === 'string' ? { text: r.text } : {}),
+                // The server-stamped `ws` source never grants owner-turn authority (design 2026-11-30 §2.2).
+                ...(r.source === 'ws' ? { serverStamped: true } : {}),
+            });
             try { recordOwnerInput(r); } catch { /* instrumentation only */ }
         },
-        terminal: (r) => relay.recordHumanTerminalInput(r.sessionIds, r.data, r.unverified === true && r.source === 'ipc'),
+        terminal: (r) => relay.recordHumanTerminalInput(r.sessionIds, r.data, r.unverified === true && r.source === 'ipc', r.source === 'ws'),
     });
 
     setAssistantRelayHooks({

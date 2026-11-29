@@ -106,6 +106,14 @@ describe('agent transfer request (owner decision 2026-11-02 section 6)', () => {
     expect(d!.question.length).toBeLessThanOrEqual(120);
   });
 
+  it('tags the owner decision file_transfer_routine for a new-folder transfer, but sets no recommended option (the answer approves nothing)', async () => {
+    setup({ 'proj/a.txt': 'x' });
+    const r = await agent(REQ);
+    const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId, r.decisionItemId as string)!;
+    expect(item.decision?.approvalClass).toBe('file_transfer_routine');
+    expect(item.decision?.recommended).toBeUndefined();
+  });
+
   it('completes only after the owner approves BOTH daemons; the decision answer itself approves nothing', async () => {
     const { a, b } = setup({ 'proj/a.txt': 'hello' });
     const r = await agent(REQ);

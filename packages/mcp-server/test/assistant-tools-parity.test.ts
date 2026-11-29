@@ -63,6 +63,8 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   file_transfer: { project: 'adhdev', action: 'status' },
   approval_policy: { action: 'get' },
   schedule: { action: 'list' },
+  staged: { action: 'list' },
+  remote_assistant: { action: 'get' },
 };
 
 function fakeTransport(reply: (type: string, args: Record<string, unknown>) => any = () => ({ success: true })) {
@@ -364,4 +366,38 @@ test('session_control: assistant-only write tool; the session credential rides a
   assert.equal(calls[0]!.verb, 'assistant_session_control');
   assert.equal(calls[0]!.args.assistantSessionId, 'asst-1');
   assert.equal(calls[0]!.args.mcpSessionCredential, 'cred-1');
+});
+
+test('owner-words tools (staged, remote_assistant): write tools, credentialed, schemas pin the action shapes', async () => {
+  const tools = resolveAssistantModeTools();
+  const staged = tools.find(t => t.name === 'staged')!;
+  const remote = tools.find(t => t.name === 'remote_assistant')!;
+  assert.equal(ASSISTANT_TOOL_VERBS.staged, 'assistant_staged');
+  assert.equal(ASSISTANT_TOOL_VERBS.remote_assistant, 'assistant_remote_assistant');
+  for (const t of [staged, remote]) assert.equal(t.annotations.readOnlyHint, false);
+  assert.deepEqual((staged.inputSchema as any).properties.action.enum, ['list', 'resolve']);
+  assert.deepEqual((staged.inputSchema as any).properties.decision.enum, ['approve', 'reject']);
+  assert.ok((staged.inputSchema as any).properties.interpretedFrom);
+  assert.deepEqual((remote.inputSchema as any).properties.action.enum, ['get', 'set_owner_tools', 'set_server_access']);
+  assert.ok((remote.inputSchema as any).properties.interpretedFrom);
+  // project_send / approval_policy carry the owner-turn quote and the delivery mode
+  const send = tools.find(t => t.name === 'project_send')!;
+  assert.deepEqual((send.inputSchema as any).properties.mode.enum, ['queue', 'interrupt', 'steer']);
+  assert.ok((send.inputSchema as any).properties.interpretedFrom);
+  assert.ok((tools.find(t => t.name === 'approval_policy')!.inputSchema as any).properties.interpretedFrom);
+  const calls: Array<{ verb: string; args: any }> = [];
+  const prev = process.env.ADHDEV_MCP_SESSION_CREDENTIAL;
+  process.env.ADHDEV_MCP_SESSION_CREDENTIAL = 'cred-2';
+  try {
+    const transport = { command: async (verb: string, args: any) => { calls.push({ verb, args }); return { success: true }; } } as any;
+    await callAssistantTool(transport, 'staged', { action: 'list', mcpSessionCredential: 'forged' }, 'asst-1');
+    await callAssistantTool(transport, 'remote_assistant', { action: 'get' }, 'asst-1');
+  } finally {
+    if (prev === undefined) delete process.env.ADHDEV_MCP_SESSION_CREDENTIAL; else process.env.ADHDEV_MCP_SESSION_CREDENTIAL = prev;
+  }
+  assert.deepEqual(calls.map(c => c.verb), ['assistant_staged', 'assistant_remote_assistant']);
+  for (const c of calls) {
+    assert.equal(c.args.mcpSessionCredential, 'cred-2');
+    assert.equal(c.args.assistantSessionId, 'asst-1');
+  }
 });

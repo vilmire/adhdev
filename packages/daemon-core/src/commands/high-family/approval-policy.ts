@@ -3,15 +3,16 @@
  *
  *   approval_policy_get            owner (p2p/ws/standalone): the stored policy + the effective per-class view
  *   approval_policy_set            owner: replace classes / apply a preset (fast | careful) / per-mesh override
- *   assistant_approval_policy      the assistant's `approval_policy` tool: get, and set with the D6 rule —
- *                                  NARROWING always works; WIDENING needs the daemon-issued owner-chat
- *                                  authorization (assistant-execution.ts `consumePolicy`); `secrets_billing`
- *                                  can never be turned on by anyone.
+ *   assistant_approval_policy      the assistant's `approval_policy` tool: get, and set — NARROWING always works;
+ *                                  WIDENING needs the owner's own message in this turn + `interpretedFrom` (owner-turn
+ *                                  authority, design 2026-11-30), except the risky classes (W3), which need the
+ *                                  daemon-issued explicit-phrase authorization (assistant-execution.ts `consumePolicy`);
+ *                                  `secrets_billing` can never be turned on by anyone.
  *
  * The policy is read by the L1 forcing points (Refinery publish / push) and the L2 decision judge; this file
  * only edits it. Every change is audited (approval-policy-audit.jsonl) by the store.
  */
-import { ASSISTANT_VERB, APPROVAL_CLASSES, APPROVAL_CLASSES_DEFAULT_ON, APPROVAL_CLASSES_L1, type ApprovalClass } from '@adhdev/mesh-shared';
+import { ASSISTANT_VERB, APPROVAL_CLASSES, APPROVAL_CLASSES_DEFAULT_ON, APPROVAL_CLASSES_L1, isApprovalClassRisky, type ApprovalClass } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
 import { readRouterCommandIngress } from '../command-args.js';
 import type { CommandRouterResult } from '../router.js';
@@ -19,6 +20,7 @@ import { assistantExecution } from '../../assistant/assistant-execution.js';
 import { assistantExecutionState } from '../../assistant/assistant-action-ingress.js';
 import { readAssistantSessionId, ASSISTANT_TOOL_SOURCES } from './assistant-store.js';
 import { authorizeAssistantDecisionCaller } from './assistant-decisions.js';
+import { gateOwnerTurn } from './owner-turn-gate.js';
 import {
     applyApprovalPolicyChange,
     approvalPolicyChangeKey,
@@ -92,17 +94,34 @@ const assistantPolicy: HighFamilyHandler = async (ctx, args) => {
     if (!resolved.ok) return fail(resolved.code, resolved.error);
     const widening = wideningOf(change);
     if (widening.length > 0) {
-        const state = assistantExecutionState(ctx.components());
-        if (readAssistantSessionId(raw) !== state.sessionId) return fail('assistant_session_required');
-        const consent = assistantExecution.consumePolicy(raw.authorization, state, approvalPolicyChangeKey(change));
-        if (!consent.success) {
-            return fail(
-                'owner_authorization_required',
-                'Turning an approval class ON widens your own authority, so it needs the owner\'s own message in this turn: ask them to type '
-                + '`/approval-policy {"classes":{"<class>":true}}` (or "turn on the fast approval preset") in the assistant chat, then pass the '
-                + '`[ADHDev owner policy]` authorization back with exactly the same change. Narrowing needs no authorization. Reason: ' + consent.code,
-                { reason: consent.code, wouldEnable: widening },
-            );
+        if (raw.authorization === undefined) {
+            // Owner-words path (design 2026-11-30 §3.1): the owner's own message in this turn + a quote of it.
+            // W3: the default-off risky classes are never turned on by chat words; the dashboard or the explicit
+            // `/approval-policy` phrase (authorization, below) is the only way. `secrets_billing` was refused above.
+            const risky = widening.filter(isApprovalClassRisky);
+            if (risky.length > 0) {
+                return fail(
+                    'risky_class_owner_chat_not_allowed',
+                    'These classes are not turned on by chat words: ' + risky.join(', ') + '. Tell the owner they can turn them on in the dashboard approval settings, '
+                    + 'or by typing `/approval-policy {"classes":{"<class>":true}}` themselves.',
+                    { wouldEnable: widening, risky },
+                );
+            }
+            const gate = gateOwnerTurn(raw, { action: 'approval_policy.widen', targets: [...widening, ...(change.meshId ? [`mesh:${change.meshId}`] : [])] });
+            if (!gate.ok) return { ...gate.result, wouldEnable: widening };
+        } else {
+            // Compatibility: the explicit owner phrase (`/approval-policy ...`) with its daemon-issued authorization.
+            const state = assistantExecutionState(ctx.components());
+            if (readAssistantSessionId(raw) !== state.sessionId) return fail('assistant_session_required');
+            const consent = assistantExecution.consumePolicy(raw.authorization, state, approvalPolicyChangeKey(change));
+            if (!consent.success) {
+                return fail(
+                    'owner_authorization_required',
+                    'That authorization is not valid for this change (reason: ' + consent.code + '). Use the owner\'s own words in this turn instead: pass `interpretedFrom` and no authorization '
+                    + '(risky classes still need the owner to type `/approval-policy {"classes":{"<class>":true}}` themselves).',
+                    { reason: consent.code, wouldEnable: widening },
+                );
+            }
         }
     }
     const applied = applyApprovalPolicyChange(change, { source: 'assistant', by: 'assistant' });

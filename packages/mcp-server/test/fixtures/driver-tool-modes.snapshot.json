@@ -110,6 +110,8 @@
     "session_control",
     "file_transfer",
     "approval_policy",
-    "schedule"
+    "schedule",
+    "staged",
+    "remote_assistant"
   ]
 }

@@ -58,7 +58,7 @@ export interface SessionChatInputReport {
     outcome: SubmitOutcome;
     /** Router-stamped `_unverifiedDashboardInput` (no-auth standalone dashboard, source `ipc`). */
     unverified?: boolean;
-    /** The submitted text, for the local recurring-procedure detector only (never logged or sent anywhere). */
+    /** The submitted text: the local recurring-procedure detector, and the in-memory opening-message record owner-turn authority quotes against (bounded 4 KB, never logged or sent anywhere). */
     text?: string;
 }
 

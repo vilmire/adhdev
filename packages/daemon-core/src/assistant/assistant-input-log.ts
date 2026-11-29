@@ -30,7 +30,17 @@ export interface AssistantInputEntry {
     /** Turn this input opened or joined (steer while a turn was open). */
     turnId: string;
     messageId?: string;
+    /**
+     * The delivered human message text, bounded to ASSISTANT_INPUT_TEXT_MAX_CHARS. Only set for human
+     * chat entries; owner-turn authority checks an `interpretedFrom` quote against the OPENING entry's text.
+     */
+    text?: string;
+    /** The command source was the server-stamped `ws` (never grants owner-turn authority). */
+    serverStamped?: boolean;
 }
+
+/** Bound on the stored opening human message (owner-turn authority quote check, design 2026-11-30 P1). */
+export const ASSISTANT_INPUT_TEXT_MAX_CHARS = 4096;
 
 export interface AssistantInputTurnView {
     turnId: string;
@@ -42,7 +52,7 @@ export interface AssistantInputTurnView {
 interface SessionLog {
     entries: AssistantInputEntry[];
     turnSeq: number;
-    current: { turnId: string; openedBy: AssistantInputSource; open: boolean } | null;
+    current: { turnId: string; openedBy: AssistantInputSource; open: boolean; opening: AssistantInputEntry } | null;
     /** Monotonic count of human inputs ever appended (not reduced by truncation). */
     humanInputs: number;
     /** True once the oldest entries were dropped (review windows reaching past the cut are tainted). */
@@ -84,7 +94,7 @@ export class AssistantInputLog {
      * Record one delivered input. Opens a new turn unless a turn is open, in
      * which case the input joins it (steer). Returns the turn id.
      */
-    append(sessionId: string, source: AssistantInputSource, opts: { at?: number; messageId?: string } = {}): string {
+    append(sessionId: string, source: AssistantInputSource, opts: { at?: number; messageId?: string; text?: string; serverStamped?: boolean } = {}): string {
         const id = normalizeId(sessionId);
         if (!id) throw new Error('AssistantInputLog.append requires a session id');
         let log = this.sessions.get(id);
@@ -98,17 +108,26 @@ export class AssistantInputLog {
             const oldest = this.sessions.keys().next().value as string;
             this.sessions.delete(oldest);
         }
-        if (!log.current || !log.current.open) {
-            log.turnSeq += 1;
-            log.current = { turnId: `t${log.turnSeq}`, openedBy: source, open: true };
-        }
-        log.entries.push({ source, at: opts.at ?? Date.now(), turnId: log.current.turnId, ...(opts.messageId ? { messageId: opts.messageId } : {}) });
+        const text = (source === 'human' || source === 'human_unverified') && typeof opts.text === 'string'
+            ? opts.text.slice(0, ASSISTANT_INPUT_TEXT_MAX_CHARS) : undefined;
+        const opensTurn = !log.current || !log.current.open;
+        if (opensTurn) log.turnSeq += 1;
+        const turnId = opensTurn ? `t${log.turnSeq}` : log.current!.turnId;
+        const entry: AssistantInputEntry = {
+            source, at: opts.at ?? Date.now(), turnId,
+            ...(opts.messageId ? { messageId: opts.messageId } : {}),
+            ...(text !== undefined ? { text } : {}),
+            ...(opts.serverStamped ? { serverStamped: true } : {}),
+        };
+        // The opening entry is kept on the turn itself, so truncating the bounded entries list can never promote a later joiner to "opener".
+        if (opensTurn) log.current = { turnId, openedBy: source, open: true, opening: entry };
+        log.entries.push(entry);
         if (log.entries.length > this.maxEntries) {
             log.entries.splice(0, log.entries.length - this.maxEntries);
             log.truncated = true;
         }
         if (source === 'human') log.humanInputs += 1;
-        return log.current.turnId;
+        return turnId;
     }
 
     /**
@@ -150,9 +169,15 @@ export class AssistantInputLog {
         return [...(this.sessions.get(normalizeId(sessionId))?.entries ?? [])];
     }
 
+    /** The entry that opened the CURRENT turn (null when there is none). */
+    openingEntry(sessionId: string): AssistantInputEntry | null {
+        const opening = this.sessions.get(normalizeId(sessionId))?.current?.opening;
+        return opening ? { ...opening } : null;
+    }
+
     currentTurn(sessionId: string): AssistantInputTurnView | null {
         const c = this.sessions.get(normalizeId(sessionId))?.current;
-        return c ? { ...c } : null;
+        return c ? { turnId: c.turnId, openedBy: c.openedBy, open: c.open } : null;
     }
 
     /** True while a turn opened by the idle review input is still open (§4.10.7 whitelist window). */

@@ -4743,6 +4743,10 @@
                     "label": "Borrar trabajo sin fusionar",
                     "description": "Eliminar ramas o trabajo que nunca se fusionó."
                 },
+                "file_transfer_routine": {
+                    "label": "Transferencias de archivos rutinarias",
+                    "description": "Transferencias de archivos del proyecto que no reemplazan nada, no incluyen archivos secretos y ocurren entre tus propias máquinas."
+                },
                 "secrets_billing": {
                     "label": "Secretos, facturación y cuentas",
                     "description": "Claves, pagos y ajustes de cuenta."

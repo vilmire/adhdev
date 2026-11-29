@@ -5,6 +5,7 @@
  * The dashboard answers it by sending the owner `project_transfer_approve` (or cancel) to BOTH
  * daemons; the recorded answer itself approves nothing.
  */
+import type { ApprovalClass } from '@adhdev/mesh-shared';
 import { MeshRuntimeStore } from '../mesh/mesh-runtime-store.js';
 import { upsertStructuredMission } from '../mesh/mesh-mission-structured.js';
 import { TRANSFER_DECISION_KEY_PREFIX } from './agent-decision-key.js';
@@ -43,6 +44,22 @@ export function transferContext(rec: TransferRecord, labels: TransferDecisionLab
   return clip(parts.join('. '), 580);
 }
 
+/**
+ * Standing-approval class of an agent transfer decision (owner decision W6, 2026-11-30). `file_transfer_routine`
+ * only when EVERY condition is positively known from the record: nothing is replaced (a new folder, or an
+ * existing_path preview that lists zero replaced files), no secret-flagged path was part of the selection, and
+ * the request was made on this machine (no `viaDaemonId` — a request relayed through another daemon is not
+ * known to be the same user's; the engine already refuses unauthorized peers at create). Anything undetermined stays `other`.
+ */
+export function transferDecisionApprovalClass(rec: TransferRecord): ApprovalClass {
+  const mode = rec.selection.targetMode ?? 'new_folder';
+  if (mode === 'existing_path' && !rec.overwrite) return 'other';
+  if ((rec.overwrite?.replaced.length ?? 0) > 0) return 'other';
+  if (rec.selection.excluded.some((e) => typeof e.reason === 'string' && e.reason.startsWith('secret:'))) return 'other';
+  if (!rec.peerDaemonId || !rec.requestedBy || rec.requestedBy.viaDaemonId) return 'other';
+  return 'file_transfer_routine';
+}
+
 export function raiseTransferDecision(meshId: string, rec: TransferRecord, labels: TransferDecisionLabels, relayPossible: boolean): { itemId: string } | { error: string } {
   const { result } = upsertStructuredMission(meshId, {
     toCarryOver: true,
@@ -56,6 +73,7 @@ export function raiseTransferDecision(meshId: string, rec: TransferRecord, label
       dueAt: new Date(rec.previewExpiresAt).toISOString(),
       onDue: 'remind',
       dedupe_key: `${TRANSFER_DECISION_KEY_PREFIX}${rec.id}`,
+      approvalClass: transferDecisionApprovalClass(rec),
     }],
   }, { actor: 'daemon' });
   const r = result.itemResults[0];

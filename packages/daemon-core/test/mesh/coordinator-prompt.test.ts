@@ -235,7 +235,37 @@ describe('Repo Mesh coordinator prompt', () => {
 
     expect(prompt).toContain('Before doing any coordinator work, confirm that the actual callable tool list includes `mesh_status`')
     expect(prompt).toContain('Do not substitute terminal/file/git tools')
-    expect(prompt).toContain('/reload-mcp')
+    // Owner-words §3.6: the daemon restarts the session; the owner is never asked to run a command.
+    expect(prompt).toContain('Stop and end the turn; the daemon detects the missing tools and restarts this session')
+    expect(prompt).not.toContain('/reload-mcp')
+  })
+
+  it('tells a coordinator with no nodes to add its own checkout, not to ask the owner for a CLI command', () => {
+    const base = { id: 'mesh_1', name: 'M', repoIdentity: 'github.com/acme/x', nodes: [] as any[], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' } as any
+    const prompt = buildCoordinatorSystemPrompt({ mesh: base, coordinatorCliType: 'claude-cli' })
+    expect(prompt).toContain('No nodes configured yet. Add this machine\'s checkout yourself with `mesh_add_node`')
+    expect(prompt).toContain('Add another machine only when the owner named it')
+    expect(prompt).not.toContain('mesh add-node')
+  })
+
+  it('file transfer approval can come through the assistant in chat, and routine transfers have a standing class', () => {
+    const prompt = buildCoordinatorSystemPrompt({
+      mesh: { id: 'mesh_1', name: 'M', repoIdentity: 'github.com/acme/x', nodes: [{ id: 'n', workspace: '/r', daemonId: 'd', userOverrides: {}, policy: {} }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' } as any,
+      coordinatorCliType: 'claude-cli',
+    })
+    expect(prompt).toContain('the owner approves, by telling the assistant in chat or in the dashboard')
+    expect(prompt).toContain('file_transfer_routine')
+    expect(prompt).not.toContain('the owner approves in the dashboard')
+  })
+
+  it('carries the owner-words rules: never route the owner to a tool-doable task; the owner\'s own words authorize requested changes', () => {
+    const prompt = buildCoordinatorSystemPrompt({
+      mesh: { id: 'mesh_1', name: 'M', repoIdentity: 'github.com/acme/x', nodes: [{ id: 'n', workspace: '/r', daemonId: 'd', userOverrides: {}, policy: {} }], createdAt: '2026-01-01T00:00:00Z', updatedAt: '2026-01-01T00:00:00Z' } as any,
+      coordinatorCliType: 'claude-cli',
+    })
+    expect(prompt).toContain('Never send the owner to a screen, a setting or a command to type for something a tool can do')
+    expect(prompt).toContain("Only a third party's consent screen")
+    expect(prompt).toContain('Owner words from this tab are authorization')
   })
 
   it('names mesh_refine_batch where the shared-base merge problem is stated, not only in the tool table', () => {

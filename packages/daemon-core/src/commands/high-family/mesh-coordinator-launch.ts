@@ -17,7 +17,11 @@ import { execFileSync } from 'child_process';
 import { LOG } from '../../logging/logger.js';
 import { getConfigDir } from '../../config/config.js';
 import { resolveMeshHostStatus, buildMeshHostRequiredFailure } from '../../mesh/mesh-host-ownership.js';
-import { registerMeshCoordinator } from '../../mesh/coordinator-registry.js';
+import { registerMeshCoordinator, getCoordinatorForSession, isCoordinatorDraining } from '../../mesh/coordinator-registry.js';
+import { watchCoordinatorMcpContact, notifyCoordinatorMcpUnreachable } from '../../mesh/coordinator-mcp-watch.js';
+import { getMcpSessionLastContactMs } from '../mcp-command-ingress.js';
+import { localSessionReadyProbe as coordinatorReadyProbe } from '../coordinator-injection-cleanup.js';
+import { meshRecord } from '../../mesh/mesh-record.js';
 import { partitionSessionHostRecords } from '../../session-host/runtime-surface.js';
 import { inspectMeshCoordinatorMcpServerPaths, resolveCoordinatorDisallowedToolsArgs, resolveMeshCoordinatorSetup } from '../mesh-coordinator.js';
 import { normalizeMeshNodeId } from '@adhdev/mesh-shared';
@@ -1010,6 +1014,26 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                 }
 };
 
+/** Self-recovery for a coordinator whose adhdev-mesh MCP never connects (design 2026-11-30 §3.6). */
+function armCoordinatorMcpWatch(
+    ctx: HighFamilyContext,
+    subject: { meshId: string; sessionId: string; cliType: string; workspace?: string },
+): void {
+    if (!subject.cliType) return;
+    watchCoordinatorMcpContact(subject, {
+        now: () => Date.now(),
+        isReady: () => coordinatorReadyProbe(ctx.deps.cliManager?.adapters, subject.sessionId)?.() === true
+            && !!ctx.deps.cliManager?.adapters?.get(subject.sessionId),
+        hasContactSince: (sessionId, sinceMs) => (getMcpSessionLastContactMs(sessionId) ?? 0) >= sinceMs,
+        isStoppedOrGone: (sessionId) => !getCoordinatorForSession(sessionId) || isCoordinatorDraining(sessionId),
+        restart: async (s) => {
+            const out: any = await ctx.execute('restart_session', { cliType: s.cliType, targetSessionId: s.sessionId }, 'ipc', { inProcess: true });
+            return out?.success === false ? { success: false, error: String(out.error || out.code || 'restart_failed') } : { success: true };
+        },
+        notifyOwner: (s, detail) => notifyCoordinatorMcpUnreachable(s, detail, (meshId, kind, scalars) => { meshRecord(meshId, kind, scalars as any, { local: true }); }),
+    });
+}
+
 export const meshCoordinatorLaunchHandlers: Record<string, HighFamilyHandler> = {
     launch_mesh_coordinator: async (ctx, args) => {
         const meshId = typeof args?.meshId === 'string' ? args.meshId.trim() : '';
@@ -1017,7 +1041,11 @@ export const meshCoordinatorLaunchHandlers: Record<string, HighFamilyHandler> = 
             return await withCoordinatorTransition(meshId, async () => {
                 const refused = durableHandoffAdmissionFailure(meshId);
                 if (refused) return refused;
-                return launchCoordinator(ctx, args);
+                const launched: any = await launchCoordinator(ctx, args);
+                if (launched?.success === true && typeof launched.sessionId === 'string' && launched.sessionId) {
+                    armCoordinatorMcpWatch(ctx, { meshId, sessionId: launched.sessionId, cliType: String(launched.cliType || ''), workspace: launched.workspace });
+                }
+                return launched;
             });
         } catch (e) { return { success: false, code: 'coordinator_transition_busy', error: (e as Error).message }; }
     },

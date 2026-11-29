@@ -65,9 +65,9 @@ describe('assistant approval_policy verb', () => {
         expect(Object.values(r.classes).every(v => v === false)).toBe(true);
     });
 
-    it('widening WITHOUT authorization is refused and writes nothing', async () => {
+    it('widening with NEITHER an authorization NOR the owner\'s words this turn is refused and writes nothing', async () => {
         const r = await call({ action: 'set', classes: { public_publish: true } });
-        expect(r).toMatchObject({ success: false, code: 'owner_authorization_required', wouldEnable: ['public_publish'] });
+        expect(r).toMatchObject({ success: false, code: 'no_owner_utterance', wouldEnable: ['public_publish'] });
         expect(isClassEnabled(undefined, 'public_publish')).toBe(false);
         expect(existsSync(approvalPolicyPath())).toBe(false);
         expect(pushed).toHaveLength(0);
@@ -77,7 +77,7 @@ describe('assistant approval_policy verb', () => {
         applyApprovalPolicyChange({ classes: { public_publish: true } }, { source: 'p2p', by: 'owner' } as const);
         expect(isClassEnabled('mesh-1', 'public_publish')).toBe(true);
         const r = await call({ action: 'set', meshId: 'mesh-1', classes: { public_publish: true } });
-        expect(r).toMatchObject({ success: false, code: 'owner_authorization_required', wouldEnable: ['public_publish'] });
+        expect(r).toMatchObject({ success: false, code: 'no_owner_utterance', wouldEnable: ['public_publish'] });
         // The owner later turns the class off globally: nothing the assistant wrote keeps it on for mesh-1.
         applyApprovalPolicyChange({ classes: { public_publish: false } }, { source: 'p2p', by: 'owner' } as const);
         expect(isClassEnabled('mesh-1', 'public_publish')).toBe(false);
@@ -142,7 +142,7 @@ describe('assistant approval_policy verb', () => {
         assistantExecution.attest(SID, null, null, 'claude-cli', [], 'prompt_only');
         const own: any = ownerSays('/approval-policy {"classes":{"public_publish":true}}');
         expect(own.refusal).toMatchObject({ success: false });
-        expect(await call({ action: 'set', classes: { public_publish: true } })).toMatchObject({ success: false, code: 'owner_authorization_required' });
+        expect(await call({ action: 'set', classes: { public_publish: true } })).toMatchObject({ success: false, code: 'no_owner_utterance' });
     });
 
     it('the credential gate applies: no credential, no verb', async () => {

@@ -4740,6 +4740,10 @@
                     "label": "병합 안 된 작업 삭제",
                     "description": "병합된 적 없는 브랜치나 작업을 지웁니다."
                 },
+                "file_transfer_routine": {
+                    "label": "반복되는 파일 전송",
+                    "description": "아무것도 덮어쓰지 않고 비밀 파일이 없으며 내 기기끼리 주고받는 프로젝트 파일 전송입니다."
+                },
                 "secrets_billing": {
                     "label": "비밀값·결제·계정",
                     "description": "키, 결제, 계정 설정."

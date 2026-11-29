@@ -685,7 +685,7 @@ export const assistantStoreHandlers: Record<string, HighFamilyHandler> = {
 };
 
 /** One staged write by id (prefix picks the store). Credits M7 when an approved write came from a review turn. */
-async function resolveStagedOne(ctx: HighFamilyContext, svc: AssistantServices, id: string, decision: 'apply' | 'discard'): Promise<CommandRouterResult> {
+export async function resolveStagedOne(ctx: HighFamilyContext, svc: AssistantServices, id: string, decision: 'apply' | 'discard'): Promise<CommandRouterResult> {
     if (id.startsWith('ldf-')) {
         if (!svc.launchDefaults) return { success: false, code: 'staging_unavailable' };
         return svc.launchDefaults.resolve(id, decision, async (proposal, documentRevision) => {

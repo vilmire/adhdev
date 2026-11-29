@@ -24,6 +24,7 @@ export const APPROVAL_CLASSES = [
     'published_history_rewrite',
     'prod_release',
     'delete_unmerged_work',
+    'file_transfer_routine',
     'secrets_billing',
     'design_choice',
     'other',
@@ -46,6 +47,21 @@ export const APPROVAL_CLASSES_DEFAULT_ON: readonly ApprovalClass[] = [
     'validation_runs',
     'unpushed_history_rewrite',
 ]
+
+/**
+ * Default-off risky classes (owner decision W3, 2026-11-30): the owner's chat words alone never turn these on
+ * (owner-turn authority); only the dashboard or the explicit `/approval-policy` phrase authorization can.
+ */
+export const APPROVAL_CLASSES_RISKY: readonly ApprovalClass[] = [
+    'force_push',
+    'published_history_rewrite',
+    'prod_release',
+    'delete_unmerged_work',
+]
+
+export function isApprovalClassRisky(cls: ApprovalClass): boolean {
+    return (APPROVAL_CLASSES_RISKY as readonly string[]).includes(cls)
+}
 
 /** Can never be turned on through any path (owner decision P4). */
 export const APPROVAL_CLASSES_NEVER_ENABLEABLE: readonly ApprovalClass[] = ['secrets_billing']

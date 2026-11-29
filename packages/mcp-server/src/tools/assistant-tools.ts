@@ -97,7 +97,8 @@ export async function callAssistantTool(
   const wantsSessionCredential = verb === ASSISTANT_VERB.artifactList || verb === ASSISTANT_VERB.artifactRead
     || verb === ASSISTANT_VERB.projectSend
     || verb === ASSISTANT_VERB.decisionAnswer || verb === ASSISTANT_VERB.decisionRequest || verb === ASSISTANT_VERB.fileTransfer
-    || verb === ASSISTANT_VERB.sessionControl || verb === ASSISTANT_VERB.approvalPolicy;
+    || verb === ASSISTANT_VERB.sessionControl || verb === ASSISTANT_VERB.approvalPolicy
+    || verb === ASSISTANT_VERB.staged || verb === ASSISTANT_VERB.remoteAssistant;
   const sessionCred = wantsSessionCredential ? process.env.ADHDEV_MCP_SESSION_CREDENTIAL?.trim() : undefined;
   // Session id is applied last so tool args cannot override it. For credentialed
   // verbs the env token wins; a missing env token drops a forged args credential.

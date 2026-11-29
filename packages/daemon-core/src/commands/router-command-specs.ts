@@ -70,6 +70,7 @@ import { assistantLaunchSpecs } from './high-family/assistant-launch.js';
 import { launchDefaultsSpecs } from './high-family/launch-defaults.js';
 import { approvalPolicySpecs } from './high-family/approval-policy.js';
 import { assistantExternalAgentSpecs } from './high-family/assistant-external-agent.js';
+import { assistantOwnerWordsSpecs } from './high-family/assistant-owner-words.js';
 
 /**
  * Source `external_agent` (a remote assistant) is accepted by exactly the assistant
@@ -151,6 +152,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...launchDefaultsSpecs,
         ...approvalPolicySpecs,
         ...assistantExternalAgentSpecs,
+        ...assistantOwnerWordsSpecs,
         ...handlerSpecs,
         ...gitSpecs,
     ];

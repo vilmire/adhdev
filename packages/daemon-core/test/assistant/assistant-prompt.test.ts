@@ -140,6 +140,8 @@ describe('buildAssistantSystemPrompt', () => {
         // headroom under 30k for the CLI's own arguments (at 8,800/5,500 max memory); 29_300 → 29_800 (worst case 29,762; the hard 30,000 cap is still asserted) for the memory archive rules and notice
         // 29_800 → 29_900 (2026-11-29): the `schedule` tool's routing line (the hard 30,000 cap above is unchanged).
         // 29_900 → 29_980 (2026-11-29): the `approval_policy` tool's routing line (worst case 29,960; the hard 30,000 cap is unchanged).
+        // 2026-11-30 (owner words): the `staged` / `remote_assistant` routing, the steer/interrupt and "never send the owner to a screen" rules
+        // were paid for by trimming redundant wording elsewhere (worst case 29,957); this threshold is NOT raised.
         expect(p.length).toBeLessThan(29_980);
         expect(p.text.endsWith(ASSISTANT_SAFETY_TAIL)).toBe(true);
     });
@@ -237,8 +239,32 @@ describe('routing, notice and tool-boundary rules', () => {
     it('forbids shell, direct repo file access and driving ADHDev around the tools', () => {
         expect(ASSISTANT_SAFETY_TAIL).toMatch(/Run no shell commands at all/);
         expect(ASSISTANT_SAFETY_TAIL).toMatch(/Do not read or edit repository files directly/);
-        expect(ASSISTANT_SAFETY_TAIL).toMatch(/`adhdev` CLI[^\n]*local ADHDev HTTP API[^\n]*resolved only by the owner/);
+        expect(ASSISTANT_SAFETY_TAIL).toMatch(/`adhdev` CLI[^\n]*local ADHDev HTTP API[^\n]*resolved only on the owner's words, with `staged`/);
         expect(ASSISTANT_SAFETY_TAIL).toMatch(/Read tool[^\n]*only for your own skill and reference files/);
+    });
+});
+
+describe('owner words are the approval (design 2026-11-30 P4)', () => {
+    const all = `${ASSISTANT_FIXED_RULES}\n${ASSISTANT_DECISION_RULES}`;
+
+    it('no longer tells the owner to type a phrase or open a tab for what a tool can do', () => {
+        expect(all).not.toMatch(/you cannot/);
+        expect(all).not.toMatch(/opens that project's coordinator tab/);
+        expect(all).not.toMatch(/waits for the user's review in the dashboard/);
+        expect(all).not.toContain('/approval-policy');
+    });
+
+    it('states the general rule and keeps only the third-party consent screen as the owner\'s', () => {
+        expect(ASSISTANT_FIXED_RULES).toMatch(/Never send the owner to a screen, setting or command for something a tool can do; do it and say so/);
+        expect(ASSISTANT_FIXED_RULES).toMatch(/third party's consent screen \(e\.g\. ChatGPT OAuth\) is theirs/);
+    });
+
+    it('routes approval policy, staged writes and coordinator steering through tools on the owner\'s words', () => {
+        expect(ASSISTANT_FIXED_RULES).toMatch(/`approval_policy`: the owner's words this turn are enough[^\n]*Risky kinds and secrets are dashboard-only/);
+        expect(ASSISTANT_FIXED_RULES).toMatch(/`staged`[^\n]*ask "apply\?" in chat, then `resolve`/);
+        expect(ASSISTANT_FIXED_RULES).toMatch(/`project_send` `mode` interrupt or steer, with `interpretedFrom`/);
+        expect(ASSISTANT_FIXED_RULES).toContain('`remote_assistant`');
+        expect(ASSISTANT_DECISION_RULES).toMatch(/can be answered by telling you \(`decision_answer`\)/);
     });
 });
 

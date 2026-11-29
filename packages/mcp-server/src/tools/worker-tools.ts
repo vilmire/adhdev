@@ -170,7 +170,8 @@ export const REPORT_COMPLETION_TOOL = {
             urgency: { type: 'string', enum: ['normal', 'blocking'], description: 'blocking = work is stalled until answered.' },
             approval_class: {
               type: 'string',
-              enum: [...APPROVAL_CLASSES],
+              // `file_transfer_routine` is tagged by the daemon's transfer path only, never by an agent.
+              enum: APPROVAL_CLASSES.filter((c) => c !== 'file_transfer_routine'),
               description:
                 'What kind of approval this is (default `other`). When the owner\'s standing approval policy covers that kind '
                 + 'and you gave `recommended`, the item is answered at once — the coordinator is told and continues. '

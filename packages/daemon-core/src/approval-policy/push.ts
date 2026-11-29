@@ -14,7 +14,7 @@
  * (`createApprovalPolicyPushEmitter`, wired in status/status-event.ts). No listener = no-op
  * (standalone has no server leg, unit tests, CLI).
  */
-import { isApprovalClass, type ApprovalPolicyChangedWire, type RemoteOwnerActionWire, type ScheduledDigestWire } from '@adhdev/mesh-shared';
+import { APPROVAL_CLASSES, isApprovalClass, type ApprovalPolicyChangedWire, type RemoteOwnerActionWire, type ScheduledDigestWire } from '@adhdev/mesh-shared';
 import { LOG } from '../logging/logger.js';
 import type { DaemonStatusEventPayload } from '../shared-types.js';
 
@@ -31,7 +31,7 @@ export function setApprovalPolicyPushListener(fn: Listener | null): void { liste
 const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const TEMPLATE_RE = /^[a-z0-9_.-]{1,64}$/;
 const KEY_RE = /^[a-z0-9_]{1,40}$/;
-const MAX_CLASSES = 16;
+const MAX_CLASSES = APPROVAL_CLASSES.length;
 const MAX_BY_CLASS = 20;
 const MAX_COUNT = 1_000_000;
 

@@ -41,6 +41,9 @@ const EXPECTED_SOURCES: Record<string, string[]> = {
     assistant_file_transfer: ['external_agent', 'ipc', 'standalone'],
     assistant_schedule: ['external_agent', 'ipc', 'standalone'],
     assistant_approval_policy: ['external_agent', 'ipc', 'standalone'],
+    // never-remote tools (owner-words design 2026-11-30 P2e): no external_agent
+    assistant_staged: ['ipc', 'standalone'],
+    assistant_remote_assistant: ['ipc', 'standalone'],
     assistant_staged_resolve: ['p2p', 'standalone', 'ws'],
     assistant_store_admin: ['p2p', 'standalone', 'ws'],
     assistant_memory_limits: ['p2p', 'standalone', 'ws'],

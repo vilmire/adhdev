@@ -184,6 +184,11 @@ export function addNormalizedItem(
 ): MissionItemResult {
     const items = store().missionItems();
     let capNote: string | undefined;
+    // `file_transfer_routine` is tagged only by the daemon's own transfer path (transfer/agent-decision.ts),
+    // after it checked the transfer replaces nothing and carries no secret. An agent cannot claim it.
+    if (n.kind === 'decision' && n.decision?.approvalClass === 'file_transfer_routine' && actor !== 'daemon') {
+        n = { ...n, decision: { ...n.decision, approvalClass: 'other' } };
+    }
     if (n.kind === 'live_check'
         && !items.findByDedupeKey(missionId, n.dedupeKey)
         && items.listOpenByKind(meshId, 'live_check').length >= MAX_OPEN_LIVE_CHECKS_PER_MESH) {

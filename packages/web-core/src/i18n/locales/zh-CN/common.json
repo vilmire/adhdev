@@ -4740,6 +4740,10 @@
                     "label": "删除未合并的工作",
                     "description": "删除从未合并的分支或工作。"
                 },
+                "file_transfer_routine": {
+                    "label": "例行文件传输",
+                    "description": "不覆盖任何内容、不含机密文件、仅在你自己的设备之间进行的项目文件传输。"
+                },
                 "secrets_billing": {
                     "label": "密钥、账单与账户",
                     "description": "密钥、支付和账户设置。"

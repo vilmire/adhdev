@@ -58,10 +58,10 @@ function ask(decision: Record<string, unknown> = {}) {
 const item = (id: string) => store().missionItems().getItem(meshId, id)!;
 
 describe('vocabulary', () => {
-    it('has the 16 design classes, 9 default-on, secrets_billing/design_choice/other never on', () => {
-        expect(APPROVAL_CLASSES).toHaveLength(16);
+    it('has the 17 classes (16 design + file_transfer_routine), 9 default-on, secrets_billing/design_choice/other never on', () => {
+        expect(APPROVAL_CLASSES).toHaveLength(17);
         expect(APPROVAL_CLASSES_DEFAULT_ON).toHaveLength(9);
-        for (const c of ['force_push', 'published_history_rewrite', 'prod_release', 'delete_unmerged_work', 'secrets_billing', 'design_choice', 'other']) expect(APPROVAL_CLASSES_DEFAULT_ON).not.toContain(c);
+        for (const c of ['force_push', 'published_history_rewrite', 'prod_release', 'delete_unmerged_work', 'file_transfer_routine', 'secrets_billing', 'design_choice', 'other']) expect(APPROVAL_CLASSES_DEFAULT_ON).not.toContain(c);
     });
     it('missing/unknown approvalClass normalizes to other', () => {
         const t: string[] = [];
@@ -160,6 +160,13 @@ describe('L2 decision auto-answer', () => {
         const it2 = item(covered.decisions[0]!.id!);
         expect(it2.state).toBe('answered');
         expect(it2.decision!.answer).toMatchObject({ by: 'standing_policy' });
+    });
+    it('an agent cannot claim the daemon-only class file_transfer_routine (stored as other, never auto-answered)', () => {
+        on('file_transfer_routine');
+        const { itemId, result } = ask({ question: 'Copy the build output?', approvalClass: 'file_transfer_routine' });
+        expect(item(itemId).decision!.approvalClass).toBe('other');
+        expect(item(itemId).state).toBe('open');
+        expect(result.autoAnswered).toBeUndefined();
     });
     it('policy off: asks (open, no auto answer)', () => {
         const { itemId, result } = ask();

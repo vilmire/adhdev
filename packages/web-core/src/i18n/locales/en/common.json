@@ -4740,6 +4740,10 @@
                     "label": "Delete unmerged work",
                     "description": "Remove branches or work that was never merged."
                 },
+                "file_transfer_routine": {
+                    "label": "Routine file transfers",
+                    "description": "Project file transfers that replace nothing, carry no secret files and stay between your own machines."
+                },
                 "secrets_billing": {
                     "label": "Secrets, billing and accounts",
                     "description": "Keys, payments and account settings."

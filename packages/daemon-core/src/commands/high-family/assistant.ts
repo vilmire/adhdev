@@ -40,7 +40,7 @@ import { randomUUID } from 'crypto';
 import { existsSync, statSync } from 'fs';
 import { homedir } from 'os';
 import { isAbsolute, join, resolve } from 'path';
-import { ASSISTANT_VERB, daemonIdsEquivalent, canonicalDaemonId, sanitizeRemoteRepoIdentity, type FollowedRemoteProjectEntry } from '@adhdev/mesh-shared';
+import { ASSISTANT_VERB, daemonIdsEquivalent, canonicalDaemonId, sanitizeRemoteRepoIdentity, type FollowedRemoteProjectEntry, type SendPolicy } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
 import { componentsNotReadyResult, isDaemonComponentsNotReady } from '../daemon-components-port.js';
 import type { CommandRouterResult } from '../router.js';
@@ -780,7 +780,24 @@ const projectStatus = assistantVerb(ASSISTANT_VERB.projectStatus, async (ports, 
 
 // ── project_send ────────────────────────────────────────────────────────────
 
+/** Same mapping as assistant-registry `busyInputModeToSendPolicy` (kept local: this module is mocked-registry friendly). */
+function sendPolicyForMode(mode: 'queue' | 'interrupt' | 'steer'): SendPolicy {
+    return mode === 'interrupt' ? { mode: 'interrupt' } : mode === 'steer' ? { mode: 'send_now' } : { mode: 'queue' };
+}
+
 const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args) => {
+    // Delivery mode (owner-words design 2026-11-30 §3.3): queue is the default and needs nothing. interrupt / steer
+    // act on a running coordinator, so they need the owner's own message in this turn + a quote of it. A remote
+    // assistant never has that: the mode is refused outright (it is also dropped from its published schema).
+    const mode = args.mode === undefined ? 'queue' : typeof args.mode === 'string' ? args.mode : '';
+    if (mode !== 'queue' && mode !== 'interrupt' && mode !== 'steer') return fail('invalid_args', "mode must be 'queue', 'interrupt' or 'steer'");
+    if (mode !== 'queue') {
+        if (isExternalAgentIngress(args)) return fail('owner_turn_required', 'a remote assistant can only queue a message; interrupt and steer need the owner\'s own message in a local chat');
+        // Lazy: owner-turn-gate imports assistant-decisions, which imports this module at load time.
+        const { gateOwnerTurn } = await import('./owner-turn-gate.js');
+        const gate = gateOwnerTurn(args, { action: `project_send.${mode}`, targets: [str(args.project)] });
+        if (!gate.ok) return gate.result;
+    }
     // The user's words pass as written — never trimmed or rewritten.
     const message = typeof args.message === 'string' ? args.message : '';
     const skills = Array.isArray(args.skills) ? args.skills.filter((s: unknown): s is string => typeof s === 'string') : [];
@@ -825,6 +842,9 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
         hints: computeSendHints(svc, p.slug, message, args.supplement, skills.length > 0),
     });
 
+    if (p.remote && mode !== 'queue') {
+        return fail('mode_not_supported_remote', 'interrupt and steer are not available for a project hosted on another machine yet; queue the message', where);
+    }
     if (p.remote) {
         // The host runs the same local path (ensure coordinator → send_chat) under its own mesh id,
         // or followerProjectSend (existing live coordinator only) for followed remote projects.
@@ -910,7 +930,7 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
         if (!committed.ok) return fail(committed.code, committed.error, where);
         localText = `${localText}\n\n${committed.block}`;
     }
-    const sent = await localProjectSend(ports, p.mesh, localText, clientId);
+    const sent = await localProjectSend(ports, p.mesh, localText, clientId, sendPolicyForMode(mode));
     if (!sent.ok) return fail(sent.code, sent.error, { ...where, ...sent.detail });
     ports.relay.openThread?.(meshId);
     if (composed.attached.length > 0) ports.relay.recordSkillAttaches?.(meshId, composed.attached.length);
@@ -924,12 +944,13 @@ export type LocalSendResult =
 
 /**
  * Ensure a coordinator on THIS daemon and submit the composed text to it
- * (send_chat, origin `assistant`, always queue). Shared by the local verb and
+ * (send_chat, origin `assistant`, `policy` default queue; interrupt / steer only on the
+ * owner's words, mapped by `busyInputModeToSendPolicy`). Shared by the local verb and
  * the host side of a remote send; neither opens a thread here — the caller
  * does, on the daemon whose assistant asked. `cursor` is the coordinator's
  * newest committed turn before this send (a remote caller relays only later ones).
  */
-export async function localProjectSend(ports: AssistantProjectPorts, mesh: LocalMeshEntry, text: string, clientId: string): Promise<LocalSendResult> {
+export async function localProjectSend(ports: AssistantProjectPorts, mesh: LocalMeshEntry, text: string, clientId: string, policy: SendPolicy = { mode: 'queue' }): Promise<LocalSendResult> {
     const meshId = mesh.id;
     const coord = await ensureCoordinator(meshId, coordinatorPorts(ports));
     if (!coord.ok) return { ok: false, code: coord.code, error: coord.error, detail: coord.detail };
@@ -939,7 +960,7 @@ export async function localProjectSend(ports: AssistantProjectPorts, mesh: Local
         targetSessionId: coord.sessionId,
         text,
         origin: 'assistant',
-        policy: { mode: 'queue' },
+        policy,
         messageId,
     });
     if (!sent.success) {

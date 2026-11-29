@@ -18,6 +18,18 @@ import {
     toolsAllowedFor,
 } from '../src/index';
 
+describe('owner-words tools are never remote (design 2026-11-30 P2e)', () => {
+    it('staged and remote_assistant have no remote tier, are not visible to any scope and are refused per call', () => {
+        expect([...ASSISTANT_NEVER_REMOTE_TOOLS].sort()).toEqual(['remote_assistant', 'staged']);
+        for (const tool of ['staged', 'remote_assistant']) {
+            expect(remoteTierOf(tool)).toBeUndefined();
+            expect(remoteInputSchemaOf(tool)).toBeUndefined();
+            expect(toolsAllowedFor(['assistant:read', 'assistant:work', 'assistant:owner'], [tool])).not.toContain(tool);
+            expect(checkRemoteInvocation(tool, { action: 'resolve' }, ['assistant:owner'], [tool])).toEqual({ ok: false, code: 'tool_not_remote' });
+        }
+    });
+});
+
 describe('tier table parity (default deny)', () => {
     it('every ASSISTANT_TOOLS entry is either tiered or explicitly never-remote — a new tool fails here until classified', () => {
         const unclassified = ASSISTANT_TOOLS.filter((t) => remoteTierOf(t) === undefined && !ASSISTANT_NEVER_REMOTE_TOOLS.includes(t));
@@ -116,7 +128,11 @@ describe('tool definitions', () => {
         expect(remoteInputSchemaOf('assistant_action')!.required).toContain('targetSessionId');
         expect(remoteInputSchemaOf('project_send')!.properties).not.toHaveProperty('attachments');
         expect(remoteInputSchemaOf('project_send')!.properties).toHaveProperty('message');
-        expect(remoteDroppedArgs('project_send')).toEqual(['attachments']);
+        expect(remoteDroppedArgs('project_send')).toEqual(['attachments', 'mode', 'interpretedFrom']);
+        // interrupt / steer and the owner-turn quote are not part of what a remote assistant can even see
+        expect(remoteInputSchemaOf('project_send')!.properties).not.toHaveProperty('mode');
+        expect(remoteInputSchemaOf('project_send')!.properties).not.toHaveProperty('interpretedFrom');
+        expect(remoteInputSchemaOf('approval_policy')!.properties).not.toHaveProperty('interpretedFrom');
         expect(remoteInputSchemaOf('rm_rf')).toBeUndefined();
         for (const key of ['assistantSessionId', 'mcpSessionCredential', 'bind', 'token', '_commandSource']) expect(isRemoteForbiddenArgKey(key), key).toBe(true);
         expect(isRemoteForbiddenArgKey('project')).toBe(false);

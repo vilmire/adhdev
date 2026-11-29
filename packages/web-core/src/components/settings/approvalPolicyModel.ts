@@ -7,7 +7,7 @@ export const APPROVAL_POLICY_SET_COMMAND = 'approval_policy_set'
 /** Display groups, in the order the owner reads them (design 2026-11-29 §3.7). */
 export const APPROVAL_POLICY_GROUPS: ReadonlyArray<{ id: 'publish' | 'housekeeping' | 'risky' | 'judgement'; classes: readonly ApprovalClass[] }> = [
     { id: 'publish', classes: ['public_publish', 'private_push', 'submodule_publish'] },
-    { id: 'housekeeping', classes: ['worktree_lifecycle', 'process_cleanup', 'maintenance_restart', 'routing_adjust', 'validation_runs', 'unpushed_history_rewrite'] },
+    { id: 'housekeeping', classes: ['worktree_lifecycle', 'process_cleanup', 'maintenance_restart', 'routing_adjust', 'validation_runs', 'unpushed_history_rewrite', 'file_transfer_routine'] },
     { id: 'risky', classes: ['force_push', 'published_history_rewrite', 'prod_release', 'delete_unmerged_work', 'secrets_billing'] },
     { id: 'judgement', classes: ['design_choice', 'other'] },
 ]

@@ -29,7 +29,6 @@ import { resolveNodeCapabilitySlots } from './mesh-node-slots.js';
 import { resolveCoordinatorRules, splitRulesLayer, type CoordinatorRulesResolution } from './coordinator-rules.js';
 import { isNoteExpired, OPERATING_NOTE_CATEGORY_TTL_DAYS } from './mesh-operating-notes.js';
 import { MESH_TASK_DIFFICULTIES, renderCoordinatorWorkerSection } from '@adhdev/mesh-shared';
-import { IDENTITY } from '../track-identity.js';
 import { renderStandingApprovalLines } from '../approval-policy/prompt-section.js';
 import { effectiveApprovalClasses } from '../approval-policy/policy-store.js';
 
@@ -280,7 +279,7 @@ Repository: \`${mesh.repoIdentity}\`${mesh.defaultBranch ? `\nDefault branch: \`
     } else if (mesh.nodes.length) {
         sections.push(buildNodeConfigSection(mesh));
     } else {
-        sections.push(`## Nodes\nNo nodes configured yet. Ask the user to add nodes with \`${IDENTITY.binaryName} mesh add-node\`.`);
+        sections.push(`## Nodes\nNo nodes configured yet. Add this machine's checkout yourself with \`mesh_add_node\` (the workspace you were launched in), then continue. Add another machine only when the owner named it (\`mesh_attach_remote\`).`);
     }
 
     // ── Active Mission (M3) — only present when one exists ──
@@ -393,7 +392,7 @@ function expandPromptPlaceholders(template: string, ctx: CoordinatorPromptContex
         ? buildNodeStatusSection(status.nodes)
         : mesh.nodes.length
             ? buildNodeConfigSection(mesh)
-            : `## Nodes\nNo nodes configured yet. Ask the user to add nodes with \`${IDENTITY.binaryName} mesh add-node\`.`;
+            : `## Nodes\nNo nodes configured yet. Add this machine's checkout yourself with \`mesh_add_node\` (the workspace you were launched in), then continue. Add another machine only when the owner named it (\`mesh_attach_remote\`).`;
     // {{workflow}} / {{rules}} expand from the repo-read rules layer, so an
     // mesh-level append template inherits repo rules exactly like the default base.
     const rulesLayer = splitRulesLayer((ctx.repoRules ?? resolveCoordinatorRules(undefined)).text);
@@ -995,7 +994,7 @@ Index only — each tool's own description carries its parameters and contract.
 - Approvals: \`mesh_approve\` (yes/no), \`mesh_answer_question\` (multi-choice questions — never \`mesh_approve\`), \`mesh_list_pending_approvals\`
 - Missions & ledger: \`mesh_mission_upsert\`, \`mesh_mission_list\` (the authority for "what work remains"; \`git: true\` adds each mission's \`gitState\`), \`mesh_mission_git_eval\` (are this mission's referenced commits on the default branch? \`landed\` is NOT done, \`unknown\` is NOT "not landed"), Releases (a named group of missions plus deploy facts): \`mesh_release_upsert\`, \`mesh_release_scope\` (add/move/remove missions — membership is only ever what you set; the daemon merely suggests), \`mesh_release_list\`, \`mesh_release_record_deploy\`, \`mesh_release_changelog_draft\` (set each mission's user-facing \`release_note\` on \`mesh_mission_upsert\` first; the draft never edits CHANGELOG.md), \`mesh_task_history\` (ledger by task, kind, time or node), \`mesh_ledger_query\` (deprecated alias of \`mesh_task_history\`), \`mesh_reconcile_ledger\`, \`mesh_note\`
 - Nodes & convergence: \`mesh_clone_node\`, \`mesh_add_node\`, \`mesh_reattach_source_parent\` (owner CAS repair; dry-run first), \`mesh_attach_remote\` (owner-named machine only), \`mesh_host_pairing\` (a machine already attached gets \`host_pin_missing\` on remote artifacts: \`create_code\` on the host, then \`pin_host_key\` on that member), \`mesh_remove_node\`, \`mesh_retry_node_bootstrap\` (retry a failed worktree bootstrap), \`mesh_recover_node_identity\` (existing local node identity CAS repair; dry-run first), \`mesh_checkpoint\`, \`mesh_fast_forward_node\`, \`mesh_refine_node\`, \`mesh_refine_batch\`, \`mesh_review_inbox\`, \`mesh_cleanup_worktree_nodes\`, \`mesh_cleanup_sessions\`, \`mesh_restart_daemon\`
-- File transfer: \`mesh_file_transfer\` (request/status/cancel moving project files between machines, source may be another node (from_node_id); you only REQUEST - the owner approves in the dashboard, unless both machines auto-approve and nothing is replaced; secrets are never sent; existing_path overwrite always needs the owner)
+- File transfer: \`mesh_file_transfer\` (request/status/cancel moving project files between machines, source may be another node (from_node_id); you only REQUEST - the owner approves, by telling the assistant in chat or in the dashboard (a routine transfer may be covered by the standing class \`file_transfer_routine\`), unless both machines auto-approve and nothing is replaced; secrets are never sent; existing_path overwrite always needs the owner)
 - Setup & config: \`mesh_create\`, \`mesh_init\`, \`mesh_config\`, \`mesh_node_slots\`
 
 When to reach for the rarely used ones:
@@ -1037,7 +1036,7 @@ const OWNERSHIP_AND_BRIEF_SECTION = [
 // mesh_* tool manifest must be caught before any workflow reasoning runs.
 const TOOL_EXPOSURE_PREFLIGHT_SECTION = `## Tool Exposure Preflight
 
-Before doing any coordinator work, confirm that the actual callable tool list includes \`mesh_status\` and the other \`mesh_*\` tools indexed above. If this Repo Mesh coordinator prompt is present but the callable \`mesh_*\` tools are missing, the MCP server/tool manifest is stale or not injected yet. Do not substitute terminal/file/git tools, do not inspect or edit the repository directly, and do not continue as a non-mesh local coding agent. Stop immediately and tell the user to run \`/reload-mcp\` or start a fresh coordinator session so ADHDev can reconnect \`adhdev-mesh\`.`;
+Before doing any coordinator work, confirm that the actual callable tool list includes \`mesh_status\` and the other \`mesh_*\` tools indexed above. If this Repo Mesh coordinator prompt is present but the callable \`mesh_*\` tools are missing, the MCP server/tool manifest is stale or not injected yet. Do not substitute terminal/file/git tools, do not inspect or edit the repository directly, and do not continue as a non-mesh local coding agent. Stop and end the turn; the daemon detects the missing tools and restarts this session so \`adhdev-mesh\` reconnects.`;
 
 const QUOTA_SECTION = `## Provider Quota
 

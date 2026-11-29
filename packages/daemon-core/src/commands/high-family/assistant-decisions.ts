@@ -30,6 +30,7 @@ import { verifyMcpSessionCredential } from '../mcp-command-ingress.js';
 import type { CommandRouterResult } from '../router.js';
 import { getAssistantRegistry } from '../../assistant/assistant-registry.js';
 import { getAssistantServices } from '../../assistant/assistant-services.js';
+import { ownerTurnAuthority } from '../../assistant/owner-turn-authority.js';
 import { ASSISTANT_TOOL_SOURCES, readAssistantSessionId } from './assistant-store.js';
 import { assistantVerb, callRemote, fail, remoteBody, remoteFailure, resolveProject } from './assistant.js';
 import { applyDecisionAnswers, parseDecisionAnswers, registerDecisionRequest } from './assistant-decisions-core.js';
@@ -63,13 +64,14 @@ export function authorizeAssistantDecisionCaller(args: unknown, opts: { requireO
     }
     if (opts.requireOwnerUtterance) {
         const log = getAssistantServices().inputLog;
-        const turn = log.currentTurn(boundSid);
         // `human_unverified` = the owner's dashboard chat on a daemon with no owner
         // authentication (standalone default). Accepting it HERE adds no authority:
         // on such a daemon any local process can already answer as the owner via
         // `mission_decision_answer` over ipc / `adhdev decide`. Owner actions and
         // store writes never accept it (classifyWriteOrigin ignores that kind).
-        const humanTurn = !!turn && turn.open && (turn.openedBy === 'human' || turn.openedBy === 'human_unverified');
+        // Lenient: this gate has always accepted a server-stamped `ws` turn; settings
+        // actions use the strict `checkOwnerTurnAction` instead.
+        const humanTurn = ownerTurnAuthority(boundSid, { lenient: true }).ok;
         if (!humanTurn && log.writeContext(boundSid).origin !== 'human' && !isUnverifiedHumanWrite(boundSid)) {
             return fail(
                 'no_owner_utterance',

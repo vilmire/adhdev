@@ -316,8 +316,29 @@ export function __forgetMcpSessionCredentialMemoryForTest(): void {
     credentialStore.bySessionId.clear();
 }
 
+/**
+ * Last time (epoch ms) a live credential bound to this session reached the daemon.
+ * Every MCP-originated call and tools/list handshake presents the session credential,
+ * so a successful verify is the daemon's evidence that the session's MCP client works.
+ */
+const lastContactBySession = new Map<string, number>();
+
+export function getMcpSessionLastContactMs(sessionId: string): number | null {
+    return lastContactBySession.get(trimString(sessionId)) ?? null;
+}
+
+export function __resetMcpSessionContactForTest(): void {
+    lastContactBySession.clear();
+}
+
 /** Verify a session-bound MCP credential and return its live AuthenticatedMcpScope, or null. */
 export function verifyMcpSessionCredential(credential: unknown): AuthenticatedMcpScope | null {
+    const scope = verifyMcpSessionCredentialInner(credential);
+    if (scope?.sessionId) lastContactBySession.set(scope.sessionId, Date.now());
+    return scope;
+}
+
+function verifyMcpSessionCredentialInner(credential: unknown): AuthenticatedMcpScope | null {
     const token = trimString(credential);
     if (!token) return null;
     let entry = credentialStore.byToken.get(token);
