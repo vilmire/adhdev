@@ -52866,8 +52866,10 @@ ${error.message || ""}`;
       if (answer2.by !== "owner" || !OWNER_VIAS.has(answer2.via)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
       if (parent.missionId && item.missionId !== parent.missionId) return refusal2("belongs to another mission");
       if (!item.refs?.some((ref2) => ref2.kind === "task" && ref2.value === parent.id)) return refusal2("does not name this task");
+      const isGrant = (label2) => label2.trim() === STAGE_ROUND_GRANT_OPTION_LABEL;
+      const grantOptions = item.decision.options.filter((o) => isGrant(o.label));
       const chosen = answer2.optionId ? item.decision.options.find((o) => o.id === answer2.optionId) : void 0;
-      if (!chosen || !GRANT_LABEL_RE.test(chosen.label)) {
+      if (grantOptions.length !== 1 || !chosen || chosen.id !== grantOptions[0].id) {
         return refusal2(`was not answered with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option`);
       }
       const answeredAt = Date.parse(answer2.at);
@@ -52912,7 +52914,6 @@ ${error.message || ""}`;
     }
     var OWNER_VIAS;
     var STAGE_ROUND_GRANT_OPTION_LABEL;
-    var GRANT_LABEL_RE;
     var init_stage_round_cap_guard = __esm2({
       "src/mesh/stage-round-cap-guard.ts"() {
         "use strict";
@@ -52921,7 +52922,6 @@ ${error.message || ""}`;
         init_stage_state();
         OWNER_VIAS = /* @__PURE__ */ new Set(["dashboard", "cli", "push"]);
         STAGE_ROUND_GRANT_OPTION_LABEL = "Grant one more round";
-        GRANT_LABEL_RE = /^\s*grant one more round\b/i;
       }
     });
     var mesh_host_ownership_exports = {};

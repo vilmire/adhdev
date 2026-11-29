@@ -94,6 +94,12 @@ describe('owner round grant verification', () => {
         const answer = (optionId: string | undefined, at: string, text?: string) => ({ decision: { options: opts, answer: { optionId, text, by: 'owner', via: 'dashboard', at } } });
         // the owner said "no"
         expect(ownerRoundGrantRefusal(fake(answered(answer('b', '2026-11-30T02:00:00Z'))), parent, 'd1')).toMatch(/Grant one more round/);
+        // a label that only starts with the grant text
+        const tricky = { decision: { options: [{ id: 'a', label: 'Grant one more round? No, abandon' }], answer: { optionId: 'a', by: 'owner', via: 'dashboard', at: '2026-11-30T02:00:00Z' } } };
+        expect(ownerRoundGrantRefusal(fake(answered(tricky)), parent, 'd1')).toMatch(/Grant one more round/);
+        // two options carrying the grant label
+        const twice = { decision: { options: [{ id: 'a', label: 'Grant one more round' }, { id: 'b', label: 'Grant one more round' }], answer: { optionId: 'a', by: 'owner', via: 'dashboard', at: '2026-11-30T02:00:00Z' } } };
+        expect(ownerRoundGrantRefusal(fake(answered(twice)), parent, 'd1')).toMatch(/Grant one more round/);
         // free text instead of the option
         expect(ownerRoundGrantRefusal(fake(answered(answer(undefined, '2026-11-30T02:00:00Z', 'sure'))), parent, 'd1')).toMatch(/Grant one more round/);
         // an answer from before the current round (e.g. reused from an earlier block)

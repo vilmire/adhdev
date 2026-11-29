@@ -18,7 +18,6 @@ const OWNER_VIAS = new Set(['dashboard', 'cli', 'push']);
  * this label: any other option (a "no", "abandon", …) or a free-text answer is not a grant.
  */
 export const STAGE_ROUND_GRANT_OPTION_LABEL = 'Grant one more round';
-const GRANT_LABEL_RE = /^\s*grant one more round\b/i;
 
 /** Null when `decisionId` is an owner-answered decision item that names this stage task. */
 export function ownerRoundGrantRefusal(store: MeshRuntimeStore, parent: MeshWorkQueueEntry, decisionId: string): string | null {
@@ -31,8 +30,11 @@ export function ownerRoundGrantRefusal(store: MeshRuntimeStore, parent: MeshWork
     if (answer.by !== 'owner' || !OWNER_VIAS.has(answer.via)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);
     if (parent.missionId && item.missionId !== parent.missionId) return refusal('belongs to another mission');
     if (!item.refs?.some(ref => ref.kind === 'task' && ref.value === parent.id)) return refusal('does not name this task');
+    // Exact label, exactly one such option: a prefix match would accept "Grant one more round? No — abandon".
+    const isGrant = (label: string) => label.trim() === STAGE_ROUND_GRANT_OPTION_LABEL;
+    const grantOptions = item.decision!.options.filter(o => isGrant(o.label));
     const chosen = answer.optionId ? item.decision!.options.find(o => o.id === answer.optionId) : undefined;
-    if (!chosen || !GRANT_LABEL_RE.test(chosen.label)) {
+    if (grantOptions.length !== 1 || !chosen || chosen.id !== grantOptions[0].id) {
         return refusal(`was not answered with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option`);
     }
     const answeredAt = Date.parse(answer.at);
