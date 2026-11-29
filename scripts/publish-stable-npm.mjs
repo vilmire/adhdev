@@ -167,6 +167,7 @@ export function verifyProtectedEnvironmentGate({
   expectedBranchPolicyType = null,
   expectedBranchPolicyName = null,
   expectedBranchPolicies = null,
+  allowMissingReviewers = false,
   ghApiJson = defaultGhApiJson,
 }) {
   let envData;
@@ -221,6 +222,9 @@ export function verifyProtectedEnvironmentGate({
 
   const rules = Array.isArray(envData.protection_rules) ? envData.protection_rules : [];
   const reviewerRules = rules.filter((r) => r?.type === 'required_reviewers');
+  if (allowMissingReviewers && Array.isArray(envData.protection_rules) && reviewerRules.length === 0) {
+    return envData;
+  }
   if (reviewerRules.length !== 1) {
     throw new Error(
       `environment_required_reviewers_missing: ${repository} environment "${environmentName}" has no active required_reviewers protection rule (note: private repositories on GitHub Free/Pro/Team do not support environment required_reviewers; an enforceable approval gate is required before OIDC publish)`,

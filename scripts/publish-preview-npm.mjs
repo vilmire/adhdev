@@ -5,8 +5,8 @@
  * Addresses R1, R3, R4, R5, R7:
  *   - Runs inside `vilmire/adhdev` (`oss`), where every OSS package's `repository.url`
  *     (`https://github.com/vilmire/adhdev.git`) matches the GitHub Actions OIDC publisher repository.
- *   - Enforces active protected environment verification (`R4`): `repos/vilmire/adhdev/environments/npm-preview`
- *     must have `can_admins_bypass === false`, required reviewer `User: vilmire` (`id: 5513793`), and custom branch policy `main`.
+ *   - Requires an owner dispatch on main and verifies the npm-preview
+ *     environment's exact main branch policy and disabled admin bypass.
  *   - Temporarily pins the selected OSS preview packages (`@adhdev/ghostty-vt-node`, `@adhdev/mesh-shared`,
  *     `@adhdev/session-host-core`, `@adhdev/daemon-core`, plus `@adhdev/daemon-standalone` when selected)
  *     to `--preview-version X.Y.Z-rc.N` and pins their sibling `@adhdev/*` dependencies to `X.Y.Z-rc.N`.
@@ -37,7 +37,6 @@ import { basename, isAbsolute, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { gunzipSync } from 'node:zlib';
 import { findLeaks } from '../packages/daemon-core/src/git/personal-paths.mjs';
-import { probeDriverList } from './driver-list-probe.mjs';
 import {
   EXPECTED_REPO,
   EXPECTED_REPO_URL,
@@ -55,6 +54,7 @@ import {
 
 export const PREVIEW_VERSION_RE = /^\d+\.\d+\.\d+-rc\.\d+$/;
 export const EXPECTED_PREVIEW_ENVIRONMENT = 'npm-preview';
+const EXPECTED_PREVIEW_WORKFLOW_REF = `${EXPECTED_REPO}/.github/workflows/publish-preview.yml@refs/heads/main`;
 export const OSS_PREVIEW_COHORT = Object.freeze([
   { slug: 'ghostty-vt-node', name: '@adhdev/ghostty-vt-node', dir: 'packages/ghostty-vt-node', prerequisites: [] },
   { slug: 'mesh-shared', name: '@adhdev/mesh-shared', dir: 'packages/mesh-shared', prerequisites: [] },
@@ -726,6 +726,7 @@ async function bootSmokeStandaloneCli(standaloneCli, childEnv, { readyTimeoutMs 
     if (!ready) {
       throw new Error(`standalone_boot_smoke_timeout: standalone daemon did not become ready within ${readyTimeoutMs}ms\n${output.slice(-1200)}`);
     }
+    const { probeDriverList } = await import('./driver-list-probe.mjs');
     await probeDriverList({
       baseUrl: `http://127.0.0.1:${port}`,
       label: 'standalone-preview-consumer',
@@ -874,6 +875,7 @@ export function verifyOssPreviewSourceAndManifests({
   previewVersion,
   ghApiJson = null,
   verifyEnvironment = false,
+  env = process.env,
 }) {
   if (githubRepository !== EXPECTED_REPO) {
     throw new Error(`unauthorized_repository: expected ${EXPECTED_REPO}, got ${githubRepository || '<unset>'}`);
@@ -887,12 +889,23 @@ export function verifyOssPreviewSourceAndManifests({
   if (!PREVIEW_VERSION_RE.test(String(previewVersion ?? ''))) {
     throw new Error(`invalid_preview_version: expected X.Y.Z-rc.N, got ${previewVersion || '<unset>'}`);
   }
-  if (ghApiJson && verifyEnvironment) {
+  if (verifyEnvironment) {
+    if (env.GITHUB_EVENT_NAME !== 'workflow_dispatch'
+      || env.GITHUB_ACTOR !== EXPECTED_OWNER_LOGIN
+      || env.GITHUB_ACTOR_ID !== String(EXPECTED_OWNER_ID)
+      || env.GITHUB_REPOSITORY_OWNER_ID !== String(EXPECTED_OWNER_ID)
+      || env.GITHUB_TRIGGERING_ACTOR !== EXPECTED_OWNER_LOGIN
+      || env.GITHUB_WORKFLOW_REF !== EXPECTED_PREVIEW_WORKFLOW_REF
+      || env.GITHUB_WORKFLOW_SHA !== githubSha) {
+      throw new Error('unauthorized_preview_owner_dispatch: preview requires the repository owner to dispatch the exact publisher workflow on main');
+    }
+    if (!ghApiJson) throw new Error('preview_environment_verifier_required');
     verifyProtectedEnvironmentGate({
       repository: EXPECTED_REPO,
       environmentName: EXPECTED_PREVIEW_ENVIRONMENT,
       expectedBranchPolicyType: 'branch',
       expectedBranchPolicyName: 'main',
+      allowMissingReviewers: true,
       ghApiJson,
     });
   }
@@ -996,7 +1009,7 @@ export async function publishOssPreviewRelease({
   customScanner = null,
   consumerGateFn = checkFrozenOssPreviewCohort,
   ghApiJson = defaultGhApiJson,
-  verifyEnvironment = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN),
+  verifyEnvironment = process.env.GITHUB_ACTIONS === 'true' || Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN),
   verifyGateRun = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN || process.env.GATE_RUN_ID || process.env.GATE_ATTESTATION_SIGNATURE),
   // 41 waits with 1/2/4/8s backoff and a 10s cap allow 385s for replication.
   pollAttempts = 42,
@@ -1014,6 +1027,7 @@ export async function publishOssPreviewRelease({
     previewVersion,
     ghApiJson,
     verifyEnvironment,
+    env,
   });
   const selected = selectOssPreviewPackages(npmPackage);
   const includeStandalone = selected.some((p) => p.slug === 'daemon-standalone');
@@ -1215,6 +1229,7 @@ if (isMain) {
   let gateAttestationSignature = process.env.GATE_ATTESTATION_SIGNATURE || '';
   let bundleDir = resolve(process.env.RUNNER_TEMP || '/tmp', 'oss-npm-preview-release');
   let approvedCohortJson = process.env.APPROVED_COHORT_JSON || '';
+  let verifyOnly = false;
   for (let i = 0; i < argv.length; i += 1) {
     if (argv[i] === '--preview-version') previewVersion = argv[++i] ?? '';
     else if (argv[i] === '--npm-package') npmPackage = argv[++i] ?? 'all';
@@ -1223,14 +1238,38 @@ if (isMain) {
     else if (argv[i] === '--gate-attestation-signature') gateAttestationSignature = argv[++i] ?? '';
     else if (argv[i] === '--bundle-dir') bundleDir = resolve(argv[++i] ?? '');
     else if (argv[i] === '--approved-cohort-json') approvedCohortJson = argv[++i] ?? '';
+    else if (argv[i] === '--verify-only') verifyOnly = true;
     else throw new Error(`Unknown argument: ${argv[i]}`);
+  }
+  const repoRoot = resolve(fileURLToPath(new URL('..', import.meta.url)));
+  const approvedCohort = approvedCohortJson ? JSON.parse(approvedCohortJson) : null;
+  if (verifyOnly) {
+    const ossSha = process.env.GITHUB_SHA;
+    verifyOssPreviewSourceAndManifests({
+      repoRoot,
+      githubRepository: process.env.GITHUB_REPOSITORY,
+      githubRef: process.env.GITHUB_REF,
+      githubSha: ossSha,
+      headSha: execFileSync('git', ['rev-parse', 'HEAD'], { cwd: repoRoot, encoding: 'utf8' }).trim(),
+      previewVersion,
+      ghApiJson: defaultGhApiJson,
+      verifyEnvironment: true,
+    });
+    selectOssPreviewPackages(npmPackage);
+    if (!gateAttestationSignature.trim()) throw new Error('approved_cohort_gate_signature_required');
+    // Validate the signed manifest now and compare actual packed bytes again
+    // in the publishing path after the build.
+    verifyApprovedCohortDigests([], approvedCohort, {
+      previewVersion, ossSha, rootSha: expectedRootSha, npmPackage,
+      expectedGateRunId, gateAttestationSignature, verifyGateRun: true,
+    });
+    process.exit(0);
   }
   if (existsSync(bundleDir)) {
     throw new Error(`Bundle directory already exists: ${bundleDir}`);
   }
-  const approvedCohort = approvedCohortJson ? JSON.parse(approvedCohortJson) : null;
   publishOssPreviewRelease({
-    repoRoot: resolve(fileURLToPath(new URL('..', import.meta.url))),
+    repoRoot,
     bundleDir,
     previewVersion,
     npmPackage,
