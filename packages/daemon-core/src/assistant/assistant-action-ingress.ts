@@ -102,7 +102,7 @@ export function prepareOwnerActionChat(components: ActionComponents, source: unk
     const state = assistantExecutionState(components);
     if (sessionId !== state.sessionId || !['p2p', 'ws', 'standalone'].includes(String(source))) return { success: true as const, text };
     // Standing approval policy widening (design 2026-11-29 §3.2b): same owner-chat capability, its own consent kind.
-    if (selection === undefined && (text.startsWith('/approval-policy ') || /approval\s+preset/i.test(text))) {
+    if (selection === undefined && (text.startsWith('/approval-policy ') || /approval\s+preset|승인\s*프리셋/i.test(text))) {
         const policyChat = prepareOwnerPolicyChat(components, source, sessionId, text);
         if (!policyChat.success) return policyChat;
         if (policyChat.text !== text) return policyChat;

@@ -974,7 +974,7 @@ const TOOLS_SECTION = `## Available Tools
 
 Index only — each tool's own description carries its parameters and contract.
 - Drivers: \`driver_list\`, \`driver_describe\`. invoke is delegated to a worker task.
-- Artifacts: \`artifact_list\`, \`artifact_read\`, \`artifact_register\`. 사용자에게 보여줄 결과물(스크린샷·보고서·산출물)은 artifact_register로 등록.
+- Artifacts: \`artifact_list\`, \`artifact_read\`, \`artifact_register\`. Register results meant for the owner (screenshots, reports, deliverables) with artifact_register.
 - Owner-attached images arrive as read-only artifacts named in the message (\`Owner-attached images …\`). Pass those ids unchanged in a worker task's \`input_artifact_ids\`; do not paste or re-read their bytes. Read one yourself only when your own routing needs it, and then only a small \`artifact_read\` page.
 - Evidence handoff: put evidence you already hold (a diagnosis, repro, log excerpt, review findings) in an artifact (\`artifact_register\`) and pass its id in \`input_artifact_ids\` instead of restating it in the task text. Tasks with a \`mission_id\` automatically inherit the artifacts WORKERS registered for earlier finished tasks of the SAME mission (not the carry-over mission; your own artifacts only when you name them; newest first, at most 12; set \`inherit_artifacts: false\` to opt out), so for same-mission follow-ups (fix after investigate, re-review after fix) just say what is new. \`artifact_list\` with \`mission_id\` shows what a mission has produced.
 - Status: \`mesh_status\`, \`mesh_list_nodes\`, \`mesh_route_preview\`, \`mesh_git_status\`, \`mesh_read_node_logs\`
@@ -1063,7 +1063,7 @@ function buildSafetyTailSection(coordinatorCliType?: string): string {
     // and running one unasked, and it is unconditional: there is no policy toggle
     // that can turn it off, and it deliberately lives OUTSIDE the repo-read rules
     // layer so no repo's coordinator-rules.md can remove it.
-    const destructiveGitRule = '\n- **Never run destructive git operations without explicit user approval.** Force push (`push --force`/`--force-with-lease`), `git reset --hard`, and any history rewrite (`rebase`, `filter-branch`, `commit --amend` on already-pushed work) can destroy work that is not recoverable from the mesh ledger. Ask first and wait for a yes — there is no code-level gate backing this up, so skipping the ask is the only thing that can lose the user\'s work.';
+    const destructiveGitRule = '\n- **Never run destructive git operations without explicit user approval.** Force push (`push --force`/`--force-with-lease`), `git reset --hard`, and any history rewrite of commits already on a remote (`rebase`, `filter-branch`, `commit --amend` of pushed commits) can destroy work that is not recoverable from the mesh ledger. Ask first and wait for a yes — there is no code-level gate backing this up, so skipping the ask is the only thing that can lose the user\'s work. (Rewriting commits that exist on no remote yet — a local rebase or amend before the first push — is not this rule: it follows the standing approval policy class `unpushed_history_rewrite`.)';
 
     // Live QA 2026-10-29: a coordinator twice ended turns with "Decision for you 1./2./3. … Which one
     // should I use?" in chat. The decision rule lives in the long relay section above; repeat it here,

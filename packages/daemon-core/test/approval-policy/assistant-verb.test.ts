@@ -109,6 +109,16 @@ describe('assistant approval_policy verb', () => {
         expect(isClassEnabled(undefined, 'force_push')).toBe(false);
     });
 
+    it('the Korean preset phrase the assistant prompt tells the owner to type mints the same authorization', async () => {
+        const own: any = ownerSays('빠르게 승인 프리셋 켜줘');
+        expect(own.authorization).toBeTruthy();
+        const r = await call({ action: 'set', preset: 'fast', authorization: own.authorization });
+        expect(r.success).toBe(true);
+        expect(isClassEnabled(undefined, 'worktree_lifecycle')).toBe(true);
+        // A near-miss sentence is plain chat, never an authorization.
+        expect((ownerSays('빠르게 승인 프리셋 켜줄래?') as any).authorization).toBeUndefined();
+    });
+
     it('narrowing needs no authorization and is not pushed as a widening', async () => {
         applyApprovalPolicyChange({ preset: 'fast' }, { source: 'p2p', by: 'owner' });
         const r = await call({ action: 'set', classes: { public_publish: false } });

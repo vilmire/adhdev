@@ -16,6 +16,8 @@ import { assistantExecutionState, type ActionComponents } from './assistant-acti
 import { approvalPolicyChangeKey, resolveRequestedClasses, type ApprovalPolicyChange } from '../approval-policy/policy-store.js';
 
 const PRESET_PHRASE = /^(?:please\s+)?(?:turn on|enable|apply|set)\s+(?:the\s+)?(fast|careful)\s+approval\s+preset[.!]?$/i;
+/** Korean form the assistant prompt tells the owner to type: "빠르게 승인 프리셋 켜줘" / "조심스럽게 승인 프리셋 적용해줘". Exact, anchored — no fuzzy matching. */
+const PRESET_PHRASE_KO = /^(빠르게|조심스럽게)\s*승인\s*프리셋\s*(?:켜줘|켜|적용해줘|적용|설정해줘)[.!]?$/;
 
 function parseChange(text: string): ApprovalPolicyChange | null | 'invalid' {
     const trimmed = text.trim();
@@ -28,7 +30,9 @@ function parseChange(text: string): ApprovalPolicyChange | null | 'invalid' {
         } catch { return 'invalid'; }
     }
     const m = PRESET_PHRASE.exec(trimmed);
-    return m ? { preset: m[1]!.toLowerCase() as 'fast' | 'careful' } : null;
+    if (m) return { preset: m[1]!.toLowerCase() as 'fast' | 'careful' };
+    const ko = PRESET_PHRASE_KO.exec(trimmed);
+    return ko ? { preset: ko[1] === '빠르게' ? 'fast' : 'careful' } : null;
 }
 
 export function prepareOwnerPolicyChat(components: ActionComponents, source: unknown, sessionId: string, text: string):

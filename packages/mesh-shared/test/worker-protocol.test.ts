@@ -255,6 +255,17 @@ describe('worker footer — literal shell paths rule', () => {
     })
 })
 
+describe('worker footer — no local sub-agents rule', () => {
+    it('is rendered for tool, no-tool, light and review footers', async () => {
+        const { WORKER_NO_LOCAL_SUBAGENTS_RULE: RULE } = await import('../src/worker-protocol')
+        expect(renderWorkerProtocolFooter()).toContain(RULE)
+        expect(renderWorkerProtocolFooter({ workerMcp: false })).toContain(RULE)
+        expect(renderWorkerProtocolFooter({ light: { workspace: '/w', baseSha: 'abc', ownedPaths: [] } })).toContain(RULE)
+        expect(renderWorkerProtocolFooter({ stage: { role: 'review', round: 1, maxRevisions: 2 } })).toContain(RULE)
+        expect(RULE).toMatch(/sub-agents/)
+    })
+})
+
 describe('reviewer footer — where a review report goes', () => {
     it('tells the reviewer to write no files and keep the whole review in report_completion', () => {
         const text = renderWorkerProtocolFooter({ stage: { role: 'review', round: 1, maxRevisions: 2 } })

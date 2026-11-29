@@ -132,6 +132,16 @@ export const WORKER_SHELL_LITERAL_PATHS_RULE =
     + 'through shell variables (`N=dir; cat $N/x`) or `$(...)` substitutions, and keep to one simple command per call, '
     + 'so the command can be checked before it runs. This does not change what you are allowed to run or read.'
 
+/**
+ * Local sub-agents (Claude Code Task/Explore/Agent and equivalents) escape the task's workspace
+ * contract: one rewrote files back to a stale base in a worker session (a locale clobber caught only
+ * in diff review). Until now coordinators had to repeat this in every task message; it is fixed here.
+ */
+export const WORKER_NO_LOCAL_SUBAGENTS_RULE =
+    'Do the work in this session yourself: do not start your runtime\'s own sub-agents (Task, Explore, Agent or '
+    + 'any in-process equivalent). They work from a separate view of the workspace and have overwritten '
+    + 'files with stale content.'
+
 export function hasWorkerProtocolFooter(body: string): boolean {
     return typeof body === 'string' && body.includes(WORKER_PROTOCOL_FOOTER_MARKER)
 }
@@ -170,6 +180,7 @@ export function renderWorkerProtocolFooter(input: WorkerProtocolFooterInput = {}
     if (input.light) lines.push(...renderLightWorkspaceRules(input.light))
     else if (input.commitOnCurrentBranch && input.stage?.role !== 'review') lines.push(WORKER_CURRENT_BRANCH_RULE)
     lines.push(WORKER_SHELL_LITERAL_PATHS_RULE)
+    lines.push(WORKER_NO_LOCAL_SUBAGENTS_RULE)
     if (input.workerMcp === false) {
         lines.push(
             'This session has NO adhdev worker tools (`report_completion`, `progress_update`, `peer_context_pull`, '
