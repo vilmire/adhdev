@@ -277,7 +277,9 @@ describe('RC.20 TARGET-PIN TTL — a requeued target_session_id pin delivers to 
       expect(after.targetSessionId).toBe('dead-session')
       expect(after.targetNodeId).toBe(NODE_ID)
       expect(after.parked?.reason).toBe('owner_hard_pin_unavailable:dead_target_session_absent')
-      expect(after.autoLaunch?.reason).toBe('owner_hard_pin_unavailable')
+      // eed59f471: a parked hard pin reports the shared parked skip reason, so the parked-task path
+      // (notice + bounded auto-unpin gated on delivery evidence) owns it; the WHY stays in parked.reason.
+      expect(after.autoLaunch?.reason).toBe('target_session_pin_parked')
       expect(after.requeueCount ?? 0).toBe(0)
       expect(claimNextTask(meshId, NODE_ID, 'replacement-session')).toBeNull()
       expect(getTargetPinClearedMetrics()).toEqual({})

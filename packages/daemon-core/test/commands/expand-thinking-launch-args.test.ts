@@ -38,12 +38,19 @@ describe('expandModelLaunchArgs (brain-routing model axis)', () => {
         'maps the real Antigravity display label to the slug measured from agy models', () => {
             const provider = JSON.parse(readFileSync(ANTIGRAVITY_MANIFEST, 'utf8'));
             const modelsOutput = readFileSync(ANTIGRAVITY_MODELS, 'utf8');
-            expect(modelsOutput).toContain('gemini-4-argon-high       Gemini 4 Argon (High)');
+            // Measured `agy models` row (column width is not part of the contract).
+            expect(modelsOutput).toMatch(/^gemini-4-neon-high\s{2,}Gemini 4 Neon \(High\)$/m);
+            expect(expandModelLaunchArgs(
+                provider.modelLaunchArgs,
+                'Gemini 4 Neon (High)',
+                provider.modelLaunchValueMap,
+            )).toEqual(['--model', 'gemini-4-neon-high']);
+            // Preview moved the Gemini 4 family to Neon: a legacy Argon pin launches the matching Neon tier.
             expect(expandModelLaunchArgs(
                 provider.modelLaunchArgs,
                 'Gemini 4 Argon (High)',
                 provider.modelLaunchValueMap,
-            )).toEqual(['--model', 'gemini-4-argon-high']);
+            )).toEqual(['--model', 'gemini-4-neon-high']);
         },
     );
 });
