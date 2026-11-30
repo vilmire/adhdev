@@ -30,6 +30,7 @@ import {
     ASSISTANT_REMOTE_TOOLS_COMMAND,
     EXTERNAL_AGENT_SOURCE,
     checkRemoteInvocation,
+    fitJsonToBytes,
     isAssistantRemoteScope,
     isAssistantTool,
     isRemoteForbiddenArgKey,
@@ -67,7 +68,6 @@ const CLIENT_KEYS = new Set(['id', 'name']);
 export const REMOTE_RESPONSE_MAX_BYTES = 64 * 1024;
 /** Request ceiling for the `arguments` object. */
 const REMOTE_ARGUMENTS_MAX_BYTES = 128 * 1024;
-const TRUNCATION_MARKER = '…[truncated: response exceeded 64 KB]';
 
 function refuse(code: string, error: string, extra: Record<string, unknown> = {}): CommandRouterResult {
     return { success: false, code, error, ...extra };
@@ -91,12 +91,10 @@ export function capRemoteResult(result: unknown, maxBytes: number = REMOTE_RESPO
         // Patterns never span a JSON quote, so this parses; fall back to text if it ever does not.
         try { result = JSON.parse(json); } catch { result = { text: json }; }
     }
-    const bytes = Buffer.byteLength(json, 'utf8');
-    // Leave room for the {success, result} envelope and the marker.
-    const budget = maxBytes - 1024;
-    if (bytes <= budget) return result;
-    const head = Buffer.from(json, 'utf8').subarray(0, budget - Buffer.byteLength(TRUNCATION_MARKER, 'utf8')).toString('utf8').replace(/�+$/u, '');
-    return { truncated: true, originalBytes: bytes, text: head + TRUNCATION_MARKER };
+    // Leave room for the {success, result} envelope. Over budget, the biggest fields are dropped first (small
+    // high-signal ones such as a project's ownerDecisions survive); a head cut is only the last resort — it lost
+    // the decisions at the tail of a 71 KB project_status (2026-11-30).
+    return fitJsonToBytes(result, maxBytes - 1024).value;
 }
 
 function readScopes(raw: unknown): string[] | string {

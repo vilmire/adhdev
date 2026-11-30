@@ -392,6 +392,24 @@ describe('response cap', () => {
         expect(Buffer.byteLength(JSON.stringify({ success: true, result: wide }), 'utf8')).toBeLessThanOrEqual(REMOTE_RESPONSE_MAX_BYTES);
     });
 
+    it('an oversized project_status keeps its small fields (ownerDecisions) by dropping the biggest ones', () => {
+        // Live 2026-11-30: ownerDecisions sat at byte 68 531 of a 71.6 KB status; the old head cut dropped it, so a
+        // remote assistant never saw the decision waiting for the owner.
+        const status = {
+            success: true, project: 'p', meshId: 'm',
+            result: {
+                name: 'p', queue: { pending: 0 }, routing: { nodes: 'r'.repeat(40_000) }, sessions: { s: 's'.repeat(3_600) },
+                nodeProviderQuota: { q: 'q'.repeat(24_000) }, openDecisions: 1,
+                ownerDecisions: [{ itemId: 'd1', question: 'Ship it?' }], releases: { x: 'x'.repeat(1_900) },
+            },
+        };
+        const out = capRemoteResult(status) as any;
+        expect(Buffer.byteLength(JSON.stringify({ success: true, result: out }), 'utf8')).toBeLessThanOrEqual(REMOTE_RESPONSE_MAX_BYTES);
+        expect(out.result.ownerDecisions).toEqual([{ itemId: 'd1', question: 'Ship it?' }]);
+        expect(out.result.routing).toEqual({ omitted: true, bytes: expect.any(Number) });
+        expect(out.result.omittedFields).toContain('result.routing');
+    });
+
     it('credential patterns in a remote result are redacted before they leave the daemon (design §6)', () => {
         const token = 'adk_' + 'Zq7'.repeat(10);
         const out = capRemoteResult({ note: `use ${token} for the API`, path: 'oss/packages/daemon-core/src', n: 3 }) as any;

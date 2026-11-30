@@ -24133,6 +24133,7 @@ var require_dist3 = __commonJS({
       expandDaemonIdForms: () => expandDaemonIdForms,
       findApprovalRiskSignal: () => findApprovalRiskSignal,
       findOwnershipConflicts: () => findOwnershipConflicts2,
+      fitJsonToBytes: () => fitJsonToBytes,
       foldKeyedDoc: () => foldKeyedDoc,
       followedRemoteProjectKey: () => followedRemoteProjectKey,
       followerOpPermitted: () => followerOpPermitted,
@@ -24141,6 +24142,7 @@ var require_dist3 = __commonJS({
       hasGitStatusEvidence: () => hasGitStatusEvidence,
       hasOwnerActions: () => hasOwnerActions,
       hasWorkerProtocolFooter: () => hasWorkerProtocolFooter2,
+      headSliceToFit: () => headSliceToFit,
       interpolateString: () => interpolateString,
       isActionableProviderApproval: () => isActionableProviderApproval,
       isApprovalClass: () => isApprovalClass,
@@ -25686,6 +25688,80 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function remoteDroppedArgs(tool) {
       return REMOTE_DROPPED_ARGS[tool] ?? [];
+    }
+    function isPlainObject2(v) {
+      return !!v && typeof v === "object" && !Array.isArray(v);
+    }
+    function headSliceToFit(text11, maxBytes, note2 = "\u2026[truncated: ask for a narrower result]") {
+      const total = bytesOf(text11);
+      const wrap3 = (n) => JSON.stringify({ truncated: true, originalBytes: total, text: text11.slice(0, n).replace(/[\uD800-\uDBFF]$/, "") + note2 });
+      let lo = 0;
+      let hi = text11.length;
+      while (lo < hi) {
+        const mid = Math.ceil((lo + hi) / 2);
+        if (bytesOf(wrap3(mid)) <= maxBytes) lo = mid;
+        else hi = mid - 1;
+      }
+      return wrap3(lo);
+    }
+    function fitJsonToBytes(value, maxBytes) {
+      let text11;
+      try {
+        text11 = JSON.stringify(value) ?? "null";
+      } catch {
+        text11 = JSON.stringify({ truncated: true, text: "result not serializable" });
+        return { value: JSON.parse(text11), text: text11, reduced: true };
+      }
+      if (bytesOf(text11) <= maxBytes) return { value, text: text11, reduced: false };
+      if (isPlainObject2(value)) {
+        const top = { ...value };
+        const nested = isPlainObject2(top.result) ? { ...top.result } : null;
+        if (nested) top.result = nested;
+        const candidates = [];
+        const collect = (owner, prefix, skip) => {
+          for (const [key7, v] of Object.entries(owner)) {
+            if (key7 === skip) continue;
+            const b = bytesOf(JSON.stringify(v) ?? "");
+            if (b >= MIN_DROP_BYTES) candidates.push({ owner, key: key7, path: prefix + key7, bytes: b });
+          }
+        };
+        collect(top, "", nested ? "result" : void 0);
+        if (nested) collect(nested, "result.");
+        candidates.sort((a, b) => b.bytes - a.bytes);
+        const omitted = [];
+        const holder = nested ?? top;
+        for (const c of candidates) {
+          const original = c.owner[c.key];
+          if (typeof original === "string") {
+            c.owner[c.key] = "";
+            holder.truncated = true;
+            holder.truncatedFields = [c.path];
+            const room = maxBytes - bytesOf(JSON.stringify(top)) - bytesOf(TEXT_NOTE) - 16;
+            if (room > 256) {
+              let lo = 0;
+              let hi = original.length;
+              const fits = (n) => bytesOf(JSON.stringify(original.slice(0, n))) <= room;
+              while (lo < hi) {
+                const mid = Math.ceil((lo + hi) / 2);
+                if (fits(mid)) lo = mid;
+                else hi = mid - 1;
+              }
+              c.owner[c.key] = original.slice(0, lo).replace(/[\uD800-\uDBFF]$/, "") + TEXT_NOTE;
+              const next2 = JSON.stringify(top);
+              if (bytesOf(next2) <= maxBytes) return { value: top, text: next2, reduced: true };
+            }
+            delete holder.truncated;
+            delete holder.truncatedFields;
+          }
+          c.owner[c.key] = { omitted: true, bytes: c.bytes };
+          omitted.push(c.path);
+          holder.omittedFields = [...omitted];
+          const next = JSON.stringify(top);
+          if (bytesOf(next) <= maxBytes) return { value: top, text: next, reduced: true };
+        }
+      }
+      const sliced = headSliceToFit(text11, maxBytes);
+      return { value: JSON.parse(sliced), text: sliced, reduced: true };
     }
     function isScheduleTemplate(value) {
       return typeof value === "string" && SCHEDULE_TEMPLATES.includes(value);
@@ -28148,6 +28224,10 @@ ${renderWorkerProtocolFooter2(input)}`;
     var ASSISTANT_NEVER_REMOTE_TOOLS;
     var REMOTE_FORBIDDEN_ARG_KEYS;
     var REMOTE_DROPPED_ARGS;
+    var encoder2;
+    var bytesOf;
+    var MIN_DROP_BYTES;
+    var TEXT_NOTE;
     var SCHEDULE_TEMPLATES;
     var ASSISTANT_SCHEDULE_TEMPLATES;
     var SCHEDULE_LIMITS;
@@ -29630,6 +29710,10 @@ ${renderWorkerProtocolFooter2(input)}`;
           // approve / reject a transfer need the owner's own message in a local turn (the daemon refuses them anyway).
           file_transfer: ["interpreted_from"]
         };
+        encoder2 = new TextEncoder();
+        bytesOf = (s2) => encoder2.encode(s2).length;
+        MIN_DROP_BYTES = 512;
+        TEXT_NOTE = "\u2026[truncated: ask for a narrower result]";
         SCHEDULE_TEMPLATES = [
           "assistant_summary",
           "approval_digest",
@@ -37185,7 +37269,7 @@ if (command) {
       }
       return legacyDisableUpstream === true ? "no-upstream" : "normal";
     }
-    function isPlainObject2(value) {
+    function isPlainObject22(value) {
       return !!value && typeof value === "object" && !Array.isArray(value);
     }
     function asStringArray(value) {
@@ -37209,7 +37293,7 @@ if (command) {
       return fallback;
     }
     function normalizeEnvOverrides(value) {
-      if (!isPlainObject2(value)) return {};
+      if (!isPlainObject22(value)) return {};
       const result = {};
       for (const [key7, raw] of Object.entries(value)) {
         if (typeof key7 !== "string" || !key7.trim()) continue;
@@ -37220,10 +37304,10 @@ if (command) {
       return result;
     }
     function normalizeMachineProviders(value) {
-      if (!isPlainObject2(value)) return {};
+      if (!isPlainObject22(value)) return {};
       const result = {};
       for (const [providerType, raw] of Object.entries(value)) {
-        if (!isPlainObject2(raw)) continue;
+        if (!isPlainObject22(raw)) continue;
         const entry = {};
         if (raw.enabled === true) entry.enabled = true;
         if (typeof raw.quotaEnabled === "boolean") entry.quotaEnabled = raw.quotaEnabled;
@@ -37233,10 +37317,10 @@ if (command) {
         if (Array.isArray(raw.args)) {
           entry.args = raw.args.filter((arg) => typeof arg === "string");
         }
-        if (isPlainObject2(raw.lastDetection)) {
+        if (isPlainObject22(raw.lastDetection)) {
           entry.lastDetection = raw.lastDetection;
         }
-        if (isPlainObject2(raw.lastVerification)) {
+        if (isPlainObject22(raw.lastVerification)) {
           entry.lastVerification = raw.lastVerification;
         }
         result[providerType] = entry;
@@ -37244,12 +37328,12 @@ if (command) {
       return result;
     }
     function normalizeConfig(raw) {
-      const parsed = isPlainObject2(raw) ? raw : {};
+      const parsed = isPlainObject22(raw) ? raw : {};
       return {
         serverUrl: typeof parsed.serverUrl === "string" && parsed.serverUrl.trim() ? parsed.serverUrl : DEFAULT_CONFIG.serverUrl,
         allowServerApiProxy: asBoolean(parsed.allowServerApiProxy, DEFAULT_CONFIG.allowServerApiProxy ?? false),
         ...typeof parsed.allowRemoteProjectAttach === "boolean" ? { allowRemoteProjectAttach: parsed.allowRemoteProjectAttach } : {},
-        ...isPlainObject2(parsed.experimental) && typeof parsed.experimental.hostHandoff === "boolean" ? { experimental: { hostHandoff: parsed.experimental.hostHandoff } } : {},
+        ...isPlainObject22(parsed.experimental) && typeof parsed.experimental.hostHandoff === "boolean" ? { experimental: { hostHandoff: parsed.experimental.hostHandoff } } : {},
         ...Array.isArray(parsed.allowedRemoteProjectHosts) ? { allowedRemoteProjectHosts: asStringArray(parsed.allowedRemoteProjectHosts) } : {},
         quotaShowAccountEmail: resolveQuotaShowAccountEmail(parsed),
         ...parsed.quotaShowAccountEmailSetByUser === true ? { quotaShowAccountEmailSetByUser: true } : {},
@@ -37267,9 +37351,9 @@ if (command) {
         machineId: asOptionalString(parsed.machineId),
         machineSecret: parsed.machineSecret === null ? null : asOptionalString(parsed.machineSecret),
         registeredMachineId: asOptionalString(parsed.registeredMachineId),
-        providerSettings: isPlainObject2(parsed.providerSettings) ? parsed.providerSettings : {},
+        providerSettings: isPlainObject22(parsed.providerSettings) ? parsed.providerSettings : {},
         machineProviders: normalizeMachineProviders(parsed.machineProviders),
-        ideSettings: isPlainObject2(parsed.ideSettings) ? parsed.ideSettings : {},
+        ideSettings: isPlainObject22(parsed.ideSettings) ? parsed.ideSettings : {},
         providerSourceMode: resolveProviderSourceMode(parsed.providerSourceMode, parsed.disableUpstream),
         providerDir: asOptionalString(parsed.providerDir),
         registryUrl: asOptionalString(parsed.registryUrl),
@@ -37328,9 +37412,9 @@ if (command) {
       if ((0, import_fs6.existsSync)(statePath)) return;
       const recentActivity = Array.isArray(raw.recentActivity) ? raw.recentActivity : [];
       const savedProviderSessions = Array.isArray(raw.savedProviderSessions) ? raw.savedProviderSessions : [];
-      const legacySessionReads = isPlainObject2(raw.recentSessionReads) ? raw.recentSessionReads : {};
-      const sessionReads = isPlainObject2(raw.sessionReads) ? raw.sessionReads : {};
-      const sessionReadMarkers = isPlainObject2(raw.sessionReadMarkers) ? raw.sessionReadMarkers : {};
+      const legacySessionReads = isPlainObject22(raw.recentSessionReads) ? raw.recentSessionReads : {};
+      const sessionReads = isPlainObject22(raw.sessionReads) ? raw.sessionReads : {};
+      const sessionReadMarkers = isPlainObject22(raw.sessionReadMarkers) ? raw.sessionReadMarkers : {};
       const hasData = recentActivity.length > 0 || savedProviderSessions.length > 0 || Object.keys(sessionReads).length > 0 || Object.keys(legacySessionReads).length > 0 || Object.keys(sessionReadMarkers).length > 0;
       if (!hasData) return;
       const mergedReads = Object.fromEntries(
@@ -110995,41 +111079,41 @@ ${closeSentinel}`;
     function deferredRestartScheduleKey(meshId2, nodeId) {
       return `${meshId2}::${nodeId}`;
     }
-    function isPlainObject22(value) {
+    function isPlainObject3(value) {
       return !!value && typeof value === "object" && !Array.isArray(value);
     }
     function getStatePath() {
       return (0, import_path25.join)(getConfigDir2(), "state.json");
     }
     function normalizeState(raw) {
-      const parsed = isPlainObject22(raw) ? raw : {};
+      const parsed = isPlainObject3(raw) ? raw : {};
       const recentActivity = (Array.isArray(parsed.recentActivity) ? parsed.recentActivity : []).filter((entry) => {
-        if (!isPlainObject22(entry)) return false;
+        if (!isPlainObject3(entry)) return false;
         if (typeof entry.providerSessionId === "string" && !entry.providerSessionId.trim()) return false;
         return true;
       });
       const savedProviderSessions = (Array.isArray(parsed.savedProviderSessions) ? parsed.savedProviderSessions : []).filter((entry) => {
-        if (!isPlainObject22(entry)) return false;
+        if (!isPlainObject3(entry)) return false;
         return typeof entry.providerSessionId === "string" && !!entry.providerSessionId.trim();
       });
       const sessionReads = Object.fromEntries(
-        Object.entries(isPlainObject22(parsed.sessionReads) ? parsed.sessionReads : {}).filter(([, value]) => typeof value === "number" && Number.isFinite(value))
+        Object.entries(isPlainObject3(parsed.sessionReads) ? parsed.sessionReads : {}).filter(([, value]) => typeof value === "number" && Number.isFinite(value))
       );
       const sessionReadMarkers = Object.fromEntries(
-        Object.entries(isPlainObject22(parsed.sessionReadMarkers) ? parsed.sessionReadMarkers : {}).filter(([, value]) => typeof value === "string")
+        Object.entries(isPlainObject3(parsed.sessionReadMarkers) ? parsed.sessionReadMarkers : {}).filter(([, value]) => typeof value === "string")
       );
       const sessionNotificationDismissals = Object.fromEntries(
-        Object.entries(isPlainObject22(parsed.sessionNotificationDismissals) ? parsed.sessionNotificationDismissals : {}).filter(([, value]) => typeof value === "string" && value.length > 0)
+        Object.entries(isPlainObject3(parsed.sessionNotificationDismissals) ? parsed.sessionNotificationDismissals : {}).filter(([, value]) => typeof value === "string" && value.length > 0)
       );
       const sessionNotificationUnreadOverrides = Object.fromEntries(
-        Object.entries(isPlainObject22(parsed.sessionNotificationUnreadOverrides) ? parsed.sessionNotificationUnreadOverrides : {}).filter(([, value]) => typeof value === "string" && value.length > 0)
+        Object.entries(isPlainObject3(parsed.sessionNotificationUnreadOverrides) ? parsed.sessionNotificationUnreadOverrides : {}).filter(([, value]) => typeof value === "string" && value.length > 0)
       );
       const sessionProviderSessionPins = Object.fromEntries(
-        Object.entries(isPlainObject22(parsed.sessionProviderSessionPins) ? parsed.sessionProviderSessionPins : {}).filter(([key7, value]) => typeof key7 === "string" && key7.length > 0 && typeof value === "string" && value.length > 0)
+        Object.entries(isPlainObject3(parsed.sessionProviderSessionPins) ? parsed.sessionProviderSessionPins : {}).filter(([key7, value]) => typeof key7 === "string" && key7.length > 0 && typeof value === "string" && value.length > 0)
       );
       const deferredRestartSchedules = Object.fromEntries(
-        Object.entries(isPlainObject22(parsed.deferredRestartSchedules) ? parsed.deferredRestartSchedules : {}).filter(([, value]) => {
-          if (!isPlainObject22(value)) return false;
+        Object.entries(isPlainObject3(parsed.deferredRestartSchedules) ? parsed.deferredRestartSchedules : {}).filter(([, value]) => {
+          if (!isPlainObject3(value)) return false;
           if (typeof value.meshId !== "string" || typeof value.nodeId !== "string") return false;
           if (value.mode !== "upgrade" && value.mode !== "restart") return false;
           if (typeof value.killSessionHost !== "boolean") return false;
@@ -115643,7 +115727,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     function isValidReadChatStatus(status) {
       return typeof status === "string" && VALID_STATUSES.includes(status);
     }
-    function isPlainObject3(value) {
+    function isPlainObject4(value) {
       return !!value && typeof value === "object" && !Array.isArray(value);
     }
     function isFiniteNumber4(value) {
@@ -115679,7 +115763,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       throw new Error(`${source2}: messages[${index}].content must be a string or structured content array`);
     }
     function validateMessage(message, source2, index) {
-      if (!isPlainObject3(message)) {
+      if (!isPlainObject4(message)) {
         throw new Error(`${source2}: messages[${index}] must be an object`);
       }
       const normalized = {
@@ -115696,7 +115780,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       if (isFiniteNumber4(message.receivedAt)) normalized.receivedAt = message.receivedAt;
       if (isFiniteNumber4(message.sequence)) normalized.sequence = message.sequence;
       if (typeof message._turnKey === "string") normalized._turnKey = message._turnKey;
-      if (isPlainObject3(message.toolBlockRef)) {
+      if (isPlainObject4(message.toolBlockRef)) {
         const ref2 = message.toolBlockRef;
         if (isFiniteNumber4(ref2.sourceMtimeMs) && isFiniteNumber4(ref2.recordIndex) && isFiniteNumber4(ref2.blockIndex)) {
           normalized.toolBlockRef = {
@@ -115709,7 +115793,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       const src = readMessageSourceAddress(message._src);
       if (src) normalized._src = src;
       if (Array.isArray(message.toolCalls)) normalized.toolCalls = message.toolCalls;
-      if (isPlainObject3(message.meta)) normalized.meta = message.meta;
+      if (isPlainObject4(message.meta)) normalized.meta = message.meta;
       if (typeof message.senderName === "string") normalized.senderName = message.senderName;
       if (typeof message.toolName === "string" && message.toolName) normalized.toolName = message.toolName;
       if (typeof message._type === "string") normalized._type = message._type;
@@ -115731,7 +115815,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         }
         return activeModal === null ? null : void 0;
       }
-      if (!isPlainObject3(activeModal)) {
+      if (!isPlainObject4(activeModal)) {
         throw new Error(`${source2}: activeModal must be an object when provided`);
       }
       if (typeof activeModal.message !== "string") {
@@ -115753,7 +115837,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         throw new Error(`${source2}: turnTerminalMarkers must be an array`);
       }
       return value.map((marker2, index) => {
-        if (!isPlainObject3(marker2)) {
+        if (!isPlainObject4(marker2)) {
           throw new Error(`${source2}: turnTerminalMarkers[${index}] must be an object`);
         }
         if (!isFiniteNumber4(marker2.receivedAt)) {
@@ -115788,7 +115872,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     }
     function validateControlValues(controlValues, source2) {
       if (controlValues === void 0) return void 0;
-      if (!isPlainObject3(controlValues)) {
+      if (!isPlainObject4(controlValues)) {
         throw new Error(`${source2}: controlValues must be an object when provided`);
       }
       const normalized = {};
@@ -115801,7 +115885,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       return normalized;
     }
     function validateReadChatResultPayload(raw, source2 = "read_chat") {
-      if (!isPlainObject3(raw)) {
+      if (!isPlainObject4(raw)) {
         throw new Error(`${source2}: payload must be an object`);
       }
       const status = validateStatus(raw.status, source2);
@@ -220924,11 +221008,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     var CLIENT_KEYS = /* @__PURE__ */ new Set(["id", "name"]);
     var REMOTE_RESPONSE_MAX_BYTES = 64 * 1024;
     var REMOTE_ARGUMENTS_MAX_BYTES = 128 * 1024;
-    var TRUNCATION_MARKER = "\u2026[truncated: response exceeded 64 KB]";
     function refuse12(code, error, extra = {}) {
       return { success: false, code, error, ...extra };
     }
-    function isPlainObject4(v) {
+    function isPlainObject5(v) {
       return !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
     }
     function capRemoteResult(result, maxBytes = REMOTE_RESPONSE_MAX_BYTES) {
@@ -220947,11 +221030,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           result = { text: json2 };
         }
       }
-      const bytes = Buffer.byteLength(json2, "utf8");
-      const budget = maxBytes - 1024;
-      if (bytes <= budget) return result;
-      const head = Buffer.from(json2, "utf8").subarray(0, budget - Buffer.byteLength(TRUNCATION_MARKER, "utf8")).toString("utf8").replace(/�+$/u, "");
-      return { truncated: true, originalBytes: bytes, text: head + TRUNCATION_MARKER };
+      return fitJsonToBytes(result, maxBytes - 1024).value;
     }
     function readScopes(raw) {
       if (!Array.isArray(raw)) return "scopes must be an array";
@@ -220983,8 +221062,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       if (Object.keys(args).some((k) => !CALL_KEYS.has(k))) return refuse12("invalid_args", "unexpected fields");
       const { tool, arguments: toolArgs, client } = args;
       if (typeof tool !== "string" || !isAssistantTool2(tool)) return refuse12("tool_not_remote", "unknown tool");
-      if (!isPlainObject4(toolArgs)) return refuse12("invalid_args", "arguments must be an object");
-      if (!isPlainObject4(client) || Object.keys(client).some((k) => !CLIENT_KEYS.has(k)) || typeof client.id !== "string" || !ID_RE8.test(client.id) || typeof client.name !== "string") {
+      if (!isPlainObject5(toolArgs)) return refuse12("invalid_args", "arguments must be an object");
+      if (!isPlainObject5(client) || Object.keys(client).some((k) => !CLIENT_KEYS.has(k)) || typeof client.id !== "string" || !ID_RE8.test(client.id) || typeof client.name !== "string") {
         return refuse12("invalid_args", "client must be {id, name}");
       }
       const scopes2 = readScopes(args.scopes);
@@ -254757,6 +254836,7 @@ var ASSISTANT_TOOL_DEFINITIONS = ALL_ASSISTANT_TOOL_SCHEMAS.map((schema2) => ({
   ...schema2,
   annotations: ASSISTANT_REMOTE_ANNOTATIONS[schema2.name]
 }));
+var encoder = new TextEncoder();
 var SCHEDULE_DUPLICATE_GUARD_MS = 20 * 60 * 6e4;
 var SCHEDULE_MISSED_RUN_WINDOW_MS = 60 * 6e4;
 var EVIDENCE_SOURCE_IDS = [
