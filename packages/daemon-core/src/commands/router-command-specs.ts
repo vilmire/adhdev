@@ -54,6 +54,7 @@ import { driverAuthoringSpecs } from './med-family/driver-authoring.js';
 import { artifactSpecs } from './med-family/artifacts.js';
 import { assistantProjectSpecs } from './high-family/assistant.js';
 import { assistantDecisionSpecs } from './high-family/assistant-decisions.js';
+import { assistantGithubSpecs } from './high-family/assistant-github.js';
 import { assistantFileTransferSpecs } from './high-family/assistant-file-transfer.js';
 import { scheduleSpecs } from './high-family/schedules.js';
 import { assistantSessionControlSpecs } from './high-family/assistant-session-control.js';
@@ -136,6 +137,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...artifactSpecs,
         ...assistantProjectSpecs,
         ...assistantDecisionSpecs,
+        ...assistantGithubSpecs,
         ...assistantFileTransferSpecs,
         ...scheduleSpecs,
         ...assistantSessionControlSpecs,

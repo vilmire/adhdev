@@ -346,6 +346,8 @@ const LEGACY_HIGH_FAMILY_COMMANDS = [
     'assistant_projects', 'assistant_project_status', 'assistant_project_send',
     'assistant_project_read', 'assistant_project_add', 'assistant_discover_repos',
     'assistant_artifact_list', 'assistant_artifact_read',
+    // GitHub issues/PRs/CI through this machine's gh login (high-family/assistant-github.ts).
+    'assistant_github_status',
     // Owner-decision inbox verbs (high-family/assistant-decisions.ts, structured missions §6.3).
     'assistant_decision_answer', 'assistant_decision_request', 'assistant_session_control', 'assistant_file_transfer', 'assistant_quota_failover', 'assistant_switch_provider',
     // Standing approval policy (high-family/approval-policy.ts, design 2026-11-29): owner get/set + the assistant `approval_policy` verb.

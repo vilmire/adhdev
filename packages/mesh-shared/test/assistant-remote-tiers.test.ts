@@ -19,9 +19,9 @@ import {
 } from '../src/index';
 
 describe('owner-words tools are never remote (design 2026-11-30 P2e)', () => {
-    it('staged and remote_assistant have no remote tier, are not visible to any scope and are refused per call', () => {
-        expect([...ASSISTANT_NEVER_REMOTE_TOOLS].sort()).toEqual(['remote_assistant', 'staged']);
-        for (const tool of ['staged', 'remote_assistant']) {
+    it('staged, remote_assistant and github_status have no remote tier, are not visible to any scope and are refused per call', () => {
+        expect([...ASSISTANT_NEVER_REMOTE_TOOLS].sort()).toEqual(['github_status', 'remote_assistant', 'staged']);
+        for (const tool of ['staged', 'remote_assistant', 'github_status']) {
             expect(remoteTierOf(tool)).toBeUndefined();
             expect(remoteInputSchemaOf(tool)).toBeUndefined();
             expect(toolsAllowedFor(['assistant:read', 'assistant:work', 'assistant:owner'], [tool])).not.toContain(tool);

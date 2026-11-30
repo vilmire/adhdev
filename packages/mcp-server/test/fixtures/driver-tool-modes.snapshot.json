@@ -112,6 +112,7 @@
     "approval_policy",
     "schedule",
     "staged",
-    "remote_assistant"
+    "remote_assistant",
+    "github_status"
   ]
 }

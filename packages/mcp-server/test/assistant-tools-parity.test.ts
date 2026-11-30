@@ -65,6 +65,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   schedule: { action: 'list' },
   staged: { action: 'list' },
   remote_assistant: { action: 'get' },
+  github_status: { project: 'adhdev', what: 'ci' },
 };
 
 function fakeTransport(reply: (type: string, args: Record<string, unknown>) => any = () => ({ success: true })) {

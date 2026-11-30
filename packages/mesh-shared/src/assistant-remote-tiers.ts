@@ -99,8 +99,10 @@ export const ASSISTANT_REMOTE_TIERS: Readonly<Partial<Record<AssistantTool, Tier
  * Tools deliberately never exposed remotely (a new tool must land here or in the table). `staged` resolves the
  * assistant's own held writes and `remote_assistant` controls the remote door itself, both on the owner's own
  * words in a local turn (owner-words design 2026-11-30 P2e) - a remote assistant never has that authority.
+ * `github_status` reads the owner's GitHub (possibly private repos) through this machine's own `gh` login;
+ * it stays local until exposing that to a remote agent is an explicit owner decision.
  */
-export const ASSISTANT_NEVER_REMOTE_TOOLS: readonly AssistantTool[] = ['staged', 'remote_assistant']
+export const ASSISTANT_NEVER_REMOTE_TOOLS: readonly AssistantTool[] = ['staged', 'remote_assistant', 'github_status']
 
 /**
  * Tier of one invocation. With no `args` it is the tool's BASE tier (what decides

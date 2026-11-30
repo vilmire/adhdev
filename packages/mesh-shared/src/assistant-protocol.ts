@@ -45,6 +45,7 @@ export const ASSISTANT_TOOLS = [
     'schedule',
     'staged',
     'remote_assistant',
+    'github_status',
 ] as const
 
 export type AssistantTool = typeof ASSISTANT_TOOLS[number]
@@ -82,6 +83,7 @@ export const ASSISTANT_VERB = {
     launchDefaultsSet: 'assistant_launch_defaults_set',
     artifactList: 'assistant_artifact_list',
     artifactRead: 'assistant_artifact_read',
+    githubStatus: 'assistant_github_status',
     /** Owner-decision inbox (structured-missions design 2026-10-28 §6.3): the owner's words recorded as answers. */
     decisionAnswer: 'assistant_decision_answer',
     /** Register a plain-text question a coordinator put to the owner as a decision item (§5.2). */
@@ -149,6 +151,7 @@ export const ASSISTANT_TOOL_VERBS: Readonly<Record<AssistantTool, AssistantVerb>
     schedule: ASSISTANT_VERB.schedule,
     staged: ASSISTANT_VERB.staged,
     remote_assistant: ASSISTANT_VERB.remoteAssistant,
+    github_status: ASSISTANT_VERB.githubStatus,
 }
 
 /**

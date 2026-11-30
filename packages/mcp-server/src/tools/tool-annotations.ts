@@ -379,6 +379,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolBehaviorAnnotations> = {
   staged: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   // get reads; set_owner_tools / set_server_access change who may drive the owner's approvals remotely.
   remote_assistant: { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: true },
+  // Reads a project's GitHub issues / PRs / CI runs through this machine's own `gh` login.
+  github_status: READ_REMOTE,
 };
 
 /**
