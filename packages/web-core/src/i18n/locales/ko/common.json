@@ -4644,6 +4644,8 @@
                 "invalid": "요청이 없거나 만료되었습니다. 에이전트에서 연결을 다시 시작하세요.",
                 "clientId": "앱",
                 "redirect": "돌아갈 곳",
+                "unverifiedTag": "확인 안 됨",
+                "unverifiedWarning": "이 이름은 앱이 스스로 밝힌 것이라 ADHDev가 확인하지 못했습니다. 방금 직접 연결을 시작한 게 아니라면 거부하세요.",
                 "machine": "연결할 머신",
                 "noMachine": "사용할 수 있는 머신이 없습니다. 먼저 머신을 연결하세요.",
                 "scopesTitle": "이 에이전트에 허용할 것",

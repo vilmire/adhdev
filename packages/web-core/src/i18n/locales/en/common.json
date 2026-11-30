@@ -4644,6 +4644,8 @@
                 "invalid": "This request is missing or has expired. Start the connection again from the agent.",
                 "clientId": "App",
                 "redirect": "Returns to",
+                "unverifiedTag": "unverified",
+                "unverifiedWarning": "This name is what the app says about itself; ADHDev could not verify it. If you did not start this connection yourself just now, deny it.",
                 "machine": "Machine to connect",
                 "noMachine": "No machine is available. Connect a machine first.",
                 "scopesTitle": "Allow this agent to",

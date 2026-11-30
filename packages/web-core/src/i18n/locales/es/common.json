@@ -4647,6 +4647,8 @@
                 "invalid": "Falta la solicitud o ha caducado. Inicia la conexión de nuevo desde el agente.",
                 "clientId": "Aplicación",
                 "redirect": "Vuelve a",
+                "unverifiedTag": "sin verificar",
+                "unverifiedWarning": "Este nombre es el que la app dice de sí misma; ADHDev no pudo verificarlo. Si no acabas de iniciar esta conexión, recházala.",
                 "machine": "Máquina a conectar",
                 "noMachine": "No hay ninguna máquina disponible. Conecta una máquina primero.",
                 "scopesTitle": "Permitir a este agente",

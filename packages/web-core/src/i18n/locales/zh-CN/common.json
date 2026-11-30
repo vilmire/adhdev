@@ -4644,6 +4644,8 @@
                 "invalid": "请求不存在或已过期。请从智能体重新发起连接。",
                 "clientId": "应用",
                 "redirect": "返回到",
+                "unverifiedTag": "未验证",
+                "unverifiedWarning": "此名称是应用自己声明的，ADHDev 无法验证。如果不是你刚刚亲自发起的连接，请拒绝。",
                 "machine": "要连接的机器",
                 "noMachine": "没有可用的机器。请先连接一台机器。",
                 "scopesTitle": "允许此智能体",
