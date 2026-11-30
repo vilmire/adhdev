@@ -29,7 +29,7 @@
 
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash, createPublicKey, createSign, createVerify } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -928,7 +928,8 @@ export async function withPinnedOssPreviewManifests(repoRoot, previewVersion, ca
     for (const entry of OSS_PREVIEW_COHORT) {
       const path = join(repoRoot, entry.dir, 'package.json');
       const raw = readFileSync(path, 'utf8');
-      backups.set(path, raw);
+      const { atime, mtime } = statSync(path);
+      backups.set(path, { raw, atime, mtime });
       const pkg = JSON.parse(raw);
       pkg.version = previewVersion;
       for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies']) {
@@ -944,8 +945,11 @@ export async function withPinnedOssPreviewManifests(repoRoot, previewVersion, ca
     }
     return await callback();
   } finally {
-    for (const [path, raw] of backups.entries()) {
+    // Byte- AND time-identical restore: a pinned-and-restored manifest must not look like a fresh build input
+    // to an mtime-based freshness check running in a parallel gate lane (2026-11-30).
+    for (const [path, { raw, atime, mtime }] of backups.entries()) {
       writeFileSync(path, raw, 'utf8');
+      try { utimesSync(path, atime, mtime); } catch { /* best effort */ }
     }
   }
 }
