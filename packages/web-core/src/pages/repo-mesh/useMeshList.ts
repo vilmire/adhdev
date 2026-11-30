@@ -6,7 +6,7 @@
  */
 import { useState, useCallback, useMemo, useEffect, useRef } from 'react'
 import i18next from 'i18next'
-import { daemonIdsEquivalent } from '@adhdev/mesh-shared'
+import { canonicalDaemonId, daemonIdsEquivalent } from '@adhdev/mesh-shared'
 import {
     defaultProviderPriorityFromInventory,
     normalizeAvailableCliProviders,
@@ -43,8 +43,28 @@ export function mergeMeshListAnswers(
         const copies = byId.get(id)!
         const hostDaemonId = copies.map(copy => resolveMeshHostDaemonId(copy.mesh as any, daemons)).find(Boolean) || ''
         const hostCopy = hostDaemonId ? copies.find(copy => daemonIdsEquivalent(copy.daemonId, hostDaemonId)) : undefined
-        return (hostCopy ?? copies[0]).mesh
+        const chosen = (hostCopy ?? copies[0]).mesh
+        // Which daemons hold a copy — the only place an orphan record (host is not a real machine) can be deleted.
+        const reportedBy = [...new Set(copies.map(copy => copy.daemonId).filter(Boolean))]
+        return reportedBy.length ? { ...chosen, reportedBy } : chosen
     })
+}
+
+/**
+ * Where a mesh delete goes. Normally only the host/coordinator (never whichever daemon listed it). But a record
+ * whose host is not a machine at all — e.g. a test fixture's `daemon-local` that leaked into a real config
+ * (2026-11-30: five `retry-*` fixture meshes on a member daemon) — can never be reached, so Delete failed forever with
+ * "P2P not connected". Such an orphan is deleted from the connected daemons that reported it. A real host that
+ * is merely offline keeps the host-only rule: deleting members' copies would not delete the mesh.
+ */
+export function meshDeleteTargets(mesh: MeshEntry | undefined, daemons: RepoMeshDaemonEntry[], fallbackDaemonId = ''): string[] {
+    const host = resolveMeshHostDaemonId(mesh as any, daemons)
+    const reporters = (Array.isArray(mesh?.reportedBy) ? mesh!.reportedBy as string[] : [])
+        .filter(id => daemons.some(d => daemonIdsEquivalent(d.id, id) || d.id === id))
+    const hostIsMachine = !!host && /^daemon_mach_/.test(canonicalDaemonId(host) || '')
+    if (host && (hostIsMachine || daemons.some(d => d.id === host))) return [host]
+    if (reporters.length) return reporters
+    return host ? [host] : (fallbackDaemonId ? [fallbackDaemonId] : [])
 }
 
 export interface MeshListAnswer { daemonId: string; meshes: MeshEntry[] }
@@ -608,13 +628,14 @@ export function useMeshList({
         if (!confirmed) return
         // Delete goes to the mesh's host/coordinator — never to whichever daemon
         // happened to list it.
-        const targetDaemonId = resolveMeshHostDaemonId(meshes.find(m => m.id === meshId) as any, daemons)
-            || (features.createDaemonPicker ? '' : primaryDaemonId)
-        if (!targetDaemonId) { setError(i18next.t('mesh.host.noCommandTarget')); return }
+        const targets = meshDeleteTargets(meshes.find(m => m.id === meshId), daemons, features.createDaemonPicker ? '' : primaryDaemonId)
+        if (!targets.length) { setError(i18next.t('mesh.host.noCommandTarget')); return }
         try {
-            const raw = await sendCommand(targetDaemonId, 'delete_mesh', { meshId })
-            const result = unwrapResult(raw)
-            if (result?.success === false) throw new Error(result.error || 'Failed to delete')
+            for (const targetDaemonId of targets) {
+                const raw = await sendCommand(targetDaemonId, 'delete_mesh', { meshId })
+                const result = unwrapResult(raw)
+                if (result?.success === false) throw new Error(result.error || 'Failed to delete')
+            }
             if (selectedMeshId === meshId) {
                 setSelectedMeshId(null)
             }

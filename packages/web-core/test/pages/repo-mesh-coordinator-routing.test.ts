@@ -16,7 +16,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { readMeshQueueFromStatus } from '../../src/pages/repo-mesh/useMeshQueue'
-import { mergeMeshListAnswers } from '../../src/pages/repo-mesh/useMeshList'
+import { mergeMeshListAnswers, meshDeleteTargets } from '../../src/pages/repo-mesh/useMeshList'
 import { resolveMeshHostDaemonId } from '../../src/pages/repo-mesh/host-seed'
 import { collectMeshProviderInventory, resolveNodeAvailableProviders } from '../../src/pages/repo-mesh/node-providers'
 import { getCoordinatorNodeSessions, readCoordinatorNodeMachineStatus } from '../../src/pages/repo-mesh/node-runtime'
@@ -65,6 +65,31 @@ describe('mesh list: discovery fan-out, record from the host', () => {
             { daemonId: 'daemon_member', meshes: [hostPinned('member copy')] },
         ], [daemon('daemon_member'), daemon('daemon_host')])
         expect(merged[0].name).toBe('member copy')
+    })
+
+    it('records which daemons reported each mesh', () => {
+        const merged = mergeMeshListAnswers([
+            { daemonId: 'daemon_member', meshes: [hostPinned('a')] },
+            { daemonId: 'daemon_host', meshes: [hostPinned('b')] },
+        ], [daemon('daemon_member'), daemon('daemon_host')])
+        expect(merged[0].reportedBy).toEqual(['daemon_member', 'daemon_host'])
+    })
+
+    describe('meshDeleteTargets', () => {
+        const D = [daemon('daemon_mach_aaa'), daemon('daemon_mach_bbb')]
+        it('a real host gets the delete alone — connected or not (members\' copies are not the mesh)', () => {
+            const m = { id: 'm', meshHost: { hostDaemonId: 'daemon_mach_aaa' }, nodes: [], reportedBy: ['daemon_mach_aaa', 'daemon_mach_bbb'] } as any
+            expect(meshDeleteTargets(m, D)).toEqual(['daemon_mach_aaa'])
+            const offline = { id: 'm', meshHost: { hostDaemonId: 'daemon_mach_zzz' }, nodes: [], reportedBy: ['daemon_mach_bbb'] } as any
+            expect(meshDeleteTargets(offline, D)).toEqual(['daemon_mach_zzz'])
+        })
+        it('an orphan whose host is not a machine (leaked test fixture "daemon-local") is deleted where it was reported', () => {
+            // Live 2026-11-30: five retry-* fixture meshes on a member daemon; Delete went to daemon-local → "P2P not connected" forever.
+            const orphan = { id: 'm', meshHost: { hostDaemonId: 'daemon-local' }, nodes: [], reportedBy: ['daemon_mach_bbb'] } as any
+            expect(meshDeleteTargets(orphan, D)).toEqual(['daemon_mach_bbb'])
+            const noHost = { id: 'm', nodes: [], reportedBy: ['daemon_mach_aaa', 'daemon_mach_gone'] } as any
+            expect(meshDeleteTargets(noHost, D)).toEqual(['daemon_mach_aaa'])
+        })
     })
 
     it('resolveMeshHostDaemonId: pin → connected equivalent id; synthesized pin → unresolved; single daemon → it', () => {
