@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectSessionView } from '../../src/assistant/project-session-view.js';
+import { nodeProviderQuota, projectSessionView } from '../../src/assistant/project-session-view.js';
 import { followerStatusView } from '../../src/assistant/project-views.js';
 
 const NOW = Date.UTC(2026, 9, 30);
@@ -213,5 +213,24 @@ describe('project task-bound sessions over held mesh status', () => {
             status: 'generating',
             evidence: { taskId: 'lw-task', attemptId: 'lw-attempt', freshness: 'fresh', observedStatus: 'generating' },
         });
+    });
+});
+
+describe('nodeProviderQuota dedupe', () => {
+    it('collapses identical per-daemon facts reported by many worktree nodes into one row with nodeCount', () => {
+        const fact = { ownerDaemonId: 'daemon_mach_a', provider: 'cursor-cli', status: 'ok', failureKind: 'unknown', updatedAt: 100 };
+        const raw = [
+            ...Array.from({ length: 25 }, (_, i) => ({ nodeId: `wt${i}`, ...fact })),
+            { nodeId: 'wt-odd', ...fact, updatedAt: 200 },
+            { nodeId: 'other', ...fact, ownerDaemonId: 'daemon_mach_b' },
+        ];
+        const out = nodeProviderQuota(raw);
+        expect(out).toEqual([
+            { nodeId: 'wt0', ownerDaemonId: 'daemon_mach_a', provider: 'cursor-cli', scope: 'node_provider', status: 'ok', failureKind: 'unknown', updatedAt: 100, nodeCount: 25 },
+            { nodeId: 'wt-odd', ownerDaemonId: 'daemon_mach_a', provider: 'cursor-cli', scope: 'node_provider', status: 'ok', failureKind: 'unknown', updatedAt: 200 },
+            { nodeId: 'other', ownerDaemonId: 'daemon_mach_b', provider: 'cursor-cli', scope: 'node_provider', status: 'ok', failureKind: 'unknown', updatedAt: 100 },
+        ]);
+        // Re-sanitizing a collapsed result (the status view runs it twice) keeps the count.
+        expect(nodeProviderQuota(out)).toEqual(out);
     });
 });

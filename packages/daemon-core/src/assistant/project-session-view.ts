@@ -66,14 +66,36 @@ export interface ProjectNodeProviderQuota {
     status: 'ok' | 'error' | 'unavailable' | 'unknown';
     failureKind: typeof quotaFailures[number];
     updatedAt: number | null;
+    /** How many of the project's nodes reported this exact fact (only when more than one). */
+    nodeCount?: number;
 }
+/**
+ * Quota is collected per daemon, so every worktree node on one machine reports the same fact: a project with
+ * 25 worktrees on one machine listed each provider 25 times (2026-12-01, ~20 KB of a 64 KB remote result).
+ * Identical facts from one daemon collapse into one row (first node kept, `nodeCount` says how many); a node
+ * whose fact differs keeps its own row.
+ */
 export function nodeProviderQuota(raw: unknown): ProjectNodeProviderQuota[] {
-    return list(raw).filter(r => text(r.nodeId)).map(r => ({
-        nodeId: text(r.nodeId), ownerDaemonId: text(r.ownerDaemonId) || null,
-        provider: sessionProvider(r.provider), scope: 'node_provider',
-        status: choice(r.status, ['ok', 'error', 'unavailable', 'unknown'], 'unknown'),
-        failureKind: choice(r.failureKind, quotaFailures, 'unknown'), updatedAt: num(r.updatedAt),
-    }));
+    const out: ProjectNodeProviderQuota[] = [];
+    const seen = new Map<string, ProjectNodeProviderQuota>();
+    for (const r of list(raw).filter(r => text(r.nodeId))) {
+        const row: ProjectNodeProviderQuota = {
+            nodeId: text(r.nodeId), ownerDaemonId: text(r.ownerDaemonId) || null,
+            provider: sessionProvider(r.provider), scope: 'node_provider',
+            status: choice(r.status, ['ok', 'error', 'unavailable', 'unknown'], 'unknown'),
+            failureKind: choice(r.failureKind, quotaFailures, 'unknown'), updatedAt: num(r.updatedAt),
+        };
+        const count = Math.max(1, Math.floor(num(r.nodeCount) ?? 1));
+        const key = row.ownerDaemonId
+            ? JSON.stringify([canonicalDaemonId(row.ownerDaemonId), row.provider, row.status, row.failureKind, row.updatedAt])
+            : null;
+        const prior = key ? seen.get(key) : undefined;
+        if (prior) { prior.nodeCount = (prior.nodeCount ?? 1) + count; continue; }
+        if (count > 1) row.nodeCount = count;
+        out.push(row);
+        if (key) seen.set(key, row);
+    }
+    return out;
 }
 function activity(v: unknown): number | null {
     if (typeof v === 'number') return num(v);

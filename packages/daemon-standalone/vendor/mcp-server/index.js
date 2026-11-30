@@ -153182,15 +153182,30 @@ ${grant.exp}`).digest("hex");
       }));
     }
     function nodeProviderQuota(raw) {
-      return list(raw).filter((r) => text7(r.nodeId)).map((r) => ({
-        nodeId: text7(r.nodeId),
-        ownerDaemonId: text7(r.ownerDaemonId) || null,
-        provider: sessionProvider(r.provider),
-        scope: "node_provider",
-        status: choice(r.status, ["ok", "error", "unavailable", "unknown"], "unknown"),
-        failureKind: choice(r.failureKind, quotaFailures, "unknown"),
-        updatedAt: num(r.updatedAt)
-      }));
+      const out = [];
+      const seen2 = /* @__PURE__ */ new Map();
+      for (const r of list(raw).filter((r2) => text7(r2.nodeId))) {
+        const row2 = {
+          nodeId: text7(r.nodeId),
+          ownerDaemonId: text7(r.ownerDaemonId) || null,
+          provider: sessionProvider(r.provider),
+          scope: "node_provider",
+          status: choice(r.status, ["ok", "error", "unavailable", "unknown"], "unknown"),
+          failureKind: choice(r.failureKind, quotaFailures, "unknown"),
+          updatedAt: num(r.updatedAt)
+        };
+        const count3 = Math.max(1, Math.floor(num(r.nodeCount) ?? 1));
+        const key7 = row2.ownerDaemonId ? JSON.stringify([canonicalDaemonId2(row2.ownerDaemonId), row2.provider, row2.status, row2.failureKind, row2.updatedAt]) : null;
+        const prior = key7 ? seen2.get(key7) : void 0;
+        if (prior) {
+          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
+          continue;
+        }
+        if (count3 > 1) row2.nodeCount = count3;
+        out.push(row2);
+        if (key7) seen2.set(key7, row2);
+      }
+      return out;
     }
     function activity(v) {
       if (typeof v === "number") return num(v);
