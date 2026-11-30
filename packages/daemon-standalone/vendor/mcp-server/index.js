@@ -34687,7 +34687,10 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function findLeaks(text11, extraNames = currentUserNames(), runtimeHosts = [...currentHostLabels()], knownHosts = []) {
       const leaks = [];
-      const hostPats = hostPatterns(knownHosts, runtimeHosts);
+      const hostPats = hostPatterns(knownHosts, runtimeHosts).filter((re) => anyMatch(re, text11));
+      const pathPats = PATTERNS.filter((re) => anyMatch(re, text11));
+      const needles = [...extraNames].filter((n) => !NEUTRAL.has(n)).map((n) => [n, new RegExp(`(?:Users|home)[^A-Za-z0-9]{1,4}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i")]).filter(([, re]) => re.test(text11));
+      if (!hostPats.length && !pathPats.length && !needles.length) return leaks;
       const lines = text11.split("\n");
       lines.forEach((line, i) => {
         const hostOptOut = line.includes(HOST_OPT_OUT);
@@ -34698,7 +34701,7 @@ ${renderWorkerProtocolFooter2(input)}`;
             break;
           }
         }
-        for (const re of PATTERNS) {
+        for (const re of pathPats) {
           re.lastIndex = 0;
           for (const m of line.matchAll(re)) {
             const raw = m[1].replace(/\.+$/, "");
@@ -34708,9 +34711,7 @@ ${renderWorkerProtocolFooter2(input)}`;
             if (!neutral) leaks.push({ line: i + 1, match: m[0], name: raw });
           }
         }
-        for (const n of extraNames) {
-          if (NEUTRAL.has(n)) continue;
-          const needle = new RegExp(`(?:Users|home)[^A-Za-z0-9]{1,4}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i");
+        for (const [n, needle] of needles) {
           if (needle.test(line) && !leaks.some((l) => l.line === i + 1)) leaks.push({ line: i + 1, match: line.trim().slice(0, 80), name: n });
         }
       });
@@ -34730,8 +34731,11 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function findLeaksWithPatterns(text11, patterns, extraNames = currentUserNames(), runtimeHosts) {
       const leaks = findLeaks(text11, /* @__PURE__ */ new Set([...extraNames, ...patterns.ownerNames]), runtimeHosts, patterns.knownHosts);
+      const lower = text11.toLowerCase();
+      const blocked = (patterns.blockedText || []).filter((literal) => lower.includes(literal.toLowerCase()));
+      if (!blocked.length) return leaks;
       for (const [index, line] of text11.split("\n").entries()) {
-        for (const literal of patterns.blockedText || []) {
+        for (const literal of blocked) {
           if (line.toLowerCase().includes(literal.toLowerCase())) leaks.push({ line: index + 1, match: literal, name: literal });
         }
       }
@@ -34746,6 +34750,7 @@ ${renderWorkerProtocolFooter2(input)}`;
     var esc;
     var B;
     var A;
+    var anyMatch;
     var init_personal_paths = __esm2({
       "src/git/personal-paths.mjs"() {
         "use strict";
@@ -34816,6 +34821,12 @@ ${renderWorkerProtocolFooter2(input)}`;
         esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         B = "(?<![A-Za-z0-9])";
         A = "(?![A-Za-z0-9])";
+        anyMatch = (re, text11) => {
+          re.lastIndex = 0;
+          const hit = re.test(text11);
+          re.lastIndex = 0;
+          return hit;
+        };
       }
     });
     function resolveIdentityPolicy(patterns) {
