@@ -160,6 +160,10 @@ describe('role restarts replay recorded launch selection', () => {
         expect(spawns).toHaveLength(0);
     });
     it.each([['CLI', 'model'], ['CLI', 'thinkingLevel'], ['hosted', 'model'], ['hosted', 'thinkingLevel']] as const)('%s restart validates the detected version %s before any stop/restart effect', async (path, axis) => {
+        // Pin detection like the launch case above: a real `claude --version` probe on a loaded host can time
+        // out, return no version, and skip the version-only resolve mock (the restart then wrongly succeeds).
+        vi.spyOn(cliDetector, 'detectCLI').mockResolvedValue({ id: 'claude-cli', displayName: 'fixture',
+            icon: '', command: join(dir, 'fixture-cli'), installed: true, version: '1.4.0' });
         const { runtimeSessionId: id, record } = await startRole('assistant');
         const deps = hostedDeps(id, record); const base = loader.resolve('claude-cli')!; const resolve = loader.resolve.bind(loader);
         vi.spyOn(loader, 'resolve').mockImplementation((type, opts) => opts?.version
