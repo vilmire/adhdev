@@ -4574,8 +4574,8 @@
                 "choose": "マシンを選択"
             },
             "url": {
-                "label": "ChatGPT に貼り付ける MCP URL",
-                "hint": "ChatGPT で chatgpt.com/plugins を開き、「Add custom MCP server」を選んでこの URL を貼り付け、求められたら ADHDev にサインインします。",
+                "label": "エージェントに追加する MCP URL",
+                "hint": "この URL をエージェントのカスタム MCP サーバー／コネクタとして追加します — ChatGPT: chatgpt.com/plugins →「Add custom MCP server」、Claude: 設定 → コネクタ →「カスタムコネクタを追加」、Cursor・VS Code・CLI エージェント: リモート（HTTP）MCP サーバーとして追加。求められたら ADHDev にサインインします。",
                 "copy": "コピー",
                 "copied": "コピーしました"
             },

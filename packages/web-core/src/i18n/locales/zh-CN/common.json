@@ -4574,8 +4574,8 @@
                 "choose": "选择机器"
             },
             "url": {
-                "label": "粘贴到 ChatGPT 的 MCP 地址",
-                "hint": "在 ChatGPT 中打开 chatgpt.com/plugins，选择“Add custom MCP server”，粘贴此地址，并在提示时登录 ADHDev。",
+                "label": "添加到智能体的 MCP 地址",
+                "hint": "把此地址添加为智能体的自定义 MCP 服务器或连接器 —— ChatGPT：chatgpt.com/plugins →“Add custom MCP server”；Claude：设置 → 连接器 →“添加自定义连接器”；Cursor、VS Code 和 CLI 智能体：添加为远程（HTTP）MCP 服务器。在提示时登录 ADHDev。",
                 "copy": "复制",
                 "copied": "已复制"
             },

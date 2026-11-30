@@ -4574,8 +4574,8 @@
                 "choose": "Choose a machine"
             },
             "url": {
-                "label": "MCP URL to paste into ChatGPT",
-                "hint": "In ChatGPT open chatgpt.com/plugins, choose \"Add custom MCP server\", paste this URL and sign in to ADHDev when asked.",
+                "label": "MCP URL for your agent",
+                "hint": "Add this URL as a custom MCP server or connector in your agent — ChatGPT: chatgpt.com/plugins → \"Add custom MCP server\"; Claude: Settings → Connectors → \"Add custom connector\"; Cursor, VS Code and CLI agents: add it as a remote (HTTP) MCP server. Sign in to ADHDev when asked.",
                 "copy": "Copy",
                 "copied": "Copied"
             },

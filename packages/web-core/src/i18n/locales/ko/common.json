@@ -4574,8 +4574,8 @@
                 "choose": "머신 선택"
             },
             "url": {
-                "label": "ChatGPT에 붙여넣을 MCP 주소",
-                "hint": "ChatGPT에서 chatgpt.com/plugins를 열고 \"Add custom MCP server\"를 고른 뒤 이 주소를 붙여넣고, 요청이 오면 ADHDev에 로그인하세요.",
+                "label": "에이전트에 추가할 MCP 주소",
+                "hint": "이 주소를 에이전트의 사용자 지정 MCP 서버(커넥터)로 추가하세요 — ChatGPT: chatgpt.com/plugins → \"Add custom MCP server\", Claude: 설정 → 커넥터 → \"사용자 지정 커넥터 추가\", Cursor·VS Code·CLI 에이전트: 원격(HTTP) MCP 서버로 추가. 요청이 오면 ADHDev에 로그인하세요.",
                 "copy": "복사",
                 "copied": "복사됨"
             },
