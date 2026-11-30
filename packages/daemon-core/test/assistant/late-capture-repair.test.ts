@@ -15,7 +15,11 @@ function rig(kind: string) {
     let db: Database.Database | undefined;
     const open = (): AssistantRelayStore => {
         if (!path) return new InMemoryAssistantRelayStore();
-        db = new Database(path); ensureAssistantRelaySchema(db);
+        // Same journal settings the production MeshRuntimeStore opens with (mesh-runtime-store.ts:
+        // WAL + synchronous=NORMAL). The default rollback journal fsyncs every one of the ~1,100
+        // un-batched writes a case makes, which cost 5–90s per case under CI disk load (timeouts).
+        // restart() closes cleanly, so the reopen still reads committed rows exactly as before.
+        db = new Database(path); db.pragma('journal_mode = WAL'); db.pragma('synchronous = NORMAL'); ensureAssistantRelaySchema(db);
         return new SqliteAssistantRelayStore(db);
     };
     let store = open();

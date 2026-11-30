@@ -93,20 +93,20 @@ if (!process.env.ADHDEV_ALLOW_SIBLING_PROVIDERS_ON_STABLE) {
 // that gc process writing into objects/ — rmdir throws ENOTEMPTY because force:true
 // only suppresses ENOENT, not ENOTEMPTY. Disable auto-gc globally for all git
 // subprocesses spawned by the test suite via the GIT_CONFIG_COUNT env protocol.
-if (!process.env.GIT_CONFIG_COUNT) {
-  process.env.GIT_CONFIG_COUNT = '2'
-  process.env.GIT_CONFIG_KEY_0 = 'gc.auto'
-  process.env.GIT_CONFIG_VALUE_0 = '0'
-  process.env.GIT_CONFIG_KEY_1 = 'receive.autogc'
-  process.env.GIT_CONFIG_VALUE_1 = 'false'
-} else {
+//
+// maintenance.auto=false: even with gc.auto=0, every commit/merge/fetch still forks a
+// `git maintenance run --auto` child that only then decides there is nothing to do
+// (trace2 on one refine E2E case: 11 of its 229 git processes). Disabling it stops the
+// fork itself — fewer spawns per fixture and no background writer racing rmSync.
+{
+  const settings: Array<[string, string]> = [['gc.auto', '0'], ['receive.autogc', 'false'], ['maintenance.auto', 'false']]
   // Extend an existing GIT_CONFIG_COUNT set by the caller rather than overwriting.
-  const base = parseInt(process.env.GIT_CONFIG_COUNT, 10)
-  process.env.GIT_CONFIG_COUNT = String(base + 2)
-  process.env[`GIT_CONFIG_KEY_${base}`] = 'gc.auto'
-  process.env[`GIT_CONFIG_VALUE_${base}`] = '0'
-  process.env[`GIT_CONFIG_KEY_${base + 1}`] = 'receive.autogc'
-  process.env[`GIT_CONFIG_VALUE_${base + 1}`] = 'false'
+  const base = process.env.GIT_CONFIG_COUNT ? parseInt(process.env.GIT_CONFIG_COUNT, 10) : 0
+  process.env.GIT_CONFIG_COUNT = String(base + settings.length)
+  settings.forEach(([key, value], i) => {
+    process.env[`GIT_CONFIG_KEY_${base + i}`] = key
+    process.env[`GIT_CONFIG_VALUE_${base + i}`] = value
+  })
 }
 
 // The meshes.json SQLite write lock pins its lock file's inode per process and

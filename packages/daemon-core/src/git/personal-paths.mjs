@@ -89,9 +89,25 @@ function currentHostLabels() {
   return out;
 }
 
+// Whole-text prefilter. Each line is a substring of the text, and every boundary
+// assertion used below ((?<![A-Za-z0-9]) / (?![A-Za-z0-9])) sees the neighbouring
+// '\n' exactly as it sees start/end of string, so a pattern that matches some line
+// also matches the whole text. Contrapositive: a pattern with no match in the whole
+// text cannot match any line, and is dropped before the per-line walk. Per-line
+// results are unchanged; a multi-MB bundle with no hit now costs a few linear scans
+// instead of lines × patterns regex runs (+ one RegExp compile per line per name).
+const anyMatch = (re, text) => { re.lastIndex = 0; const hit = re.test(text); re.lastIndex = 0; return hit; };
+
 export function findLeaks(text, extraNames = currentUserNames(), runtimeHosts = [...currentHostLabels()], knownHosts = []) {
   const leaks = [];
-  const hostPats = hostPatterns(knownHosts, runtimeHosts);
+  const hostPats = hostPatterns(knownHosts, runtimeHosts).filter((re) => anyMatch(re, text));
+  const pathPats = PATTERNS.filter((re) => anyMatch(re, text));
+  // Compiled once per call (was: once per line per name).
+  const needles = [...extraNames]
+    .filter((n) => !NEUTRAL.has(n))
+    .map((n) => [n, new RegExp(`(?:Users|home)[^A-Za-z0-9]{1,4}${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'i')])
+    .filter(([, re]) => re.test(text));
+  if (!hostPats.length && !pathPats.length && !needles.length) return leaks;
   const lines = text.split('\n');
   lines.forEach((line, i) => {
     const hostOptOut = line.includes(HOST_OPT_OUT);
@@ -99,7 +115,7 @@ export function findLeaks(text, extraNames = currentUserNames(), runtimeHosts = 
       const m = re.exec(line);
       if (m) { leaks.push({ line: i + 1, match: line.trim().slice(0, 80), name: m[0] }); break; }
     }
-    for (const re of PATTERNS) {
+    for (const re of pathPats) {
       re.lastIndex = 0;
       for (const m of line.matchAll(re)) {
         const raw = m[1].replace(/\.+$/, '');
@@ -111,9 +127,7 @@ export function findLeaks(text, extraNames = currentUserNames(), runtimeHosts = 
     }
     // Derived: a bare mention of the current user's name in a home-path position
     // is already covered above; this catches the encoded-with-other-separators case.
-    for (const n of extraNames) {
-      if (NEUTRAL.has(n)) continue;
-      const needle = new RegExp(`(?:Users|home)[^A-Za-z0-9]{1,4}${n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![A-Za-z0-9])`, 'i');
+    for (const [n, needle] of needles) {
       if (needle.test(line) && !leaks.some((l) => l.line === i + 1)) leaks.push({ line: i + 1, match: line.trim().slice(0, 80), name: n });
     }
   });
@@ -131,8 +145,12 @@ export function currentUserNames() {
 /** Private literals and account/fleet inputs share one scanner in every caller. */
 export function findLeaksWithPatterns(text, patterns, extraNames = currentUserNames(), runtimeHosts) {
   const leaks = findLeaks(text, new Set([...extraNames, ...patterns.ownerNames]), runtimeHosts, patterns.knownHosts);
+  // Same whole-text prefilter as findLeaks: only literals present somewhere are walked per line.
+  const lower = text.toLowerCase();
+  const blocked = (patterns.blockedText || []).filter((literal) => lower.includes(literal.toLowerCase()));
+  if (!blocked.length) return leaks;
   for (const [index, line] of text.split('\n').entries()) {
-    for (const literal of patterns.blockedText || []) {
+    for (const literal of blocked) {
       if (line.toLowerCase().includes(literal.toLowerCase())) leaks.push({ line: index + 1, match: literal, name: literal });
     }
   }

@@ -44,11 +44,19 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/commands/mesh-crud-clone-sync-submodule-generic.test.ts',
   'test/commands/mesh-crud-oss-clone-sync-guard.test.ts',
   'test/commands/mesh-fast-forward-node.test.ts',
+  'test/commands/mesh-fast-forward-node-submodule.test.ts',
+  'test/commands/mesh-fast-forward-node-ledger-push.test.ts',
   'test/mesh/publish-destination-policy.test.ts',
   'test/commands/mesh-refine-batch.test.ts',
+  'test/commands/mesh-refine-batch-convergence.test.ts',
   'test/commands/mesh-refine-no-op-guard.test.ts',
   'test/commands/mesh-refine-validation.test.ts',
+  'test/commands/mesh-refine-validation-merge-evidence.test.ts',
+  'test/commands/mesh-refine-validation-submodule-convergence.test.ts',
+  'test/commands/mesh-refine-validation-plan.test.ts',
   'test/commands/refine-public-oss-publish-guard.test.ts',
+  'test/commands/refine-public-oss-publish-guard-approval.test.ts',
+  'test/commands/refine-public-oss-publish-guard-review.test.ts',
   'test/commands/mesh-refine-branch-dirty-gate.test.ts',
   'test/commands/mesh-session-cleanup.test.ts',
   'test/commands/mesh-status.test.ts',
@@ -57,6 +65,8 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/commands/mesh-worktree-bootstrap.test.ts',
   'test/commands/refine-base-cas-fetch-undeterminable.test.ts',
   'test/commands/refine-diverged-gitlink-converge.test.ts',
+  'test/commands/refine-diverged-gitlink-converge-twin.test.ts',
+  'test/commands/refine-diverged-gitlink-converge-gates.test.ts',
   // Both spawn real git to build the two-sibling regenerated-bundle scenario (root
   // level and submodule-internal level respectively). The root-level one was missed
   // when it was added with oss 3c8ba90a — a missed entry only costs `test:fast`
@@ -106,4 +116,23 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/commands/driver-artifacts-e2e.test.ts',
   // Browser driver package through DriverService: the screenshot artifact path runs git.
   'test/drivers/browser-driver-package.test.ts',
+  // 2026-11-30 ci test diet: real-git suites that were missing from this list (each builds
+  // bare-origin/clone/worktree or submodule fixtures per case via real git subprocesses),
+  // found by ranking per-file durations of real full runs. A missed entry only cost :fast
+  // wall-clock; coverage is unchanged (the default config still runs everything).
+  'test/commands/refine-rc28-batch-contract.test.ts',
+  'test/commands/refine-rc28-batch-contract-mixed.test.ts',
+  'test/commands/refine-rc28-batch-contract-divergent.test.ts',
+  'test/commands/refine-rc28-publication.test.ts',
+  'test/commands/refine-rc28-publication-push.test.ts',
+  'test/commands/mesh-refine-submodule-preflight.test.ts',
+  'test/commands/refine-cleanup-session-mode-default.test.ts',
+  'test/git/public-push-repo-approval.test.ts',
+  'test/git/public-push-round6.test.ts',
+  'test/mesh/stage-diff-production-port.test.ts',
+  'test/mesh/stage-review-recovery.test.ts',
+  'test/mesh/mesh-round2-boundaries.test.ts',
+  'test/mesh/mesh-task-revision.test.ts',
+  'test/mesh/light-source-continuation.test.ts',
+  'test/mesh/mesh-active-ownership.test.ts',
 ];
