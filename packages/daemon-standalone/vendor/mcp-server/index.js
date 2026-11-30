@@ -25630,8 +25630,9 @@ ${renderWorkerProtocolFooter2(input)}`;
       const entry = ASSISTANT_REMOTE_TIERS[tool];
       if (!entry) return void 0;
       if (entry.actionArg && entry.actionTiers && args && typeof args === "object" && !Array.isArray(args)) {
-        const action2 = args[entry.actionArg];
-        if (typeof action2 === "string" && Object.prototype.hasOwnProperty.call(entry.actionTiers, action2)) {
+        const raw = args[entry.actionArg];
+        const action2 = typeof raw === "string" ? raw.trim() : void 0;
+        if (action2 !== void 0 && Object.prototype.hasOwnProperty.call(entry.actionTiers, action2)) {
           return entry.actionTiers[action2];
         }
       }
@@ -201907,7 +201908,7 @@ ${marker2}`,
     }
     function prepareOwnerPolicyChat(components, source2, sessionId, text11) {
       const state2 = assistantExecutionState(components);
-      if (sessionId !== state2.sessionId || !["p2p", "ws", "standalone"].includes(String(source2))) return { success: true, text: text11 };
+      if (sessionId !== state2.sessionId || !["p2p", "standalone"].includes(String(source2))) return { success: true, text: text11 };
       const change = parseChange(text11);
       if (change === null) return { success: true, text: text11 };
       if (change === "invalid") return { success: false, code: "invalid_approval_policy_change", error: 'Use /approval-policy {"preset":"fast"} or {"classes":{"<class>":true}}.' };
@@ -220683,8 +220684,11 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       [ASSISTANT_VERB2.approvalPolicy]: assistantPolicy
     };
     var approvalPolicySpecs = defineCommandSpecs("high", approvalPolicyHandlers, {
-      approval_policy_get: { sources: ["p2p", "ws", "standalone"] },
-      approval_policy_set: { sources: ["p2p", "ws", "standalone"] },
+      // Owner transports only. `ws` is a frame the SERVER relays, with no verified owner contract
+      // (cloud-command-transports.ts); the dashboard sends these over P2P. Without this, a compromised
+      // server could widen what the daemon approves on its own (security review 2026-11-30).
+      approval_policy_get: { sources: ["p2p", "standalone"] },
+      approval_policy_set: { sources: ["p2p", "standalone"] },
       [ASSISTANT_VERB2.approvalPolicy]: { sources: [...ASSISTANT_TOOL_SOURCES] }
     });
     init_dist();

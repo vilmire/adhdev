@@ -144,7 +144,10 @@ export const approvalPolicyHandlers = {
 };
 
 export const approvalPolicySpecs = defineCommandSpecs('high', approvalPolicyHandlers, {
-    approval_policy_get: { sources: ['p2p', 'ws', 'standalone'] },
-    approval_policy_set: { sources: ['p2p', 'ws', 'standalone'] },
+    // Owner transports only. `ws` is a frame the SERVER relays, with no verified owner contract
+    // (cloud-command-transports.ts); the dashboard sends these over P2P. Without this, a compromised
+    // server could widen what the daemon approves on its own (security review 2026-11-30).
+    approval_policy_get: { sources: ['p2p', 'standalone'] },
+    approval_policy_set: { sources: ['p2p', 'standalone'] },
     [ASSISTANT_VERB.approvalPolicy]: { sources: [...ASSISTANT_TOOL_SOURCES] },
 });

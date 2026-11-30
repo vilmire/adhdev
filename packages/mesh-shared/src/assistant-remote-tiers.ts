@@ -111,8 +111,11 @@ export function remoteTierOf(tool: string, args?: unknown): AssistantRemoteTier 
     const entry = (ASSISTANT_REMOTE_TIERS as Record<string, TierEntry | undefined>)[tool]
     if (!entry) return undefined
     if (entry.actionArg && entry.actionTiers && args && typeof args === 'object' && !Array.isArray(args)) {
-        const action = (args as Record<string, unknown>)[entry.actionArg]
-        if (typeof action === 'string' && Object.prototype.hasOwnProperty.call(entry.actionTiers, action)) {
+        const raw = (args as Record<string, unknown>)[entry.actionArg]
+        // Normalize exactly as the handlers do (`str()` = trim): a tier lookup on the raw value would let
+        // `" set"` read as the base tier here and still run as `set` in the handler (security review 2026-11-30).
+        const action = typeof raw === 'string' ? raw.trim() : undefined
+        if (action !== undefined && Object.prototype.hasOwnProperty.call(entry.actionTiers, action)) {
             return entry.actionTiers[action]
         }
     }

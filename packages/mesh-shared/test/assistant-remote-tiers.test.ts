@@ -142,3 +142,13 @@ describe('tool definitions', () => {
         expect(isRemoteForbiddenArgKey('project')).toBe(false);
     });
 });
+
+describe('action tier lookup normalizes like the handlers (security review 2026-11-30)', () => {
+    it('a padded "set" is still the owner tier, so it cannot slip past the owner toggle as a read', () => {
+        expect(remoteTierOf('approval_policy', { action: 'set' })).toBe('owner');
+        expect(remoteTierOf('approval_policy', { action: ' set ' })).toBe('owner');
+        expect(remoteTierOf('approval_policy', { action: '\tset\n' })).toBe('owner');
+        expect(remoteTierOf('approval_policy', { action: 'get' })).toBe('read');
+        expect(remoteTierOf('approval_policy', { action: 'SET' })).toBe('read'); // the handler refuses it (exact 'get'/'set')
+    });
+});

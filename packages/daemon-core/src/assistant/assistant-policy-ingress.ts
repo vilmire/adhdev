@@ -2,7 +2,7 @@
  * Owner-chat ingress for assistant-driven approval-policy WIDENING (design 2026-11-29 §3.2b).
  *
  * Reuses the D6 mechanism (assistant-execution.ts): the daemon — never the model — issues a
- * single-use authorization, only when the message arrives from an owner source (p2p/ws/standalone)
+ * single-use authorization, only when the message arrives from an owner source (p2p/standalone — never the server-relayed `ws`)
  * on the bound assistant session while assistant execution is ON. The authorization is bound to one
  * exact change (`approvalPolicyChangeKey`) and appended to the owner's text as an
  * `[ADHDev owner policy]` line the assistant passes back to the `approval_policy` tool.
@@ -39,7 +39,7 @@ export function prepareOwnerPolicyChat(components: ActionComponents, source: unk
     | { success: true; text: string }
     | { success: false; code: string; error?: string } {
     const state = assistantExecutionState(components);
-    if (sessionId !== state.sessionId || !['p2p', 'ws', 'standalone'].includes(String(source))) return { success: true, text };
+    if (sessionId !== state.sessionId || !['p2p', 'standalone'].includes(String(source))) return { success: true, text };
     const change = parseChange(text);
     if (change === null) return { success: true, text };
     if (change === 'invalid') return { success: false, code: 'invalid_approval_policy_change', error: 'Use /approval-policy {"preset":"fast"} or {"classes":{"<class>":true}}.' };

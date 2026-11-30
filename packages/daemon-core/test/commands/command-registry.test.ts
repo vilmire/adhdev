@@ -555,3 +555,13 @@ describe('normalizeCommandSource', () => {
         }
     });
 });
+
+describe('approval policy owner commands (security review 2026-11-30)', () => {
+    it('accept owner transports only — never the server-relayed ws frame', () => {
+        for (const name of ['approval_policy_get', 'approval_policy_set']) {
+            const spec = getDaemonCommandRegistry().get(name);
+            expect(spec?.sources, name).toEqual(['p2p', 'standalone']);
+            expect(spec?.sources, name).not.toContain('ws');
+        }
+    });
+});
