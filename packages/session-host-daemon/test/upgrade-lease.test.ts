@@ -8,10 +8,11 @@ import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { SessionHostServer } from '../src/server.js';
 import { HostUpgradeLease } from '../src/upgrade-lease.js';
+import { warmLockHelper } from './warm-lock-helper.js';
 const mac = process.platform === 'darwin';
 const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'worker-native-host-')));
 const helper = path.join(root, 'lock-helper');
-if (mac) execFileSync('/usr/bin/cc', ['-Wall', '-Wextra', '-Werror', path.resolve('native/instance-lock.c'), '-o', helper]);
+if (mac) { execFileSync('/usr/bin/cc', ['-Wall', '-Wextra', '-Werror', path.resolve('native/instance-lock.c'), '-o', helper]); warmLockHelper(helper, root); }
 const pin = mac ? createHash('sha256').update(fs.readFileSync(helper)).digest('hex') : '';
 let seq = 0;
 function binding() { return { helperPath: helper, helperSha256: pin, stateDir: path.join(root, `state-${seq++}`) }; }

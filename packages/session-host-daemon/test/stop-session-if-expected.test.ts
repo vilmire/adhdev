@@ -8,6 +8,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { SessionCleanupExpectedAssignment, SessionHostRecord } from '@adhdev/session-host-core';
 import { hostBootIdFromStartedAt } from '@adhdev/session-host-core';
+import { warmLockHelper } from './warm-lock-helper.js';
 import { SessionHostServer } from '../src/server.js';
 
 async function fixture(run: (server: any, stops: string[], record: SessionHostRecord, expected: SessionCleanupExpectedAssignment, bootId: string) => Promise<void>) {
@@ -106,6 +107,7 @@ test('upgradeBinding hostBootId is lease UUID and refuses hs: inventory identity
     const lockSrc = join(dirname(fileURLToPath(import.meta.url)), '../native/instance-lock.c');
     if (!existsSync(lockSrc)) return;
     execFileSync('/usr/bin/cc', ['-Wall', '-Wextra', '-Werror', lockSrc, '-o', helper]);
+    warmLockHelper(helper, root);
     const pin = createHash('sha256').update(readFileSync(helper)).digest('hex');
     const stateDir = join(root, 'state');
     mkdirSync(stateDir, { recursive: true, mode: 0o700 });
