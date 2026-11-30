@@ -3,7 +3,7 @@ import { createHash, generateKeyPairSync } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { computeApprovedCohortAttestation, signRootCohortGateStatement } from './publish-preview-npm.mjs';
-import { approvedBinding, assertArtifactDigest, assertRun, cpuEligibility, canaryElf, parseGuestResult, runners, verifyEmulated, verifyRows } from './verify-preview-native.mjs';
+import { __testing, approvedBinding, assertArtifactDigest, assertRun, cpuEligibility, canaryElf, parseGuestResult, runners, verifyEmulated, verifyRows } from './verify-preview-native.mjs';
 
 const repo = 'vilmire/adhdev';
 const workflow = '.github/workflows/publish-preview.yml';
@@ -92,7 +92,9 @@ test('only exact, signed owner dispatch is valid for the RC2 matrix', () => {
     ['EXPECTED_ROOT_SHA', ossSha], ['GATE_RUN_ID', runId],
   ]) assert.throws(() => approvedBinding({ ...env, [key]: value }, ossSha), undefined, key);
   assert.throws(() => approvedBinding(env, rootSha), /untrusted_workflow_context/);
-  assert.throws(() => approvedBinding(signedEnvironment(m => { m.artifacts[0].sha256 = 'e'.repeat(64); }), ossSha), /ghostty_rc2_bytes_changed/);
+  // Any RC: the ghostty bytes are whatever the gate signed, but the entry must be a real digest.
+  assert.throws(() => approvedBinding(signedEnvironment(m => { m.artifacts[0].sha256 = 'not-a-digest'; }), ossSha), /cohort_entry_invalid/);
+  assert.throws(() => approvedBinding({ ...env, PREVIEW_VERSION: 'latest' }, ossSha), /untrusted_workflow_context/);
   const tampered = JSON.parse(env.APPROVED_COHORT_JSON);
   tampered.artifacts[1].filesCount++;
   tampered.fullCohortGateEvidence.cohortAttestationSha256 = computeApprovedCohortAttestation(tampered);
@@ -274,4 +276,32 @@ test('fixed canary is a static x86-64 executable with the EVEX instruction at en
   assert.equal(offset, 120);
   assert.equal(elf.subarray(offset).toString('hex'), '62f17d48efc0b83c00000031ff0f05');
   assert.deepEqual(elf.subarray(offset + 6), control.subarray(offset));
+});
+
+test('a fresh RC proves the archive packed from this checkout, and only if it is the signed cohort entry', async () => {
+  const { mkdtempSync, rmSync, readFileSync: read } = await import('node:fs');
+  const { tmpdir } = await import('node:os');
+  const { join } = await import('node:path');
+  const bytes = Buffer.from('packed ghostty tarball');
+  const entry = {
+    name: '@adhdev/ghostty-vt-node',
+    sha256: createHash('sha256').update(bytes).digest('hex'),
+    integrity: `sha512-${createHash('sha512').update(bytes).digest('base64')}`,
+    filesCount: 35,
+  };
+  const fresh = { ...binding, version: '1.0.83-rc.3', artifacts: [entry] };
+  const notPublished = async () => null;
+  const dir = mkdtempSync(join(tmpdir(), 'native-proof-'));
+  try {
+    let packedVersion = '';
+    const archive = await __testing.obtainArchive(fresh, dir, { fetchRecord: notPublished, packLocal: async (v) => { packedVersion = v; return bytes; } });
+    assert.equal(packedVersion, '1.0.83-rc.3');
+    assert.deepEqual(read(archive), bytes);
+    await assert.rejects(
+      __testing.obtainArchive(fresh, mkdtempSync(join(tmpdir(), 'native-proof-')), { fetchRecord: notPublished, packLocal: async () => Buffer.from('other bytes') }),
+      /ghostty_local_pack_mismatch/,
+    );
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });

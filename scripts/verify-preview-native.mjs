@@ -4,16 +4,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { nativeCiFindings } from '../packages/ghostty-vt-node/scripts/check-prebuilts.mjs';
-import { resolveRootPreviewGateVerifyPublicKeyPem, verifyApprovedCohortDigests } from './publish-preview-npm.mjs';
+import { resolveRootPreviewGateVerifyPublicKeyPem, verifyApprovedCohortDigests, withPinnedOssPreviewManifests } from './publish-preview-npm.mjs';
 import { fetchRegistryVersionRecord } from './publish-stable-npm.mjs';
 
 export const runners = ['ubuntu-24.04', 'ubuntu-26.04'];
 const repo = 'vilmire/adhdev';
 const workflow = '.github/workflows/publish-preview.yml';
-const version = '1.0.83-rc.2';
+// Any preview RC. The version, and the ghostty tarball bytes the proof must see, come from the
+// gate-signed approved cohort (verifyApprovedCohortDigests below), not from constants pinned to one RC.
+export const PREVIEW_VERSION_RE = /^\d+\.\d+\.\d+-rc\.\d+$/;
 const ghostty = '@adhdev/ghostty-vt-node';
-const ghosttySha = 'f745d85bfa7a29a9d51845d8f18786802b4819479598a21f4d9f1b2989361f9a';
-const ghosttyIntegrity = 'sha512-PPicoVwBLAgAwHp7zuSe8dBCU0VZ+oq+6PhKiVs66ua7HI2dNtXhTcPr0PHVTi1GDXaIxMquItiCKe8rkzUeRg==';
+const expectedFile = 'ghostty.expected.json';
 const ghosttyDir = 'packages/ghostty-vt-node';
 const receiptFile = 'native-receipt.json';
 const probeStep = 'Execute RC2 native verification';
@@ -54,11 +55,12 @@ export function approvedBinding(env, checkoutSha) {
     || env.GITHUB_WORKFLOW_REF !== `${repo}/${workflow}@refs/heads/main`
     || env.GITHUB_WORKFLOW_SHA !== source || checkoutSha !== source || env.EXPECTED_OSS_SHA !== source
     || env.GITHUB_RUN_ATTEMPT !== '1' || !/^[1-9]\d*$/.test(runId ?? '')
-    || !/^[1-9]\d*$/.test(gateRunId ?? '') || env.PREVIEW_VERSION !== version
+    || !/^[1-9]\d*$/.test(gateRunId ?? '') || !PREVIEW_VERSION_RE.test(env.PREVIEW_VERSION ?? '')
     || !['all', 'daemon-core', 'standalone'].includes(env.NPM_PACKAGE)
     || !env.GATE_ATTESTATION_SIGNATURE?.trim()) {
     throw new Error('native_proof_untrusted_workflow_context');
   }
+  const version = env.PREVIEW_VERSION;
   const manifest = JSON.parse(env.APPROVED_COHORT_JSON);
   verifyApprovedCohortDigests([], manifest, {
     previewVersion: version,
@@ -79,8 +81,9 @@ export function approvedBinding(env, checkoutSha) {
     throw new Error('native_proof_invalid_cohort_inventory');
   }
   const archive = artifacts.find(item => item.name === ghostty);
-  if (archive.sha256 !== ghosttySha || archive.integrity !== ghosttyIntegrity) {
-    throw new Error('native_proof_ghostty_rc2_bytes_changed');
+  if (manifest.version !== version || !archive || !/^[0-9a-f]{64}$/.test(archive.sha256 ?? '')
+    || !/^sha512-[A-Za-z0-9+/]+=*$/.test(archive.integrity ?? '')) {
+    throw new Error('native_proof_ghostty_cohort_entry_invalid');
   }
   return {
     repository: repo, workflow, workflowSha: source, runId, attempt: 1, gateRunId,
@@ -103,10 +106,46 @@ function checkStatic() {
   run(process.execPath, [`${ghosttyDir}/scripts/scrub-gha-workspace-paths.mjs`, '--check']);
 }
 
-async function downloadArchive(binding, directory) {
+/**
+ * The ghostty tarball the proof runs: the published one when this RC's ghostty is already on npm
+ * (resuming a partial release), else packed from this exact checkout the same way the publisher packs
+ * it (manifests pinned to the RC, `npm pack --ignore-scripts`). Either way its bytes must equal the
+ * gate-signed cohort entry, so the proof and the publish are about the same archive.
+ */
+async function obtainArchive(binding, directory, { fetchRecord = fetchRegistryVersionRecord, packLocal = packLocalArchive } = {}) {
   const expected = binding.artifacts.find(item => item.name === ghostty);
-  const record = await fetchRegistryVersionRecord(ghostty, version);
-  const next = await fetchRegistryVersionRecord(ghostty, 'next');
+  const version = binding.version;
+  const record = await fetchRecord(ghostty, version);
+  if (!record) {
+    const bytes = await packLocal(version);
+    if (hash('sha256', bytes) !== expected.sha256 || `sha512-${hash('sha512', bytes, 'base64')}` !== expected.integrity) {
+      throw new Error('native_proof_ghostty_local_pack_mismatch');
+    }
+    const archive = join(directory, 'ghostty.tgz');
+    writeFileSync(archive, bytes, { mode: 0o400, flag: 'wx' });
+    return archive;
+  }
+  return downloadArchive(binding, directory, record, fetchRecord);
+}
+
+async function packLocalArchive(version) {
+  const root = git('rev-parse', '--show-toplevel');
+  const destination = mkdtempSync(join(process.env.RUNNER_TEMP || '/tmp', 'ghostty-pack-'));
+  try {
+    const packed = await withPinnedOssPreviewManifests(root, version, () => JSON.parse(execFileSync('npm',
+      ['pack', '--ignore-scripts', '--json', '--pack-destination', destination],
+      { cwd: join(root, ghosttyDir), encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })));
+    if (!Array.isArray(packed) || packed.length !== 1 || !packed[0]?.filename) throw new Error('native_proof_ghostty_local_pack_failed');
+    return readFileSync(join(destination, packed[0].filename));
+  } finally {
+    rmSync(destination, { recursive: true, force: true });
+  }
+}
+
+async function downloadArchive(binding, directory, record, fetchRecord = fetchRegistryVersionRecord) {
+  const expected = binding.artifacts.find(item => item.name === ghostty);
+  const version = binding.version;
+  const next = await fetchRecord(ghostty, 'next');
   const url = `https://registry.npmjs.org/${ghostty}/-/ghostty-vt-node-${version}.tgz`;
   if (record?.name !== ghostty || record.version !== version || record.dist?.tarball !== url
     || next?.version !== version || next.dist?.integrity !== expected.integrity
@@ -124,7 +163,7 @@ async function downloadArchive(binding, directory) {
   return archive;
 }
 
-function checkArchive(archive, expected, directory) {
+function checkArchive(archive, expected, directory, version) {
   const bytes = readFileSync(archive);
   if (hash('sha256', bytes) !== expected.sha256 || `sha512-${hash('sha512', bytes, 'base64')}` !== expected.integrity) {
     throw new Error('native_proof_ghostty_tarball_conflict');
@@ -323,7 +362,10 @@ async function main(mode) {
     return;
   }
   if (mode === 'guest-archive') {
-    checkArchive('/ghostty.tgz', { sha256: ghosttySha, integrity: ghosttyIntegrity, filesCount: 35 }, '/tmp/consumer');
+    // The host wrote the cohort's expectation next to the archive (emulate mode below).
+    const expected = JSON.parse(readFileSync(`/${expectedFile}`, 'utf8'));
+    if (!PREVIEW_VERSION_RE.test(expected?.version ?? '')) throw new Error('native_proof_guest_expectation_invalid');
+    checkArchive('/ghostty.tgz', expected, '/tmp/consumer', expected.version);
     return;
   }
   const binding = approvedBinding(process.env, git('rev-parse', 'HEAD'));
@@ -337,10 +379,11 @@ async function main(mode) {
     if (mode === 'emulate') {
       if (runner !== vmRunner || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
         || process.version !== 'v22.22.0' || !process.env.RUNNER_NAME) throw new Error('native_proof_invalid_tcg_context');
-      if (binding.artifacts.find(item => item.name === ghostty).filesCount !== 35) {
-        throw new Error('native_proof_ghostty_files_count_mismatch');
-      }
-      await downloadArchive(binding, directory);
+      const expected = binding.artifacts.find(item => item.name === ghostty);
+      await obtainArchive(binding, directory);
+      writeFileSync(join(directory, expectedFile), JSON.stringify({
+        version: binding.version, sha256: expected.sha256, integrity: expected.integrity, filesCount: expected.filesCount,
+      }), { mode: 0o444, flag: 'wx' });
       writeFileSync(join(directory, 'avx512'), canaryElf(true), { mode: 0o500, flag: 'wx' });
       writeFileSync(join(directory, 'control'), canaryElf(false), { mode: 0o500, flag: 'wx' });
       const output = execFileSync('bash', ['scripts/verify-preview-native-tcg.sh', directory, binding.ossSha], {
@@ -377,8 +420,8 @@ async function main(mode) {
     const eligible = eligibility === 'eligible';
     if (eligible) {
       run('bash', [`${ghosttyDir}/scripts/check-release-prebuilts.sh`]);
-      const archive = await downloadArchive(binding, directory);
-      checkArchive(archive, binding.artifacts.find(item => item.name === ghostty), directory);
+      const archive = await obtainArchive(binding, directory);
+      checkArchive(archive, binding.artifacts.find(item => item.name === ghostty), directory, binding.version);
     }
     const receipt = {
       schema: 'rc2-hosted-native-v1', ...binding, runner, runnerName: process.env.RUNNER_NAME,
@@ -397,3 +440,5 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1
     process.exitCode = 1;
   });
 }
+
+export const __testing = { obtainArchive };

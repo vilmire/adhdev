@@ -128,8 +128,14 @@ test('release gate CPU fixture rejects AVX-512 and missing flags', () => {
 
 test('publisher checks signed authorization and native release gate before npm lifecycle', () => {
   const workflow = readFileSync(new URL('../.github/workflows/publish-preview.yml', import.meta.url), 'utf8');
-  const preflight = workflow.indexOf('node scripts/publish-preview-npm.mjs --verify-only');
-  const nativeGate = workflow.indexOf('bash packages/ghostty-vt-node/scripts/check-release-prebuilts.sh');
-  const lifecycle = workflow.indexOf('npm ci --include=optional');
+  // The full native release gate (check-release-prebuilts.sh) needs a Linux x64 host WITHOUT AVX-512, which
+  // GitHub-hosted runners are not: every RC proves it in the hosted VM jobs (native-proof), and the
+  // publisher depends on that proof and re-checks the static prebuilt invariants before any npm lifecycle.
+  const publisher = workflow.split('  publish-preview:\n')[1];
+  assert.match(publisher, /needs: native-proof[\s\S]*needs\.native-proof\.result == 'success'/);
+  const preflight = publisher.indexOf('node scripts/publish-preview-npm.mjs --verify-only');
+  const nativeGate = publisher.indexOf('node scripts/verify-preview-native.mjs static');
+  const lifecycle = publisher.indexOf('npm ci --include=optional');
   assert.ok(preflight >= 0 && preflight < nativeGate && nativeGate < lifecycle);
+  assert.doesNotMatch(publisher, /preview_version == '1\.0\.83-rc\.2'|preview_version != '1\.0\.83-rc\.2'/, 'no RC-pinned bypass of the native proof');
 });

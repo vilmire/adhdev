@@ -53,6 +53,7 @@ git -c core.hooksPath=/dev/null clone --quiet --no-local --depth 1 --no-tags "fi
 test "$(git -C "$guest/source" rev-parse HEAD)" = "$source_sha"
 git -C "$guest/source" remote remove origin
 install -m 444 "$scratch/ghostty.tgz" "$guest/ghostty.tgz"
+install -m 444 "$scratch/ghostty.expected.json" "$guest/ghostty.expected.json"
 
 # The Node driver constructs immutable ELF64 executables with a single
 # RX segment and entry at the exact EVEX instruction or positive control.

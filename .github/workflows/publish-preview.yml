@@ -65,7 +65,7 @@ jobs:
       inputs.approved_cohort_json != '' &&
       inputs.gate_run_id != '' &&
       inputs.gate_attestation_signature != '' &&
-      inputs.preview_version == '1.0.83-rc.2' &&
+      inputs.preview_version != '' &&
       github.run_attempt == '1'
     strategy:
       fail-fast: false
@@ -127,7 +127,7 @@ jobs:
       inputs.approved_cohort_json != '' &&
       inputs.gate_run_id != '' &&
       inputs.gate_attestation_signature != '' &&
-      inputs.preview_version == '1.0.83-rc.2' &&
+      inputs.preview_version != '' &&
       github.run_attempt == '1'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -177,7 +177,7 @@ jobs:
       inputs.approved_cohort_json != '' &&
       inputs.gate_run_id != '' &&
       inputs.gate_attestation_signature != '' &&
-      inputs.preview_version == '1.0.83-rc.2' &&
+      inputs.preview_version != '' &&
       github.run_attempt == '1' &&
       needs.native-physical-proof.outputs.physical == 'all-ineligible'
     runs-on: ubuntu-24.04
@@ -238,7 +238,7 @@ jobs:
       inputs.approved_cohort_json != '' &&
       inputs.gate_run_id != '' &&
       inputs.gate_attestation_signature != '' &&
-      inputs.preview_version == '1.0.83-rc.2' &&
+      inputs.preview_version != '' &&
       github.run_attempt == '1'
     runs-on: ubuntu-26.04
     timeout-minutes: 5
@@ -287,9 +287,7 @@ jobs:
       inputs.approved_cohort_json != '' &&
       inputs.gate_run_id != '' &&
       inputs.gate_attestation_signature != '' &&
-      ((inputs.preview_version == '1.0.83-rc.2' &&
-        github.run_attempt == '1' && needs.native-proof.result == 'success') ||
-       (inputs.preview_version != '1.0.83-rc.2' && needs.native-proof.result == 'skipped'))
+      github.run_attempt == '1' && needs.native-proof.result == 'success'
     runs-on: ubuntu-26.04
     environment: npm-preview
     permissions:
@@ -342,13 +340,11 @@ jobs:
           fi
           node scripts/publish-preview-npm.mjs --verify-only --preview-version "$PREVIEW_VERSION" --npm-package "$NPM_PACKAGE"
 
-      - name: Verify RC2 static checkout prebuilt invariants
-        if: inputs.preview_version == '1.0.83-rc.2'
+      # Every preview RC proves its native binaries through the hosted VM path above (native-proof):
+      # GitHub-hosted runners have AVX-512, so the bare release gate (check-release-prebuilts.sh,
+      # "Linux x64 runner without AVX-512") can never run here directly.
+      - name: Verify static checkout prebuilt invariants
         run: node scripts/verify-preview-native.mjs static
-
-      - name: Verify committed Ghostty prebuilts (release gate)
-        if: inputs.preview_version != '1.0.83-rc.2'
-        run: bash packages/ghostty-vt-node/scripts/check-release-prebuilts.sh
 
       - name: Verify package lock is in sync and install dependencies
         run: |
