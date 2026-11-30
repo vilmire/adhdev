@@ -35,6 +35,8 @@ const EXPECTED_SOURCES: Record<string, string[]> = {
     assistant_launch_defaults_set: ['external_agent', 'ipc', 'standalone'],
     assistant_artifact_list: ['external_agent', 'ipc', 'standalone'],
     assistant_artifact_read: ['external_agent', 'ipc', 'standalone'],
+    // Never remote (reads private repos through this machine's gh login): no external_agent.
+    assistant_github_status: ['ipc', 'standalone'],
     assistant_decision_answer: ['external_agent', 'ipc', 'standalone'],
     assistant_decision_request: ['external_agent', 'ipc', 'standalone'],
     assistant_session_control: ['external_agent', 'ipc', 'standalone'],
