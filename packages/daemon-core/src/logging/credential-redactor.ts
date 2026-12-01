@@ -108,7 +108,7 @@ function getLiveSessionCredential(): string {
 
 /** Generated-token prefixes: their bodies are random, so low variety / ascending runs prove a fixture. */
 const GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
-const PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{6,}|<[A-Za-z_][^<>]*>|\$\{[^{}]*\}|\{\{[^{}]*\}\})/gi;
+const PLACEHOLDER_MARKER_RE = /([Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Pp]laceholder|PLACEHOLDER|[Dd]ummy|DUMMY|[Ff]ake|FAKE|[Rr]edacted|REDACTED|[Cc]hangeme|CHANGEME|[Nn]ot[_-]?[Aa]?[_-]?[Rr]eal|NOT[_-]?A?[_-]?REAL|[Yy]our[_-]?(?:[Aa]pi[_-]?)?(?:[Kk]ey|[Tt]oken|[Ss]ecret|[Pp]assword)|YOUR[_-]?(?:API[_-]?)?(?:KEY|TOKEN|SECRET|PASSWORD)|[xX]{6,}|\*{6,}|<(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_. -]{0,39})>|\$\{(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_.]{0,39})\}|\{\{\s*(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_.]{0,39})\s*\}\})/g;
 /** The live ADHDev session credential family is never exempt — even "mcp_sess_…" is a leak signal. */
 const NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
 const ASCENDING = '0123456789abcdefghijklmnopqrstuvwxyz';

@@ -11,6 +11,9 @@ describe('placeholder credentials (test fixtures, docs) are not secrets', () => 
         'token: "<token>"',
         'Authorization: Bearer ${TOKEN}',
         'GITHUB_TOKEN=xxxxxxxxxxxxxxxx',
+        'token: "{{ api_key }}"',
+        'Authorization: Bearer <access_token>',
+        'API_KEY="YOUR_API_KEY"',
     ])('%s', (text) => {
         expect(containsEncodedOrRawSecret(text)).toBe(false);
     });
@@ -39,6 +42,10 @@ describe('real-looking credentials still block', () => {
         "password = 'ab1cd2}'",
         "secret: 'pxxxx9'",
         'Authorization: Bearer Q7vK2<>',
+        // brackets around a random value do not make it a placeholder
+        'Authorization: Bearer ${Q7vK2mP9xR4tL8w}',
+        'token: "{{Zq8vR2mK7pX4tL9w}}"',
+        'Authorization: Bearer <Q7vK2mP9xR4tL8w>',
     ])('%s', (text) => {
         expect(containsEncodedOrRawSecret(text)).toBe(true);
     });
