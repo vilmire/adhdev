@@ -28,6 +28,10 @@ export interface TransferDecisionLabels { from: string; to: string }
 export function transferQuestion(rec: TransferRecord, labels: TransferDecisionLabels): string {
   const files = rec.selection.entries.filter((e) => e.kind === 'file').length;
   const replaced = rec.overwrite?.replaced.length ?? 0;
+  if (rec.selection.handoff) {
+    const commits = rec.selection.handoff.ranges.reduce((n, r) => n + r.commits, 0);
+    return clip(`${rec.requestedBy?.role === 'assistant' ? 'Assistant' : 'Coordinator'}: hand off ${commits} commits to ${clip(labels.to, 14)}?`, 120);
+  }
   const who = rec.requestedBy?.role === 'assistant' ? 'Assistant' : 'Coordinator';
   const base = `${who}: send ${files} files (${mb(rec.totalBytes)}) to ${clip(labels.to, 14)}`;
   return clip(replaced > 0 ? `${base}, replaces ${replaced}?` : `${base}?`, 120);
@@ -36,6 +40,13 @@ export function transferQuestion(rec: TransferRecord, labels: TransferDecisionLa
 export function transferContext(rec: TransferRecord, labels: TransferDecisionLabels, relayPossible: boolean): string {
   const files = rec.selection.entries.filter((e) => e.kind === 'file').length;
   const o = rec.overwrite;
+  const h = rec.selection.handoff;
+  if (h) {
+    // Content stays on the owner's screens (the context is never pushed): the range and the touched paths are what is approved.
+    const ranges = h.ranges.map((r) => `${r.path === '.' ? 'root' : clip(r.path, 24)} ${r.base ? r.base.slice(0, 8) : 'root'}..${r.tip.slice(0, 8)} (${r.commits})`).join(', ');
+    const head = `${labels.from} -> ${labels.to}. Branch handoff ${clip(h.branch, 40)} from ${h.fromNodeId}: ${ranges}. Dashboard approval only. ${h.changedPathsTotal} changed paths: `;
+    return clip(head + h.changedPaths.join(', '), 598);
+  }
   const parts = [
     `${labels.from} -> ${labels.to}`,
     `${files} files, ${mb(rec.totalBytes)}, ${rec.selection.excluded.length} excluded`,
@@ -56,6 +67,7 @@ export function transferContext(rec: TransferRecord, labels: TransferDecisionLab
  * known to be the same user's; the engine already refuses unauthorized peers at create). Anything undetermined stays `other`.
  */
 export function transferDecisionApprovalClass(rec: TransferRecord): ApprovalClass {
+  if (rec.selection.kind) return 'other';
   const mode = rec.selection.targetMode ?? 'new_folder';
   if (mode === 'existing_path' && !rec.overwrite) return 'other';
   if ((rec.overwrite?.replaced.length ?? 0) > 0) return 'other';

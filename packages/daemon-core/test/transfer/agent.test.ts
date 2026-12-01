@@ -27,6 +27,8 @@ import { __resetMcpSessionCredentialsForTest, mintMcpSessionCredential } from '.
 import { getDaemonCommandRegistry } from '../../src/commands/router.js';
 import { answerMissionDecision, buildOwnerDecisions } from '../../src/mesh/mesh-mission-decisions.js';
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js';
+import { requestLocal } from '../../src/transfer/agent-core.js';
+import { transferDecisionApprovalClass } from '../../src/transfer/agent-decision.js';
 import { configureProjectTransfer, resetProjectTransferForTest } from '../../src/transfer/runtime.js';
 import { setWorkspaceLookupForTest } from '../../src/transfer/workspace-lookup.js';
 import { setMeshScopeResolverForTest } from '../../src/transfer/workspace-scope.js';
@@ -298,5 +300,55 @@ describe('A2: per-machine "auto-approve agent transfers" (default on since 2026-
     a.engine.setRelayAllowed(true);
     expect(a.engine.agentAutoApproveAllowed()).toBe(true);
     expect(spec('project_transfer_set_agent_auto_approve').sources).toEqual(['p2p', 'standalone']);
+  });
+});
+
+describe('branch handoff transfers always wait for the owner', () => {
+  const info = {
+    fromNodeId: 'node-w', branch: 'feat', changedPaths: ['a.txt', 'libs/sub/lib.txt'], changedPathsTotal: 2,
+    ranges: [{ path: '.', base: 'a'.repeat(40), tip: 'b'.repeat(40), commits: 2 }],
+  };
+  const caller = () => ({ role: 'coordinator' as const, sessionId: 'coord-session-1', meshId });
+
+  it('with both machines auto-approving, a handoff still asks, is class other and shows range + paths', async () => {
+    const { a, b } = setup({ 'proj/a.txt': 'x' }, {}, true);
+    expect(a.engine.agentAutoApproveAllowed() && b.engine.agentAutoApproveAllowed()).toBe(true);
+    const r = await requestLocal(a.engine, caller(), { ...REQ, finalName: '.adhdev-handoff-abc123' }, new Set([a.ws.id]), { handoff: info });
+    expect(r).toMatchObject({ success: true, autoApproved: false, awaitingOwner: true });
+    const rec = a.engine.get(r.transferId as string)!;
+    expect(rec.selection.kind).toBe('branch_handoff');
+    expect(rec.localApproval).toBeUndefined();
+    expect(b.engine.get(rec.id)!.selection.handoff?.fromNodeId).toBe('node-w'); // the target holds the digest-bound claim
+    expect(b.engine.get(rec.id)!.selectionDigest).toBe(rec.selectionDigest);
+    expect(transferDecisionApprovalClass(rec)).toBe('other');
+    const [d] = buildOwnerDecisions(meshId);
+    expect(d!.itemId).toBe(r.decisionItemId);
+    expect(JSON.stringify(d)).toMatch(/lib\.txt/);
+    expect(JSON.stringify(d)).toMatch(/bbbbbbbb/);
+  });
+
+  it('the target also refuses an auto-approve op for a handoff', async () => {
+    const { a, b } = setup({ 'proj/a.txt': 'x' }, {}, true);
+    const r = await requestLocal(a.engine, caller(), { ...REQ, finalName: '.adhdev-handoff-abc123' }, new Set([a.ws.id]), { handoff: info });
+    const rec = b.engine.get(r.transferId as string)!;
+    const reply = await (b.engine as any).onAgentApprove(rec, { selectionDigest: rec.selectionDigest });
+    expect(reply).toMatchObject({ ok: false, code: 'AUTO_APPROVE_NOT_ALLOWED' });
+    expect(b.engine.get(rec.id)!.localApproval).toBeUndefined();
+  });
+
+  it('an agent cannot mark an ordinary request as a handoff through its payload', async () => {
+    const { a } = setup({ 'proj/a.txt': 'x' }, {}, true);
+    const r = await agent({ ...REQ, kind: 'branch_handoff', handoff: info, finalName: '.adhdev-handoff-abc123' });
+    expect(r).toMatchObject({ success: true, autoApproved: true });
+    expect(a.engine.get(r.transferId)!.selection.kind).toBeUndefined();
+  });
+
+  it('the digest changes with the handoff details (the approval covers them)', async () => {
+    const { a } = setup({ 'proj/a.txt': 'x' }, {}, true);
+    const r = await requestLocal(a.engine, caller(), { ...REQ, finalName: '.adhdev-handoff-abc123' }, new Set([a.ws.id]), { handoff: info });
+    const rec = a.engine.get(r.transferId as string)!;
+    const { selectionDigest } = await import('../../src/transfer/manifest.js');
+    const other = { ...rec.selection, handoff: { ...rec.selection.handoff!, fromNodeId: 'node-x' } };
+    expect(selectionDigest(other as any)).not.toBe(rec.selectionDigest);
   });
 });

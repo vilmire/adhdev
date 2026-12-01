@@ -75,6 +75,8 @@ export function ownerDecisionProblem(rec: TransferRecord, decision: OwnerTransfe
   if (proof.basis === 'owner_turn' && rec.createdAt > proof.openedAt + skewMs) return 'TRANSFER_NEWER_THAN_OWNER_MESSAGE';
   if (decision === 'reject') return proof.basis === 'owner_turn' ? null : 'PROTOCOL_ERROR';
   if (rec.localApproval) return 'ALREADY_APPROVED';
+  // A branch handoff brings commits (history), so only the dashboard screen that lists the range and paths can approve it.
+  if (rec.selection.kind) return 'HANDOFF_NEEDS_DASHBOARD';
   if ((rec.overwrite?.replaced.length ?? 0) > 0 || (rec.selection.targetMode === 'existing_path' && !rec.overwrite)) return 'OVERWRITE_NEEDS_DASHBOARD';
   if (proof.basis === 'standing_policy') {
     if (transferDecisionApprovalClass(rec) !== 'file_transfer_routine') return 'NOT_ROUTINE';

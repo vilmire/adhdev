@@ -18,8 +18,8 @@ import { close as nativeClose, getBindingInfo, openRoot, probeRoot, TransferFsEr
 import { OverwriteError, revertOverwrite, scanOverwriteTargets, type OverwritePlan, type RevertResult } from './overwrite.js';
 import { TRANSFER_LIMITS, TRANSFER_RETENTION_MS } from './limits.js';
 import {
-  ManifestError, blockCount, isTransferId, selectionDigest, selectionTotalBytes, validateContentManifest,
-  validateFinalName, validateSelectionManifest, validateTargetDir, type SelectionManifest, type TransferTargetMode,
+  ManifestError, TRANSFER_KIND_BRANCH_HANDOFF, blockCount, isTransferId, selectionDigest, selectionTotalBytes, validateContentManifest,
+  validateFinalName, validateSelectionManifest, validateTargetDir, type HandoffSelectionInfo, type SelectionManifest, type TransferTargetMode,
 } from './manifest.js';
 import type { TransferLink, TransferLinkFactory, TransferSignal } from './link.js';
 import { ReceiverSession, SenderSession, SessionError, safeTransferCode } from './link-session.js';
@@ -331,6 +331,8 @@ export class ProjectTransferEngine {
   async create(input: {
     workspaceId: string; selected: string[]; targetDaemonId: string; targetWorkspaceId: string; finalName: string;
     targetMode?: TransferTargetMode; targetDir?: string; requestedBy?: TransferRequester;
+    /** Branch handoff request path ONLY (branch-handoff-agent.ts): marks the transfer and binds its details into the digest. */
+    handoff?: HandoffSelectionInfo;
   }): Promise<EngineResult<{ transferId: string; record: TransferRecord; peerAllowsAgentAutoApprove?: boolean }>> {
     const unsupported = this.requireSupport();
     if (unsupported) return unsupported;
@@ -359,6 +361,7 @@ export class ProjectTransferEngine {
         v: 1, transferId: randomBytes(16).toString('hex'), sourceDaemonId: self, targetDaemonId: input.targetDaemonId,
         sourceWorkspaceId: ws.id, targetWorkspaceId: input.targetWorkspaceId, finalName,
         ...(existingPath ? { targetMode: 'existing_path' as const, targetDir } : {}),
+        ...(input.handoff ? { kind: TRANSFER_KIND_BRANCH_HANDOFF, handoff: input.handoff } : {}),
         entries: scan.entries, excluded: scan.excluded,
       });
     } catch (e) {
@@ -451,6 +454,7 @@ export class ProjectTransferEngine {
   async tryAgentAutoApprove(id: string, peerAllowsAgentAutoApprove: boolean): Promise<boolean> {
     const rec = this.records.get(id);
     if (!rec || rec.role !== 'source' || !rec.requestedBy) return false;
+    if (rec.selection.kind) return false; // a branch handoff always waits for the owner
     if (!this.agentAutoApproveAllowed() || !peerAllowsAgentAutoApprove) return false;
     if ((rec.overwrite?.replaced.length ?? 0) > 0) return false;
     let reply: Awaited<ReturnType<TransferHostPorts['dispatchPeer']>>;
@@ -466,7 +470,7 @@ export class ProjectTransferEngine {
 
   /** Target side of {@link tryAgentAutoApprove}: only ever honours this machine's own setting. */
   private async onAgentApprove(rec: TransferRecord, args: Record<string, any>): Promise<{ ok: boolean; code?: string; [k: string]: unknown }> {
-    if (rec.role !== 'target' || !rec.requestedBy) return fail('AUTO_APPROVE_NOT_ALLOWED');
+    if (rec.role !== 'target' || !rec.requestedBy || rec.selection.kind) return fail('AUTO_APPROVE_NOT_ALLOWED');
     if (!this.agentAutoApproveAllowed()) return fail('AUTO_APPROVE_NOT_ALLOWED');
     if ((rec.overwrite?.replaced.length ?? 0) > 0) return fail('AUTO_APPROVE_NOT_ALLOWED');
     if (args.selectionDigest !== rec.selectionDigest) return fail('APPROVAL_MISMATCH');

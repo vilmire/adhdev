@@ -11,6 +11,7 @@ import { raiseTransferDecision, withdrawTransferDecision } from './agent-decisio
 import { applyStandingTransferApproval } from './owner-decision.js';
 import { TERMINAL_STATES, type TransferRecord, type TransferRequester } from './store.js';
 import type { ProjectTransferEngine } from './engine.js';
+import type { HandoffSelectionInfo } from './manifest.js';
 
 export interface AgentCaller {
   role: 'coordinator' | 'assistant';
@@ -64,7 +65,8 @@ export function agentView(rec: TransferRecord): Record<string, unknown> {
  * `allowedSourceWorkspaceIds`: the workspaces of the caller's own mesh on THIS machine. A source
  * workspace outside it (or an unknown one - same answer, no probing) is refused.
  */
-export async function requestLocal(engine: ProjectTransferEngine, caller: AgentCaller, a: Record<string, unknown>, allowedSourceWorkspaceIds: ReadonlySet<string> | null): Promise<R> {
+export async function requestLocal(engine: ProjectTransferEngine, caller: AgentCaller, a: Record<string, unknown>, allowedSourceWorkspaceIds: ReadonlySet<string> | null, internal: { handoff?: HandoffSelectionInfo } = {}): Promise<R> {
+  // `internal` is set by the handoff request path only; nothing in `a` (agent/peer payload) can mark a transfer as a handoff.
   // Shape first: a malformed request gets the same answer whatever the source name is, so it cannot
   // be used to tell an in-scope workspace from an out-of-scope one.
   const toDaemonId = str(a.toDaemonId);
@@ -83,6 +85,7 @@ export async function requestLocal(engine: ProjectTransferEngine, caller: AgentC
   const created = await engine.create({
     workspaceId: from.id, selected, targetDaemonId: toDaemonId, targetWorkspaceId: target.workspaceId,
     finalName: str(a.finalName), targetMode: mode, ...(mode === 'existing_path' ? { targetDir: str(a.targetDir) } : {}), requestedBy,
+    ...(internal.handoff ? { handoff: internal.handoff } : {}),
   });
   if (!created.ok) return bad(created.code, created.code, created.detail ? { detail: created.detail } : {});
   const rec = created.record;

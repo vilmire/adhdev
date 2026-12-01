@@ -24,6 +24,24 @@ export interface ExcludedEntry {
   reason: string;
 }
 
+/** Folder-name prefix of a published branch handoff (see branch-handoff.ts). */
+export const HANDOFF_FOLDER_PREFIX = '.adhdev-handoff-';
+export const TRANSFER_KIND_BRANCH_HANDOFF = 'branch_handoff';
+
+export interface HandoffRange { path: string; base: string | null; tip: string; commits: number }
+/**
+ * What a branch handoff carries, bound into the selection digest so the owner approves exactly this on both
+ * machines: the source node label, the branch, the commit range per repo and the paths the commits touch.
+ */
+export interface HandoffSelectionInfo {
+  fromNodeId: string;
+  branch: string;
+  ranges: HandoffRange[];
+  /** Paths touched by the range (capped; `changedPathsTotal` is the full count). */
+  changedPaths: string[];
+  changedPathsTotal: number;
+}
+
 export interface SelectionManifest {
   v: 1;
   transferId: string;
@@ -36,6 +54,9 @@ export interface SelectionManifest {
   targetMode?: TransferTargetMode;
   /** existing_path only: project-relative directory (empty = project root) the entries are written under. */
   targetDir?: string;
+  /** Set ONLY by the branch handoff request path. A handoff always needs the owner (never auto/standing approval). */
+  kind?: typeof TRANSFER_KIND_BRANCH_HANDOFF;
+  handoff?: HandoffSelectionInfo;
   entries: SelectionEntry[];
   excluded: ExcludedEntry[];
 }
@@ -139,6 +160,7 @@ export function validateSelectionManifest(raw: unknown): SelectionManifest {
   }
   validateFinalName(m.finalName);
   validateTargetMode(m);
+  validateHandoffInfo(m);
   if (!Array.isArray(m.entries) || !Array.isArray(m.excluded)) throw new ManifestError('MANIFEST_INVALID', 'entries/excluded required');
   if (m.entries.length > TRANSFER_LIMITS.maxEntries) throw new ManifestError('LIMIT_EXCEEDED', `more than ${TRANSFER_LIMITS.maxEntries} entries`);
   if (m.entries.length === 0) throw new ManifestError('MANIFEST_INVALID', 'nothing selected');
@@ -233,4 +255,28 @@ export function validateTargetDir(dir: unknown): string {
   try { splitPortableRelativePath(dir); } catch (err) { throw new ManifestError('PATH_REJECTED', `targetDir rejected: ${(err as Error).message}`); }
   if (matchSecretPath(dir) !== null) throw new ManifestError('SECRET_PATH_REJECTED', 'targetDir matches a secret exclusion rule');
   return dir;
+}
+
+const HANDOFF_NODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+const HANDOFF_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+export const HANDOFF_MAX_LISTED_PATHS = 300;
+
+/** `kind` and `handoff` travel together; a handoff is a new folder with the handoff prefix and lists no secret path. */
+function validateHandoffInfo(m: SelectionManifest): void {
+  if (m.kind === undefined && m.handoff === undefined) return;
+  const bad = (msg: string): never => { throw new ManifestError('MANIFEST_INVALID', `handoff: ${msg}`); };
+  const h = m.handoff as HandoffSelectionInfo | undefined;
+  if (m.kind !== TRANSFER_KIND_BRANCH_HANDOFF || !h || typeof h !== 'object') return bad('kind and handoff must come together');
+  if (m.targetMode === 'existing_path' || !m.finalName.startsWith(HANDOFF_FOLDER_PREFIX)) return bad('must be a new handoff folder');
+  if (typeof h.fromNodeId !== 'string' || !HANDOFF_NODE.test(h.fromNodeId)) return bad('bad fromNodeId');
+  if (typeof h.branch !== 'string' || !h.branch || h.branch.length > 200) return bad('bad branch');
+  if (!Array.isArray(h.ranges) || h.ranges.length < 1 || h.ranges.length > 101) return bad('bad ranges');
+  for (const r of h.ranges) {
+    if (!r || typeof r.path !== 'string' || r.path.length > 400 || !HANDOFF_SHA.test(String(r.tip)) || (r.base !== null && !HANDOFF_SHA.test(String(r.base))) || !Number.isSafeInteger(r.commits) || r.commits < 0) return bad('bad range');
+  }
+  if (!Array.isArray(h.changedPaths) || h.changedPaths.length > HANDOFF_MAX_LISTED_PATHS || !Number.isSafeInteger(h.changedPathsTotal) || h.changedPathsTotal < h.changedPaths.length) return bad('bad changedPaths');
+  for (const p of h.changedPaths) {
+    if (typeof p !== 'string' || p.length > 400) return bad('bad changed path');
+    if (matchSecretPath(p) !== null) throw new ManifestError('SECRET_PATH_REJECTED', 'handoff changes a path that matches a secret exclusion rule');
+  }
 }

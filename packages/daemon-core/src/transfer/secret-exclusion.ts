@@ -43,6 +43,8 @@ const EXCLUDED_PATTERNS: Array<{ rule: string; re: RegExp }> = [
 ];
 
 const PRIVATE_KEY_HEAD = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
+/** Same private-key marker for `git log -G` (extended regex), used to scan handoff history. */
+export const PRIVATE_KEY_PICKAXE = '-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----';
 export const SECRET_SNIFF_BYTES = 4096;
 
 /** Name/path based exclusion. `relPath` is a `/`-separated project-relative path. Returns the rule or null. */

@@ -1,7 +1,7 @@
 /**
  * Agent-facing branch handoff verbs (see branch-handoff.ts): `handoff` creates the bundles on the machine that
- * holds the node and requests an ordinary transfer of them (so the owner's approval / standing policy, the
- * opt-ins and every limit of the transfer path apply unchanged); `handoff_result` reads what the TARGET machine
+ * holds the node and requests a transfer of them marked kind `branch_handoff` (the owner must approve it on the
+ * dashboard: never auto/standing approval; the opt-ins and every limit of the transfer path apply); `handoff_result` reads what the TARGET machine
  * imported. Nothing here approves a transfer.
  */
 import * as fs from 'node:fs';
@@ -15,6 +15,7 @@ import {
   HANDOFF_FOLDER_PREFIX, HANDOFF_STAGE_PREFIX, createHandoffBundles, handoffResultsDir, handoffStagingRoot,
   importHandoffFolder, removeHandoffStage, removeReceivedHandoffFolder, sweepHandoffStaging,
 } from './branch-handoff.js';
+import { TRANSFER_KIND_BRANCH_HANDOFF } from './manifest.js';
 import type { ProjectTransferEngine } from './engine.js';
 import type { TransferRecord } from './store.js';
 
@@ -38,7 +39,7 @@ export async function handoffLocal(
   const res = await requestLocal(engine, caller, {
     fromWorkspace: stageId, selected: made.files, toDaemonId, toWorkspace: a.toWorkspace,
     targetMode: 'new_folder', finalName: `${HANDOFF_FOLDER_PREFIX}${hex.slice(0, 12)}`,
-  }, new Set([stageId]));
+  }, new Set([stageId]), { handoff: made.info });
   if (res.success !== true) { removeHandoffStage(configDir, stageId); return res; }
   if (Number(res.excluded ?? 0) > 0) {
     // A secret-looking name/content in a bundle (practically impossible): refuse rather than send a partial handoff.
@@ -53,6 +54,7 @@ export async function handoffLocal(
       repos: made.manifest.bundles.map((b) => ({ path: b.path, commits: b.commits, tip: b.tip })),
       skipped: made.manifest.skipped,
       importRef: `refs/handoff/${made.manifest.fromNodeId}/${made.manifest.branch}`,
+      changedPaths: made.info.changedPathsTotal,
       next: 'After the transfer completes the target imports it automatically; read the outcome with action "handoff_result" and the transfer id.',
     },
   };
@@ -81,13 +83,16 @@ export function handoffResultLocal(transferId: string, configDir: string = getCo
  */
 export function installHandoffImporter(engine: ProjectTransferEngine, resolveWorkspace: (id: string) => { path: string } | null, configDir: () => string = getConfigDir): void {
   engine.onTerminal((rec: TransferRecord) => {
-    if (rec.role !== 'target' || rec.state !== 'completed' || !rec.publishedName || !rec.publishedName.startsWith(HANDOFF_FOLDER_PREFIX)) return;
+    // Only a transfer the handoff request path marked (kind is inside the digest the owner approved on this machine)
+    // is imported; a folder that merely has the prefix is an ordinary file transfer and is left alone.
+    const h = rec.selection.kind === TRANSFER_KIND_BRANCH_HANDOFF ? rec.selection.handoff : undefined;
+    if (rec.role !== 'target' || rec.state !== 'completed' || !h || !rec.publishedName || !rec.publishedName.startsWith(HANDOFF_FOLDER_PREFIX)) return;
     const ws = resolveWorkspace(rec.selection.targetWorkspaceId);
     if (!ws) return;
     const folder = path.join(ws.path, rec.publishedName);
     void (async () => {
       const dir = configDir();
-      const outcome = await importHandoffFolder(folder, ws.path).catch((e): { ok: false; code: string; error: string } => ({ ok: false, code: 'IMPORT_FAILED', error: String((e as Error)?.message ?? e).slice(0, 400) }));
+      const outcome = await importHandoffFolder(folder, ws.path, { fromNodeId: h.fromNodeId, branch: h.branch, ranges: h.ranges, handoffId: rec.id }).catch((e): { ok: false; code: string; error: string } => ({ ok: false, code: 'IMPORT_FAILED', error: String((e as Error)?.message ?? e).slice(0, 400) }));
       const stored: StoredResult = outcome.ok
         ? { transferId: rec.id, status: 'imported', at: Date.now(), refs: outcome.refs, skipped: outcome.skipped }
         : { transferId: rec.id, status: 'failed', at: Date.now(), code: outcome.code, error: outcome.error };

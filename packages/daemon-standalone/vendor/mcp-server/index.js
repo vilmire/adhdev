@@ -152332,7 +152332,7 @@ ${tail}` : ""
         return r;
       }
     }
-    function isInside4(child, parent) {
+    function isInside5(child, parent) {
       const c = real(child);
       const p = real(parent);
       return c !== p && c.startsWith(p.endsWith(import_path43.sep) ? p : p + import_path43.sep);
@@ -152463,7 +152463,7 @@ ${e?.message || ""}`;
           }
           inFlight8.add(wt.path);
           try {
-            if (!managed.some((dir) => isInside4(wt.path, dir))) {
+            if (!managed.some((dir) => isInside5(wt.path, dir))) {
               done("outside_managed_base");
               continue;
             }
@@ -206917,11 +206917,11 @@ ${marker2}`,
     init_logger();
     var SAFE_ID = /^[A-Za-z0-9_.:-]{1,120}$/;
     init_dist();
-    var path107 = __toESM2(require("path"));
+    var path108 = __toESM2(require("path"));
     init_config();
     init_workspaces();
-    var fs101 = __toESM2(require("fs"));
-    var path106 = __toESM2(require("path"));
+    var fs102 = __toESM2(require("fs"));
+    var path107 = __toESM2(require("path"));
     init_config();
     init_mesh_config();
     init_workspaces();
@@ -207097,8 +207097,8 @@ ${marker2}`,
       const byLabel = scope2.workspaces.filter((w) => w.label === q2);
       return byLabel.length === 1 ? byLabel[0] : null;
     }
-    var fs100 = __toESM2(require("fs"));
-    var path105 = __toESM2(require("path"));
+    var fs101 = __toESM2(require("fs"));
+    var path106 = __toESM2(require("path"));
     init_git_executor();
     var MIB = 1024 * 1024;
     var GIB = 1024 * MIB;
@@ -207139,414 +207139,6 @@ ${marker2}`,
       audit: 30 * 24 * 36e5
     });
     var MAX_FRAME_PAYLOAD_BYTES = TRANSFER_LIMITS.maxFrameBytes - TRANSFER_LIMITS.frameHeaderBytes;
-    var HANDOFF_STAGE_PREFIX = "handoff-stage:";
-    var HANDOFF_FOLDER_PREFIX = ".adhdev-handoff-";
-    var HANDOFF_MANIFEST_FILE = "handoff.json";
-    var HANDOFF_STAGE_MAX_AGE_MS = 24 * 36e5;
-    var STAGE_ID = /^[0-9a-f]{32}$/;
-    var NODE_LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
-    var BUNDLE_NAME = /^(root|sub-\d{1,3})\.bundle$/;
-    var ZERO_SHA = /^0+$/;
-    var SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
-    var TMP_REF = "refs/adhdev-handoff/export";
-    var fail4 = (code, error) => ({ ok: false, code, error: error.slice(0, 400) });
-    var handoffStagingRoot = (configDir) => path105.join(configDir, "handoff-staging");
-    var handoffResultsDir = (configDir) => path105.join(configDir, "handoff-results");
-    function resolveHandoffStageById(id4, configDir) {
-      if (!id4.startsWith(HANDOFF_STAGE_PREFIX)) return null;
-      const hex = id4.slice(HANDOFF_STAGE_PREFIX.length);
-      if (!STAGE_ID.test(hex)) return null;
-      const dir = path105.join(handoffStagingRoot(configDir), hex);
-      try {
-        if (!fs100.statSync(dir).isDirectory()) return null;
-      } catch {
-        return null;
-      }
-      return { id: id4, path: dir, label: "branch handoff" };
-    }
-    function sweepHandoffStaging(configDir, now = Date.now()) {
-      const root = handoffStagingRoot(configDir);
-      let names = [];
-      try {
-        names = fs100.readdirSync(root);
-      } catch {
-        return;
-      }
-      for (const n of names) {
-        if (!STAGE_ID.test(n)) continue;
-        const p = path105.join(root, n);
-        try {
-          if (now - fs100.statSync(p).mtimeMs > HANDOFF_STAGE_MAX_AGE_MS) fs100.rmSync(p, { recursive: true, force: true });
-        } catch {
-        }
-      }
-    }
-    function removeHandoffStage(configDir, stageId) {
-      const m = resolveHandoffStageById(stageId, configDir);
-      if (m) {
-        try {
-          fs100.rmSync(m.path, { recursive: true, force: true });
-        } catch {
-        }
-      }
-    }
-    async function git10(cwd, argv) {
-      return execGitStdout(cwd, argv, { timeoutMs: 12e4, maxBuffer: 32 * 1024 * 1024 });
-    }
-    async function gitOk(cwd, argv) {
-      try {
-        return (await git10(cwd, argv)).trim();
-      } catch {
-        return null;
-      }
-    }
-    var errText = (e) => {
-      const x = e;
-      return String(x?.stderr || x?.message || e).trim().split("\n").slice(0, 3).join(" | ");
-    };
-    async function validRefTail(cwd, tail) {
-      if (!tail || tail.length > 200 || tail.startsWith("-") || /[\0\s]/.test(tail)) return false;
-      return await gitOk(cwd, ["check-ref-format", `refs/handoff/${tail}`]) !== null;
-    }
-    function safeRelPath(p) {
-      if (!p || p.includes("\0") || path105.isAbsolute(p) || /^[A-Za-z]:/.test(p)) return false;
-      return !p.split(/[\\/]/).some((s2) => s2 === ".." || s2 === "" || s2 === ".git");
-    }
-    async function defaultBase(repo, branchRef) {
-      const candidates = [];
-      if (branchRef) candidates.push(`${branchRef}@{upstream}`);
-      candidates.push("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master");
-      for (const c of candidates) {
-        const sha8 = await gitOk(repo, ["rev-parse", "--verify", "--quiet", `${c}^{commit}`]);
-        if (sha8 && SHA.test(sha8)) return sha8;
-      }
-      return null;
-    }
-    async function createHandoffBundles(input) {
-      const { repoPath, stageDir } = input;
-      const fromNodeId = input.fromNodeId.trim();
-      if (!NODE_LABEL.test(fromNodeId)) return fail4("INVALID_ARGS", "from node id is not a plain label");
-      if (await gitOk(repoPath, ["rev-parse", "--show-toplevel"]) === null) return fail4("NOT_A_GIT_REPO", "the source workspace is not a git repository");
-      const baseArg = (input.base ?? "").trim();
-      const branchArg = (input.branch ?? "").trim();
-      if (baseArg.startsWith("-") || branchArg.startsWith("-")) return fail4("INVALID_ARGS", 'base/branch must not start with "-"');
-      let tipRef = "HEAD";
-      let branch = branchArg;
-      if (branchArg) {
-        if (!await validRefTail(repoPath, branchArg)) return fail4("INVALID_ARGS", "branch is not a valid ref name");
-        if (await gitOk(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branchArg}^{commit}`]) === null) return fail4("BRANCH_NOT_FOUND", `no local branch ${branchArg} on the source node`);
-        tipRef = `refs/heads/${branchArg}`;
-      } else {
-        branch = await gitOk(repoPath, ["symbolic-ref", "--short", "-q", "HEAD"]) ?? "";
-        if (branch) tipRef = `refs/heads/${branch}`;
-        else branch = `detached-${await gitOk(repoPath, ["rev-parse", "--short=10", "HEAD"]) ?? "head"}`;
-        if (!await validRefTail(repoPath, branch)) return fail4("INVALID_ARGS", "the branch name cannot be used as a handoff ref");
-      }
-      const tip = await gitOk(repoPath, ["rev-parse", "--verify", "--quiet", `${tipRef}^{commit}`]);
-      if (!tip) return fail4("BRANCH_NOT_FOUND", "the source node has no commit to hand off");
-      let base;
-      if (baseArg) {
-        base = await gitOk(repoPath, ["rev-parse", "--verify", "--quiet", `${baseArg}^{commit}`]);
-        if (!base) return fail4("BASE_NOT_FOUND", `base ${baseArg} does not resolve on the source node`);
-      } else {
-        base = await defaultBase(repoPath, tipRef === "HEAD" ? null : tipRef);
-        if (!base) return fail4("BASE_NOT_FOUND", "no upstream/origin default branch found on the source node: pass base");
-      }
-      const rootCount = Number(await gitOk(repoPath, ["rev-list", "--count", `${base}..${tip}`]) ?? "0");
-      if (!rootCount) return fail4("NOTHING_TO_HANDOFF", "the branch has no commits beyond base");
-      fs100.mkdirSync(stageDir, { recursive: true, mode: 448 });
-      const bundles = [];
-      const skipped = [];
-      try {
-        try {
-          await git10(repoPath, ["bundle", "create", path105.join(stageDir, "root.bundle"), `${base}..${tipRef}`]);
-        } catch (e) {
-          return fail4("BUNDLE_FAILED", `git bundle failed: ${errText(e)}`);
-        }
-        bundles.push({ file: "root.bundle", path: ".", tip, base, commits: rootCount });
-        const raw = await gitOk(repoPath, ["diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--ignore-submodules=none", base, tip]);
-        const toks = (raw ?? "").split("\0");
-        for (let i = 0; i + 1 < toks.length; i += 2) {
-          const m = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/.exec(toks[i] ?? "");
-          const rel = toks[i + 1] ?? "";
-          if (!m || m[2] !== "160000" || m[5] === "D") continue;
-          const [, , , oldSha, newSha] = m;
-          if (!safeRelPath(rel)) {
-            skipped.push({ path: rel.slice(0, 120), reason: "unsafe_path" });
-            continue;
-          }
-          if (bundles.length > 100) {
-            skipped.push({ path: rel, reason: "too_many_submodules" });
-            continue;
-          }
-          const subDir = path105.join(repoPath, ...rel.split("/"));
-          const top = await gitOk(subDir, ["rev-parse", "--show-toplevel"]);
-          if (!top || path105.resolve(top) !== path105.resolve(fs100.existsSync(subDir) ? fs100.realpathSync(subDir) : subDir)) {
-            skipped.push({ path: rel, reason: "submodule_not_checked_out" });
-            continue;
-          }
-          if (await gitOk(subDir, ["cat-file", "-e", `${newSha}^{commit}`]) === null) {
-            skipped.push({ path: rel, reason: "commit_missing_in_source_submodule" });
-            continue;
-          }
-          const oldKnown = !ZERO_SHA.test(oldSha) && await gitOk(subDir, ["cat-file", "-e", `${oldSha}^{commit}`]) !== null;
-          const count3 = Number(await gitOk(subDir, ["rev-list", "--count", oldKnown ? `${oldSha}..${newSha}` : newSha]) ?? "0");
-          if (!count3) {
-            skipped.push({ path: rel, reason: "no_new_commits" });
-            continue;
-          }
-          const file = `sub-${bundles.length - 1}.bundle`;
-          try {
-            await git10(subDir, ["update-ref", TMP_REF, newSha]);
-            await git10(subDir, ["bundle", "create", path105.join(stageDir, file), ...oldKnown ? [`${oldSha}..${TMP_REF}`] : [TMP_REF]]);
-          } catch (e) {
-            return fail4("BUNDLE_FAILED", `git bundle failed in submodule ${rel}: ${errText(e)}`);
-          } finally {
-            await gitOk(subDir, ["update-ref", "-d", TMP_REF]);
-          }
-          bundles.push({ file, path: rel, tip: newSha, base: oldKnown ? oldSha : null, commits: count3 });
-        }
-        let totalBytes = 0;
-        for (const b of bundles) {
-          const size = fs100.statSync(path105.join(stageDir, b.file)).size;
-          if (size > TRANSFER_LIMITS.maxFileBytes) return fail4("LIMIT_EXCEEDED", `${b.file} (${size} bytes) is over the per-file transfer limit of ${TRANSFER_LIMITS.maxFileBytes} bytes: pick a newer base`);
-          totalBytes += size;
-        }
-        if (totalBytes > TRANSFER_LIMITS.maxTransferBytes) return fail4("LIMIT_EXCEEDED", `the bundles total ${totalBytes} bytes, over the transfer limit of ${TRANSFER_LIMITS.maxTransferBytes} bytes: pick a newer base`);
-        const manifest = { v: 1, fromNodeId, branch, bundles, skipped };
-        fs100.writeFileSync(path105.join(stageDir, HANDOFF_MANIFEST_FILE), JSON.stringify(manifest));
-        return { ok: true, manifest, files: [...bundles.map((b) => b.file), HANDOFF_MANIFEST_FILE], totalBytes };
-      } catch (e) {
-        return fail4("HANDOFF_FAILED", errText(e));
-      }
-    }
-    function validateManifest(raw) {
-      const m = raw;
-      if (!m || m.v !== 1 || typeof m.fromNodeId !== "string" || !NODE_LABEL.test(m.fromNodeId) || typeof m.branch !== "string" || !m.branch || m.branch.length > 200) return null;
-      if (!Array.isArray(m.bundles) || m.bundles.length < 1 || m.bundles.length > 101) return null;
-      const seen2 = /* @__PURE__ */ new Set();
-      for (let i = 0; i < m.bundles.length; i++) {
-        const b = m.bundles[i];
-        if (!b || typeof b.file !== "string" || !BUNDLE_NAME.test(b.file) || seen2.has(b.file) || typeof b.path !== "string" || typeof b.tip !== "string" || !SHA.test(b.tip)) return null;
-        if (i === 0 !== (b.file === "root.bundle") || i === 0 && b.path !== "." || i > 0 && !safeRelPath(b.path)) return null;
-        seen2.add(b.file);
-      }
-      return { v: 1, fromNodeId: m.fromNodeId, branch: m.branch, bundles: m.bundles, skipped: Array.isArray(m.skipped) ? m.skipped.slice(0, 100).map((s2) => ({ path: String(s2?.path ?? "").slice(0, 120), reason: String(s2?.reason ?? "").slice(0, 80) })) : [] };
-    }
-    async function isCheckoutRoot(dir) {
-      const top = await gitOk(dir, ["rev-parse", "--show-toplevel"]);
-      if (!top) return false;
-      try {
-        return fs100.realpathSync(top) === fs100.realpathSync(dir);
-      } catch {
-        return false;
-      }
-    }
-    async function importHandoffFolder(folder, repoPath) {
-      let manifest = null;
-      try {
-        const mp = path105.join(folder, HANDOFF_MANIFEST_FILE);
-        const st = fs100.lstatSync(mp);
-        if (!st.isFile() || st.size > 256 * 1024) return fail4("HANDOFF_INVALID", "handoff manifest is missing or too large");
-        manifest = validateManifest(JSON.parse(fs100.readFileSync(mp, "utf8")));
-      } catch {
-        return fail4("HANDOFF_INVALID", "handoff manifest is missing or unreadable");
-      }
-      if (!manifest) return fail4("HANDOFF_INVALID", "handoff manifest is malformed");
-      if (!await isCheckoutRoot(repoPath)) return fail4("NOT_A_GIT_REPO", "the target workspace is not a git repository");
-      const refTail = `${manifest.fromNodeId}/${manifest.branch}`;
-      if (!await validRefTail(repoPath, refTail)) return fail4("HANDOFF_INVALID", "handoff branch name is not a valid ref name");
-      const ref2 = `refs/handoff/${refTail}`;
-      const skipped = [...manifest.skipped];
-      const plan = [];
-      for (const entry of manifest.bundles) {
-        const file = path105.join(folder, entry.file);
-        try {
-          const st = fs100.lstatSync(file);
-          if (!st.isFile()) throw new Error("not a file");
-        } catch {
-          return fail4("HANDOFF_INVALID", `${entry.file} is missing from the received folder`);
-        }
-        let cwd = repoPath;
-        if (entry.path !== ".") {
-          cwd = path105.join(repoPath, ...entry.path.split("/"));
-          let inside3 = false;
-          try {
-            inside3 = path105.relative(fs100.realpathSync(repoPath), fs100.realpathSync(cwd)).startsWith("..") === false;
-          } catch {
-            inside3 = false;
-          }
-          if (!inside3 || !await isCheckoutRoot(cwd)) {
-            skipped.push({ path: entry.path, reason: "submodule_not_initialized_on_target" });
-            continue;
-          }
-        }
-        try {
-          await git10(cwd, ["bundle", "verify", file]);
-        } catch (e) {
-          return fail4("BUNDLE_VERIFY_FAILED", `${entry.file} (${entry.path}) does not verify on this machine (a prerequisite commit is probably missing: fetch the base first): ${errText(e)}`);
-        }
-        const heads = await gitOk(cwd, ["bundle", "list-heads", file]) ?? "";
-        const lines = heads.split("\n").map((l) => l.trim()).filter(Boolean);
-        const m = lines.length === 1 ? /^([0-9a-f]{40,64}) (\S+)$/.exec(lines[0]) : null;
-        if (!m || m[1] !== entry.tip) return fail4("BUNDLE_VERIFY_FAILED", `${entry.file} does not carry exactly the announced tip`);
-        plan.push({ entry, cwd, file, head: m[2] });
-      }
-      const refs = [];
-      for (const p of plan) {
-        try {
-          await git10(p.cwd, ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", p.file, `+${p.head}:${ref2}`]);
-        } catch (e) {
-          return fail4("IMPORT_FAILED", `fetching ${p.entry.file} failed: ${errText(e)}`);
-        }
-        const sha8 = await gitOk(p.cwd, ["rev-parse", "--verify", "--quiet", ref2]);
-        if (sha8 !== p.entry.tip) return fail4("IMPORT_FAILED", `${ref2} does not point at the announced tip in ${p.entry.path}`);
-        refs.push({ repo: p.entry.path, ref: ref2, sha: sha8 });
-      }
-      return { ok: true, refs, skipped };
-    }
-    function removeReceivedHandoffFolder(folder, repoPath) {
-      try {
-        if (!path105.basename(folder).startsWith(HANDOFF_FOLDER_PREFIX)) return;
-        if (path105.dirname(path105.resolve(folder)) !== path105.resolve(repoPath)) return;
-        if (fs100.lstatSync(folder).isSymbolicLink()) return;
-        fs100.rmSync(folder, { recursive: true, force: true });
-      } catch {
-      }
-    }
-    function isDir(p) {
-      try {
-        return fs101.statSync(p).isDirectory();
-      } catch {
-        return false;
-      }
-    }
-    function resolveMeshNodeWorkspaceById(id4, selfDaemonId) {
-      if (!id4.startsWith(MESH_NODE_WORKSPACE_PREFIX) || !selfDaemonId) return null;
-      const rest = id4.slice(MESH_NODE_WORKSPACE_PREFIX.length);
-      for (let i = rest.indexOf(":"); i > 0; i = rest.indexOf(":", i + 1)) {
-        let mesh;
-        try {
-          mesh = getMesh(rest.slice(0, i));
-        } catch {
-          continue;
-        }
-        if (!mesh) continue;
-        const hit = meshScopeFromEntry(mesh, selfDaemonId)?.workspaces.find((w) => w.id === id4);
-        return hit && isDir(hit.path) ? hit : null;
-      }
-      return null;
-    }
-    function resolveTransferWorkspaceById(id4, selfDaemonId) {
-      const q2 = id4.trim();
-      if (!q2) return null;
-      const stage = resolveHandoffStageById(q2, getConfigDir2());
-      if (stage) return stage;
-      const w = (loadConfig().workspaces ?? []).find((x) => x.id === q2);
-      if (w) return { id: w.id, path: path106.resolve(expandPath(w.path)), label: w.label };
-      const remote = resolveRemoteProjectWorkspaceById(q2);
-      if (remote) return isDir(remote.path) ? remote : null;
-      return resolveMeshNodeWorkspaceById(q2, selfDaemonId);
-    }
-    var defaultLookup = (query, selfDaemonId) => {
-      const q2 = query.trim();
-      if (!q2) return null;
-      const stage = resolveHandoffStageById(q2, getConfigDir2());
-      if (stage) return stage;
-      const all = loadConfig().workspaces ?? [];
-      const byId = all.find((w) => w.id === q2);
-      if (byId) return { id: byId.id, path: path107.resolve(expandPath(byId.path)), label: byId.label };
-      if (selfDaemonId) {
-        const node = resolveMeshNodeWorkspaceById(q2, selfDaemonId);
-        if (node) return node;
-      }
-      const byLabel = all.filter((w) => w.label === q2);
-      if (byLabel.length === 1) return { id: byLabel[0].id, path: path107.resolve(expandPath(byLabel[0].path)), label: byLabel[0].label };
-      const abs = path107.resolve(expandPath(q2));
-      const byPath = all.find((w) => path107.resolve(expandPath(w.path)) === abs);
-      return byPath ? { id: byPath.id, path: abs, label: byPath.label } : null;
-    };
-    var lookup2 = defaultLookup;
-    function findWorkspace(query, selfDaemonId) {
-      return lookup2(query, selfDaemonId);
-    }
-    init_policy_store();
-    init_mesh_runtime_store();
-    init_mesh_mission_structured();
-    init_agent_decision_key();
-    init_agent_decision_key();
-    function mb(bytes) {
-      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
-      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-    }
-    var clip3 = (s2, n) => s2.length > n ? `${s2.slice(0, n - 1)}\u2026` : s2;
-    function transferQuestion(rec8, labels) {
-      const files = rec8.selection.entries.filter((e) => e.kind === "file").length;
-      const replaced = rec8.overwrite?.replaced.length ?? 0;
-      const who = rec8.requestedBy?.role === "assistant" ? "Assistant" : "Coordinator";
-      const base = `${who}: send ${files} files (${mb(rec8.totalBytes)}) to ${clip3(labels.to, 14)}`;
-      return clip3(replaced > 0 ? `${base}, replaces ${replaced}?` : `${base}?`, 120);
-    }
-    function transferContext(rec8, labels, relayPossible) {
-      const files = rec8.selection.entries.filter((e) => e.kind === "file").length;
-      const o = rec8.overwrite;
-      const parts = [
-        `${labels.from} -> ${labels.to}`,
-        `${files} files, ${mb(rec8.totalBytes)}, ${rec8.selection.excluded.length} excluded`,
-        o ? `${o.newFiles.length} new, ${o.replaced.length} replaced (originals are backed up for 7 days)` : "into a new folder",
-        relayPossible ? "may use a relay if no direct connection" : "direct connection only",
-        o && o.replaced.length > 0 ? "It replaces files, so only this screen can approve it. Approve here approves it on both machines." : "Approve here, or tell the assistant in chat. Either way it is approved on both machines."
-      ];
-      return clip3(parts.join(". "), 580);
-    }
-    function transferDecisionApprovalClass(rec8) {
-      const mode = rec8.selection.targetMode ?? "new_folder";
-      if (mode === "existing_path" && !rec8.overwrite) return "other";
-      if ((rec8.overwrite?.replaced.length ?? 0) > 0) return "other";
-      if (rec8.selection.excluded.some((e) => typeof e.reason === "string" && e.reason.startsWith("secret:"))) return "other";
-      if (!rec8.peerDaemonId || !rec8.requestedBy || rec8.requestedBy.viaDaemonId) return "other";
-      return "file_transfer_routine";
-    }
-    function raiseTransferDecision(meshId2, rec8, labels, relayPossible) {
-      const approvalClass = transferDecisionApprovalClass(rec8);
-      const standing = approvalClass === "file_transfer_routine" && isClassEnabled(meshId2, approvalClass);
-      const { result } = upsertStructuredMission(meshId2, {
-        toCarryOver: true,
-        itemsAdd: [{
-          kind: "decision",
-          question: transferQuestion(rec8, labels),
-          context: transferContext(rec8, labels, relayPossible),
-          options: [{ label: "Approve" }, { label: "Reject" }],
-          allowFreeText: false,
-          urgency: "normal",
-          dueAt: new Date(rec8.previewExpiresAt).toISOString(),
-          onDue: "remind",
-          dedupe_key: `${TRANSFER_DECISION_KEY_PREFIX}${rec8.id}`,
-          approvalClass,
-          ...standing ? { recommended: "Approve" } : {}
-        }]
-      }, { actor: "daemon" });
-      const r = result.itemResults[0];
-      if (!r || r.error) return { error: r?.error ?? "the decision was not recorded" };
-      if (!r.id) return { error: "the decision was not recorded" };
-      return { itemId: r.id, autoAnswered: r.autoAnswered === true };
-    }
-    function withdrawTransferDecision(meshId2, itemId, reason) {
-      try {
-        const items = MeshRuntimeStore.getInstance().missionItems();
-        const found = items.getItem(meshId2, itemId);
-        if (!found || found.state !== "open") return;
-        items.updateItem(meshId2, itemId, { state: "withdrawn" });
-        items.appendEvent(meshId2, found.missionId, "item_state_changed", "daemon", { itemId, from: "open", to: "withdrawn", reason });
-      } catch {
-      }
-    }
-    init_dist();
-    init_policy_store();
-    init_mesh_runtime_store();
-    init_mesh_mission_decisions();
-    init_mesh_mission_decision_push_notifier();
-    init_agent_decision_key();
     var import_node_crypto50 = require("crypto");
     var TransferFsError = class extends Error {
       reason;
@@ -207719,9 +207311,9 @@ ${marker2}`,
       return parts;
     }
     var crypto15 = __toESM2(require("crypto"));
-    var fs102 = __toESM2(require("fs"));
+    var fs100 = __toESM2(require("fs"));
     var import_node_module2 = require("module");
-    var path108 = __toESM2(require("path"));
+    var path105 = __toESM2(require("path"));
     var import_node_url = require("url");
     var import_meta2 = {};
     var ADDON_FILE = "transfer_fs_node.node";
@@ -207731,28 +207323,28 @@ ${marker2}`,
     }
     var nativeRequire = null;
     function requireNative(absolutePath) {
-      nativeRequire ??= (0, import_node_module2.createRequire)(moduleUrl() ?? (0, import_node_url.pathToFileURL)(path108.join(process.cwd(), "__adhdev_transfer_fs_loader__.js")).href);
+      nativeRequire ??= (0, import_node_module2.createRequire)(moduleUrl() ?? (0, import_node_url.pathToFileURL)(path105.join(process.cwd(), "__adhdev_transfer_fs_loader__.js")).href);
       return nativeRequire(absolutePath);
     }
     function resolveNativeRootDirs() {
       const url = moduleUrl();
-      const moduleDir = url ? path108.dirname((0, import_node_url.fileURLToPath)(url)) : null;
+      const moduleDir = url ? path105.dirname((0, import_node_url.fileURLToPath)(url)) : null;
       return [
         ...moduleDir ? [
-          path108.resolve(moduleDir, "native"),
-          path108.resolve(moduleDir, "../native"),
-          path108.resolve(moduleDir, "../src/transfer-fs/native"),
-          path108.resolve(moduleDir, "../../src/transfer-fs/native")
+          path105.resolve(moduleDir, "native"),
+          path105.resolve(moduleDir, "../native"),
+          path105.resolve(moduleDir, "../src/transfer-fs/native"),
+          path105.resolve(moduleDir, "../../src/transfer-fs/native")
         ] : [],
-        path108.resolve(process.cwd(), "oss/packages/daemon-core/src/transfer-fs/native"),
-        path108.resolve(process.cwd(), "packages/daemon-core/src/transfer-fs/native"),
-        path108.resolve(process.cwd(), "src/transfer-fs/native")
+        path105.resolve(process.cwd(), "oss/packages/daemon-core/src/transfer-fs/native"),
+        path105.resolve(process.cwd(), "packages/daemon-core/src/transfer-fs/native"),
+        path105.resolve(process.cwd(), "src/transfer-fs/native")
       ];
     }
     function listSamePlatformTriplets(prebuiltRoot, exactTriplet) {
       const prefix = `${process.platform}-${process.arch}-`;
       try {
-        return fs102.readdirSync(prebuiltRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name.startsWith(prefix) && entry.name !== exactTriplet).map((entry) => entry.name).filter((name) => fs102.existsSync(path108.join(prebuiltRoot, name, ADDON_FILE))).sort();
+        return fs100.readdirSync(prebuiltRoot, { withFileTypes: true }).filter((entry) => entry.isDirectory() && entry.name.startsWith(prefix) && entry.name !== exactTriplet).map((entry) => entry.name).filter((name) => fs100.existsSync(path105.join(prebuiltRoot, name, ADDON_FILE))).sort();
       } catch {
         return [];
       }
@@ -207761,19 +207353,19 @@ ${marker2}`,
     function loadRawBinding() {
       if (cachedBinding2) return cachedBinding2;
       const triplet = `${process.platform}-${process.arch}-node${process.versions.modules}`;
-      const explicitPrebuiltDir = process.env.ADHDEV_TRANSFER_FS_PREBUILT_DIR ? path108.resolve(process.env.ADHDEV_TRANSFER_FS_PREBUILT_DIR) : null;
+      const explicitPrebuiltDir = process.env.ADHDEV_TRANSFER_FS_PREBUILT_DIR ? path105.resolve(process.env.ADHDEV_TRANSFER_FS_PREBUILT_DIR) : null;
       const candidates = [];
       if (explicitPrebuiltDir) {
-        candidates.push(path108.join(explicitPrebuiltDir, triplet, ADDON_FILE));
-        candidates.push(path108.join(explicitPrebuiltDir, ADDON_FILE));
+        candidates.push(path105.join(explicitPrebuiltDir, triplet, ADDON_FILE));
+        candidates.push(path105.join(explicitPrebuiltDir, ADDON_FILE));
       }
       for (const nativeRoot of resolveNativeRootDirs()) {
-        const prebuiltRoot = path108.join(nativeRoot, "prebuilt");
-        candidates.push(path108.join(nativeRoot, "build", "Release", ADDON_FILE));
-        candidates.push(path108.join(nativeRoot, "build", "Debug", ADDON_FILE));
-        candidates.push(path108.join(prebuiltRoot, triplet, ADDON_FILE));
+        const prebuiltRoot = path105.join(nativeRoot, "prebuilt");
+        candidates.push(path105.join(nativeRoot, "build", "Release", ADDON_FILE));
+        candidates.push(path105.join(nativeRoot, "build", "Debug", ADDON_FILE));
+        candidates.push(path105.join(prebuiltRoot, triplet, ADDON_FILE));
         for (const fallback of listSamePlatformTriplets(prebuiltRoot, triplet)) {
-          candidates.push(path108.join(prebuiltRoot, fallback, ADDON_FILE));
+          candidates.push(path105.join(prebuiltRoot, fallback, ADDON_FILE));
         }
       }
       const seen2 = /* @__PURE__ */ new Set();
@@ -207781,7 +207373,7 @@ ${marker2}`,
       for (const candidate of candidates) {
         if (seen2.has(candidate)) continue;
         seen2.add(candidate);
-        if (!fs102.existsSync(candidate)) continue;
+        if (!fs100.existsSync(candidate)) continue;
         try {
           const loaded = requireNative(candidate);
           cachedBinding2 = loaded;
@@ -208089,6 +207681,7 @@ ${marker2}`,
       { rule: "mobileprovision", re: /\.mobileprovision$/ }
     ];
     var PRIVATE_KEY_HEAD = /-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY(?: BLOCK)?-----/;
+    var PRIVATE_KEY_PICKAXE = "-----BEGIN ([A-Z0-9]+ )*PRIVATE KEY( BLOCK)?-----";
     var SECRET_SNIFF_BYTES = 4096;
     function matchSecretPath(relPath) {
       const segments = relPath.split("/").filter(Boolean).map((s2) => s2.toLowerCase());
@@ -208109,6 +207702,8 @@ ${marker2}`,
       const text13 = Buffer.from(head.subarray(0, SECRET_SNIFF_BYTES)).toString("latin1");
       return PRIVATE_KEY_HEAD.test(text13) ? "private-key-content" : null;
     }
+    var HANDOFF_FOLDER_PREFIX = ".adhdev-handoff-";
+    var TRANSFER_KIND_BRANCH_HANDOFF = "branch_handoff";
     var ManifestError = class extends Error {
       constructor(code, message) {
         super(message);
@@ -208171,6 +207766,7 @@ ${marker2}`,
       }
       validateFinalName(m.finalName);
       validateTargetMode(m);
+      validateHandoffInfo(m);
       if (!Array.isArray(m.entries) || !Array.isArray(m.excluded)) throw new ManifestError("MANIFEST_INVALID", "entries/excluded required");
       if (m.entries.length > TRANSFER_LIMITS.maxEntries) throw new ManifestError("LIMIT_EXCEEDED", `more than ${TRANSFER_LIMITS.maxEntries} entries`);
       if (m.entries.length === 0) throw new ManifestError("MANIFEST_INVALID", "nothing selected");
@@ -208261,6 +207857,558 @@ ${marker2}`,
       if (matchSecretPath(dir) !== null) throw new ManifestError("SECRET_PATH_REJECTED", "targetDir matches a secret exclusion rule");
       return dir;
     }
+    var HANDOFF_NODE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+    var HANDOFF_SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+    var HANDOFF_MAX_LISTED_PATHS = 300;
+    function validateHandoffInfo(m) {
+      if (m.kind === void 0 && m.handoff === void 0) return;
+      const bad4 = (msg) => {
+        throw new ManifestError("MANIFEST_INVALID", `handoff: ${msg}`);
+      };
+      const h = m.handoff;
+      if (m.kind !== TRANSFER_KIND_BRANCH_HANDOFF || !h || typeof h !== "object") return bad4("kind and handoff must come together");
+      if (m.targetMode === "existing_path" || !m.finalName.startsWith(HANDOFF_FOLDER_PREFIX)) return bad4("must be a new handoff folder");
+      if (typeof h.fromNodeId !== "string" || !HANDOFF_NODE.test(h.fromNodeId)) return bad4("bad fromNodeId");
+      if (typeof h.branch !== "string" || !h.branch || h.branch.length > 200) return bad4("bad branch");
+      if (!Array.isArray(h.ranges) || h.ranges.length < 1 || h.ranges.length > 101) return bad4("bad ranges");
+      for (const r of h.ranges) {
+        if (!r || typeof r.path !== "string" || r.path.length > 400 || !HANDOFF_SHA.test(String(r.tip)) || r.base !== null && !HANDOFF_SHA.test(String(r.base)) || !Number.isSafeInteger(r.commits) || r.commits < 0) return bad4("bad range");
+      }
+      if (!Array.isArray(h.changedPaths) || h.changedPaths.length > HANDOFF_MAX_LISTED_PATHS || !Number.isSafeInteger(h.changedPathsTotal) || h.changedPathsTotal < h.changedPaths.length) return bad4("bad changedPaths");
+      for (const p of h.changedPaths) {
+        if (typeof p !== "string" || p.length > 400) return bad4("bad changed path");
+        if (matchSecretPath(p) !== null) throw new ManifestError("SECRET_PATH_REJECTED", "handoff changes a path that matches a secret exclusion rule");
+      }
+    }
+    var HANDOFF_STAGE_PREFIX = "handoff-stage:";
+    var HANDOFF_MANIFEST_FILE = "handoff.json";
+    var HANDOFF_STAGE_MAX_AGE_MS = 24 * 36e5;
+    var STAGE_ID = /^[0-9a-f]{32}$/;
+    var NODE_LABEL = /^[A-Za-z0-9][A-Za-z0-9._-]{0,79}$/;
+    var BUNDLE_NAME = /^(root|sub-\d{1,3})\.bundle$/;
+    var ZERO_SHA = /^0+$/;
+    var SHA = /^[0-9a-f]{40}([0-9a-f]{24})?$/;
+    var TMP_REF = "refs/adhdev-handoff/export";
+    var fail4 = (code, error) => ({ ok: false, code, error: error.slice(0, 400) });
+    var handoffStagingRoot = (configDir) => path106.join(configDir, "handoff-staging");
+    var handoffResultsDir = (configDir) => path106.join(configDir, "handoff-results");
+    function resolveHandoffStageById(id4, configDir) {
+      if (!id4.startsWith(HANDOFF_STAGE_PREFIX)) return null;
+      const hex = id4.slice(HANDOFF_STAGE_PREFIX.length);
+      if (!STAGE_ID.test(hex)) return null;
+      const dir = path106.join(handoffStagingRoot(configDir), hex);
+      try {
+        if (!fs101.statSync(dir).isDirectory()) return null;
+      } catch {
+        return null;
+      }
+      return { id: id4, path: dir, label: "branch handoff" };
+    }
+    function sweepHandoffStaging(configDir, now = Date.now()) {
+      const root = handoffStagingRoot(configDir);
+      let names = [];
+      try {
+        names = fs101.readdirSync(root);
+      } catch {
+        return;
+      }
+      for (const n of names) {
+        if (!STAGE_ID.test(n)) continue;
+        const p = path106.join(root, n);
+        try {
+          if (now - fs101.statSync(p).mtimeMs > HANDOFF_STAGE_MAX_AGE_MS) fs101.rmSync(p, { recursive: true, force: true });
+        } catch {
+        }
+      }
+    }
+    function removeHandoffStage(configDir, stageId) {
+      const m = resolveHandoffStageById(stageId, configDir);
+      if (m) {
+        try {
+          fs101.rmSync(m.path, { recursive: true, force: true });
+        } catch {
+        }
+      }
+    }
+    var NULL_DEVICE = process.platform === "win32" ? "NUL" : "/dev/null";
+    var HARDENED_GIT_CONFIG = [
+      "-c",
+      `core.hooksPath=${NULL_DEVICE}`,
+      "-c",
+      "core.fsmonitor=false",
+      "-c",
+      "maintenance.auto=false",
+      "-c",
+      "gc.auto=0",
+      "-c",
+      "safe.bareRepository=explicit",
+      "-c",
+      "transfer.fsckObjects=true",
+      "-c",
+      "fetch.fsckObjects=true",
+      "-c",
+      "core.quotepath=false"
+    ];
+    var HARDENED_GIT_ENV = { GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+    async function git10(cwd, argv, env2 = {}) {
+      return execGitStdout(cwd, [...HARDENED_GIT_CONFIG, ...argv], { timeoutMs: 12e4, maxBuffer: 32 * 1024 * 1024, env: { ...HARDENED_GIT_ENV, ...env2 } });
+    }
+    async function gitOk(cwd, argv, env2 = {}) {
+      try {
+        return (await git10(cwd, argv, env2)).trim();
+      } catch {
+        return null;
+      }
+    }
+    var errText = (e) => {
+      const x = e;
+      return String(x?.stderr || x?.message || e).trim().split("\n").slice(0, 3).join(" | ");
+    };
+    async function validRefTail(cwd, tail) {
+      if (!tail || tail.length > 200 || tail.startsWith("-") || /[\0\s]/.test(tail)) return false;
+      return await gitOk(cwd, ["check-ref-format", `refs/handoff/${tail}`]) !== null;
+    }
+    function safeRelPath(p) {
+      if (!p || p.includes("\0") || path106.isAbsolute(p) || /^[A-Za-z]:/.test(p)) return false;
+      return !p.split(/[\\/]/).some((s2) => s2 === ".." || s2 === "" || s2 === ".git");
+    }
+    async function defaultBase(repo, branchRef) {
+      const candidates = [];
+      if (branchRef) candidates.push(`${branchRef}@{upstream}`);
+      candidates.push("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master");
+      for (const c of candidates) {
+        const sha8 = await gitOk(repo, ["rev-parse", "--verify", "--quiet", `${c}^{commit}`]);
+        if (sha8 && SHA.test(sha8)) return sha8;
+      }
+      return null;
+    }
+    async function changedPathsOf(cwd, range) {
+      const out = await gitOk(cwd, ["log", "--name-only", "--format=", "-z", "-m", "--no-renames", ...range]);
+      if (out === null) return null;
+      return out.split("\0").map((p) => p.replace(/^\n+/, "")).filter(Boolean);
+    }
+    async function secretProblem(cwd, label2, range, paths) {
+      const hits = [...new Set(paths.filter((p) => matchSecretPath(p) !== null))];
+      if (hits.length) {
+        const shown = hits.slice(0, 8).map((p) => `${label2}${p}`.slice(0, 80)).join(", ");
+        return fail4("HANDOFF_SECRET_PATHS", `the commits touch ${hits.length} path(s) the transfer guard excludes (${shown}${hits.length > 8 ? ", ..." : ""}): rewrite the history without them or send other files`);
+      }
+      const key7 = await gitOk(cwd, ["log", "-m", "--format=%h", "-G", PRIVATE_KEY_PICKAXE, ...range]);
+      if (key7) return fail4("HANDOFF_SECRET_CONTENT", `a commit in ${label2 || "the root repo"} adds private key material (${key7.split("\n")[0]}): rewrite the history without it`);
+      return null;
+    }
+    async function createHandoffBundles(input) {
+      const { repoPath, stageDir } = input;
+      const fromNodeId = input.fromNodeId.trim();
+      if (!NODE_LABEL.test(fromNodeId)) return fail4("INVALID_ARGS", "from node id is not a plain label");
+      if (await gitOk(repoPath, ["rev-parse", "--show-toplevel"]) === null) return fail4("NOT_A_GIT_REPO", "the source workspace is not a git repository");
+      const baseArg = (input.base ?? "").trim();
+      const branchArg = (input.branch ?? "").trim();
+      if (baseArg.startsWith("-") || branchArg.startsWith("-")) return fail4("INVALID_ARGS", 'base/branch must not start with "-"');
+      let tipRef = "HEAD";
+      let branch = branchArg;
+      if (branchArg) {
+        if (!await validRefTail(repoPath, branchArg)) return fail4("INVALID_ARGS", "branch is not a valid ref name");
+        if (await gitOk(repoPath, ["rev-parse", "--verify", "--quiet", `refs/heads/${branchArg}^{commit}`]) === null) return fail4("BRANCH_NOT_FOUND", `no local branch ${branchArg} on the source node`);
+        tipRef = `refs/heads/${branchArg}`;
+      } else {
+        branch = await gitOk(repoPath, ["symbolic-ref", "--short", "-q", "HEAD"]) ?? "";
+        if (branch) tipRef = `refs/heads/${branch}`;
+        else branch = `detached-${await gitOk(repoPath, ["rev-parse", "--short=10", "HEAD"]) ?? "head"}`;
+        if (!await validRefTail(repoPath, branch)) return fail4("INVALID_ARGS", "the branch name cannot be used as a handoff ref");
+      }
+      const tip = await gitOk(repoPath, ["rev-parse", "--verify", "--quiet", `${tipRef}^{commit}`]);
+      if (!tip) return fail4("BRANCH_NOT_FOUND", "the source node has no commit to hand off");
+      let base;
+      if (baseArg) {
+        base = await gitOk(repoPath, ["rev-parse", "--verify", "--quiet", `${baseArg}^{commit}`]);
+        if (!base) return fail4("BASE_NOT_FOUND", `base ${baseArg} does not resolve on the source node`);
+      } else {
+        base = await defaultBase(repoPath, tipRef === "HEAD" ? null : tipRef);
+        if (!base) return fail4("BASE_NOT_FOUND", "no upstream/origin default branch found on the source node: pass base");
+      }
+      const rootCount = Number(await gitOk(repoPath, ["rev-list", "--count", `${base}..${tip}`]) ?? "0");
+      if (!rootCount) return fail4("NOTHING_TO_HANDOFF", "the branch has no commits beyond base");
+      const rootPaths = await changedPathsOf(repoPath, [`${base}..${tip}`]);
+      if (rootPaths === null) return fail4("HANDOFF_FAILED", "could not list the paths changed by the branch");
+      const rootSecret = await secretProblem(repoPath, "", [`${base}..${tip}`], rootPaths);
+      if (rootSecret) return rootSecret;
+      const allPaths = new Set(rootPaths);
+      fs101.mkdirSync(stageDir, { recursive: true, mode: 448 });
+      const bundles = [];
+      const skipped = [];
+      try {
+        try {
+          await git10(repoPath, ["bundle", "create", path106.join(stageDir, "root.bundle"), `${base}..${tipRef}`]);
+        } catch (e) {
+          return fail4("BUNDLE_FAILED", `git bundle failed: ${errText(e)}`);
+        }
+        bundles.push({ file: "root.bundle", path: ".", tip, base, commits: rootCount });
+        const raw = await gitOk(repoPath, ["diff", "--raw", "--no-abbrev", "-z", "--no-renames", "--ignore-submodules=none", base, tip]);
+        const toks = (raw ?? "").split("\0");
+        for (let i = 0; i + 1 < toks.length; i += 2) {
+          const m = /^:(\d+) (\d+) ([0-9a-f]+) ([0-9a-f]+) ([A-Z])/.exec(toks[i] ?? "");
+          const rel = toks[i + 1] ?? "";
+          if (!m || m[2] !== "160000" || m[5] === "D") continue;
+          const [, , , oldSha, newSha] = m;
+          if (!safeRelPath(rel)) {
+            skipped.push({ path: rel.slice(0, 120), reason: "unsafe_path" });
+            continue;
+          }
+          if (bundles.length > 100) {
+            skipped.push({ path: rel, reason: "too_many_submodules" });
+            continue;
+          }
+          const subDir = path106.join(repoPath, ...rel.split("/"));
+          const top = await gitOk(subDir, ["rev-parse", "--show-toplevel"]);
+          if (!top || path106.resolve(top) !== path106.resolve(fs101.existsSync(subDir) ? fs101.realpathSync(subDir) : subDir)) {
+            skipped.push({ path: rel, reason: "submodule_not_checked_out" });
+            continue;
+          }
+          if (await gitOk(subDir, ["cat-file", "-e", `${newSha}^{commit}`]) === null) {
+            skipped.push({ path: rel, reason: "commit_missing_in_source_submodule" });
+            continue;
+          }
+          const oldKnown = !ZERO_SHA.test(oldSha) && await gitOk(subDir, ["cat-file", "-e", `${oldSha}^{commit}`]) !== null;
+          const count3 = Number(await gitOk(subDir, ["rev-list", "--count", oldKnown ? `${oldSha}..${newSha}` : newSha]) ?? "0");
+          if (!count3) {
+            skipped.push({ path: rel, reason: "no_new_commits" });
+            continue;
+          }
+          const subRange = oldKnown ? [`${oldSha}..${newSha}`] : [newSha];
+          const subPaths = await changedPathsOf(subDir, subRange);
+          if (subPaths === null) return fail4("HANDOFF_FAILED", `could not list the paths changed in submodule ${rel}`);
+          const subSecret = await secretProblem(subDir, `${rel}/`, subRange, subPaths);
+          if (subSecret) return subSecret;
+          for (const p of subPaths) allPaths.add(`${rel}/${p}`);
+          const file = `sub-${bundles.length - 1}.bundle`;
+          try {
+            await git10(subDir, ["update-ref", TMP_REF, newSha]);
+            await git10(subDir, ["bundle", "create", path106.join(stageDir, file), ...oldKnown ? [`${oldSha}..${TMP_REF}`] : [TMP_REF]]);
+          } catch (e) {
+            return fail4("BUNDLE_FAILED", `git bundle failed in submodule ${rel}: ${errText(e)}`);
+          } finally {
+            await gitOk(subDir, ["update-ref", "-d", TMP_REF]);
+          }
+          bundles.push({ file, path: rel, tip: newSha, base: oldKnown ? oldSha : null, commits: count3 });
+        }
+        let totalBytes = 0;
+        for (const b of bundles) {
+          const size = fs101.statSync(path106.join(stageDir, b.file)).size;
+          if (size > TRANSFER_LIMITS.maxFileBytes) return fail4("LIMIT_EXCEEDED", `${b.file} (${size} bytes) is over the per-file transfer limit of ${TRANSFER_LIMITS.maxFileBytes} bytes: pick a newer base`);
+          totalBytes += size;
+        }
+        if (totalBytes > TRANSFER_LIMITS.maxTransferBytes) return fail4("LIMIT_EXCEEDED", `the bundles total ${totalBytes} bytes, over the transfer limit of ${TRANSFER_LIMITS.maxTransferBytes} bytes: pick a newer base`);
+        const manifest = { v: 1, fromNodeId, branch, bundles, skipped };
+        fs101.writeFileSync(path106.join(stageDir, HANDOFF_MANIFEST_FILE), JSON.stringify(manifest));
+        const listed = [...allPaths].sort();
+        const info = {
+          fromNodeId,
+          branch,
+          ranges: bundles.map((b) => ({ path: b.path, base: b.base, tip: b.tip, commits: b.commits })),
+          changedPaths: listed.slice(0, HANDOFF_MAX_LISTED_PATHS).map((p) => p.slice(0, 400)),
+          changedPathsTotal: listed.length
+        };
+        return { ok: true, manifest, files: [...bundles.map((b) => b.file), HANDOFF_MANIFEST_FILE], totalBytes, info };
+      } catch (e) {
+        return fail4("HANDOFF_FAILED", errText(e));
+      }
+    }
+    function validateManifest(raw) {
+      const m = raw;
+      if (!m || m.v !== 1 || typeof m.fromNodeId !== "string" || !NODE_LABEL.test(m.fromNodeId) || typeof m.branch !== "string" || !m.branch || m.branch.length > 200) return null;
+      if (!Array.isArray(m.bundles) || m.bundles.length < 1 || m.bundles.length > 101) return null;
+      const seen2 = /* @__PURE__ */ new Set();
+      for (let i = 0; i < m.bundles.length; i++) {
+        const b = m.bundles[i];
+        if (!b || typeof b.file !== "string" || !BUNDLE_NAME.test(b.file) || seen2.has(b.file) || typeof b.path !== "string" || typeof b.tip !== "string" || !SHA.test(b.tip)) return null;
+        if (i === 0 !== (b.file === "root.bundle") || i === 0 && b.path !== "." || i > 0 && !safeRelPath(b.path)) return null;
+        seen2.add(b.file);
+      }
+      return { v: 1, fromNodeId: m.fromNodeId, branch: m.branch, bundles: m.bundles, skipped: Array.isArray(m.skipped) ? m.skipped.slice(0, 100).map((s2) => ({ path: String(s2?.path ?? "").slice(0, 120), reason: String(s2?.reason ?? "").slice(0, 80) })) : [] };
+    }
+    async function isCheckoutRoot(dir) {
+      const top = await gitOk(dir, ["rev-parse", "--show-toplevel"]);
+      if (!top) return false;
+      try {
+        return fs101.realpathSync(top) === fs101.realpathSync(dir);
+      } catch {
+        return false;
+      }
+    }
+    var isInside4 = (parent, child) => {
+      const rel = path106.relative(parent, child);
+      return rel === "" || !rel.startsWith("..") && !path106.isAbsolute(rel);
+    };
+    async function targetSubmodules(repoPath, folder) {
+      const out = /* @__PURE__ */ new Map();
+      const rootGit = await gitOk(repoPath, ["rev-parse", "--absolute-git-dir"]);
+      const common2 = await gitOk(repoPath, ["rev-parse", "--git-common-dir"]);
+      if (!rootGit) return out;
+      let moduleRoots = [];
+      try {
+        moduleRoots = [path106.join(fs101.realpathSync(rootGit), "modules")];
+        if (common2) moduleRoots.push(path106.join(fs101.realpathSync(path106.resolve(repoPath, common2)), "modules"));
+      } catch {
+        return out;
+      }
+      let realFolder = path106.resolve(folder);
+      try {
+        realFolder = fs101.realpathSync(folder);
+      } catch {
+      }
+      const staged2 = (await git10(repoPath, ["ls-files", "--stage", "-z"]).catch(() => "")).split("\0");
+      for (const line of staged2) {
+        const m = /^160000 [0-9a-f]+ \d\t(.+)$/s.exec(line);
+        if (!m || !safeRelPath(m[1])) continue;
+        const rel = m[1];
+        try {
+          const cwd = fs101.realpathSync(path106.join(repoPath, ...rel.split("/")));
+          if (!isInside4(fs101.realpathSync(repoPath), cwd) || isInside4(realFolder, cwd)) continue;
+          const dotGit = path106.join(cwd, ".git");
+          if (!fs101.lstatSync(dotGit).isFile()) continue;
+          const link2 = /^gitdir:\s*(.+?)\s*$/m.exec(fs101.readFileSync(dotGit, "utf8"));
+          if (!link2) continue;
+          const gitDir = fs101.realpathSync(path106.resolve(cwd, link2[1]));
+          if (!moduleRoots.some((root) => isInside4(root, gitDir) && gitDir !== root)) continue;
+          out.set(rel, { cwd, gitDir });
+        } catch {
+        }
+      }
+      return out;
+    }
+    async function importHandoffFolder(folder, repoPath, expected) {
+      let manifest = null;
+      try {
+        const mp = path106.join(folder, HANDOFF_MANIFEST_FILE);
+        const st = fs101.lstatSync(mp);
+        if (!st.isFile() || st.size > 256 * 1024) return fail4("HANDOFF_INVALID", "handoff manifest is missing or too large");
+        manifest = validateManifest(JSON.parse(fs101.readFileSync(mp, "utf8")));
+      } catch {
+        return fail4("HANDOFF_INVALID", "handoff manifest is missing or unreadable");
+      }
+      if (!manifest) return fail4("HANDOFF_INVALID", "handoff manifest is malformed");
+      if (!NODE_LABEL.test(expected.fromNodeId) || !/^[0-9a-f]{32}$/.test(expected.handoffId)) return fail4("HANDOFF_INVALID", "handoff identity is malformed");
+      if (manifest.fromNodeId !== expected.fromNodeId || manifest.branch !== expected.branch) return fail4("HANDOFF_INVALID", "the received manifest does not match the approved transfer");
+      const want = new Set(expected.ranges.map((r) => `${r.path}\0${r.tip}`));
+      if (manifest.bundles.length !== want.size || manifest.bundles.some((b) => !want.has(`${b.path}\0${b.tip}`))) return fail4("HANDOFF_INVALID", "the received bundles do not match the approved commit ranges");
+      if (!await isCheckoutRoot(repoPath)) return fail4("NOT_A_GIT_REPO", "the target workspace is not a git repository");
+      const refTail = `${expected.fromNodeId}/${expected.branch}`;
+      if (!await validRefTail(repoPath, refTail)) return fail4("HANDOFF_INVALID", "handoff branch name is not a valid ref name");
+      if (!await validRefTail(repoPath, `${refTail}-${expected.handoffId.slice(0, 12)}`)) return fail4("HANDOFF_INVALID", "handoff branch name is not a valid ref name");
+      const primary = `refs/handoff/${refTail}`;
+      const alt = `${primary}-${expected.handoffId.slice(0, 12)}`;
+      const skipped = [...manifest.skipped];
+      const subs = manifest.bundles.some((b) => b.path !== ".") ? await targetSubmodules(repoPath, folder) : /* @__PURE__ */ new Map();
+      const plan = [];
+      for (const entry of manifest.bundles) {
+        const file = path106.join(folder, entry.file);
+        try {
+          const st = fs101.lstatSync(file);
+          if (!st.isFile()) throw new Error("not a file");
+        } catch {
+          return fail4("HANDOFF_INVALID", `${entry.file} is missing from the received folder`);
+        }
+        let cwd = repoPath;
+        let env2 = {};
+        if (entry.path !== ".") {
+          const sub = subs.get(entry.path);
+          if (!sub) {
+            skipped.push({ path: entry.path, reason: "submodule_not_initialized_on_target" });
+            continue;
+          }
+          cwd = sub.cwd;
+          env2 = { GIT_DIR: sub.gitDir };
+        }
+        try {
+          await git10(cwd, ["bundle", "verify", file], env2);
+        } catch (e) {
+          return fail4("BUNDLE_VERIFY_FAILED", `${entry.file} (${entry.path}) does not verify on this machine (a prerequisite commit is probably missing: fetch the base first): ${errText(e)}`);
+        }
+        const heads = await gitOk(cwd, ["bundle", "list-heads", file], env2) ?? "";
+        const lines = heads.split("\n").map((l) => l.trim()).filter(Boolean);
+        const m = lines.length === 1 ? /^([0-9a-f]{40,64}) (\S+)$/.exec(lines[0]) : null;
+        if (!m || m[1] !== entry.tip) return fail4("BUNDLE_VERIFY_FAILED", `${entry.file} does not carry exactly the announced tip`);
+        plan.push({ entry, cwd, env: env2, file, head: m[2] });
+      }
+      const refs = [];
+      for (const p of plan) {
+        const existing = await gitOk(p.cwd, ["rev-parse", "--verify", "--quiet", `${primary}^{commit}`], p.env);
+        const dest = existing ? alt : primary;
+        try {
+          await git10(p.cwd, ["fetch", "--quiet", "--no-tags", "--no-recurse-submodules", p.file, `${p.head}:${dest}`], p.env);
+        } catch (e) {
+          return fail4("IMPORT_FAILED", `fetching ${p.entry.file} failed: ${errText(e)}`);
+        }
+        let ref2 = dest;
+        let sha8 = await gitOk(p.cwd, ["rev-parse", "--verify", "--quiet", dest], p.env);
+        if (sha8 !== p.entry.tip) return fail4("IMPORT_FAILED", `${dest} does not point at the announced tip in ${p.entry.path}`);
+        if (existing && sha8 === existing) {
+          await gitOk(p.cwd, ["update-ref", "-d", alt], p.env);
+          ref2 = primary;
+        } else if (existing && await gitOk(p.cwd, ["merge-base", "--is-ancestor", existing, sha8], p.env) !== null) {
+          if (await gitOk(p.cwd, ["update-ref", primary, sha8, existing], p.env) !== null) {
+            await gitOk(p.cwd, ["update-ref", "-d", alt], p.env);
+            ref2 = primary;
+          }
+        }
+        refs.push({ repo: p.entry.path, ref: ref2, sha: sha8 });
+      }
+      return { ok: true, refs, skipped };
+    }
+    function removeReceivedHandoffFolder(folder, repoPath) {
+      try {
+        if (!path106.basename(folder).startsWith(HANDOFF_FOLDER_PREFIX)) return;
+        if (path106.dirname(path106.resolve(folder)) !== path106.resolve(repoPath)) return;
+        if (fs101.lstatSync(folder).isSymbolicLink()) return;
+        fs101.rmSync(folder, { recursive: true, force: true });
+      } catch {
+      }
+    }
+    function isDir(p) {
+      try {
+        return fs102.statSync(p).isDirectory();
+      } catch {
+        return false;
+      }
+    }
+    function resolveMeshNodeWorkspaceById(id4, selfDaemonId) {
+      if (!id4.startsWith(MESH_NODE_WORKSPACE_PREFIX) || !selfDaemonId) return null;
+      const rest = id4.slice(MESH_NODE_WORKSPACE_PREFIX.length);
+      for (let i = rest.indexOf(":"); i > 0; i = rest.indexOf(":", i + 1)) {
+        let mesh;
+        try {
+          mesh = getMesh(rest.slice(0, i));
+        } catch {
+          continue;
+        }
+        if (!mesh) continue;
+        const hit = meshScopeFromEntry(mesh, selfDaemonId)?.workspaces.find((w) => w.id === id4);
+        return hit && isDir(hit.path) ? hit : null;
+      }
+      return null;
+    }
+    function resolveTransferWorkspaceById(id4, selfDaemonId) {
+      const q2 = id4.trim();
+      if (!q2) return null;
+      const stage = resolveHandoffStageById(q2, getConfigDir2());
+      if (stage) return stage;
+      const w = (loadConfig().workspaces ?? []).find((x) => x.id === q2);
+      if (w) return { id: w.id, path: path107.resolve(expandPath(w.path)), label: w.label };
+      const remote = resolveRemoteProjectWorkspaceById(q2);
+      if (remote) return isDir(remote.path) ? remote : null;
+      return resolveMeshNodeWorkspaceById(q2, selfDaemonId);
+    }
+    var defaultLookup = (query, selfDaemonId) => {
+      const q2 = query.trim();
+      if (!q2) return null;
+      const stage = resolveHandoffStageById(q2, getConfigDir2());
+      if (stage) return stage;
+      const all = loadConfig().workspaces ?? [];
+      const byId = all.find((w) => w.id === q2);
+      if (byId) return { id: byId.id, path: path108.resolve(expandPath(byId.path)), label: byId.label };
+      if (selfDaemonId) {
+        const node = resolveMeshNodeWorkspaceById(q2, selfDaemonId);
+        if (node) return node;
+      }
+      const byLabel = all.filter((w) => w.label === q2);
+      if (byLabel.length === 1) return { id: byLabel[0].id, path: path108.resolve(expandPath(byLabel[0].path)), label: byLabel[0].label };
+      const abs = path108.resolve(expandPath(q2));
+      const byPath = all.find((w) => path108.resolve(expandPath(w.path)) === abs);
+      return byPath ? { id: byPath.id, path: abs, label: byPath.label } : null;
+    };
+    var lookup2 = defaultLookup;
+    function findWorkspace(query, selfDaemonId) {
+      return lookup2(query, selfDaemonId);
+    }
+    init_policy_store();
+    init_mesh_runtime_store();
+    init_mesh_mission_structured();
+    init_agent_decision_key();
+    init_agent_decision_key();
+    function mb(bytes) {
+      if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
+      return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+    }
+    var clip3 = (s2, n) => s2.length > n ? `${s2.slice(0, n - 1)}\u2026` : s2;
+    function transferQuestion(rec8, labels) {
+      const files = rec8.selection.entries.filter((e) => e.kind === "file").length;
+      const replaced = rec8.overwrite?.replaced.length ?? 0;
+      if (rec8.selection.handoff) {
+        const commits = rec8.selection.handoff.ranges.reduce((n, r) => n + r.commits, 0);
+        return clip3(`${rec8.requestedBy?.role === "assistant" ? "Assistant" : "Coordinator"}: hand off ${commits} commits to ${clip3(labels.to, 14)}?`, 120);
+      }
+      const who = rec8.requestedBy?.role === "assistant" ? "Assistant" : "Coordinator";
+      const base = `${who}: send ${files} files (${mb(rec8.totalBytes)}) to ${clip3(labels.to, 14)}`;
+      return clip3(replaced > 0 ? `${base}, replaces ${replaced}?` : `${base}?`, 120);
+    }
+    function transferContext(rec8, labels, relayPossible) {
+      const files = rec8.selection.entries.filter((e) => e.kind === "file").length;
+      const o = rec8.overwrite;
+      const h = rec8.selection.handoff;
+      if (h) {
+        const ranges = h.ranges.map((r) => `${r.path === "." ? "root" : clip3(r.path, 24)} ${r.base ? r.base.slice(0, 8) : "root"}..${r.tip.slice(0, 8)} (${r.commits})`).join(", ");
+        const head = `${labels.from} -> ${labels.to}. Branch handoff ${clip3(h.branch, 40)} from ${h.fromNodeId}: ${ranges}. Dashboard approval only. ${h.changedPathsTotal} changed paths: `;
+        return clip3(head + h.changedPaths.join(", "), 598);
+      }
+      const parts = [
+        `${labels.from} -> ${labels.to}`,
+        `${files} files, ${mb(rec8.totalBytes)}, ${rec8.selection.excluded.length} excluded`,
+        o ? `${o.newFiles.length} new, ${o.replaced.length} replaced (originals are backed up for 7 days)` : "into a new folder",
+        relayPossible ? "may use a relay if no direct connection" : "direct connection only",
+        o && o.replaced.length > 0 ? "It replaces files, so only this screen can approve it. Approve here approves it on both machines." : "Approve here, or tell the assistant in chat. Either way it is approved on both machines."
+      ];
+      return clip3(parts.join(". "), 580);
+    }
+    function transferDecisionApprovalClass(rec8) {
+      if (rec8.selection.kind) return "other";
+      const mode = rec8.selection.targetMode ?? "new_folder";
+      if (mode === "existing_path" && !rec8.overwrite) return "other";
+      if ((rec8.overwrite?.replaced.length ?? 0) > 0) return "other";
+      if (rec8.selection.excluded.some((e) => typeof e.reason === "string" && e.reason.startsWith("secret:"))) return "other";
+      if (!rec8.peerDaemonId || !rec8.requestedBy || rec8.requestedBy.viaDaemonId) return "other";
+      return "file_transfer_routine";
+    }
+    function raiseTransferDecision(meshId2, rec8, labels, relayPossible) {
+      const approvalClass = transferDecisionApprovalClass(rec8);
+      const standing = approvalClass === "file_transfer_routine" && isClassEnabled(meshId2, approvalClass);
+      const { result } = upsertStructuredMission(meshId2, {
+        toCarryOver: true,
+        itemsAdd: [{
+          kind: "decision",
+          question: transferQuestion(rec8, labels),
+          context: transferContext(rec8, labels, relayPossible),
+          options: [{ label: "Approve" }, { label: "Reject" }],
+          allowFreeText: false,
+          urgency: "normal",
+          dueAt: new Date(rec8.previewExpiresAt).toISOString(),
+          onDue: "remind",
+          dedupe_key: `${TRANSFER_DECISION_KEY_PREFIX}${rec8.id}`,
+          approvalClass,
+          ...standing ? { recommended: "Approve" } : {}
+        }]
+      }, { actor: "daemon" });
+      const r = result.itemResults[0];
+      if (!r || r.error) return { error: r?.error ?? "the decision was not recorded" };
+      if (!r.id) return { error: "the decision was not recorded" };
+      return { itemId: r.id, autoAnswered: r.autoAnswered === true };
+    }
+    function withdrawTransferDecision(meshId2, itemId, reason) {
+      try {
+        const items = MeshRuntimeStore.getInstance().missionItems();
+        const found = items.getItem(meshId2, itemId);
+        if (!found || found.state !== "open") return;
+        items.updateItem(meshId2, itemId, { state: "withdrawn" });
+        items.appendEvent(meshId2, found.missionId, "item_state_changed", "daemon", { itemId, from: "open", to: "withdrawn", reason });
+      } catch {
+      }
+    }
+    init_dist();
+    init_policy_store();
+    init_mesh_runtime_store();
+    init_mesh_mission_decisions();
+    init_mesh_mission_decision_push_notifier();
+    init_agent_decision_key();
     var fs103 = __toESM2(require("fs"));
     var path109 = __toESM2(require("path"));
     var TERMINAL_STATES = /* @__PURE__ */ new Set(["completed", "failed", "cancelled", "expired", "revoked"]);
@@ -208461,6 +208609,7 @@ ${marker2}`,
       if (proof.basis === "owner_turn" && rec8.createdAt > proof.openedAt + skewMs) return "TRANSFER_NEWER_THAN_OWNER_MESSAGE";
       if (decision === "reject") return proof.basis === "owner_turn" ? null : "PROTOCOL_ERROR";
       if (rec8.localApproval) return "ALREADY_APPROVED";
+      if (rec8.selection.kind) return "HANDOFF_NEEDS_DASHBOARD";
       if ((rec8.overwrite?.replaced.length ?? 0) > 0 || rec8.selection.targetMode === "existing_path" && !rec8.overwrite) return "OVERWRITE_NEEDS_DASHBOARD";
       if (proof.basis === "standing_policy") {
         if (transferDecisionApprovalClass(rec8) !== "file_transfer_routine") return "NOT_ROUTINE";
@@ -208605,7 +208754,7 @@ ${marker2}`,
         previewExpiresAt: rec8.previewExpiresAt
       };
     }
-    async function requestLocal(engine2, caller, a, allowedSourceWorkspaceIds) {
+    async function requestLocal(engine2, caller, a, allowedSourceWorkspaceIds, internal = {}) {
       const toDaemonId = str10(a.toDaemonId);
       if (!toDaemonId) return bad3("INVALID_TARGET", "toDaemonId is required");
       const selected2 = Array.isArray(a.selected) ? a.selected.filter((s2) => typeof s2 === "string") : [];
@@ -208627,7 +208776,8 @@ ${marker2}`,
         finalName: str10(a.finalName),
         targetMode: mode,
         ...mode === "existing_path" ? { targetDir: str10(a.targetDir) } : {},
-        requestedBy
+        requestedBy,
+        ...internal.handoff ? { handoff: internal.handoff } : {}
       });
       if (!created.ok) return bad3(created.code, created.code, created.detail ? { detail: created.detail } : {});
       const rec8 = created.record;
@@ -208689,7 +208839,7 @@ ${marker2}`,
         toWorkspace: a.toWorkspace,
         targetMode: "new_folder",
         finalName: `${HANDOFF_FOLDER_PREFIX}${hex.slice(0, 12)}`
-      }, /* @__PURE__ */ new Set([stageId]));
+      }, /* @__PURE__ */ new Set([stageId]), { handoff: made.info });
       if (res.success !== true) {
         removeHandoffStage(configDir, stageId);
         return res;
@@ -208708,6 +208858,7 @@ ${marker2}`,
           repos: made.manifest.bundles.map((b) => ({ path: b.path, commits: b.commits, tip: b.tip })),
           skipped: made.manifest.skipped,
           importRef: `refs/handoff/${made.manifest.fromNodeId}/${made.manifest.branch}`,
+          changedPaths: made.info.changedPathsTotal,
           next: 'After the transfer completes the target imports it automatically; read the outcome with action "handoff_result" and the transfer id.'
         }
       };
@@ -208734,13 +208885,14 @@ ${marker2}`,
     }
     function installHandoffImporter(engine2, resolveWorkspace, configDir = getConfigDir2) {
       engine2.onTerminal((rec8) => {
-        if (rec8.role !== "target" || rec8.state !== "completed" || !rec8.publishedName || !rec8.publishedName.startsWith(HANDOFF_FOLDER_PREFIX)) return;
+        const h = rec8.selection.kind === TRANSFER_KIND_BRANCH_HANDOFF ? rec8.selection.handoff : void 0;
+        if (rec8.role !== "target" || rec8.state !== "completed" || !h || !rec8.publishedName || !rec8.publishedName.startsWith(HANDOFF_FOLDER_PREFIX)) return;
         const ws = resolveWorkspace(rec8.selection.targetWorkspaceId);
         if (!ws) return;
         const folder = path110.join(ws.path, rec8.publishedName);
         void (async () => {
           const dir = configDir();
-          const outcome = await importHandoffFolder(folder, ws.path).catch((e) => ({ ok: false, code: "IMPORT_FAILED", error: String(e?.message ?? e).slice(0, 400) }));
+          const outcome = await importHandoffFolder(folder, ws.path, { fromNodeId: h.fromNodeId, branch: h.branch, ranges: h.ranges, handoffId: rec8.id }).catch((e) => ({ ok: false, code: "IMPORT_FAILED", error: String(e?.message ?? e).slice(0, 400) }));
           const stored = outcome.ok ? { transferId: rec8.id, status: "imported", at: Date.now(), refs: outcome.refs, skipped: outcome.skipped } : { transferId: rec8.id, status: "failed", at: Date.now(), code: outcome.code, error: outcome.error };
           try {
             fs104.mkdirSync(handoffResultsDir(dir), { recursive: true, mode: 448 });
@@ -210506,6 +210658,7 @@ ${marker2}`,
             targetWorkspaceId: input.targetWorkspaceId,
             finalName,
             ...existingPath ? { targetMode: "existing_path", targetDir } : {},
+            ...input.handoff ? { kind: TRANSFER_KIND_BRANCH_HANDOFF, handoff: input.handoff } : {},
             entries: scan2.entries,
             excluded: scan2.excluded
           });
@@ -210629,6 +210782,7 @@ ${marker2}`,
       async tryAgentAutoApprove(id4, peerAllowsAgentAutoApprove) {
         const rec8 = this.records.get(id4);
         if (!rec8 || rec8.role !== "source" || !rec8.requestedBy) return false;
+        if (rec8.selection.kind) return false;
         if (!this.agentAutoApproveAllowed() || !peerAllowsAgentAutoApprove) return false;
         if ((rec8.overwrite?.replaced.length ?? 0) > 0) return false;
         let reply2;
@@ -210648,7 +210802,7 @@ ${marker2}`,
       }
       /** Target side of {@link tryAgentAutoApprove}: only ever honours this machine's own setting. */
       async onAgentApprove(rec8, args) {
-        if (rec8.role !== "target" || !rec8.requestedBy) return fail6("AUTO_APPROVE_NOT_ALLOWED");
+        if (rec8.role !== "target" || !rec8.requestedBy || rec8.selection.kind) return fail6("AUTO_APPROVE_NOT_ALLOWED");
         if (!this.agentAutoApproveAllowed()) return fail6("AUTO_APPROVE_NOT_ALLOWED");
         if ((rec8.overwrite?.replaced.length ?? 0) > 0) return fail6("AUTO_APPROVE_NOT_ALLOWED");
         if (args.selectionDigest !== rec8.selectionDigest) return fail6("APPROVAL_MISMATCH");
