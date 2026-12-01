@@ -228,3 +228,32 @@ test('transport failure maps to a coded failure, never a hidden success', async 
     assert.equal(result.code, 'mesh_cleanup_worktree_nodes_failed');
     assert.match(result.error, /connection refused/);
 });
+
+test('discard_stale and path are forwarded on the wire (camelCase discardStale)', async () => {
+    const calls: Array<{ verb: string; args: any }> = [];
+    const ctx = makeCtx(PLAN_RESULT, calls);
+    await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-2', dry_run: true, discard_stale: true });
+    const cleanup = calls.find(c => c.verb === 'cleanup_worktree_nodes');
+    assert.ok(cleanup, JSON.stringify(calls.map(c => c.verb)));
+    assert.equal(cleanup!.args.discardStale, true);
+    assert.equal(cleanup!.args.nodeId, 'node-wt-2');
+    assert.equal(cleanup!.args.path, undefined);
+
+    const calls2: Array<{ verb: string; args: any }> = [];
+    await meshCleanupWorktreeNodes(makeCtx(PLAN_RESULT, calls2), { path: '/tmp/loose-wt' });
+    assert.equal(calls2[0].verb, 'cleanup_worktree_nodes');
+    assert.equal(calls2[0].args.path, '/tmp/loose-wt');
+    assert.equal(calls2[0].args.discardStale, undefined);
+    assert.equal(calls2[0].args.dryRun, true);
+});
+
+test('discard_stale without node_id/path and node_id+path are rejected before any wire call', async () => {
+    const calls: Array<{ verb: string; args: any }> = [];
+    const ctx = makeCtx(PLAN_RESULT, calls);
+    const a = JSON.parse(await meshCleanupWorktreeNodes(ctx, { discard_stale: true, dry_run: false }));
+    assert.equal(a.success, false);
+    assert.equal(a.code, 'discard_requires_node_id');
+    const b = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', path: '/x' }));
+    assert.equal(b.code, 'path_and_node_id_exclusive');
+    assert.equal(calls.length, 0);
+});

@@ -21,7 +21,7 @@ vi.mock('../../src/config/mesh-config-routing.js', async (importOriginal) => ({ 
 import { __clearMeshQueueForTests, __resetMeshRuntimeStoreForTests, enqueueTask, getQueueEntryById, requeueTask } from '../../src/mesh/mesh-work-queue.js';
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js';
 import { bindMeshNoticeRuntime } from '../../src/mesh/turn-ledger/deliver.js';
-import { ownerRoundGrantRefusal } from '../../src/mesh/stage-round-cap-guard.js';
+import { isStageRoundGrantLabel, ownerRoundGrantRefusal } from '../../src/mesh/stage-round-cap-guard.js';
 import type { MeshWorkQueueEntry } from '../../src/mesh/mesh-work-queue-types.js';
 
 let currentMesh: string | undefined;
@@ -88,6 +88,15 @@ describe('owner round grant verification', () => {
         expect(ownerRoundGrantRefusal(fake(answered({ decision: { options: [], answer: { by: 'auto_recommended', via: 'auto', at: '' } } })), parent, 'd1')).toMatch(/not by the owner/);
         expect(ownerRoundGrantRefusal(fake(answered({ refs: [{ kind: 'task', value: 'other' }] })), parent, 'd1')).toMatch(/does not name this task/);
         expect(ownerRoundGrantRefusal(fake(answered({ missionId: 'mi2' })), parent, 'd1')).toMatch(/another mission/);
+    });
+    it('grant label: exact English, exact Korean, or English + parenthesized translation; never a prefix', () => {
+        expect(isStageRoundGrantLabel('Grant one more round')).toBe(true);
+        expect(isStageRoundGrantLabel('한 라운드 더 허용')).toBe(true);
+        expect(isStageRoundGrantLabel('Grant one more round (한 라운드 더 허용)')).toBe(true);
+        expect(isStageRoundGrantLabel('Grant one more round? No, abandon')).toBe(false);
+        expect(isStageRoundGrantLabel('Grant one more round (no) (abandon)')).toBe(false);
+        expect(isStageRoundGrantLabel('Grant one more round — abandon (x)')).toBe(false);
+        expect(isStageRoundGrantLabel('한 라운드 더 허용 안 함')).toBe(false);
     });
     it('counts only the affirmative grant option, answered after the current round started', () => {
         const opts = [{ id: 'a', label: 'Grant one more round' }, { id: 'b', label: 'Abandon it' }];

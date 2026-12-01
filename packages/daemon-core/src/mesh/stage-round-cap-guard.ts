@@ -26,20 +26,32 @@ function isOwnerOriginAnswer(answer: { by: string; via: string; ingress?: string
  * this label: any other option (a "no", "abandon", …) or a free-text answer is not a grant.
  */
 export const STAGE_ROUND_GRANT_OPTION_LABEL = 'Grant one more round';
+/** Exact Korean equivalent, for owners whose decisions are written in Korean. */
+export const STAGE_ROUND_GRANT_OPTION_LABEL_KO = '한 라운드 더 허용';
+
+/**
+ * Exact grant label, or the English label followed only by a parenthesized translation
+ * ("Grant one more round (한 라운드 더 허용)"). Never a prefix match: "Grant one more round? No — abandon" is not a grant.
+ */
+export function isStageRoundGrantLabel(label: string): boolean {
+    const l = label.trim();
+    if (l === STAGE_ROUND_GRANT_OPTION_LABEL || l === STAGE_ROUND_GRANT_OPTION_LABEL_KO) return true;
+    return l.startsWith(`${STAGE_ROUND_GRANT_OPTION_LABEL} (`) && l.endsWith(')') && !/[()]/.test(l.slice(STAGE_ROUND_GRANT_OPTION_LABEL.length + 2, -1));
+}
 
 /** Null when `decisionId` is an owner-answered decision item that names this stage task. */
 export function ownerRoundGrantRefusal(store: MeshRuntimeStore, parent: MeshWorkQueueEntry, decisionId: string): string | null {
     const item = store.missionItems().getItem(parent.meshId, decisionId);
     const answer = item?.decision?.answer;
     const refusal = (why: string) => `stage_owner_authorization_required: decision ${decisionId} ${why}. It must be a decision item answered by the owner `
-        + `(dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option, after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
+        + `(dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option (or "${STAGE_ROUND_GRANT_OPTION_LABEL_KO}", or "${STAGE_ROUND_GRANT_OPTION_LABEL} (<translation>)"), after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
     if (!item || item.kind !== 'decision') return refusal('is not a decision item on this mesh');
     if (item.state !== 'answered' || !answer) return refusal('has not been answered yet');
     if (!isOwnerOriginAnswer(answer)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);
     if (parent.missionId && item.missionId !== parent.missionId) return refusal('belongs to another mission');
     if (!item.refs?.some(ref => ref.kind === 'task' && ref.value === parent.id)) return refusal('does not name this task');
     // Exact label, exactly one such option: a prefix match would accept "Grant one more round? No — abandon".
-    const isGrant = (label: string) => label.trim() === STAGE_ROUND_GRANT_OPTION_LABEL;
+    const isGrant = isStageRoundGrantLabel;
     const grantOptions = item.decision!.options.filter(o => isGrant(o.label));
     const chosen = answer.optionId ? item.decision!.options.find(o => o.id === answer.optionId) : undefined;
     if (grantOptions.length !== 1 || !chosen || chosen.id !== grantOptions[0].id) {

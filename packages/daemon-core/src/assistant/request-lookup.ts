@@ -13,6 +13,8 @@ import { MeshRuntimeStore } from '../mesh/mesh-runtime-store.js';
 
 const REQUEST_ID_RE = /^req_([0-9a-z]{6,12})_([A-Za-z0-9_.:-]{1,128})$/;
 const SCAN_LIMIT = 120;
+/** Daemon-injected event bubbles in the coordinator transcript (not a new request). */
+const SYSTEM_EVENT_RE = /^\[(MeshNotice|System|ADHDev notice|MeshCommand)\b/;
 const MAX_MISSIONS = 10;
 const MAX_REPLY_CHARS = 4_000;
 
@@ -40,6 +42,15 @@ const timeOf = (m: any): number | null => {
     return Number.isFinite(parsed) ? parsed : null;
 };
 
+/** Queue rows still pending/assigned that were created at/after the send (the coordinator's follow-up work). */
+function activeWorkSince(meshId: string, sentAt: number): number {
+    try {
+        return MeshRuntimeStore.getInstance().getQueueEntries(meshId, ['pending', 'assigned'])
+            .filter((t: any) => { const c = Date.parse(t?.createdAt ?? ''); return Number.isFinite(c) && c >= sentAt - 1000; })
+            .length;
+    } catch { return 0; }
+}
+
 export type RequestStatus = 'queued' | 'delivered' | 'coordinator_working' | 'answered' | 'failed' | 'uncertain' | 'unknown';
 
 export async function lookupRequest(
@@ -65,17 +76,27 @@ export async function lookupRequest(
             const mine = msgs.findIndex((m: any) => (m.role ?? '').toString().toLowerCase() === 'user' && (timeOf(m) ?? 0) >= parsed.sentAt - 1000);
             if (mine >= 0) {
                 seen = true;
-                replies = msgs.slice(mine + 1)
+                // Stop at the next request bubble: later requests (and their replies) belong to their own
+                // requestId. Daemon event bubbles (worker completion notices) are user-role too but are part
+                // of this request's follow-through, so they do not end the scope.
+                const rest = msgs.slice(mine + 1);
+                const nextUser = rest.findIndex((m: any) => (m.role ?? '').toString().toLowerCase() === 'user' && !SYSTEM_EVENT_RE.test(messageText(m).trimStart()));
+                replies = (nextUser >= 0 ? rest.slice(0, nextUser) : rest)
                     .filter((m: any) => (m.role ?? '').toString().toLowerCase() !== 'user')
                     .map((m: any) => { const t = timeOf(m); const text = messageText(m); return { text: text.length > MAX_REPLY_CHARS ? `${text.slice(0, MAX_REPLY_CHARS)}…` : text, ...(t ? { at: new Date(t).toISOString() } : {}) }; });
             }
         }
     }
+    // An idle coordinator is not a finished one: it ends its turn after dispatching and waits for the
+    // worker's completion event. Work it queued or dispatched after this request still being active means
+    // the request is still in progress.
+    const pendingWork = sessionId ? activeWorkSince(meshId, parsed.sentAt) : 0;
     if (receiptState === 'failed') status = 'failed';
     else if (receiptState === 'uncertain') status = 'uncertain';
     else if (receiptState === 'accepted' && !seen) status = 'queued';
     else if (receiptState === 'submitted' || seen) {
-        status = replies.length > 0 && chatStatus === 'idle' ? 'answered' : chatStatus && chatStatus !== 'idle' ? 'coordinator_working' : 'delivered';
+        status = replies.length > 0 && chatStatus === 'idle' && pendingWork === 0 ? 'answered'
+            : (chatStatus && chatStatus !== 'idle') || pendingWork > 0 ? 'coordinator_working' : 'delivered';
     }
     const missions = MeshRuntimeStore.getInstance().getMissions(meshId)
         .filter((m) => Date.parse(m.updatedAt) >= parsed.sentAt || Date.parse(m.createdAt) >= parsed.sentAt)
@@ -89,6 +110,7 @@ export async function lookupRequest(
     return {
         requestId, status, sentAt: new Date(parsed.sentAt).toISOString(),
         ...(receiptState ? { delivery: receiptState } : {}),
+        ...(pendingWork > 0 ? { activeTasks: pendingWork } : {}),
         reply: { messages: status === 'answered' || replies.length > 0 ? replies : [], scope: 'coordinator messages since the request was sent' },
         missions,
         missionsNote: 'Missions of this project created or updated since the request was sent (they may not all stem from it).',

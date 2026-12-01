@@ -140,6 +140,14 @@ export interface WorktreeRetentionPlanEntry {
         leaseHeld?: boolean;
         leaseOwner?: string;
     };
+    /**
+     * Set when the node's latest refine result was blocked_review but the
+     * caller asked to evaluate past it (discard_stale). The reason code of the
+     * entry then reflects the NEXT failing/passing check, never blocked_review.
+     */
+    blockedReviewOverridden?: boolean;
+    /** Set when a mesh_worktree_cleanup_unpushed_commits precheck refusal was evaluated past (discard_stale). */
+    unpushedOverridden?: boolean;
     /** Present only when an execute pass attempted this node. */
     execution?: {
         attempted: true;
@@ -224,6 +232,21 @@ export interface WorktreeRetentionTickOptions {
     executeMode?: 'auto' | 'manual';
     /** Restrict the plan to a single node (manual MCP surface). */
     onlyNodeId?: string;
+    /**
+     * Evaluate PAST the blocked_review exclusion (all later checks — live
+     * session, precheck, stash, drift, convergence — still run). Planning only:
+     * the discard_stale flow (worktree-stale-discard.ts) uses it; the retention
+     * tick never executes a node that was evaluated this way as a plain
+     * candidate removal without the discard flow's archive + staleness gates.
+     */
+    overrideBlockedReview?: boolean;
+    /**
+     * Evaluate PAST the precheck's mesh_worktree_cleanup_unpushed_commits refusal
+     * only (every other precheck code — dirty, live session, unverified session,
+     * path/branch — still refuses). Planning only; discard_stale archives the
+     * commits to a verified bundle before anything is removed.
+     */
+    overrideUnpushedCommits?: boolean;
     /**
      * Default true: candidates' two-pass proof is durably recorded/advanced.
      * Pass false for a purely observational plan (the manual MCP dry-run) so
@@ -405,15 +428,46 @@ function sessionMatchesNode(record: any, node: any, nodeId: string): boolean {
     return false;
 }
 
-function resolveSourceRepoRoot(mesh: any, node: any): string {
-    const sourceNode = node?.clonedFromNodeId
-        ? mesh?.nodes?.find((n: any) => meshNodeIdMatches(n, node.clonedFromNodeId))
-        : mesh?.nodes?.find((n: any) => !n.isLocalWorktree);
-    return typeof sourceNode?.repoRoot === 'string' && sourceNode.repoRoot.trim()
-        ? sourceNode.repoRoot.trim()
-        : typeof sourceNode?.workspace === 'string' && sourceNode.workspace.trim()
-            ? sourceNode.workspace.trim()
-            : '';
+function nodeRepoPath(n: any): string {
+    return typeof n?.repoRoot === 'string' && n.repoRoot.trim()
+        ? n.repoRoot.trim()
+        : typeof n?.workspace === 'string' && n.workspace.trim() ? n.workspace.trim() : '';
+}
+
+/**
+ * The repository whose ref store holds this worktree's branch. Follows the clone chain
+ * (`clonedFromNodeId`, a worktree may be cloned from another worktree) to the first source whose path
+ * still exists; when every link is gone (the parent worktrees were removed earlier), falls back to this
+ * daemon's own base (non-worktree) node — linked worktrees share the base repository's refs, so the branch
+ * tip and main are read from the same store. Returns '' only when nothing usable is left.
+ */
+export function resolveSourceRepoRoot(mesh: any, node: any, exists: (p: string) => boolean = fs.existsSync): string {
+    const nodes: any[] = Array.isArray(mesh?.nodes) ? mesh.nodes : [];
+    const seen = new Set<string>();
+    let firstRecorded = '';
+    let cursor = node;
+    while (cursor?.clonedFromNodeId && !seen.has(String(cursor.clonedFromNodeId))) {
+        seen.add(String(cursor.clonedFromNodeId));
+        const source = nodes.find((n: any) => meshNodeIdMatches(n, cursor.clonedFromNodeId));
+        if (!source) break;
+        const p = nodeRepoPath(source);
+        if (p) {
+            firstRecorded ||= p;
+            if (exists(p)) return p;
+        }
+        cursor = source;
+    }
+    const daemonId = typeof node?.daemonId === 'string' ? node.daemonId.trim() : '';
+    const bases = nodes.filter((n: any) => !n?.isLocalWorktree && nodeRepoPath(n));
+    // A base with no recorded daemonId is a legacy local record; a base owned by another daemon never is.
+    const local = daemonId
+        ? bases.filter((n: any) => !(typeof n?.daemonId === 'string' && n.daemonId.trim()) || daemonIdsEquivalent(n.daemonId, daemonId))
+        : bases;
+    for (const base of local) {
+        const p = nodeRepoPath(base);
+        if (exists(p)) return p;
+    }
+    return firstRecorded;
 }
 
 // ─── Per-node eligibility checks ─────────────────────────────────────────────
@@ -485,7 +539,8 @@ async function evaluateNode(
     if (inFlight) {
         return skip('review_inflight', 'A Refinery job for this node is still in flight.');
     }
-    if (hasBlockedReviewRefineResult(nodeId, ctx.ledgerEntries)) {
+    const blockedReview = hasBlockedReviewRefineResult(nodeId, ctx.ledgerEntries);
+    if (blockedReview && opts.overrideBlockedReview !== true) {
         return skip('blocked_review', 'The latest refine result for this node is blocked_review; a reviewer has not cleared it.');
     }
 
@@ -505,8 +560,13 @@ async function evaluateNode(
     // missing metadata, unexpected path, branch mismatch, dirty/conflicted/
     // unmerged content. Passes-through the refusal code.
     const precheck = await deps.precheckLocalWorktreeRemovable({ mesh, node, nodeId });
+    let unpushedOverridden = false;
     if (precheck.ok === false) {
-        return skip(precheck.code, precheck.error);
+        if (opts.overrideUnpushedCommits === true && precheck.code === 'mesh_worktree_cleanup_unpushed_commits') {
+            unpushedOverridden = true;
+        } else {
+            return skip(precheck.code, precheck.error);
+        }
     }
 
     // Git-state exclusions that the porcelain dirty guard does not cover:
@@ -547,6 +607,8 @@ async function evaluateNode(
             reasonCode: 'convergence_unproven',
             detail: `Merge/push convergence is not proven (missing or stale upstream proof): ${convergence.error || convergence.status || 'unknown'}`,
             convergence,
+            ...(blockedReview ? { blockedReviewOverridden: true } : {}),
+            ...(unpushedOverridden ? { unpushedOverridden: true } : {}),
         };
     }
 
@@ -556,6 +618,8 @@ async function evaluateNode(
         reasonCode: 'candidate',
         detail: `Eligible: convergence proven via ${convergence.source || 'unknown'} (${convergence.status || 'ok'}).`,
         convergence,
+        ...(blockedReview ? { blockedReviewOverridden: true } : {}),
+            ...(unpushedOverridden ? { unpushedOverridden: true } : {}),
     };
 }
 

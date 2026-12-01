@@ -685,13 +685,21 @@ export async function meshRemoveNode(
  */
 export async function meshCleanupWorktreeNodes(
     ctx: MeshContext,
-    args: { node_id?: string; dry_run?: boolean },
+    args: { node_id?: string; dry_run?: boolean; discard_stale?: boolean; path?: string },
 ): Promise<string> {
     const dryRun = args?.dry_run !== false;
+    if (args?.node_id && args?.path) {
+        return JSON.stringify({ success: false, code: 'path_and_node_id_exclusive', error: 'node_id and path are mutually exclusive' }, null, 2);
+    }
+    if (args?.discard_stale === true && !args?.node_id && !args?.path) {
+        return JSON.stringify({ success: false, code: 'discard_requires_node_id', error: 'discard_stale requires node_id (or path for an unregistered worktree)' }, null, 2);
+    }
     const wireArgs: Record<string, unknown> = {
         meshId: ctx.mesh.id,
         dryRun,
         ...(args?.node_id ? { nodeId: args.node_id } : {}),
+        ...(args?.path ? { path: args.path } : {}),
+        ...(args?.discard_stale === true ? { discardStale: true } : {}),
     };
     let result: any;
     let routedRemote = false;

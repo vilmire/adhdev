@@ -32,6 +32,7 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/mesh/host-handoff/two-daemon-handoff.test.ts',
   'test/mesh/light-workspace.test.ts',
   'test/mesh/mesh-orphan-worktree-reaper.test.ts',
+  'test/mesh/worktree-stale-discard.test.ts',
   'test/mesh/light-task-result.test.ts',
   'test/mesh/light-land.test.ts',
   'test/mesh/stage-pipeline-store.test.ts',

@@ -1,8 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const missions: any[] = [];
+const queue: any[] = [];
 vi.mock('../../src/mesh/mesh-runtime-store.js', () => ({
-    MeshRuntimeStore: { getInstance: () => ({ getMissions: () => missions }) },
+    MeshRuntimeStore: { getInstance: () => ({ getMissions: () => missions, getQueueEntries: () => queue }) },
 }));
 
 import { lookupRequest, mintRequestId, missionDashboardPath, parseRequestId } from '../../src/assistant/request-lookup.js';
@@ -21,7 +22,7 @@ function ports(opts: { receipt?: string; status?: string; messages?: any[] }) {
 }
 const input = { meshId: 'm1', sessionId: 's1', requestId: rid, parsed: parseRequestId(rid)! };
 
-beforeEach(() => { missions.length = 0; });
+beforeEach(() => { missions.length = 0; queue.length = 0; });
 
 describe('requestId', () => {
     it('round-trips clientId and send time, and rejects foreign strings', () => {
@@ -56,6 +57,28 @@ describe('lookupRequest', () => {
             ['new1', 'created', '/mesh?mesh=m1&tab=overview&mission=new1'],
             ['old1', 'updated', '/mesh?mesh=m1&tab=overview&mission=old1'],
         ]);
+    });
+    it('an idle coordinator with a task it queued after the send still running is coordinator_working', async () => {
+        queue.push({ id: 't1', status: 'assigned', createdAt: new Date(SENT + 2000).toISOString() });
+        queue.push({ id: 'old', status: 'assigned', createdAt: new Date(SENT - 600_000).toISOString() });
+        const out: any = await lookupRequest(ports({ receipt: 'submitted', messages: [
+            msg('user', 'clean up', SENT + 100), msg('assistant', 'Dispatched to the worker.', SENT + 3000),
+        ] }), input);
+        expect(out).toMatchObject({ status: 'coordinator_working', activeTasks: 1 });
+        expect(out.reply.messages).toEqual([expect.objectContaining({ text: 'Dispatched to the worker.' })]);
+        queue.length = 0;
+        queue.push({ id: 'old', status: 'assigned', createdAt: new Date(SENT - 600_000).toISOString() });
+        expect((await lookupRequest(ports({ receipt: 'submitted', messages: [
+            msg('user', 'clean up', SENT + 100), msg('assistant', 'Done.', SENT + 3000),
+        ] }), input) as any).status).toBe('answered');
+    });
+    it('replies stop at the next user bubble (a later request owns its own replies)', async () => {
+        const out: any = await lookupRequest(ports({ receipt: 'submitted', messages: [
+            msg('user', 'first', SENT + 100), msg('assistant', 'dispatched', SENT + 1000),
+            msg('user', '[MeshNotice] task t1 completed', SENT + 1500), msg('assistant', 'first answer', SENT + 2000),
+            msg('user', 'second', SENT + 3000), msg('assistant', 'second answer', SENT + 4000),
+        ] }), input);
+        expect(out.reply.messages.map((m: any) => m.text)).toEqual(['dispatched', 'first answer']);
     });
     it('coordinator_working while it is still generating; failed receipt is failed', async () => {
         const out: any = await lookupRequest(ports({ receipt: 'submitted', status: 'generating', messages: [msg('user', 'hi', SENT + 10)] }), input);
