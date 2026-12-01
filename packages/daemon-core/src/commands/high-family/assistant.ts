@@ -1216,7 +1216,13 @@ export const assistantProjectHandlers: Record<string, HighFamilyHandler> = {
     [ASSISTANT_VERB.projectAttachRemote]: assistantVerb(ASSISTANT_VERB.projectAttachRemote, async (ports, args, ctx) => {
         const p = await resolveProject(ports, args.project);
         if (!p.ok) return p.result;
-        if (p.remote) return fail('project_host_required', 'Run attachment on this project host.');
+        if (p.remote) {
+            const host = p.remote.label || p.followedRemote?.hostDaemonId || 'its host machine';
+            return fail('project_host_required', `${p.slug} is hosted on ${host}; this machine only follows it. Run project_attach_remote from ${host} (the project host), not from here.`, {
+                project: p.slug, meshId: p.mesh.id, host, ...(p.followedRemote ? { hosting: 'remote_followed' } : {}),
+                action: `Run the attach on ${host}, the machine that hosts ${p.slug}.`,
+            });
+        }
         return attachRemoteProject(ctx, { meshId: p.mesh.id, targetDaemonId: args.targetDaemonId });
     }),
     [ASSISTANT_VERB.projects]: withProjectsMemoryCount(projects),

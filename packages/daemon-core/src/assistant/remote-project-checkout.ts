@@ -24,10 +24,10 @@ export function githubRemote(value: unknown): { identity: string; url: string } 
     return { identity, url: `https://${identity}.git` };
 }
 export class AttachFailure extends Error {
-    constructor(readonly code: string, readonly stage: string, readonly action: string, readonly preserveCheckout = false) { super(code); }
+    constructor(readonly code: string, readonly stage: string, readonly action: string, readonly preserveCheckout = false, readonly role?: 'source' | 'target') { super(code); }
 }
 export const refusal = (e: unknown) => e instanceof AttachFailure
-    ? { success: false, code: e.code, stage: e.stage, action: e.action, attached: false }
+    ? { success: false, code: e.code, stage: e.stage, action: e.action, attached: false, ...(e.role ? { role: e.role } : {}) }
     : { success: false, code: 'ATTACH_FAILED', stage: 'checkout', action: 'Inspect the selected daemon locally before retrying. Existing files were preserved.', attached: false };
 export async function git(workspace: string, args: string[]): Promise<string> {
     const isClone = args[0] === 'clone';
@@ -117,8 +117,17 @@ export async function git(workspace: string, args: string[]): Promise<string> {
         if (e?.code === 'ENOENT') throw new AttachFailure('GIT_UNAVAILABLE', 'repository_access', 'Install Git on the selected daemon, then explicitly retry.');
         if (e?.code === 'ENOBUFS' || e?.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') throw new AttachFailure('ENOBUFS', 'repository_access', 'Git output exceeded the safety buffer. Inspect the repository on the selected daemon.');
         if (e?.killed === true) throw new AttachFailure('GIT_TIMEOUT', 'repository_access', 'Git did not finish in time. Check the selected daemon network and repository size, then explicitly retry.');
-        const auth = /authentication|could not read username|terminal prompts disabled|403|401|repository not found/i.test(String(e?.stderr ?? ''));
-        throw new AttachFailure(auth ? 'GIT_AUTH_REQUIRED' : 'REPOSITORY_ACCESS_FAILED', 'repository_access', 'Configure Git access to this private GitHub repository on the selected daemon, then explicitly retry.');
+        const text = String(e?.stderr ?? '');
+        if (/authentication|could not read username|terminal prompts disabled|403|401|repository not found/i.test(text)) {
+            throw new AttachFailure('GIT_AUTH_REQUIRED', 'repository_access', 'Configure Git access to this private GitHub repository on the selected daemon, then explicitly retry.');
+        }
+        if (/cannot change to|not a git repository|no such file or directory/i.test(text)) {
+            throw new AttachFailure('GIT_WORKSPACE_MISSING', 'repository_access', 'A local folder this step needs is missing or is not a git repository on the machine that reported this. Restore the folder or re-register the workspace, then explicitly retry.');
+        }
+        if (/could not resolve host|unable to access|connection (?:refused|timed out|reset)|network is unreachable|timed out|early eof|ssl/i.test(text)) {
+            throw new AttachFailure('GIT_NETWORK', 'repository_access', 'Git could not reach the remote over the network from the machine that reported this. Check its internet connection, then explicitly retry.');
+        }
+        throw new AttachFailure('REPOSITORY_ACCESS_FAILED', 'repository_access', 'Git failed for a reason that is not authentication or network. Inspect the repository on the machine that reported this, then explicitly retry.');
     }
 }
 export async function managedCheckoutPath(meshId: string, identity: string): Promise<string> {

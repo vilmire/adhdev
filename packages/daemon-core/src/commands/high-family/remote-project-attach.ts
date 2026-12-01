@@ -1,4 +1,6 @@
 /** Authenticated setup commands. These are never mesh-forwardable. */
+import { existsSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { daemonIdsEquivalent } from '@adhdev/mesh-shared';
 import { loadConfig, updateConfig } from '../../config/config.js';
@@ -9,6 +11,12 @@ import { resolveMeshHostStatus } from '../../mesh/mesh-host-ownership.js';
 import { githubRemote, git, checkoutRemote, managedCheckoutPath, verifyCheckout, pythonResourcePreflight, refusal, AttachFailure } from '../../assistant/remote-project-checkout.js';
 import type { HighFamilyContext, HighFamilyHandler } from './types.js';
 const str = (v: unknown) => typeof v === 'string' ? v : '';
+/** Attribute a refusal to the machine where it happened (never echoes raw errors). */
+function located(ctx: HighFamilyContext, role: ProjectAttachRole, out: any, daemonId?: string) {
+    const id = daemonId || str(ctx.deps.statusInstanceId);
+    const machineName = (role === 'source' ? loadConfig().machineNickname?.trim() : '') || id;
+    return { ...out, role: out.role ?? role, daemonId: id, machineName };
+}
 const fail = (code: string, stage: string, action: string, subcode?: string) => ({ success: false, code, ...(subcode ? { subcode } : {}), stage, action, attached: false });
 export type ProjectAttachStepStage = 'prepare' | 'checkout' | 'register' | 'accept';
 export type ProjectAttachRole = 'source' | 'target';
@@ -64,13 +72,16 @@ async function prepare(ctx: HighFamilyContext, args: any) {
     if (!remote || remote.identity !== str(mesh.repoIdentity).toLowerCase()) throw new AttachFailure('LOCAL_ONLY_PROJECT', 'registration', 'Register a verified GitHub-backed project first; local-only projects cannot attach across machines.');
     const self = mesh.nodes.find(n => daemonIdsEquivalent(n.daemonId, ctx.deps.statusInstanceId));
     if (!self) throw new AttachFailure('SOURCE_CHECKOUT_REQUIRED', 'registration', 'The project host needs its registered source checkout for remote identity verification.');
+    let isGitDir = false;
+    try { isGitDir = statSync(self.workspace).isDirectory() && existsSync(join(self.workspace, '.git')); } catch { /* missing */ }
+    if (!isGitDir) throw new AttachFailure('SOURCE_CHECKOUT_MISSING', 'registration', `The project host's registered checkout folder is missing or is not a git repository at ${self.workspace}. Re-clone the project into that folder on the host, or re-register the host node's workspace to its current folder, then retry.`, false, 'source');
     const origin = githubRemote(await git(self.workspace, ['remote', 'get-url', 'origin']));
     if (origin?.identity !== remote.identity) throw new AttachFailure('REMOTE_IDENTITY_MISMATCH', 'registration', 'Registered project identity must match the source checkout origin.');
     return { mesh, remote, self, hostSynthesized: host.hostSynthesized === true };
 }
 export const attachRemoteProject: HighFamilyHandler = async (ctx, args) => {
     if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(str(args?.targetDaemonId))) return fail('INVALID_TARGET', 'target_access', 'Pass the exact owner-selected canonical daemon_mach_* identity.');
-    try { await prepare(ctx, args); } catch (e) { return refusal(e); }
+    try { await prepare(ctx, args); } catch (e) { return located(ctx, 'source', refusal(e)); }
     if (!ctx.deps.attachRemoteProject) return fail('CAPABILITY_NOT_AVAILABLE', 'authentication', 'This runtime has no authenticated remote attachment bridge. Activate the reviewed cloud preview capability.');
     const res: any = await ctx.deps.attachRemoteProject(args.meshId, args.targetDaemonId);
     if (res && res.code === 'PROJECT_ATTACH_DISABLED') {
@@ -116,7 +127,7 @@ export const remoteProjectHandlers: Record<string, HighFamilyHandler> = {
         return { success: true, enabled, allowRemoteProjectAttach: enabled, daemonId: str(ctx.deps.statusInstanceId) };
     },
     remote_project_prepare: async (ctx, args) => {
-        try { const { mesh, remote } = await prepare(ctx, args); return { success: true, meshId: mesh.id, ...remote, hostDaemonId: ctx.deps.statusInstanceId }; } catch (e) { return refusal(e); }
+        try { const { mesh, remote } = await prepare(ctx, args); return { success: true, meshId: mesh.id, ...remote, hostDaemonId: ctx.deps.statusInstanceId }; } catch (e) { return located(ctx, 'source', refusal(e)); }
     },
     remote_project_checkout: async (ctx, args) => {
         try {
@@ -126,7 +137,7 @@ export const remoteProjectHandlers: Record<string, HighFamilyHandler> = {
             authorizeHost(ctx, args, remote.identity);
             const checkout = await checkoutRemote(args.meshId, remote);
             return { success: true, ...checkout, meshId: args.meshId, identity: remote.identity, targetDaemonId: ctx.deps.statusInstanceId, stage: 'checkout', attached: false };
-        } catch (e) { return refusal(e); }
+        } catch (e) { return located(ctx, 'target', refusal(e)); }
     },
     remote_project_register: async (ctx, args) => {
         try {
@@ -144,7 +155,7 @@ export const remoteProjectHandlers: Record<string, HighFamilyHandler> = {
             }
             const result = await ctx.execute('add_mesh_node', { meshId: mesh.id, workspace: args.workspace, repoRoot: args.workspace, daemonId: args.targetDaemonId }, 'internal', { inProcess: true });
             return result.success ? { success: true, nodeId: (result.node as any)?.id, attached: true } : fail('REGISTRATION_FAILED', 'registration', 'Checkout was preserved. Retry after resolving host registration access.', 'NODE_ADD_FAILED');
-        } catch (e) { return refusal(e); }
+        } catch (e) { return located(ctx, 'source', refusal(e)); }
     },
     remote_project_accept: async (ctx, args) => {
         try {
@@ -158,7 +169,7 @@ export const remoteProjectHandlers: Record<string, HighFamilyHandler> = {
             if (!old && !writeMeshHostRecord(args.meshId, args.hostDaemonId, 'pairing', undefined, { pairingVerified: true })) return fail('REGISTRATION_FAILED', 'registration', 'Checkout is preserved; restore writable daemon configuration before retrying.', 'HOST_RECORD_WRITE_FAILED');
             const resources = await pythonResourcePreflight();
             return { success: true, attached: true, ready: resources.ready, resources, workspace, targetDaemonId: ctx.deps.statusInstanceId, stage: resources.ready ? 'ready' : 'resource_preflight' };
-        } catch (e) { return refusal(e); }
+        } catch (e) { return located(ctx, 'target', refusal(e)); }
     },
 };
 export const remoteProjectSpecs = {

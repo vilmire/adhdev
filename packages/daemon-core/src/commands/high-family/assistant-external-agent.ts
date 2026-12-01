@@ -198,6 +198,13 @@ const remoteCall: HighFamilyHandler = async (ctx, rawArgs) => {
     }
     const ok = verbResult?.success === true;
     announce(ok);
+    if (!ok) {
+        // Hoist the refusal's public fields so no relay has to dig into `result` to say why.
+        const r = (verbResult ?? {}) as Record<string, unknown>;
+        const hoisted: Record<string, unknown> = {};
+        for (const k of ['code', 'error', 'action', 'host'] as const) if (typeof r[k] === 'string') hoisted[k] = redactCredentials((r[k] as string).slice(0, 500)).text;
+        return { success: false, ...hoisted, result: capRemoteResult(verbResult) };
+    }
     return { success: ok, result: capRemoteResult(verbResult) };
 };
 

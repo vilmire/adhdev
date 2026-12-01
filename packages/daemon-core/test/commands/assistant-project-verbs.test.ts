@@ -313,6 +313,13 @@ describe('remote-hosted project (relay to the host)', () => {
         expect(execute).not.toHaveBeenCalled(); // nothing runs on this daemon
     });
 
+    it('project_attach_remote on a project hosted elsewhere refuses with the host machine name, not a bare refusal', async () => {
+        const r: any = await run(ASSISTANT_VERB.projectAttachRemote, { project: 'blog', targetDaemonId: 'daemon_mach_target1' });
+        expect(r).toMatchObject({ success: false, code: 'project_host_required', project: 'blog', host: 'win-box' });
+        expect(r.error).toContain('win-box');
+        expect(r.action).toContain('win-box');
+    });
+
     it('an offline host, no transport or a relay timeout answers project_unreachable with the reason; no thread opens', async () => {
         remoteHosts.mesh_b = { label: 'win-box', hostDaemonId: 'daemon_mach_other', hostMeshId: 'mesh_b', reachable: false, reason: 'host_offline' };
         expect(await run(ASSISTANT_VERB.projectSend, { project: 'blog', message: 'x' })).toMatchObject({ success: false, code: 'project_unreachable', reason: 'host_offline', host: 'win-box', project: 'blog' });

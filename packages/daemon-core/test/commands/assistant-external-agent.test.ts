@@ -75,6 +75,23 @@ afterEach(() => {
 const enableOwner = (...tools: string[]) => { getReg().setRemoteOwnerTools(tools); };
 const getReg = () => { const r = registry(); setAssistantRegistryForTests(r); return r; };
 
+describe('verb refusals reach the relay with code/error/action (never a bare failure)', () => {
+    it('a refusing verb is hoisted to the top level and also kept inside result', async () => {
+        enableOwner('project_attach_remote');
+        const { ctx } = fakeCtx(() => ({ success: false, code: 'project_host_required', error: 'batrp is hosted on Air', action: 'Run it on Air', host: 'Air' }));
+        const r: any = await call(ctx, 'project_attach_remote', { project: 'batrp', targetDaemonId: 'daemon_mach_x' }, OWNER);
+        expect(r).toMatchObject({ success: false });
+        expect(r).toMatchObject({ code: 'project_host_required', error: 'batrp is hosted on Air', action: 'Run it on Air', host: 'Air' });
+        expect(r.result).toMatchObject({ code: 'project_host_required' });
+    });
+
+    it('a send refusal on a followed project keeps its code at top level', async () => {
+        const { ctx } = fakeCtx(() => ({ success: false, code: 'coordinator_missing', error: 'no live coordinator on the host' }));
+        const r: any = await call(ctx, 'project_send', { project: 'batrp', message: 'hi' }, WORK);
+        expect(r).toMatchObject({ success: false, code: 'coordinator_missing', error: 'no live coordinator on the host' });
+    });
+});
+
 describe('source gating (default deny, derived from the tier table)', () => {
     const reg = () => getDaemonCommandRegistry();
 

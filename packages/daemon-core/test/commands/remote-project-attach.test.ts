@@ -152,10 +152,11 @@ const URL = `https://${REPO}.git`;
 const LOCK_NONCE = '12345678-1234-1234-1234-123456789abc';
 const SECRET_STDERR = 'fatal: Authentication failed for https://ghp_SECRETTOKEN@github.com/vilmire/batrp.git';
 
+let SOURCE_WS = '';
 function hostMesh(overrides: Record<string, unknown> = {}) {
     return {
         id: 'mesh_batrp', name: 'BATRP', repoIdentity: REPO, repoRemoteUrl: URL,
-        nodes: [{ id: 'n1', daemonId: SOURCE, workspace: '/w/batrp' }],
+        nodes: [{ id: 'n1', daemonId: SOURCE, workspace: SOURCE_WS }],
         ...overrides,
     };
 }
@@ -187,6 +188,8 @@ const prevConfigDirEnv = process.env.ADHDEV_CONFIG_DIR;
 beforeEach(() => {
     state.configDir = mkdtempSync(join(tmpdir(), 'adhdev-remote-attach-'));
     process.env.ADHDEV_CONFIG_DIR = state.configDir;
+    SOURCE_WS = join(state.configDir, 'source-batrp');
+    mkdirSync(join(SOURCE_WS, '.git'), { recursive: true });
     state.meshes = [hostMesh()];
     state.hostRecords = {};
     state.python = true;
@@ -326,6 +329,36 @@ describe('attach_remote_project (source host)', () => {
         expect(await attach({ meshId: 'mesh_batrp', targetDaemonId: TARGET }, { attachRemoteProject: bridge })).toMatchObject({ code: 'REMOTE_IDENTITY_MISMATCH' });
         expect(await attach({ meshId: 'mesh_missing', targetDaemonId: TARGET }, { attachRemoteProject: bridge })).toMatchObject({ code: 'PROJECT_NOT_FOUND' });
         expect(bridge).not.toHaveBeenCalled();
+    });
+
+    it('a missing registered source checkout is SOURCE_CHECKOUT_MISSING (source role, no git run), not a GitHub-access failure', async () => {
+        rmSync(SOURCE_WS, { recursive: true, force: true });
+        const bridge = vi.fn();
+        state.gitCalls = [];
+        const r: any = await attach({ meshId: 'mesh_batrp', targetDaemonId: TARGET }, { attachRemoteProject: bridge });
+        expect(r).toMatchObject({ success: false, code: 'SOURCE_CHECKOUT_MISSING', stage: 'registration', role: 'source', daemonId: SOURCE, attached: false });
+        expect(r.action).toContain(SOURCE_WS);
+        expect(r.machineName).toBeTruthy();
+        expect(state.gitCalls).toHaveLength(0);
+        expect(bridge).not.toHaveBeenCalled();
+        const prep: any = await remoteProjectHandlers.remote_project_prepare(ctxFor(SOURCE), { meshId: 'mesh_batrp' });
+        expect(prep).toMatchObject({ code: 'SOURCE_CHECKOUT_MISSING', role: 'source' });
+    });
+
+    it('git failures are split into workspace-missing, network and generic buckets without leaking stderr', async () => {
+        const cases: [string, string][] = [
+            ['fatal: cannot change to \'/Users/x/ghp_SECRET/BATRP\': No such file or directory', 'GIT_WORKSPACE_MISSING'],
+            ['fatal: not a git repository (or any of the parent directories): .git', 'GIT_WORKSPACE_MISSING'],
+            ['fatal: unable to access \'https://ghp_SECRET@github.com/x/y.git/\': Could not resolve host: github.com', 'GIT_NETWORK'],
+            ['fatal: something odd ghp_SECRET', 'REPOSITORY_ACCESS_FAILED'],
+        ];
+        for (const [stderr, code] of cases) {
+            state.git = () => ({ error: Object.assign(new Error(stderr), { code: 128, stderr }) });
+            let thrown: any;
+            try { await git(state.configDir, ['status']); } catch (e) { thrown = e; }
+            expect(thrown?.code).toBe(code);
+            expect(JSON.stringify({ c: thrown?.code, a: thrown?.action })).not.toMatch(/ghp_|SECRET/);
+        }
     });
 
     it('enriches PROJECT_ATTACH_DISABLED from the bridge with stage, role, machine attribution and the allowRemoteProjectAttach enable hint', async () => {
