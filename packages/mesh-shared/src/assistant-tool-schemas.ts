@@ -168,6 +168,7 @@ const PROJECT_READ_TOOL: AssistantToolSchema = {
       coordinatorSessionId: { type: 'string', description: 'Exact session from the previous read.' },
       offset: { type: 'integer', minimum: 0, description: 'Previous nextOffset; returns at most 4000 characters.' },
       request_id: { type: 'string', description: 'requestId from project_send: returns that request\'s status (queued/delivered/coordinator_working/answered/failed), reply, and the missions created or updated since, with dashboard paths.' },
+      wait_seconds: { type: 'integer', minimum: 0, maximum: 50, description: 'With request_id: wait up to this many seconds for the request to finish (default 0).' },
     },
     required: ['project'],
   },
