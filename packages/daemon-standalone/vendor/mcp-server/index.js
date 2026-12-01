@@ -153310,7 +153310,8 @@ ${e?.message || ""}`;
         if (s2.state === "landed" && openWork === 0) out.landedStillOpen.push(entry);
         const t = m.tasks;
         const allTerminal = t.total > 0 && t.pending === 0 && t.assigned === 0;
-        if (allTerminal && (s2.state === "not_landed" || s2.state === "partial")) out.finishedNotLanded.push(entry);
+        const provenMissing = s2.state === "not_landed" || s2.state === "partial" && (s2.counts?.notContained ?? 0) > 0;
+        if (allTerminal && provenMissing) out.finishedNotLanded.push(entry);
       }
       out.landedStillOpen = out.landedStillOpen.slice(0, LIST_MAX);
       out.finishedNotLanded = out.finishedNotLanded.slice(0, LIST_MAX);
@@ -153709,14 +153710,16 @@ ${e?.message || ""}`;
       return typeof v === "string" ? v.trim() : "";
     }
     function isMissingFolder(git16) {
-      return git16.reason === "invalid_args" && /existing directory|non-empty path|absolute path/i.test(text10(git16.error));
+      const err2 = text10(git16.error);
+      if (git16.reason === "invalid_args" && /existing directory|non-empty path|absolute path/i.test(err2)) return true;
+      return git16.reason === "workspace_missing" || /must be an existing directory|\bENOENT\b|no such file or directory|cannot change to|does not exist|workspace[_ ]missing/i.test(err2);
     }
     function classifyWorkspaceGit(git16, expectedBranch) {
       if (!git16 || typeof git16 !== "object" || Array.isArray(git16)) return null;
       const g3 = git16;
       if (g3.isGitRepo === false) {
-        if (isMissingFolder(g3)) return "workspace_missing";
         if (g3.reason === "git_not_installed") return "git_unavailable";
+        if (isMissingFolder(g3)) return "workspace_missing";
         if (g3.reason === "timeout" || g3.reason === "git_command_failed") return null;
         return "not_a_git_repo";
       }

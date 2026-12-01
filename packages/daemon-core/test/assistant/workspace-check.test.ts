@@ -94,3 +94,19 @@ describe('originIdentityOf', () => {
         expect(originIdentityOf('')).toBe('none');
     });
 });
+
+describe('classifyWorkspaceGit: a vanished folder is workspace_missing however it is reported', () => {
+    it.each([
+        [{ isGitRepo: false, reason: 'invalid_args', error: 'Workspace must be an existing directory' }, 'workspace_missing'],
+        [{ isGitRepo: false, reason: 'unknown', error: 'spawn /usr/bin/git ENOENT' }, 'workspace_missing'],
+        [{ isGitRepo: false, reason: 'not_a_repo', error: "fatal: cannot change to '/x/y': No such file or directory" }, 'workspace_missing'],
+        [{ isGitRepo: false, reason: 'workspace_missing' }, 'workspace_missing'],
+        // relayed from a member: the reason code is lost, the message survives (live 2026-12-02, Air)
+        [{ isGitRepo: false, error: 'Workspace must be an existing directory' }, 'workspace_missing'],
+        [{ isGitRepo: false, reason: 'git_not_installed', error: 'spawn git ENOENT' }, 'git_unavailable'],
+        [{ isGitRepo: false, reason: 'not_a_repo', error: 'fatal: not a git repository' }, 'not_a_git_repo'],
+    ])('%j → %s', async (git, code) => {
+        const { classifyWorkspaceGit } = await import('../../src/assistant/workspace-health.js');
+        expect(classifyWorkspaceGit(git)).toBe(code);
+    });
+});

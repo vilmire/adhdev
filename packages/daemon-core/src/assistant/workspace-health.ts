@@ -36,8 +36,12 @@ function text(v: unknown): string {
 
 /** `git_status` said the folder itself is unusable (git-executor's validateWorkspace refusals). */
 function isMissingFolder(git: Record<string, any>): boolean {
-    return git.reason === 'invalid_args'
-        && /existing directory|non-empty path|absolute path/i.test(text(git.error));
+    const err = text(git.error);
+    if (git.reason === 'invalid_args' && /existing directory|non-empty path|absolute path/i.test(err)) return true;
+    // The same fact reported by other paths (a member's relayed status, a raw spawn with a vanished cwd,
+    // git's own chdir failure): the folder is gone, not "a folder that is not a repo".
+    return git.reason === 'workspace_missing'
+        || /must be an existing directory|\bENOENT\b|no such file or directory|cannot change to|does not exist|workspace[_ ]missing/i.test(err);
 }
 
 /**
@@ -48,8 +52,8 @@ export function classifyWorkspaceGit(git: unknown, expectedBranch?: string): Wor
     if (!git || typeof git !== 'object' || Array.isArray(git)) return null;
     const g = git as Record<string, any>;
     if (g.isGitRepo === false) {
-        if (isMissingFolder(g)) return 'workspace_missing';
         if (g.reason === 'git_not_installed') return 'git_unavailable';
+        if (isMissingFolder(g)) return 'workspace_missing';
         if (g.reason === 'timeout' || g.reason === 'git_command_failed') return null;
         return 'not_a_git_repo';
     }

@@ -86,3 +86,28 @@ describe('mission git digest (data instead of a guess)', () => {
         expect(sanitizeMissionGitFields({} as any)).toEqual({});
     });
 });
+
+describe('partial missions: only a ref proven missing makes "finished but not landed"', () => {
+    function partial(title: string, second: 'not_contained' | 'unknown'): string {
+        const SHA2 = 'b'.repeat(40);
+        const { record } = upsertStructuredMission(meshId, { title, goal: 'g', status: 'active', itemsAdd: [
+            { kind: 'evidence', text: 'ev1', refs: [{ kind: 'commit', value: SHA }], dedupe_key: `a-${title}` },
+            { kind: 'evidence', text: 'ev2', refs: [{ kind: 'commit', value: SHA2 }], dedupe_key: `b-${title}` },
+        ] });
+        const items = MeshRuntimeStore.getInstance().missionItems().listItems(meshId, record.id).filter(i => i.kind === 'evidence');
+        const now = new Date().toISOString();
+        const byText = (t: string) => items.find(i => i.text === t)!.id;
+        missionRefEvals().upsert(meshId, record.id, { itemId: byText('ev1'), refKey: `commit::${SHA}`, kind: 'commit', value: SHA, baseRef: 'origin/main', status: 'contained_ancestor', method: 'ancestry', evaluatedAt: now });
+        missionRefEvals().upsert(meshId, record.id, { itemId: byText('ev2'), refKey: `commit::${SHA2}`, kind: 'commit', value: SHA2, baseRef: 'origin/main', status: second, evaluatedAt: now });
+        const t = enqueueTask(meshId, 'task', { missionId: record.id, difficulty: 'medium' });
+        __writeTaskStatusForTests(meshId, t.id, 'completed');
+        return record.id;
+    }
+    it('partial with only unknown remainder is not flagged; partial with a missing ref is', () => {
+        const unverified = partial('Partial unknown', 'unknown');
+        const gap = partial('Partial missing', 'not_contained');
+        const ids = collectMissionGitDigest(meshId).finishedNotLanded.map(e => e.missionId);
+        expect(ids).toContain(gap);
+        expect(ids).not.toContain(unverified);
+    });
+});

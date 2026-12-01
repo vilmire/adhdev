@@ -43,7 +43,10 @@ export function collectMissionGitDigest(meshId: string): MissionGitDigest {
         if (s.state === 'landed' && openWork === 0) out.landedStillOpen.push(entry);
         const t = m.tasks;
         const allTerminal = t.total > 0 && t.pending === 0 && t.assigned === 0;
-        if (allTerminal && (s.state === 'not_landed' || s.state === 'partial')) out.finishedNotLanded.push(entry);
+        // "Not landed" needs a ref proven missing from the base. A partial whose remainder is only
+        // `unknown` (object not on this host, evaluation budget) is unverified, not a landing gap.
+        const provenMissing = s.state === 'not_landed' || (s.state === 'partial' && (s.counts?.notContained ?? 0) > 0);
+        if (allTerminal && provenMissing) out.finishedNotLanded.push(entry);
     }
     out.landedStillOpen = out.landedStillOpen.slice(0, LIST_MAX);
     out.finishedNotLanded = out.finishedNotLanded.slice(0, LIST_MAX);
