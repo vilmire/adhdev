@@ -127,6 +127,8 @@ export interface AssistantProjectPorts {
      * repoIdentity (member-meshes.ts). Bounded; never throws. Optional (fakes).
      */
     refreshMemberMeshes?(): Promise<void>;
+    /** The raw daemon↔daemon mesh dispatch (member checkouts for `workspace_check`); absent → member nodes are unknown. */
+    dispatchToDaemon?(daemonId: string, command: string, args: Record<string, unknown>): Promise<unknown>;
     /** One `assistant_remote_project` call on the host. */
     callHost(target: RemoteHostView, op: AssistantRemoteOp, args: Record<string, unknown>): Promise<RemoteCallOutcome>;
     /** Host side: a coordinator session's ledger turns. */
@@ -336,6 +338,7 @@ export function createDefaultProjectPorts(ctx: ProjectPortsContext): AssistantPr
         },
         refreshMemberMeshes: () => refreshMemberMeshDescriptors(svc.listMeshes(), ctx.transport ?? {}),
         callHost: (target, op, args) => callRemoteHost(ctx.transport ?? {}, target, op, args),
+        ...(typeof ctx.transport?.dispatch === 'function' ? { dispatchToDaemon: (daemonId, command, args) => ctx.transport!.dispatch!(daemonId, command, args) } : {}),
         coordinatorTurns: (sessionId, limit = 5) => {
             try {
                 const store = lazy.turnStore();

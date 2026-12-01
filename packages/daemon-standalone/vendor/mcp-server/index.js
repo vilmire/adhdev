@@ -24769,19 +24769,19 @@ var require_dist3 = __commonJS({
         submodules
       };
     }
-    function truncateDiffText2(text11, maxLines) {
-      const lines = text11.split("\n");
+    function truncateDiffText2(text13, maxLines) {
+      const lines = text13.split("\n");
       const truncated = lines.length > maxLines;
       return {
-        diff: truncated ? lines.slice(0, maxLines).join("\n") + "\n... (truncated)" : text11,
+        diff: truncated ? lines.slice(0, maxLines).join("\n") + "\n... (truncated)" : text13,
         truncated
       };
     }
     function projectFileDiffRow2(file, rawResult, maxLines) {
       const raw = readRecord2(rawResult);
       const d = readRecord2(raw.diff ?? rawResult);
-      const text11 = typeof d.diff === "string" ? d.diff : "";
-      const { diff, truncated } = truncateDiffText2(text11, maxLines);
+      const text13 = typeof d.diff === "string" ? d.diff : "";
+      const { diff, truncated } = truncateDiffText2(text13, maxLines);
       return {
         path: file.path,
         old_path: file.oldPath ?? null,
@@ -25272,15 +25272,15 @@ var require_dist3 = __commonJS({
     function normalizeAuthOkLimits(raw) {
       if (!raw || typeof raw !== "object") return null;
       const src = raw;
-      const num4 = (value, fallback) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
+      const num5 = (value, fallback) => typeof value === "number" && Number.isFinite(value) ? value : fallback;
       return {
-        maxP2Pconnections: num4(
+        maxP2Pconnections: num5(
           src.maxP2Pconnections !== void 0 ? src.maxP2Pconnections : src.maxP2PConnections,
           -1
         ),
-        screenshotIntervalSeconds: num4(src.screenshotIntervalSeconds, 0),
-        dailyScreenshotMinutes: num4(src.dailyScreenshotMinutes, -1),
-        maxMachines: num4(src.maxMachines, -1)
+        screenshotIntervalSeconds: num5(src.screenshotIntervalSeconds, 0),
+        dailyScreenshotMinutes: num5(src.dailyScreenshotMinutes, -1),
+        maxMachines: num5(src.maxMachines, -1)
       };
     }
     function isSessionStatus(value) {
@@ -25384,10 +25384,10 @@ var require_dist3 = __commonJS({
       const candidate = value;
       return isMessageId(candidate.messageId) && typeof candidate.sessionId === "string" && candidate.sessionId.length > 0 && isInputEnvelopeWire(candidate.input) && isOutboundMessageOrigin(candidate.origin) && isSendPolicy(candidate.policy) && typeof candidate.createdAt === "number";
     }
-    function unwrapPastedContent(text11) {
-      const lines = text11.replace(/\r\n?/g, "\n").split("\n");
+    function unwrapPastedContent(text13) {
+      const lines = text13.replace(/\r\n?/g, "\n").split("\n");
       const first = lines.findIndex((line) => line.trim());
-      if (first < 0 || !PASTED_OPEN_RE.test(lines[first])) return text11;
+      if (first < 0 || !PASTED_OPEN_RE.test(lines[first])) return text13;
       return lines.filter((line) => !PASTED_OPEN_RE.test(line) && !PASTED_CLOSE_RE.test(line)).join("\n");
     }
     function truncateString2(value, max) {
@@ -25692,11 +25692,11 @@ ${renderWorkerProtocolFooter2(input)}`;
     function isPlainObject2(v) {
       return !!v && typeof v === "object" && !Array.isArray(v);
     }
-    function headSliceToFit(text11, maxBytes, note2 = "\u2026[truncated: ask for a narrower result]") {
-      const total = bytesOf(text11);
-      const wrap3 = (n) => JSON.stringify({ truncated: true, originalBytes: total, text: text11.slice(0, n).replace(/[\uD800-\uDBFF]$/, "") + note2 });
+    function headSliceToFit(text13, maxBytes, note2 = "\u2026[truncated: ask for a narrower result]") {
+      const total = bytesOf(text13);
+      const wrap3 = (n) => JSON.stringify({ truncated: true, originalBytes: total, text: text13.slice(0, n).replace(/[\uD800-\uDBFF]$/, "") + note2 });
       let lo = 0;
-      let hi = text11.length;
+      let hi = text13.length;
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
         if (bytesOf(wrap3(mid)) <= maxBytes) lo = mid;
@@ -25705,14 +25705,14 @@ ${renderWorkerProtocolFooter2(input)}`;
       return wrap3(lo);
     }
     function fitJsonToBytes(value, maxBytes) {
-      let text11;
+      let text13;
       try {
-        text11 = JSON.stringify(value) ?? "null";
+        text13 = JSON.stringify(value) ?? "null";
       } catch {
-        text11 = JSON.stringify({ truncated: true, text: "result not serializable" });
-        return { value: JSON.parse(text11), text: text11, reduced: true };
+        text13 = JSON.stringify({ truncated: true, text: "result not serializable" });
+        return { value: JSON.parse(text13), text: text13, reduced: true };
       }
-      if (bytesOf(text11) <= maxBytes) return { value, text: text11, reduced: false };
+      if (bytesOf(text13) <= maxBytes) return { value, text: text13, reduced: false };
       if (isPlainObject2(value)) {
         const top = { ...value };
         const nested = isPlainObject2(top.result) ? { ...top.result } : null;
@@ -25760,7 +25760,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           if (bytesOf(next) <= maxBytes) return { value: top, text: next, reduced: true };
         }
       }
-      const sliced = headSliceToFit(text11, maxBytes);
+      const sliced = headSliceToFit(text13, maxBytes);
       return { value: JSON.parse(sliced), text: sliced, reduced: true };
     }
     function isScheduleTemplate(value) {
@@ -25970,10 +25970,10 @@ ${renderWorkerProtocolFooter2(input)}`;
     function normalizeScheduleParams(template, raw) {
       const p = isRecord22(raw) ? raw : {};
       if (template === "assistant_message") {
-        const text11 = typeof p.text === "string" ? p.text.trim() : "";
-        if (!text11) return bad("invalid_params", "assistant_message needs params.text");
-        if (text11.length > SCHEDULE_LIMITS.messageMaxChars) return bad("invalid_params", `params.text is limited to ${SCHEDULE_LIMITS.messageMaxChars} characters`);
-        return { ok: true, value: { text: text11 } };
+        const text13 = typeof p.text === "string" ? p.text.trim() : "";
+        if (!text13) return bad("invalid_params", "assistant_message needs params.text");
+        if (text13.length > SCHEDULE_LIMITS.messageMaxChars) return bad("invalid_params", `params.text is limited to ${SCHEDULE_LIMITS.messageMaxChars} characters`);
+        return { ok: true, value: { text: text13 } };
       }
       if (template === "assistant_summary") {
         if (p.scope === "selected") {
@@ -27194,13 +27194,13 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function normalizeMissionSummary(value) {
       if (typeof value !== "string") return null;
-      const text11 = collapse(value);
-      return { value: truncateMissionText(text11, MISSION_LIMITS2.summary), truncated: text11.length > MISSION_LIMITS2.summary };
+      const text13 = collapse(value);
+      return { value: truncateMissionText(text13, MISSION_LIMITS2.summary), truncated: text13.length > MISSION_LIMITS2.summary };
     }
     function normalizeOutcomeReason(value) {
       if (typeof value !== "string") return null;
-      const text11 = value.trim();
-      return { value: truncateMissionText(text11, MISSION_LIMITS2.outcomeReason), truncated: text11.length > MISSION_LIMITS2.outcomeReason };
+      const text13 = value.trim();
+      return { value: truncateMissionText(text13, MISSION_LIMITS2.outcomeReason), truncated: text13.length > MISSION_LIMITS2.outcomeReason };
     }
     function normalizeMissionRefs(value) {
       if (!Array.isArray(value)) return { refs: [], truncated: false };
@@ -27292,8 +27292,8 @@ ${renderWorkerProtocolFooter2(input)}`;
         urgency: urgencyRaw === "blocking" ? "blocking" : "normal"
       };
     }
-    function normalizeForDedupe(text11) {
-      return collapse(text11).toLowerCase().replace(/[\s.!?。]+$/u, "");
+    function normalizeForDedupe(text13) {
+      return collapse(text13).toLowerCase().replace(/[\s.!?。]+$/u, "");
     }
     function deriveItemDedupeKey(kind, parts) {
       const explicit = str4(parts.explicit);
@@ -27338,14 +27338,14 @@ ${renderWorkerProtocolFooter2(input)}`;
       const textSource = collapse(str4(r.text));
       if (!textSource && !(kind === "evidence" && refs.length > 0)) return { error: `${kind} item needs text` };
       if (textSource.length > MISSION_LIMITS2.itemText) truncated.push("text");
-      const text11 = truncateMissionText(textSource || `${refs[0].kind}: ${refs[0].value}`, MISSION_LIMITS2.itemText);
+      const text13 = truncateMissionText(textSource || `${refs[0].kind}: ${refs[0].value}`, MISSION_LIMITS2.itemText);
       return {
         item: {
           kind,
-          text: text11,
+          text: text13,
           ...machine ? { machine } : {},
           refs,
-          dedupeKey: deriveItemDedupeKey(kind, { text: text11, machine, refs, explicit: explicitKey }),
+          dedupeKey: deriveItemDedupeKey(kind, { text: text13, machine, refs, explicit: explicitKey }),
           truncated
         }
       };
@@ -27363,9 +27363,9 @@ ${renderWorkerProtocolFooter2(input)}`;
         update.state = state2;
       }
       if (typeof r.text === "string") {
-        const text11 = collapse(r.text);
-        if (text11.length > MISSION_LIMITS2.itemText) truncated.push("text");
-        if (text11) update.text = truncateMissionText(text11, MISSION_LIMITS2.itemText);
+        const text13 = collapse(r.text);
+        if (text13.length > MISSION_LIMITS2.itemText) truncated.push("text");
+        if (text13) update.text = truncateMissionText(text13, MISSION_LIMITS2.itemText);
       }
       if (r.machine === null) update.machine = null;
       else if (typeof r.machine === "string") {
@@ -27434,23 +27434,23 @@ ${renderWorkerProtocolFooter2(input)}`;
     function changelogMissionMarker(missionId) {
       return `<!-- m:${missionId.slice(0, 8)} -->`;
     }
-    function classifyChangelogSection(text11, hint) {
-      const m = /^\s*\[(added|fixed|changed)\]\s*/i.exec(text11);
+    function classifyChangelogSection(text13, hint) {
+      const m = /^\s*\[(added|fixed|changed)\]\s*/i.exec(text13);
       if (m) {
         const key7 = m[1].toLowerCase();
-        return { section: key7 === "added" ? "Added" : key7 === "fixed" ? "Fixed" : "Changed", text: text11.slice(m[0].length).trim() };
+        return { section: key7 === "added" ? "Added" : key7 === "fixed" ? "Fixed" : "Changed", text: text13.slice(m[0].length).trim() };
       }
-      const probe = `${hint ?? ""} ${text11}`.toLowerCase();
-      if (/\b(fix|fixes|fixed|bug|regression|crash|error)\b|오류|결함|버그|수정/.test(probe)) return { section: "Fixed", text: text11 };
-      if (/\b(add|adds|added|new|introduc\w*|support\w*)\b|신규|추가/.test(probe)) return { section: "Added", text: text11 };
-      return { section: "Changed", text: text11 };
+      const probe = `${hint ?? ""} ${text13}`.toLowerCase();
+      if (/\b(fix|fixes|fixed|bug|regression|crash|error)\b|오류|결함|버그|수정/.test(probe)) return { section: "Fixed", text: text13 };
+      if (/\b(add|adds|added|new|introduc\w*|support\w*)\b|신규|추가/.test(probe)) return { section: "Added", text: text13 };
+      return { section: "Changed", text: text13 };
     }
-    function lintChangelogText(text11) {
+    function lintChangelogText(text13) {
       const out = [];
-      if (/\bwave[\s-]*\d+/i.test(text11) || /웨이브\s*\d+/.test(text11)) out.push("mentions an internal wave number");
-      if (/\brc[.\s-]?\d+\b/i.test(text11)) out.push("mentions an internal rc number");
-      if (/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.test(text11) || /\bmi_[0-9a-f]{12}\b/.test(text11) || /\brel_[0-9a-f]{12}\b/.test(text11)) out.push("contains an internal id");
-      if (/\bmission\b/i.test(text11)) out.push('mentions "mission" (internal vocabulary)');
+      if (/\bwave[\s-]*\d+/i.test(text13) || /웨이브\s*\d+/.test(text13)) out.push("mentions an internal wave number");
+      if (/\brc[.\s-]?\d+\b/i.test(text13)) out.push("mentions an internal rc number");
+      if (/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/i.test(text13) || /\bmi_[0-9a-f]{12}\b/.test(text13) || /\brel_[0-9a-f]{12}\b/.test(text13)) out.push("contains an internal id");
+      if (/\bmission\b/i.test(text13)) out.push('mentions "mission" (internal vocabulary)');
       return out;
     }
     function sig(value) {
@@ -27864,13 +27864,13 @@ ${renderWorkerProtocolFooter2(input)}`;
       if (value.length > max) errors.push({ field: field3, message: `${field3} has ${value.length} entries, over the ${max} limit` });
       const out = [];
       for (const item of value) {
-        const text11 = str22(item);
-        if (!text11) continue;
-        if (text11.length > maxChars) {
+        const text13 = str22(item);
+        if (!text13) continue;
+        if (text13.length > maxChars) {
           errors.push({ field: field3, message: `${field3} contains an entry over ${maxChars} chars` });
           continue;
         }
-        out.push(text11);
+        out.push(text13);
       }
       if (out.length < minItems) errors.push({ field: field3, message: `${field3} needs at least ${minItems} entry \u2014 an empty ${field3} list is a review with no recorded scope` });
       return out;
@@ -28178,6 +28178,7 @@ ${renderWorkerProtocolFooter2(input)}`;
     var ASSISTANT_NOTE_CATEGORIES2;
     var PROJECTS_TOOL2;
     var PROJECT_STATUS_TOOL2;
+    var WORKSPACE_CHECK_TOOL2;
     var PROJECT_ATTACH_REMOTE_TOOL2;
     var PROJECT_SEND_TOOL2;
     var PROJECT_READ_TOOL2;
@@ -28990,6 +28991,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           "assistant_action",
           "project_watch",
           "project_status",
+          "workspace_check",
           "project_send",
           "project_read",
           "project_add",
@@ -29028,6 +29030,8 @@ ${renderWorkerProtocolFooter2(input)}`;
           executionState: "assistant_execution_state",
           executionSettings: "assistant_execution_settings",
           projectStatus: "assistant_project_status",
+          /** Fresh read-only git check of a project's registered checkouts on every machine. */
+          workspaceCheck: "assistant_workspace_check",
           projectSend: "assistant_project_send",
           projectRead: "assistant_project_read",
           projectAdd: "assistant_project_add",
@@ -29085,6 +29089,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           assistant_action: ASSISTANT_VERB2.action,
           project_watch: ASSISTANT_VERB2.watch,
           project_status: ASSISTANT_VERB2.projectStatus,
+          workspace_check: ASSISTANT_VERB2.workspaceCheck,
           project_send: ASSISTANT_VERB2.projectSend,
           project_read: ASSISTANT_VERB2.projectRead,
           project_add: ASSISTANT_VERB2.projectAdd,
@@ -29174,6 +29179,15 @@ ${renderWorkerProtocolFooter2(input)}`;
           name: "project_status",
           description: 'Compact status of one project: machines online, queue counts, active mission titles, failed tasks, pending approvals, and when its coordinator last reported back. Also `routing`: which provider/model each machine would route a task to right now, which configured slots were excluded and why (`slot_capacity_exhausted`, `difficulty_floor_unavailable`, \u2026), and per-provider quota evidence (`snapshotStatus`, `failureKind`, `zeroReason`, `gateOutcome`) \u2014 the answer to "why is this provider not being used". Also `sessions`: project task-bound workers across nodes, joined from held member pushes and local observations. `evidence` gives task/attempt/owner, status and activity provenance, freshness and observation time; unknown/stale/unreachable never implies idle. `sessionCoverage` reports missing or partial node observations. `nodeProviderQuota` is sanitized node/provider evidence, not a per-session rate error; `sessionError: unknown` means no reliable classifier. `staleMissions` (only when present): active missions with no task activity for 3+ days (`idleDays`) \u2014 offer the user to close them; on a yes, ask the project to close them with project_send. Read-only: no quota is fetched and nothing is changed.',
           inputSchema: { type: "object", properties: { ...PROJECT_PROP2 }, required: ["project"] }
+        };
+        WORKSPACE_CHECK_TOOL2 = {
+          name: "workspace_check",
+          description: "Fresh read-only check of a project's registered checkout on each machine (no shell): per node `exists`, `isGitRepo`, `branch`, `ahead`/`behind` upstream, dirty counts, `origin` (github.com/owner/repo only) and an `issue` code (`workspace_missing`, `not_a_git_repo`, `detached_head`, `unexpected_branch`, \u2026). An unreachable machine is `status: unknown`, never ok. Use when project_status shows `workspaceIssues` or a machine misbehaves.",
+          inputSchema: {
+            type: "object",
+            properties: { ...PROJECT_PROP2, machine: { type: "string", description: "Only this machine (label or node id)." } },
+            required: ["project"]
+          }
         };
         PROJECT_ATTACH_REMOTE_TOOL2 = {
           name: "project_attach_remote",
@@ -29554,6 +29568,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           PROJECTS_TOOL2,
           { name: "environment", description: "Bounded inventory of every daemon on authorized project rosters: installed/disabled providers, configured slots and quota cache. Check reportedAt, installationObservedAt and freshness; unknown/stale/error never proves availability. No quota fetch or account data.", inputSchema: { type: "object", properties: {}, required: [] } },
           PROJECT_STATUS_TOOL2,
+          WORKSPACE_CHECK_TOOL2,
           PROJECT_SEND_TOOL2,
           PROJECT_READ_TOOL2,
           PROJECT_ADD_TOOL2,
@@ -29630,6 +29645,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           assistant_action: DESTRUCTIVE2,
           project_watch: { ...ADD_OPEN2, idempotentHint: true },
           project_status: RO_OPEN2,
+          workspace_check: RO_OPEN2,
           project_send: ADD_OPEN2,
           project_read: RO2,
           project_add: DESTRUCTIVE2,
@@ -29677,6 +29693,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           projects: { tier: "read" },
           environment: { tier: "read" },
           project_status: { tier: "read" },
+          workspace_check: { tier: "read" },
           project_read: { tier: "read" },
           memory_search: { tier: "read" },
           skill_view: { tier: "read" },
@@ -30460,11 +30477,11 @@ ${renderWorkerProtocolFooter2(input)}`;
         isRecord52 = (v) => !!v && typeof v === "object" && !Array.isArray(v);
       }
     });
-    function stripAnsi(text11) {
-      return text11.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
+    function stripAnsi(text13) {
+      return text13.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
     }
-    function normalizeAntigravityPromptText(text11) {
-      return stripAnsi(text11).replace(/\s+/g, " ").trim();
+    function normalizeAntigravityPromptText(text13) {
+      return stripAnsi(text13).replace(/\s+/g, " ").trim();
     }
     function parseAntigravityChoiceScreen(rawSectionText) {
       if (!rawSectionText || !rawSectionText.trim()) return null;
@@ -31004,9 +31021,9 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function interactivePromptContentFingerprint(questions) {
       let hash4 = 2166136261;
-      const mix = (text11) => {
-        for (let i = 0; i < text11.length; i += 1) {
-          hash4 ^= text11.charCodeAt(i);
+      const mix = (text13) => {
+        for (let i = 0; i < text13.length; i += 1) {
+          hash4 ^= text13.charCodeAt(i);
           hash4 = Math.imul(hash4, 16777619) >>> 0;
         }
       };
@@ -31099,9 +31116,9 @@ ${renderWorkerProtocolFooter2(input)}`;
       }
       return headers;
     }
-    function isClaudeTuiSelectFooter(text11) {
-      if (/Enter to select/i.test(text11)) return true;
-      return claudeTuiChecklistOptionPattern().test(text11);
+    function isClaudeTuiSelectFooter(text13) {
+      if (/Enter to select/i.test(text13)) return true;
+      return claudeTuiChecklistOptionPattern().test(text13);
     }
     function claudeTuiChecklistOptionPattern() {
       const optionCheckbox = "(?:\\[[ xX]\\]|[\u2610\u2612\u25FB\u25FC])";
@@ -31927,9 +31944,9 @@ ${renderWorkerProtocolFooter2(input)}`;
         init_repo_mesh_status_types();
       }
     });
-    function parseConfigText(path148, text11) {
-      if (/\.json$/i.test(path148)) return JSON.parse(text11);
-      return yaml.load(text11);
+    function parseConfigText(path148, text13) {
+      if (/\.json$/i.test(path148)) return JSON.parse(text13);
+      return yaml.load(text13);
     }
     var yaml;
     var init_config_text = __esm2({
@@ -31957,11 +31974,11 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function normalizeOperatingNote(value) {
       if (!isRecord6(value)) return null;
-      const text11 = typeof value.text === "string" ? value.text.trim() : "";
-      if (!text11) return null;
+      const text13 = typeof value.text === "string" ? value.text.trim() : "";
+      if (!text13) return null;
       const category = value.category === "provider_quirk" || value.category === "pattern_to_avoid" || value.category === "recovery_lesson" ? value.category : void 0;
       return {
-        text: text11,
+        text: text13,
         ...category ? { category } : {},
         ...typeof value.createdAt === "string" ? { createdAt: value.createdAt } : {},
         ...typeof value.sourceCoordinator === "string" ? { sourceCoordinator: value.sourceCoordinator } : {},
@@ -32594,14 +32611,14 @@ ${renderWorkerProtocolFooter2(input)}`;
         const configPath = (0, import_path2.join)(repoRoot, relative30);
         if (!(0, import_fs2.existsSync)(configPath)) continue;
         try {
-          const text11 = (0, import_fs2.readFileSync)(configPath, "utf-8");
+          const text13 = (0, import_fs2.readFileSync)(configPath, "utf-8");
           let mtimeMs = 0;
           try {
             mtimeMs = (0, import_fs2.statSync)(configPath).mtimeMs;
           } catch {
-            mtimeMs = text11.length;
+            mtimeMs = text13.length;
           }
-          const parsed = parseConfigText(configPath, text11);
+          const parsed = parseConfigText(configPath, text13);
           const validation = validateChangeImpactConfig(parsed, relative30);
           if (!validation.valid) {
             return {
@@ -33543,9 +33560,9 @@ ${renderWorkerProtocolFooter2(input)}`;
     async function readHead(repo, options) {
       try {
         const result = await runGit(repo, ["log", "-1", "--pretty=%h%x00%s"], options);
-        const text11 = result.stdout.trimEnd();
-        if (!text11) return { commit: null, message: null };
-        const [commit2, ...messageParts] = text11.split("\0");
+        const text13 = result.stdout.trimEnd();
+        if (!text13) return { commit: null, message: null };
+        const [commit2, ...messageParts] = text13.split("\0");
         return {
           commit: commit2 || null,
           message: messageParts.join("\0") || null
@@ -33964,12 +33981,12 @@ ${renderWorkerProtocolFooter2(input)}`;
         plusLines
       ].filter((line) => line.length > 0).join("\n");
     }
-    function truncateText(text11, maxBytes) {
-      if (byteLength(text11) <= maxBytes) return { text: text11, truncated: false };
-      return { text: Buffer.from(text11, "utf8").subarray(0, maxBytes).toString("utf8"), truncated: true };
+    function truncateText(text13, maxBytes) {
+      if (byteLength(text13) <= maxBytes) return { text: text13, truncated: false };
+      return { text: Buffer.from(text13, "utf8").subarray(0, maxBytes).toString("utf8"), truncated: true };
     }
-    function byteLength(text11) {
-      return Buffer.byteLength(text11, "utf8");
+    function byteLength(text13) {
+      return Buffer.byteLength(text13, "utf8");
     }
     function normalizePositiveInteger(value, fallback) {
       if (!Number.isFinite(value) || value == null || value <= 0) return fallback;
@@ -34771,13 +34788,13 @@ ${renderWorkerProtocolFooter2(input)}`;
       }
       return out;
     }
-    function findLeaks(text11, extraNames = currentUserNames(), runtimeHosts = [...currentHostLabels()], knownHosts = []) {
+    function findLeaks(text13, extraNames = currentUserNames(), runtimeHosts = [...currentHostLabels()], knownHosts = []) {
       const leaks = [];
-      const hostPats = hostPatterns(knownHosts, runtimeHosts).filter((re) => anyMatch(re, text11));
-      const pathPats = PATTERNS.filter((re) => anyMatch(re, text11));
-      const needles = [...extraNames].filter((n) => !NEUTRAL.has(n)).map((n) => [n, new RegExp(`(?:Users|home)[^A-Za-z0-9]{1,4}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i")]).filter(([, re]) => re.test(text11));
+      const hostPats = hostPatterns(knownHosts, runtimeHosts).filter((re) => anyMatch(re, text13));
+      const pathPats = PATTERNS.filter((re) => anyMatch(re, text13));
+      const needles = [...extraNames].filter((n) => !NEUTRAL.has(n)).map((n) => [n, new RegExp(`(?:Users|home)[^A-Za-z0-9]{1,4}${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9])`, "i")]).filter(([, re]) => re.test(text13));
       if (!hostPats.length && !pathPats.length && !needles.length) return leaks;
-      const lines = text11.split("\n");
+      const lines = text13.split("\n");
       lines.forEach((line, i) => {
         const hostOptOut = line.includes(HOST_OPT_OUT);
         if (!hostOptOut) for (const re of hostPats) {
@@ -34815,12 +34832,12 @@ ${renderWorkerProtocolFooter2(input)}`;
       for (const v of [process.env.HOME, process.env.USERPROFILE]) if (v) add((0, import_node_path4.basename)(v.replace(/[\\/]+$/, "")));
       return names;
     }
-    function findLeaksWithPatterns(text11, patterns, extraNames = currentUserNames(), runtimeHosts) {
-      const leaks = findLeaks(text11, /* @__PURE__ */ new Set([...extraNames, ...patterns.ownerNames]), runtimeHosts, patterns.knownHosts);
-      const lower = text11.toLowerCase();
+    function findLeaksWithPatterns(text13, patterns, extraNames = currentUserNames(), runtimeHosts) {
+      const leaks = findLeaks(text13, /* @__PURE__ */ new Set([...extraNames, ...patterns.ownerNames]), runtimeHosts, patterns.knownHosts);
+      const lower = text13.toLowerCase();
       const blocked = (patterns.blockedText || []).filter((literal) => lower.includes(literal.toLowerCase()));
       if (!blocked.length) return leaks;
-      for (const [index, line] of text11.split("\n").entries()) {
+      for (const [index, line] of text13.split("\n").entries()) {
         for (const literal of blocked) {
           if (line.toLowerCase().includes(literal.toLowerCase())) leaks.push({ line: index + 1, match: literal, name: literal });
         }
@@ -34907,9 +34924,9 @@ ${renderWorkerProtocolFooter2(input)}`;
         esc = (v) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         B = "(?<![A-Za-z0-9])";
         A = "(?![A-Za-z0-9])";
-        anyMatch = (re, text11) => {
+        anyMatch = (re, text13) => {
           re.lastIndex = 0;
-          const hit = re.test(text11);
+          const hit = re.test(text13);
           re.lastIndex = 0;
           return hit;
         };
@@ -35264,9 +35281,9 @@ ${renderWorkerProtocolFooter2(input)}`;
       if (recs.length !== shas.length) throw new Error(`commit metadata parse mismatch: expected ${shas.length}, got ${recs.length}`);
       return recs;
     }
-    function scanText(scan2, text11) {
-      const hits = scan2(text11);
-      if (text11.includes("\0")) hits.push(...scan2(text11.replaceAll("\0", "")));
+    function scanText(scan2, text13) {
+      const hits = scan2(text13);
+      if (text13.includes("\0")) hits.push(...scan2(text13.replaceAll("\0", "")));
       return hits;
     }
     async function messageViolations(cwd, shas, scan2, policy) {
@@ -35706,9 +35723,9 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
     });
     function parseBootstrapFailureReason(...texts) {
       let found;
-      for (const text11 of texts) {
-        if (typeof text11 !== "string" || !text11) continue;
-        for (const match of text11.matchAll(REASON_LINE)) found = { code: match[1], detail: (match[2] ?? "").trim() };
+      for (const text13 of texts) {
+        if (typeof text13 !== "string" || !text13) continue;
+        for (const match of text13.matchAll(REASON_LINE)) found = { code: match[1], detail: (match[2] ?? "").trim() };
       }
       return found;
     }
@@ -36131,11 +36148,11 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
       const baseRefs = (options?.baseRefs || []).filter((ref2) => typeof ref2 === "string" && ref2.trim().length > 0);
       for (const ref2 of baseRefs) {
         for (const relative30 of MESH_REFINE_CONFIG_LOCATIONS) {
-          const text11 = readConfigFromBaseRef(options?.gitCwd || workspace, ref2.trim(), relative30);
-          if (text11 === void 0) continue;
+          const text13 = readConfigFromBaseRef(options?.gitCwd || workspace, ref2.trim(), relative30);
+          if (text13 === void 0) continue;
           const source2 = `${ref2.trim()}:${relative30}`;
           try {
-            const parsed = parseConfigText(relative30, text11);
+            const parsed = parseConfigText(relative30, text13);
             const validation = validateMeshRefineConfig(parsed, source2);
             if (!validation.valid) return { source: source2, sourceType: "invalid", baseRef: ref2.trim(), error: String(validation.rejectedCommands[0]?.reason || validation.errors.join("; ")) };
             return { config: parsed, source: source2, sourceType: "repo_file", baseRef: ref2.trim() };
@@ -36578,10 +36595,10 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
       return !(isWorktreeBootstrapStaleRunning(node, nowMs2) || isRemoteWorktreeBootstrapStaleRunning(node, nowMs2));
     }
     function truncateOutput(value) {
-      const text11 = typeof value === "string" ? value : value == null ? "" : String(value);
-      if (text11.length <= OUTPUT_SUMMARY_CHARS) return text11;
-      return `${text11.slice(0, OUTPUT_SUMMARY_CHARS)}
-[truncated ${text11.length - OUTPUT_SUMMARY_CHARS} chars]`;
+      const text13 = typeof value === "string" ? value : value == null ? "" : String(value);
+      if (text13.length <= OUTPUT_SUMMARY_CHARS) return text13;
+      return `${text13.slice(0, OUTPUT_SUMMARY_CHARS)}
+[truncated ${text13.length - OUTPUT_SUMMARY_CHARS} chars]`;
     }
     function isWorkspaceRelativePath(value) {
       if (typeof value !== "string" || !value.trim()) return false;
@@ -37596,17 +37613,17 @@ if (command) {
       if (!/[0-9]/.test(run4) || !/[A-Za-z]/.test(run4)) return false;
       return /[A-Za-z0-9]{20,}/.test(run4);
     }
-    function detectCredential(text11) {
+    function detectCredential(text13) {
       for (const p of CREDENTIAL_PATTERNS) {
-        if (p.re.test(text11)) return p.id;
+        if (p.re.test(text13)) return p.id;
       }
-      for (const m of text11.matchAll(BASE64_RUN)) {
+      for (const m of text13.matchAll(BASE64_RUN)) {
         if (looksLikeBase64Secret(m[0])) return "long_base64";
       }
       return null;
     }
-    function redactCredentials(text11) {
-      let out = text11;
+    function redactCredentials(text13) {
+      let out = text13;
       let redacted = 0;
       for (const p of CREDENTIAL_PATTERNS) {
         const g3 = new RegExp(p.re.source, p.re.flags.includes("g") ? p.re.flags : `${p.re.flags}g`);
@@ -37622,27 +37639,27 @@ if (command) {
       });
       return { text: out, redacted };
     }
-    function detectHiddenChars(text11) {
-      if (BIDI_CONTROL.test(text11)) return "bidi_control";
-      if (TAG_CHAR.test(text11)) return "tag_char";
-      if (ZERO_WIDTH.test(text11.replace(EMOJI_ZWJ, ""))) return "zero_width";
+    function detectHiddenChars(text13) {
+      if (BIDI_CONTROL.test(text13)) return "bidi_control";
+      if (TAG_CHAR.test(text13)) return "tag_char";
+      if (ZERO_WIDTH.test(text13.replace(EMOJI_ZWJ, ""))) return "zero_width";
       return null;
     }
-    function detectInjection(text11) {
-      for (const p of INJECTION_PATTERNS) if (p.re.test(text11)) return p.id;
+    function detectInjection(text13) {
+      for (const p of INJECTION_PATTERNS) if (p.re.test(text13)) return p.id;
       return null;
     }
-    function scanWriteContent(text11) {
-      const hidden = detectHiddenChars(text11);
+    function scanWriteContent(text13) {
+      const hidden = detectHiddenChars(text13);
       if (hidden) return { kind: "hidden_chars", pattern: hidden };
-      const inj = detectInjection(text11);
+      const inj = detectInjection(text13);
       if (inj) return { kind: "injection", pattern: inj };
       return null;
     }
-    function scanStoredContent(text11) {
-      const w = scanWriteContent(text11);
+    function scanStoredContent(text13) {
+      const w = scanWriteContent(text13);
       if (w) return w;
-      const cred = detectCredential(text11);
+      const cred = detectCredential(text13);
       return cred ? { kind: "credential", pattern: cred } : null;
     }
     function classifyWriteOrigin(all, opts = {}) {
@@ -37927,14 +37944,14 @@ if (command) {
     function summarizeStandingApprovals(sinceMs) {
       const out = { total: 0, byClass: {} };
       const path148 = approvalPolicyAuditPath();
-      let text11 = "";
+      let text13 = "";
       try {
         if (!(0, import_fs9.existsSync)(path148)) return out;
-        text11 = (0, import_fs9.readFileSync)(path148, "utf-8");
+        text13 = (0, import_fs9.readFileSync)(path148, "utf-8");
       } catch {
         return out;
       }
-      for (const line of text11.split("\n")) {
+      for (const line of text13.split("\n")) {
         if (!line) continue;
         let r;
         try {
@@ -37972,11 +37989,11 @@ if (command) {
       }
     });
     function truncateValidationOutput(value) {
-      const text11 = typeof value === "string" ? value : value == null ? "" : String(value);
-      if (text11.length <= REFINE_VALIDATION_SUMMARY_CHARS) return text11;
-      const head = text11.slice(0, REFINE_VALIDATION_SUMMARY_HEAD_CHARS);
-      const tail = text11.slice(text11.length - REFINE_VALIDATION_SUMMARY_TAIL_CHARS);
-      const omitted = text11.length - REFINE_VALIDATION_SUMMARY_HEAD_CHARS - REFINE_VALIDATION_SUMMARY_TAIL_CHARS;
+      const text13 = typeof value === "string" ? value : value == null ? "" : String(value);
+      if (text13.length <= REFINE_VALIDATION_SUMMARY_CHARS) return text13;
+      const head = text13.slice(0, REFINE_VALIDATION_SUMMARY_HEAD_CHARS);
+      const tail = text13.slice(text13.length - REFINE_VALIDATION_SUMMARY_TAIL_CHARS);
+      const omitted = text13.length - REFINE_VALIDATION_SUMMARY_HEAD_CHARS - REFINE_VALIDATION_SUMMARY_TAIL_CHARS;
       return `${head}
 [... ${omitted} chars omitted ...]
 ${tail}`;
@@ -39025,12 +39042,12 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
       let textBytes = 0;
       for (const item of items) {
         if (item && typeof item.text === "string") {
-          const text11 = item.text;
-          textBytes += Buffer.byteLength(text11, "utf8");
+          const text13 = item.text;
+          textBytes += Buffer.byteLength(text13, "utf8");
           if (textBytes > MESH_SEND_KEYS_MAX_TEXT_BYTES) {
             throw new Error(`send_keys: total literal text exceeds ${MESH_SEND_KEYS_MAX_TEXT_BYTES} bytes`);
           }
-          parts.push(text11);
+          parts.push(text13);
           submits = false;
           continue;
         }
@@ -39046,8 +39063,8 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
       }
       return { sequence: parts.join(""), keys: keys2, hasDestructive, submits };
     }
-    function truncateToByteTailByLine(text11, maxBytes) {
-      const input = String(text11 ?? "");
+    function truncateToByteTailByLine(text13, maxBytes) {
+      const input = String(text13 ?? "");
       const originalBytes = Buffer.byteLength(input, "utf8");
       if (originalBytes <= maxBytes) {
         return { text: input, truncated: false, originalBytes, returnedBytes: originalBytes };
@@ -41660,8 +41677,8 @@ child.on('exit', () => process.exit(0));
           consumed += length;
           const buffer = Buffer.alloc(length);
           fs9.readSync(fd, buffer, 0, length, position);
-          const text11 = buffer.toString("utf-8") + carry;
-          const lines = text11.split("\n");
+          const text13 = buffer.toString("utf-8") + carry;
+          const lines = text13.split("\n");
           carry = position > 0 ? lines.shift() ?? "" : "";
           for (let i = lines.length - 1; i >= 0; i -= 1) {
             const parsed = parseRolloutLine(lines[i]);
@@ -41817,8 +41834,8 @@ child.on('exit', () => process.exit(0));
       if (status >= 500 && status <= 599) return "server";
       return null;
     }
-    function extractEmbeddedHttpStatus(text11) {
-      const bodyEq = text11.match(/\bbody\s*=\s*(\{[\s\S]*\})\s*;?/);
+    function extractEmbeddedHttpStatus(text13) {
+      const bodyEq = text13.match(/\bbody\s*=\s*(\{[\s\S]*\})\s*;?/);
       if (bodyEq?.[1]) {
         try {
           const parsed = JSON.parse(bodyEq[1]);
@@ -41828,48 +41845,48 @@ child.on('exit', () => process.exit(0));
         } catch {
         }
       }
-      const jsonStatus = text11.match(/"status"\s*:\s*(\d{3})/);
+      const jsonStatus = text13.match(/"status"\s*:\s*(\d{3})/);
       if (jsonStatus) {
         const n = Number(jsonStatus[1]);
         if (kindFromHttpStatus(n)) return n;
       }
-      const labelled = text11.match(/\b(?:HTTP\s+|failed:\s*)(401|403|429|5\d{2})\b/i);
+      const labelled = text13.match(/\b(?:HTTP\s+|failed:\s*)(401|403|429|5\d{2})\b/i);
       if (labelled) return Number(labelled[1]);
-      const phrase = text11.match(/\b(401|403)\s+Unauthorized\b/i) ?? text11.match(/\b(429)\s+Too Many Requests\b/i);
+      const phrase = text13.match(/\b(401|403)\s+Unauthorized\b/i) ?? text13.match(/\b(429)\s+Too Many Requests\b/i);
       if (phrase) return Number(phrase[1]);
       return null;
     }
-    function extractEmbeddedErrorCode(text11) {
-      const match = text11.match(/"code"\s*:\s*"([^"]+)"/);
+    function extractEmbeddedErrorCode(text13) {
+      const match = text13.match(/"code"\s*:\s*"([^"]+)"/);
       return match?.[1] ?? null;
     }
     function classifyCodexAppServerError(message) {
-      const text11 = message.trim();
-      const http5 = extractEmbeddedHttpStatus(text11);
+      const text13 = message.trim();
+      const http5 = extractEmbeddedHttpStatus(text13);
       if (http5 !== null) {
         const kind = kindFromHttpStatus(http5);
         if (kind) return kind;
       }
-      const code = extractEmbeddedErrorCode(text11);
+      const code = extractEmbeddedErrorCode(text13);
       if (code && UNAUTHORIZED_ERROR_CODES.has(code)) return "unauthorized";
-      if (/\bunauthorized\b/i.test(text11)) return "unauthorized";
-      if (NETWORK_PATTERN.test(text11)) return "network";
-      if (RATE_LIMIT_TEXT_PATTERN.test(text11)) return "rate-limited";
-      if (MISSING_CREDENTIALS_PATTERN.test(text11)) return "missing-credentials";
+      if (/\bunauthorized\b/i.test(text13)) return "unauthorized";
+      if (NETWORK_PATTERN.test(text13)) return "network";
+      if (RATE_LIMIT_TEXT_PATTERN.test(text13)) return "rate-limited";
+      if (MISSING_CREDENTIALS_PATTERN.test(text13)) return "missing-credentials";
       return "server";
     }
-    function describeCodexRateLimitFailure(kind, text11) {
+    function describeCodexRateLimitFailure(kind, text13) {
       switch (kind) {
         case "missing-credentials":
-          return `Not signed in to Codex (${text11}) \u2014 run codex on this machine to sign in, then retry`;
+          return `Not signed in to Codex (${text13}) \u2014 run codex on this machine to sign in, then retry`;
         case "unauthorized":
-          return `Codex usage lookup by the background quota collector was refused (${text11}) \u2014 this is the daemon's own probe, not a running Codex session, so it says nothing about that session's sign-in; usage is unknown until Codex writes a local usage reading`;
+          return `Codex usage lookup by the background quota collector was refused (${text13}) \u2014 this is the daemon's own probe, not a running Codex session, so it says nothing about that session's sign-in; usage is unknown until Codex writes a local usage reading`;
         case "rate-limited":
-          return `Codex rate-limit lookup was rate limited: ${text11}`;
+          return `Codex rate-limit lookup was rate limited: ${text13}`;
         case "network":
-          return `Codex rate-limit lookup failed: ${text11}`;
+          return `Codex rate-limit lookup failed: ${text13}`;
         default:
-          return `Codex rate-limit request failed: ${text11}`;
+          return `Codex rate-limit request failed: ${text13}`;
       }
     }
     function codexCommand(env2) {
@@ -42033,13 +42050,13 @@ child.on('exit', () => process.exit(0));
           }
           if (message.id === RATE_LIMITS_ID) {
             if (message.error) {
-              const text11 = message.error.message ?? "unknown error";
-              const failureKind = classifyCodexAppServerError(text11);
+              const text13 = message.error.message ?? "unknown error";
+              const failureKind = classifyCodexAppServerError(text13);
               finish(
                 quotaFailure(
                   "codex-cli",
                   failureKind === "missing-credentials" ? "unavailable" : "error",
-                  describeCodexRateLimitFailure(failureKind, text11),
+                  describeCodexRateLimitFailure(failureKind, text13),
                   { source: "app-server", collectorScope: "background-collector", failureKind }
                 )
               );
@@ -45048,14 +45065,14 @@ ${error.message || ""}`;
       for (const spec of HOST_SNAPSHOT_TABLES) tables[spec.table] = readTable(input.db, spec, input.meshId);
       const config = input.meshConfig === null || input.meshConfig === void 0 ? null : sanitizeConfigForSnapshot(input.meshConfig).value;
       const payload = { version: 1, tables, config, files: input.projectFiles ?? [] };
-      const text11 = JSON.stringify(payload);
+      const text13 = JSON.stringify(payload);
       const size = input.chunkBytes ?? HOST_HANDOFF_CHUNK_BYTES;
       const chunks = [];
-      for (let at = 0, seq2 = 0; seq2 === 0 || at < text11.length; seq2++) {
-        let end = Math.min(at + size, text11.length);
-        const last = text11.charCodeAt(end - 1);
-        if (end < text11.length && end - at > 1 && last >= 55296 && last <= 56319) end--;
-        const data = text11.slice(at, end);
+      for (let at = 0, seq2 = 0; seq2 === 0 || at < text13.length; seq2++) {
+        let end = Math.min(at + size, text13.length);
+        const last = text13.charCodeAt(end - 1);
+        if (end < text13.length && end - at > 1 && last >= 55296 && last <= 56319) end--;
+        const data = text13.slice(at, end);
         chunks.push({ seq: seq2, sha256: sha256Hex(data), data });
         at = end;
       }
@@ -45370,18 +45387,18 @@ ${error.message || ""}`;
         ];
       }
     });
-    function parseJsonObject(text11) {
-      if (!text11) return {};
+    function parseJsonObject(text13) {
+      if (!text13) return {};
       try {
-        const parsed = JSON.parse(text11);
+        const parsed = JSON.parse(text13);
         return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
       } catch {
         return {};
       }
     }
-    function parseSummary(text11) {
-      if (!text11) return void 0;
-      const parsed = parseJsonObject(text11);
+    function parseSummary(text13) {
+      if (!text13) return void 0;
+      const parsed = parseJsonObject(text13);
       return typeof parsed.topic === "string" && typeof parsed.writer === "string" && typeof parsed.seq === "number" ? { topic: parsed.topic, writer: parsed.writer, seq: parsed.seq } : void 0;
     }
     function attemptFromRow(row2) {
@@ -46559,18 +46576,18 @@ ${error.message || ""}`;
             result.linesSkipped++;
             continue;
           }
-          const text11 = (v) => typeof v === "string" && v ? v : null;
+          const text13 = (v) => typeof v === "string" && v ? v : null;
           try {
             insert.run(
               (0, import_crypto3.randomUUID)(),
               meshId2,
-              text11(event.targetCoordinatorDaemonId),
+              text13(event.targetCoordinatorDaemonId),
               eventName,
               JSON.stringify(event),
               typeof event.queuedAt === "number" ? event.queuedAt : Date.now(),
-              text11(event.protocolVersion),
-              text11(event.eventId),
-              text11(event.scope),
+              text13(event.protocolVersion),
+              text13(event.eventId),
+              text13(event.scope),
               event.dispatchedBy ? JSON.stringify(event.dispatchedBy) : null,
               event.intendedFor ? JSON.stringify(event.intendedFor) : null
             );
@@ -46598,10 +46615,10 @@ ${error.message || ""}`;
     function turnLedgerExportPath(ledgerDir, nowMs2) {
       return `${ledgerDir.replace(/[\\/]+$/, "")}/turn-ledger-premigrate-${nowMs2}.jsonl`;
     }
-    function parseObject(text11) {
-      if (typeof text11 !== "string" || !text11) return {};
+    function parseObject(text13) {
+      if (typeof text13 !== "string" || !text13) return {};
       try {
-        const parsed = JSON.parse(text11);
+        const parsed = JSON.parse(text13);
         return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
       } catch {
         return {};
@@ -46915,11 +46932,11 @@ ${error.message || ""}`;
           const payload = parseObject(row2.payload);
           const at = ms22(row2.timestamp) ?? nowMs2;
           if (row2.kind === OPERATOR_CANCEL_KIND) {
-            const text11 = typeof payload.text === "string" ? payload.text.trim() : "";
-            if (!text11) continue;
-            if (store5.insertOperatingNote({ noteId: row2.id, meshId: meshId2, text: text11, category: typeof payload.category === "string" ? payload.category : null, callerSessionId: row2.session_id, createdAt: at })) {
+            const text13 = typeof payload.text === "string" ? payload.text.trim() : "";
+            if (!text13) continue;
+            if (store5.insertOperatingNote({ noteId: row2.id, meshId: meshId2, text: text13, category: typeof payload.category === "string" ? payload.category : null, callerSessionId: row2.session_id, createdAt: at })) {
               report.operatingNotes++;
-              byText.set(text11, [...byText.get(text11) ?? [], row2.id]);
+              byText.set(text13, [...byText.get(text13) ?? [], row2.id]);
             }
           } else {
             report.operatingNoteTombstones++;
@@ -46995,10 +47012,10 @@ ${error.message || ""}`;
         PENDING_EVENTS_JSONL_SUFFIX = ".pending-events.jsonl";
       }
     });
-    function parseObject2(text11) {
-      if (typeof text11 !== "string" || !text11) return {};
+    function parseObject2(text13) {
+      if (typeof text13 !== "string" || !text13) return {};
       try {
-        const v = JSON.parse(text11);
+        const v = JSON.parse(text13);
         return v && typeof v === "object" && !Array.isArray(v) ? v : {};
       } catch {
         return {};
@@ -47041,8 +47058,8 @@ ${error.message || ""}`;
         const at = Date.parse(row2.timestamp);
         const atMs = Number.isFinite(at) ? at : Date.now();
         if (row2.kind === NOTE_KIND) {
-          const text11 = str32(payload.text);
-          if (!text11) continue;
+          const text13 = str32(payload.text);
+          if (!text13) continue;
           const meta2 = {
             ...payload.pinned === true ? { pinned: true } : {},
             ...str32(payload.expiresAt) ? { expiresAt: str32(payload.expiresAt) } : {},
@@ -47054,14 +47071,14 @@ ${error.message || ""}`;
           if (store5.insertOperatingNote({
             noteId: row2.id,
             meshId: row2.mesh_id,
-            text: text11,
+            text: text13,
             category: str32(payload.category) ?? null,
             callerSessionId: row2.session_id,
             createdAt: Number.isFinite(created) ? created : atMs,
             meta: meta2
           })) {
             report.notesFolded++;
-            const key7 = `${row2.mesh_id}\0${text11}`;
+            const key7 = `${row2.mesh_id}\0${text13}`;
             idsByText.set(key7, [...idsByText.get(key7) ?? [], row2.id]);
           }
         } else {
@@ -47143,10 +47160,10 @@ ${error.message || ""}`;
         NOTE_TOMBSTONE_KIND = "coordinator_operating_note_tombstone";
       }
     });
-    function parsePayload(text11) {
-      if (!text11) return {};
+    function parsePayload(text13) {
+      if (!text13) return {};
       try {
-        const value = JSON.parse(text11);
+        const value = JSON.parse(text13);
         return value && typeof value === "object" && !Array.isArray(value) ? value : {};
       } catch {
         return {};
@@ -47321,10 +47338,10 @@ ${error.message || ""}`;
         };
       }
     });
-    function parseObject3(text11) {
-      if (typeof text11 !== "string" || !text11) return {};
+    function parseObject3(text13) {
+      if (typeof text13 !== "string" || !text13) return {};
       try {
-        const v = JSON.parse(text11);
+        const v = JSON.parse(text13);
         return v && typeof v === "object" && !Array.isArray(v) ? v : {};
       } catch {
         return {};
@@ -47348,13 +47365,13 @@ ${error.message || ""}`;
           continue;
         }
         report.jsonlFilesScanned++;
-        let text11 = "";
+        let text13 = "";
         try {
-          text11 = (0, import_fs14.readFileSync)(path148, "utf8");
+          text13 = (0, import_fs14.readFileSync)(path148, "utf8");
         } catch {
           continue;
         }
-        for (const line of text11.split("\n")) {
+        for (const line of text13.split("\n")) {
           if (!line.trim()) continue;
           let entry;
           try {
@@ -47503,10 +47520,10 @@ ${error.message || ""}`;
         ...row2.is_carry_over === 1 ? { isCarryOver: true } : {}
       };
     }
-    function parseJson2(text11, fallback) {
-      if (typeof text11 !== "string" || !text11) return fallback;
+    function parseJson2(text13, fallback) {
+      if (typeof text13 !== "string" || !text13) return fallback;
       try {
-        return JSON.parse(text11);
+        return JSON.parse(text13);
       } catch {
         return fallback;
       }
@@ -50295,10 +50312,10 @@ ${error.message || ""}`;
       const raw = typeof process.env.ADHDEV_MCP_SESSION_CREDENTIAL === "string" ? process.env.ADHDEV_MCP_SESSION_CREDENTIAL.trim() : "";
       return raw.length >= 8 ? raw : "";
     }
-    function matchesAnyPattern(text11, patterns, liveCred) {
-      if (liveCred && text11.includes(liveCred)) return true;
+    function matchesAnyPattern(text13, patterns, liveCred) {
+      if (liveCred && text13.includes(liveCred)) return true;
       for (const pattern of patterns) {
-        if (pattern.test(text11)) return true;
+        if (pattern.test(text13)) return true;
       }
       return false;
     }
@@ -50546,12 +50563,12 @@ ${error.message || ""}`;
       const digest9 = (0, import_crypto6.createHash)("sha256").update(rawText).digest("base64url");
       return `${depth}:${rawText.length}:${digest9}`;
     }
-    function scanPercentRuns(text11, patterns, liveCred, depth, budget) {
-      if (!text11.includes("%") || !/%[0-9A-Fa-f]{2}/.test(text11)) return false;
+    function scanPercentRuns(text13, patterns, liveCred, depth, budget) {
+      if (!text13.includes("%") || !/%[0-9A-Fa-f]{2}/.test(text13)) return false;
       let pctCount = 0;
       let currentWindowIdx = 0;
       const maxPerScope = depth === 0 ? MAX_DECODABLE_CANDIDATES_PER_WINDOW : MAX_CANDIDATE_RUNS_PER_SUBLAYER;
-      for (const match of text11.matchAll(PERCENT_ENCODED_RUN_RE)) {
+      for (const match of text13.matchAll(PERCENT_ENCODED_RUN_RE)) {
         const run4 = match[0];
         if (!run4.includes("%") || !/%[0-9A-Fa-f]{2}/.test(run4)) continue;
         if (depth === 0) {
@@ -50580,11 +50597,11 @@ ${error.message || ""}`;
       }
       return budget.exhausted;
     }
-    function scanBase64Runs(text11, patterns, liveCred, depth, budget) {
+    function scanBase64Runs(text13, patterns, liveCred, depth, budget) {
       let b64Count = 0;
       let currentWindowIdx = 0;
       const maxPerScope = depth === 0 ? MAX_DECODABLE_CANDIDATES_PER_WINDOW : MAX_CANDIDATE_RUNS_PER_SUBLAYER;
-      for (const match of text11.matchAll(BASE64_RUN_RE)) {
+      for (const match of text13.matchAll(BASE64_RUN_RE)) {
         const run4 = match[0];
         if (depth === 0) {
           const winIdx = Math.floor((match.index ?? 0) / SCAN_WINDOW_STEP_CHARS);
@@ -50853,9 +50870,9 @@ ${error.message || ""}`;
       try {
         const result = (0, import_node_vm.runInNewContext)("scan()", { scan: () => {
           if (bytes[0] === 31 && bytes[1] === 139 || bytes[0] === 80 && bytes[1] === 75 || bytes[0] === 120 && (bytes[0] * 256 + bytes[1]) % 31 === 0) throw new StageDiffScanBlocked("review_diff_scan_encoding_unsupported");
-          const text11 = new import_node_util6.TextDecoder("utf-8", { fatal: true }).decode(bytes);
-          if (text11.includes("GIT binary patch") || /\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})/.test(text11)) throw new StageDiffScanBlocked("review_diff_scan_encoding_unsupported");
-          return inspectCredentialContent(text11, ARTIFACT_SECRET_CONTENT_PATTERNS, true);
+          const text13 = new import_node_util6.TextDecoder("utf-8", { fatal: true }).decode(bytes);
+          if (text13.includes("GIT binary patch") || /\\(?:u[0-9a-fA-F]{4}|x[0-9a-fA-F]{2})/.test(text13)) throw new StageDiffScanBlocked("review_diff_scan_encoding_unsupported");
+          return inspectCredentialContent(text13, ARTIFACT_SECRET_CONTENT_PATTERNS, true);
         } }, { timeout: 1e3, contextCodeGeneration: { strings: false, wasm: false } });
         if (!result || typeof result.blocked !== "boolean" || typeof result.exhausted !== "boolean") throw new StageDiffScanBlocked("review_diff_scan_incomplete");
         if (result.exhausted) throw new StageDiffScanBlocked("review_diff_scan_incomplete");
@@ -53238,9 +53255,9 @@ ${error.message || ""}`;
       if (format === "opencode_json") return "mcp";
       return "mcpServers";
     }
-    function parseMeshCoordinatorMcpConfig(text11, _format) {
-      if (!text11.trim()) return {};
-      return JSON.parse(text11);
+    function parseMeshCoordinatorMcpConfig(text13, _format) {
+      if (!text13.trim()) return {};
+      return JSON.parse(text13);
     }
     function serializeMeshCoordinatorMcpConfig(config, _format) {
       return JSON.stringify(config, null, 2);
@@ -55279,15 +55296,15 @@ ${pattern}
     function depositWorkerMailboxMessage(input) {
       const meshId2 = String(input.meshId || "").trim();
       const taskId = String(input.taskId || "").trim();
-      const text11 = String(input.text || "").trim();
-      if (!meshId2 || !taskId || !text11) {
+      const text13 = String(input.text || "").trim();
+      if (!meshId2 || !taskId || !text13) {
         return { ok: false, error: "invalid_input", detail: "meshId, taskId and text are all required" };
       }
-      if (text11.length > MAILBOX_TEXT_MAX_CHARS) {
+      if (text13.length > MAILBOX_TEXT_MAX_CHARS) {
         return {
           ok: false,
           error: "text_too_long",
-          detail: `message is ${text11.length} chars, over the ${MAILBOX_TEXT_MAX_CHARS} limit \u2014 shorten it`
+          detail: `message is ${text13.length} chars, over the ${MAILBOX_TEXT_MAX_CHARS} limit \u2014 shorten it`
         };
       }
       const key7 = mailboxKey(meshId2, taskId);
@@ -55299,7 +55316,7 @@ ${pattern}
           detail: `task ${taskId} already holds ${list6.length} undelivered message(s) \u2014 it is not reading its tool responses`
         };
       }
-      const message = { id: (0, import_crypto8.randomUUID)(), meshId: meshId2, taskId, text: text11, mintedAtMs: Date.now() };
+      const message = { id: (0, import_crypto8.randomUUID)(), meshId: meshId2, taskId, text: text13, mintedAtMs: Date.now() };
       list6.push(message);
       PENDING.set(key7, list6);
       return { ok: true, id: message.id, pending: list6.length };
@@ -55454,8 +55471,8 @@ ${lines.join("\n")}
       const keys2 = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
       return `{${keys2.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
     }
-    function stripControlCharacters(text11) {
-      return text11.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
+    function stripControlCharacters(text13) {
+      return text13.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
     }
     function escapeAttribute(value) {
       return value.replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -55701,19 +55718,19 @@ ${rendered.join("\n\n")}`,
     function buildMeshTaskModeViolationError2(result) {
       return `live_debug_readonly_guardrail_violation: forbidden operations (${result.violations.join(", ")}) \u2014 ${formatMeshTaskModeViolations(result)}`;
     }
-    function locateOffset(text11, index) {
-      const before = text11.slice(0, index);
+    function locateOffset(text13, index) {
+      const before = text13.slice(0, index);
       const line = before.split("\n").length;
       const lastNl = before.lastIndexOf("\n");
       return { line, column: index - lastNl };
     }
-    function buildViolationDetail(label2, text11, start, end) {
-      const raw = text11.slice(start, end);
+    function buildViolationDetail(label2, text13, start, end) {
+      const raw = text13.slice(start, end);
       const match = raw.length > MAX_REPORTED_MATCH_LEN ? `${raw.slice(0, MAX_REPORTED_MATCH_LEN)}\u2026` : raw;
-      return { label: label2, match, ...locateOffset(text11, start) };
+      return { label: label2, match, ...locateOffset(text13, start) };
     }
-    function hasNegationBefore(text11, matchIndex) {
-      const before = text11.slice(0, matchIndex);
+    function hasNegationBefore(text13, matchIndex) {
+      const before = text13.slice(0, matchIndex);
       const clauseStart = Math.max(
         before.lastIndexOf("\n"),
         before.lastIndexOf(". "),
@@ -55736,8 +55753,8 @@ ${rendered.join("\n\n")}`,
       }
       return false;
     }
-    function hasTrailingNegation(text11, matchEnd) {
-      const after = text11.slice(matchEnd);
+    function hasTrailingNegation(text13, matchEnd) {
+      const after = text13.slice(matchEnd);
       const clauseEnd = (() => {
         const stops = [after.indexOf("\n"), after.indexOf(". "), after.indexOf("; ")].filter((i) => i >= 0);
         return stops.length ? Math.min(...stops) : after.length;
@@ -55783,11 +55800,11 @@ ${rendered.join("\n\n")}`,
       if (sawEvidenceOnlyWrapper && !sawEvidence) return null;
       return head + rest;
     }
-    function isMutationKeywordInCommandContext(text11, matchStart, matchEnd) {
-      if (isInsideBackticksOrFence(text11, matchStart, matchEnd)) return true;
-      const lineStart = text11.lastIndexOf("\n", matchStart - 1) + 1;
-      const linePrefix = text11.slice(lineStart, matchStart);
-      if (/^\s*[$>]\s/.test(text11.slice(lineStart))) return true;
+    function isMutationKeywordInCommandContext(text13, matchStart, matchEnd) {
+      if (isInsideBackticksOrFence(text13, matchStart, matchEnd)) return true;
+      const lineStart = text13.lastIndexOf("\n", matchStart - 1) + 1;
+      const linePrefix = text13.slice(lineStart, matchStart);
+      if (/^\s*[$>]\s/.test(text13.slice(lineStart))) return true;
       if (/^\s*$/.test(linePrefix)) return true;
       const unwrapped = stripCommandWrappers(linePrefix);
       if (unwrapped !== null) {
@@ -55795,28 +55812,28 @@ ${rendered.join("\n\n")}`,
         if (/(?:&&|\|\||\||;)\s*$/.test(unwrapped)) return true;
       }
       let tokStart = matchStart;
-      while (tokStart > lineStart && !/\s/.test(text11[tokStart - 1])) tokStart--;
-      const beforeToken = text11.slice(lineStart, tokStart);
-      const tokenLead = text11.slice(tokStart, matchStart);
+      while (tokStart > lineStart && !/\s/.test(text13[tokStart - 1])) tokStart--;
+      const beforeToken = text13.slice(lineStart, tokStart);
+      const tokenLead = text13.slice(tokStart, matchStart);
       const atCmdPos = /^\s*$/.test(beforeToken) || /(?:&&|\|\||\||;)\s*$/.test(beforeToken);
       if (atCmdPos && /^(?:\.\/|\.\.\/|~\/|\/)/.test(tokenLead)) return true;
       if (/(?:&&|\|\||\||;)\s*$/.test(linePrefix)) return true;
       if (/(?:^|[\s,])(?:then|run|first)\s+$/i.test(linePrefix)) return true;
       return false;
     }
-    function isInsideBackticksOrFence(text11, matchStart, matchEnd) {
+    function isInsideBackticksOrFence(text13, matchStart, matchEnd) {
       const fenceRe = /```/g;
       let fenceCount = 0;
       let m;
-      while ((m = fenceRe.exec(text11)) !== null) {
+      while ((m = fenceRe.exec(text13)) !== null) {
         if (m.index >= matchStart) break;
         fenceCount++;
       }
       if (fenceCount % 2 === 1) return true;
       let inlineCount = 0;
       for (let i = 0; i < matchStart; i++) {
-        if (text11[i] === "`") {
-          if (text11[i + 1] === "`" && text11[i + 2] === "`") {
+        if (text13[i] === "`") {
+          if (text13[i + 1] === "`" && text13[i + 2] === "`") {
             i += 2;
             continue;
           }
@@ -55825,25 +55842,25 @@ ${rendered.join("\n\n")}`,
       }
       return inlineCount % 2 === 1;
     }
-    function isInsidePathSegment(text11, matchStart, matchEnd) {
-      const prev = matchStart > 0 ? text11[matchStart - 1] : "";
-      const next = matchEnd < text11.length ? text11[matchEnd] : "";
+    function isInsidePathSegment(text13, matchStart, matchEnd) {
+      const prev = matchStart > 0 ? text13[matchStart - 1] : "";
+      const next = matchEnd < text13.length ? text13[matchEnd] : "";
       const isSep = (c) => c === "/" || c === "\\";
       const segChar = (c) => /[A-Za-z0-9._~-]/.test(c);
       const inPath = isSep(prev) && (next === "" || isSep(next) || segChar(next) || /\s/.test(next)) || isSep(next) && (prev === "" || isSep(prev) || segChar(prev) || /\s/.test(prev));
       if (!inPath) return false;
-      const lineStart = text11.lastIndexOf("\n", matchStart - 1) + 1;
+      const lineStart = text13.lastIndexOf("\n", matchStart - 1) + 1;
       let tokStart = matchStart;
-      while (tokStart > lineStart && !/\s/.test(text11[tokStart - 1])) tokStart--;
-      const linePrefixBeforeToken = text11.slice(lineStart, tokStart);
-      const tokenPrefix = text11.slice(tokStart, matchStart);
+      while (tokStart > lineStart && !/\s/.test(text13[tokStart - 1])) tokStart--;
+      const linePrefixBeforeToken = text13.slice(lineStart, tokStart);
+      const tokenPrefix = text13.slice(tokStart, matchStart);
       const atLineStart = /^\s*$/.test(linePrefixBeforeToken);
       const afterConnective = /(?:&&|\|\||\||;)\s*$/.test(linePrefixBeforeToken);
       const isRunPrefixPath = /^(?:\.\/|\.\.\/|~\/|\/)/.test(tokenPrefix);
       if ((atLineStart || afterConnective) && isRunPrefixPath) return false;
       return true;
     }
-    function isInsideQuotedSpan(text11, matchStart, matchEnd) {
+    function isInsideQuotedSpan(text13, matchStart, matchEnd) {
       const pairs2 = [
         ["\u201C", "\u201D"],
         ["\u2018", "\u2019"],
@@ -55852,54 +55869,54 @@ ${rendered.join("\n\n")}`,
         ["\u300A", "\u300B"]
       ];
       for (const [open, close3] of pairs2) {
-        const openIdx = text11.lastIndexOf(open, matchStart - 1);
+        const openIdx = text13.lastIndexOf(open, matchStart - 1);
         if (openIdx < 0) continue;
-        if (text11.indexOf(close3, openIdx + open.length) >= matchEnd) return true;
+        if (text13.indexOf(close3, openIdx + open.length) >= matchEnd) return true;
       }
-      const lineStart = text11.lastIndexOf("\n", matchStart - 1) + 1;
+      const lineStart = text13.lastIndexOf("\n", matchStart - 1) + 1;
       const lineEnd = (() => {
-        const i = text11.indexOf("\n", matchEnd);
-        return i < 0 ? text11.length : i;
+        const i = text13.indexOf("\n", matchEnd);
+        return i < 0 ? text13.length : i;
       })();
       for (const q2 of ['"', "'"]) {
         let count3 = 0;
-        for (let i = lineStart; i < matchStart; i++) if (text11[i] === q2) count3++;
-        if (count3 % 2 === 1 && text11.indexOf(q2, matchEnd) >= 0 && text11.indexOf(q2, matchEnd) < lineEnd) {
+        for (let i = lineStart; i < matchStart; i++) if (text13[i] === q2) count3++;
+        if (count3 % 2 === 1 && text13.indexOf(q2, matchEnd) >= 0 && text13.indexOf(q2, matchEnd) < lineEnd) {
           if (q2 === '"') return true;
           let openPos = -1, c = 0;
           for (let i = lineStart; i < matchStart; i++) {
-            if (text11[i] === q2) {
+            if (text13[i] === q2) {
               c++;
               if (c % 2 === 1) openPos = i;
             }
           }
-          const beforeOpen = openPos > lineStart ? text11[openPos - 1] : " ";
+          const beforeOpen = openPos > lineStart ? text13[openPos - 1] : " ";
           if (/[\s(\[{>]/.test(beforeOpen) || openPos === lineStart) return true;
         }
       }
       return false;
     }
-    function isGluedToLetterSuffix(text11, matchStart, matchEnd) {
+    function isGluedToLetterSuffix(text13, matchStart, matchEnd) {
       const letterOrMark = /[\p{L}\p{M}]/u;
-      const next = matchEnd < text11.length ? text11[matchEnd] : "";
-      const prev = matchStart > 0 ? text11[matchStart - 1] : "";
+      const next = matchEnd < text13.length ? text13[matchEnd] : "";
+      const prev = matchStart > 0 ? text13[matchStart - 1] : "";
       return letterOrMark.test(next) || letterOrMark.test(prev);
     }
-    function isRealMutationMatch(text11, matchStart, matchEnd) {
-      if (hasNegationBefore(text11, matchStart)) return false;
-      if (hasTrailingNegation(text11, matchEnd)) return false;
-      if (isGluedToLetterSuffix(text11, matchStart, matchEnd)) return false;
-      if (isInsidePathSegment(text11, matchStart, matchEnd)) return false;
-      if (isInsideQuotedSpan(text11, matchStart, matchEnd)) return false;
-      return isMutationKeywordInCommandContext(text11, matchStart, matchEnd);
+    function isRealMutationMatch(text13, matchStart, matchEnd) {
+      if (hasNegationBefore(text13, matchStart)) return false;
+      if (hasTrailingNegation(text13, matchEnd)) return false;
+      if (isGluedToLetterSuffix(text13, matchStart, matchEnd)) return false;
+      if (isInsidePathSegment(text13, matchStart, matchEnd)) return false;
+      if (isInsideQuotedSpan(text13, matchStart, matchEnd)) return false;
+      return isMutationKeywordInCommandContext(text13, matchStart, matchEnd);
     }
-    function findRealMutation(pattern, text11) {
+    function findRealMutation(pattern, text13) {
       const re = new RegExp(pattern.source, pattern.flags.includes("g") ? pattern.flags : pattern.flags + "g");
       let match;
-      while ((match = re.exec(text11)) !== null) {
+      while ((match = re.exec(text13)) !== null) {
         const start = match.index;
         const end = match.index + match[0].length;
-        if (isRealMutationMatch(text11, start, end)) return { start, end };
+        if (isRealMutationMatch(text13, start, end)) return { start, end };
         if (match.index === re.lastIndex) re.lastIndex++;
       }
       return null;
@@ -55948,15 +55965,15 @@ ${rendered.join("\n\n")}`,
       if (!isReadonly) {
         return taskMode ? { valid: true, taskMode, violations: [] } : { valid: true, violations: [] };
       }
-      const text11 = message || "";
+      const text13 = message || "";
       const violationDetails = [];
       for (const rule of LIVE_DEBUG_READONLY_FORBIDDEN) {
-        const hit = findRealMutation(rule.pattern, text11);
-        if (hit) violationDetails.push(buildViolationDetail(rule.label, text11, hit.start, hit.end));
+        const hit = findRealMutation(rule.pattern, text13);
+        if (hit) violationDetails.push(buildViolationDetail(rule.label, text13, hit.start, hit.end));
       }
-      const gitHit = detectGitMutation(text11);
+      const gitHit = detectGitMutation(text13);
       if (gitHit) {
-        violationDetails.push(buildViolationDetail("git_mutation", text11, gitHit.start, gitHit.end));
+        violationDetails.push(buildViolationDetail("git_mutation", text13, gitHit.start, gitHit.end));
       }
       const violations = violationDetails.map((d) => d.label);
       return {
@@ -57013,7 +57030,7 @@ ${rendered.join("\n\n")}`,
       if (ev.nativeOutcome === "failed" || ev.nativeMarker) return false;
       return ev.observedBy === "claude_runtime_quota" || ev.observedBy === "cli_completion_flush";
     }
-    function commit(draft, outcome, strength, reason, text11) {
+    function commit(draft, outcome, strength, reason, text13) {
       const attempt = draft.attempt;
       if (claudeQuotaWaitNeedsWriterStop(draft, reason) && attempt.scope === "mesh_queue") {
         reclaim(draft, reason);
@@ -57021,19 +57038,19 @@ ${rendered.join("\n\n")}`,
       }
       if (isMeshScope2(attempt) && !attempt.data.writerStop?.confirmed && !settleIdleReportOwed(draft.ctx) && (reason === "hard_ceiling" || draft.ctx.evidence.kind === "cancel" || draft.ctx.evidence.kind === "operator_status" || draft.ctx.evidence.kind === "session_error" || draft.ctx.evidence.kind === "process_exit" || claudeQuotaWaitNeedsWriterStop(draft, reason))) {
         beginWriterStop(draft, reason);
-        const stopSummary = text11 ? text11.summary : summaryOf(draft.ctx.evidence);
+        const stopSummary = text13 ? text13.summary : summaryOf(draft.ctx.evidence);
         attempt.data.writerStop.terminal = {
           outcome,
           strength,
           source: draft.ctx.evidence.source,
           ...stopSummary ? { summary: stopSummary } : {},
-          textEventId: text11?.textEventId ?? draft.ctx.evidence.eventId
+          textEventId: text13?.textEventId ?? draft.ctx.evidence.eventId
         };
         return;
       }
       const ev = draft.ctx.evidence;
-      const held = text11 ?? heldText(draft);
-      const summary = text11 ? text11.summary : summaryOf(ev) ?? held.summary;
+      const held = text13 ?? heldText(draft);
+      const summary = text13 ? text13.summary : summaryOf(ev) ?? held.summary;
       attempt.state = outcome;
       attempt.suspension = null;
       const source2 = attempt.data.writerStop?.terminal?.source ?? ev.source;
@@ -57892,15 +57909,15 @@ ${rendered.join("\n\n")}`,
     }
     function resolve22(ref2, resolveRef, missing) {
       if (!ref2) return null;
-      const text11 = resolveRef(ref2);
-      if (text11 === null) missing.push(ref2);
-      return text11;
+      const text13 = resolveRef(ref2);
+      if (text13 === null) missing.push(ref2);
+      return text13;
     }
-    function truncate(text11, maxChars, suffix) {
-      return text11.length > maxChars ? `${text11.slice(0, maxChars - suffix.length)}${suffix}` : text11;
+    function truncate(text13, maxChars, suffix) {
+      return text13.length > maxChars ? `${text13.slice(0, maxChars - suffix.length)}${suffix}` : text13;
     }
-    function truncateAppend(text11, maxChars, suffix) {
-      return text11.length > maxChars ? `${text11.slice(0, maxChars)}${suffix}` : text11;
+    function truncateAppend(text13, maxChars, suffix) {
+      return text13.length > maxChars ? `${text13.slice(0, maxChars)}${suffix}` : text13;
     }
     function formatMetadataSuffix(s2) {
       const m = s2.completionMetadata;
@@ -57915,9 +57932,9 @@ ${rendered.join("\n\n")}`,
       ].filter(Boolean);
       return parts.length > 0 ? ` (${parts.join("; ")})` : "";
     }
-    function appendStatusLine(text11, statusLine) {
-      return statusLine ? `${text11}
-${statusLine}` : text11;
+    function appendStatusLine(text13, statusLine) {
+      return statusLine ? `${text13}
+${statusLine}` : text13;
     }
     function renderCompleted(input, missing) {
       const s2 = input.scalars;
@@ -57988,8 +58005,8 @@ Answer with mesh_answer_question(node_id, session_id${s2.promptId ? `, promptId:
       );
       return lines.join("\n");
     }
-    function clipAuthDetail(text11) {
-      const flat = text11.replace(/\s+/g, " ").trim();
+    function clipAuthDetail(text13) {
+      const flat = text13.replace(/\s+/g, " ").trim();
       return flat.length > 200 ? `${flat.slice(0, 199)}\u2026` : flat;
     }
     function renderStopped(input, missing) {
@@ -58175,8 +58192,8 @@ ${summary}`;
       const renderer = RENDERERS[input.notify];
       const recovery2 = input.notify === "candidate" ? " Have the worker inspect any refusal and submit a corrected report_completion for this attempt. Retain quarantined reports for review; task success remains unconfirmed." : "";
       const rendered = renderer(input, missing) + recovery2;
-      const text11 = input.notify === "approval_resolved" ? rendered : appendStatusLine(rendered, input.statusLine);
-      return { text: text11, kind: input.notify, contentRefsMissing: missing };
+      const text13 = input.notify === "approval_resolved" ? rendered : appendStatusLine(rendered, input.statusLine);
+      return { text: text13, kind: input.notify, contentRefsMissing: missing };
     }
     var MESH_COMPLETION_SURFACE_MAX_CHARS;
     var RECOVERY_PROMPT_TRUNCATE_CHARS;
@@ -58340,9 +58357,9 @@ ${resolve22(input.refs.summary, input.resolveRef, missing) ?? ""}`,
       const resultRecord = readOptionalRecord2(metadataEvent.result);
       return readText(metadataEvent.finalSummary) || readText(workerResult?.summary) || readText(workerResult?.finalSummary) || readText(resultRecord?.summary) || readText(resultRecord?.finalSummary);
     }
-    function truncateSurfacedPreview(text11) {
+    function truncateSurfacedPreview(text13) {
       const truncationSuffix = "...[truncated]";
-      return text11.length > MESH_SURFACED_PREVIEW_MAX_CHARS ? `${text11.slice(0, MESH_SURFACED_PREVIEW_MAX_CHARS - truncationSuffix.length)}${truncationSuffix}` : text11;
+      return text13.length > MESH_SURFACED_PREVIEW_MAX_CHARS ? `${text13.slice(0, MESH_SURFACED_PREVIEW_MAX_CHARS - truncationSuffix.length)}${truncationSuffix}` : text13;
     }
     function resolveMeshSurfacedSessionPreview2(metadataEvent) {
       const summaryText = readMeshCompletionSummary(metadataEvent);
@@ -58903,25 +58920,25 @@ Next step: ${nextStep}`;
         const source2 = localPayload2 && !str5(localPayload2.relayedFrom) ? localPayload2 : handoff;
         const eventName = str5(source2?.event) ?? (event && event !== "relayed" ? event : null);
         const nodeLabel = str5(source2?.nodeLabel) ?? "Mesh";
-        let text11 = str5(source2?.coordinatorMessage) ?? null;
-        if (!text11 && source2 && eventName) {
-          text11 = buildMeshSystemMessage({
+        let text13 = str5(source2?.coordinatorMessage) ?? null;
+        if (!text13 && source2 && eventName) {
+          text13 = buildMeshSystemMessage({
             event: eventName,
             nodeLabel,
             metadataEvent: isRecord11(source2.metadataEvent) ? source2.metadataEvent : {},
             worktreeHasQueuedTask: source2.worktreeHasQueuedTask === true
           }) || null;
         }
-        if (!text11) {
-          text11 = missing ? `[System] A mesh notice${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""} is not yet available on this daemon \u2014 call mesh_task_report once it replicates; do not poll repeatedly.` : `[System] ${nodeLabel} reported a mesh event${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""}. Use mesh_status or mesh_read_chat once if you need details.`;
+        if (!text13) {
+          text13 = missing ? `[System] A mesh notice${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""} is not yet available on this daemon \u2014 call mesh_task_report once it replicates; do not poll repeatedly.` : `[System] ${nodeLabel} reported a mesh event${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""}. Use mesh_status or mesh_read_chat once if you need details.`;
         }
         if (eventName && shouldForceInjectMeshEvent(eventName)) {
           const line = ctx.statusLine?.(meshId2);
-          if (line) text11 = `${text11}
+          if (line) text13 = `${text13}
 
 ${line}`;
         }
-        return { text: text11, notify: notify2, event: eventName, missing };
+        return { text: text13, notify: notify2, event: eventName, missing };
       }
       const attemptId = str5(entry.attemptId);
       const attempt = attemptId ? ctx.ledger.getAttempt(attemptId) : null;
@@ -59119,7 +59136,7 @@ ${line}`;
           }
           const messageId = `notify:${entry.meshId}:${entry.writer}:${entry.seq}`;
           const extras = backlog ? [] : gatherCoalesced(deps, entry, p, wakeKey);
-          const text11 = extras.length > 0 ? composeCoalesced(deps, entry.meshId, renderNotice({ ...deps, statusLine: void 0 }, entry.meshId, p, row2).text, notify2, rendered.event, extras) : rendered.text;
+          const text13 = extras.length > 0 ? composeCoalesced(deps, entry.meshId, renderNotice({ ...deps, statusLine: void 0 }, entry.meshId, p, row2).text, notify2, rendered.event, extras) : rendered.text;
           let outcome;
           const submitMetadata = deps.submitInventory?.begin(entry, route.sessionId);
           try {
@@ -59129,7 +59146,7 @@ ${line}`;
               sessionId: route.sessionId,
               origin: "mesh",
               policy: { mode: "queue" },
-              input: { parts: [{ type: "text", text: text11 }], textFallback: text11 },
+              input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
               createdAt: now()
             });
             submitMetadata?.outcome(outcome.kind);
@@ -59211,10 +59228,10 @@ ${line}`;
       }
       return out;
     }
-    function clipExtra(text11, notify2) {
-      if (COALESCE_NEVER_CLIP.has(notify2)) return text11;
-      const points = Array.from(text11);
-      if (points.length <= COALESCE_EXTRA_CLIP_CHARS) return text11;
+    function clipExtra(text13, notify2) {
+      if (COALESCE_NEVER_CLIP.has(notify2)) return text13;
+      const points = Array.from(text13);
+      if (points.length <= COALESCE_EXTRA_CLIP_CHARS) return text13;
       return `${points.slice(0, COALESCE_EXTRA_CLIP_CHARS).join("")}\u2026 (cut \u2014 read the task report or chat once if you need the rest)`;
     }
     function composeCoalesced(deps, meshId2, primaryText, primaryNotify, primaryEvent, extras) {
@@ -72093,8 +72110,8 @@ ${env2.preamble}
 ${env2.envelopes.join("\n\n")}${tail}`;
       };
       for (let keep = records.length; keep >= 1; keep -= 1) {
-        const text11 = render2(records.slice(0, keep), records.length - keep);
-        if (Buffer.byteLength(text11, "utf8") <= INPUT_ARTIFACTS_MAX_BYTES || keep === 1) return text11;
+        const text13 = render2(records.slice(0, keep), records.length - keep);
+        if (Buffer.byteLength(text13, "utf8") <= INPUT_ARTIFACTS_MAX_BYTES || keep === 1) return text13;
       }
       return null;
     }
@@ -75748,9 +75765,9 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                   await this.apply(meshId2, parentId, { kind: "review_input_failed", detail, at: this.iso() }, void 0, (current5) => sameStageSource(parent, current5));
                   this.failures.clear(meshId2, parentId);
                 } else if (effect.kind === "create_review_child" && verdict.escalate) {
-                  const text11 = `create_review_child failed ${verdict.count}x in a row: ${detail}`;
-                  this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} gave up: ${text11}`);
-                  await this.apply(meshId2, parentId, { kind: "review_input_failed", detail: text11, at: this.iso() }, void 0, (current5) => sameStageSource(parent, current5));
+                  const text13 = `create_review_child failed ${verdict.count}x in a row: ${detail}`;
+                  this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} gave up: ${text13}`);
+                  await this.apply(meshId2, parentId, { kind: "review_input_failed", detail: text13, at: this.iso() }, void 0, (current5) => sameStageSource(parent, current5));
                   this.failures.clear(meshId2, parentId);
                 }
               }
@@ -75970,7 +75987,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
               case "release": {
                 const skipped = st.round === 0 && effect.status === "completed";
                 const summary = peekStageReport(meshId2, id4)?.summary ?? "Stage task finished.";
-                const text11 = buildFinalReport({
+                const text13 = buildFinalReport({
                   outcome: effect.status,
                   implementerSummary: summary,
                   state: st,
@@ -75983,8 +76000,8 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   e.stageState.released = true;
                 });
                 if (!lifted) return;
-                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text11, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
-                this.ports.events.notifyParentTerminal(lifted, effect.status, text11);
+                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text13, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
+                this.ports.events.notifyParentTerminal(lifted, effect.status, text13);
                 if (effect.status === "completed") this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId2, id4);
                 return;
@@ -77501,9 +77518,9 @@ ${asText(streams.stderr)}
     }
     function loadLightWorkspaceConfig(repoRoot) {
       const file = path37.join(repoRoot, LIGHT_WORKSPACE_CONFIG_REL);
-      let text11;
+      let text13;
       try {
-        text11 = fs19.readFileSync(file, "utf8");
+        text13 = fs19.readFileSync(file, "utf8");
       } catch (e) {
         if (e?.code !== "ENOENT") return { ok: false, reason: "invalid", message: `unreadable: ${e?.message || e}`, path: file };
         const derived = validateLightWorkspaceConfig(defaultLightWorkspaceConfig(repoRoot));
@@ -77511,7 +77528,7 @@ ${asText(streams.stderr)}
       }
       let parsed;
       try {
-        parsed = JSON.parse(text11);
+        parsed = JSON.parse(text13);
       } catch (e) {
         return { ok: false, reason: "invalid", message: `invalid JSON: ${e?.message || e}`, path: file };
       }
@@ -84081,9 +84098,9 @@ ${e.stageState.originalMessage}`;
           }
         },
         events: {
-          progress: (meshId2, taskId, text11) => {
+          progress: (meshId2, taskId, text13) => {
             try {
-              meshRecord(meshId2, "stage_progress", { payload: { taskId, text: text11.slice(0, 300) } }, { local: true });
+              meshRecord(meshId2, "stage_progress", { payload: { taskId, text: text13.slice(0, 300) } }, { local: true });
             } catch {
             }
           },
@@ -84251,7 +84268,7 @@ ${report}`;
             const deadline = Date.now() + budgetMs;
             try {
               const g3 = (args, max = 64 * 1024 * 1024) => git7(workspace, ["-c", "core.fsmonitor=false", ...args], max);
-              const sha8 = (text11) => (0, import_node_crypto21.createHash)("sha256").update(text11).digest("hex");
+              const sha8 = (text13) => (0, import_node_crypto21.createHash)("sha256").update(text13).digest("hex");
               const head = (await g3(["rev-parse", "HEAD"])).trim();
               const legacy = limits.legacy === true;
               const status = await g3(["status", "--porcelain=v1", "--untracked-files=all", ...legacy ? ["--ignored=matching"] : []]);
@@ -85606,8 +85623,8 @@ ${report}`;
         if (actor.via === "assistant" && !interpretedFrom) {
           return fail2("interpreted_from_required", "an assistant answer must carry the owner's words (interpretedFrom)");
         }
-        const text11 = rawText ? truncateMissionText(rawText, DECISION_ANSWER_TEXT_MAX) : "";
-        const same = item.state === "answered" && d.answer && (d.answer.optionId ?? "") === optionId && (d.answer.text ?? "") === text11;
+        const text13 = rawText ? truncateMissionText(rawText, DECISION_ANSWER_TEXT_MAX) : "";
+        const same = item.state === "answered" && d.answer && (d.answer.optionId ?? "") === optionId && (d.answer.text ?? "") === text13;
         if (same) {
           return { ok: true, action: "unchanged", meshId: req.meshId, missionId: item.missionId, itemId: item.id, question: d.question, revision: prevRevision, answer: d.answer };
         }
@@ -85619,7 +85636,7 @@ ${report}`;
         const revision = prevRevision + 1;
         const answer2 = {
           ...optionId ? { optionId } : {},
-          ...text11 ? { text: text11 } : {},
+          ...text13 ? { text: text13 } : {},
           by: actor.by,
           via: actor.via,
           ..."ingress" in actor && actor.ingress ? { ingress: actor.ingress } : {},
@@ -85636,7 +85653,7 @@ ${report}`;
           itemId: item.id,
           revision,
           ...optionId ? { optionId } : {},
-          ...text11 ? { text: truncateMissionText(text11, 200) } : {},
+          ...text13 ? { text: truncateMissionText(text13, 200) } : {},
           via: actor.via,
           ..."ingress" in actor && actor.ingress ? { ingress: actor.ingress } : {},
           ...interpretedFrom ? { interpretedFrom: truncateMissionText(interpretedFrom, 200) } : {},
@@ -85916,10 +85933,10 @@ ${report}`;
       if (!candidates.length) return 0;
       for (const c of candidates) items.updateItem(meshId2, c.id, { state: "dropped" });
       const prevCount = existingFold ? Number(/(\d+)/.exec(existingFold.text)?.[1] ?? 0) : 0;
-      const text11 = `${prevCount + candidates.length} earlier remaining items folded (limit: ${MISSION_LIMITS2.openItemsPerMission} open items per mission)`;
-      if (existingFold) items.updateItem(meshId2, existingFold.id, { text: text11 });
-      else items.insertItem({ id: newMissionItemId(), missionId, meshId: meshId2, kind: "remaining", state: "open", text: text11, refs: [], dedupeKey: FOLD_KEY, createdBy: "daemon:fold" });
-      items.appendEvent(meshId2, missionId, "item_state_changed", "daemon", { folded: candidates.map((c) => c.id), foldItemText: text11 });
+      const text13 = `${prevCount + candidates.length} earlier remaining items folded (limit: ${MISSION_LIMITS2.openItemsPerMission} open items per mission)`;
+      if (existingFold) items.updateItem(meshId2, existingFold.id, { text: text13 });
+      else items.insertItem({ id: newMissionItemId(), missionId, meshId: meshId2, kind: "remaining", state: "open", text: text13, refs: [], dedupeKey: FOLD_KEY, createdBy: "daemon:fold" });
+      items.appendEvent(meshId2, missionId, "item_state_changed", "daemon", { folded: candidates.map((c) => c.id), foldItemText: text13 });
       return candidates.length;
     }
     function applyStandingPolicyToDecision(meshId2, itemId, decision) {
@@ -88656,24 +88673,24 @@ ${block3.text}`,
       const [before, after] = w.split("{prompt}");
       return { open: (before ?? "").trim(), close: (after ?? "").trim() };
     }
-    function escapeRegExp(text11) {
-      return text11.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    function escapeRegExp(text13) {
+      return text13.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
     function wrapperBlockPattern(sentinels) {
       const open = escapeRegExp(sentinels.open);
       return sentinels.close ? new RegExp(`${open}[\\s\\S]*?${escapeRegExp(sentinels.close)}`, "g") : new RegExp(`${open}[\\s\\S]*$`, "g");
     }
-    function removeWrapperBlock(text11, sentinels) {
-      if (!sentinels.open) return text11;
-      return text11.replace(wrapperBlockPattern(sentinels), "");
+    function removeWrapperBlock(text13, sentinels) {
+      if (!sentinels.open) return text13;
+      return text13.replace(wrapperBlockPattern(sentinels), "");
     }
-    function stripSentinelBlockPreservingSurroundingBytes(text11, sentinels, recordedSeparators) {
-      if (!sentinels.open) return text11;
+    function stripSentinelBlockPreservingSurroundingBytes(text13, sentinels, recordedSeparators) {
+      if (!sentinels.open) return text13;
       const pattern = wrapperBlockPattern(sentinels);
-      const match = pattern.exec(text11);
-      if (!match || match.index === void 0) return text11;
-      let before = text11.slice(0, match.index);
-      let after = text11.slice(match.index + match[0].length);
+      const match = pattern.exec(text13);
+      if (!match || match.index === void 0) return text13;
+      let before = text13.slice(0, match.index);
+      let after = text13.slice(match.index + match[0].length);
       if (recordedSeparators) {
         const { leading, trailing } = recordedSeparators;
         if (leading && before.endsWith(leading)) {
@@ -88756,10 +88773,10 @@ ${chunk}
         hasUnresolvedInclude
       };
     }
-    function splitPromptByUtf8ByteBudget(text11, firstMaxBytes, restMaxBytes = ANTIGRAVITY_COMPANION_CHUNK_MAX_BYTES) {
-      if (!text11) return [];
+    function splitPromptByUtf8ByteBudget(text13, firstMaxBytes, restMaxBytes = ANTIGRAVITY_COMPANION_CHUNK_MAX_BYTES) {
+      if (!text13) return [];
       const chunks = [];
-      let remaining2 = text11;
+      let remaining2 = text13;
       let isFirst = true;
       while (remaining2.length > 0) {
         const budget = isFirst && firstMaxBytes > 0 ? firstMaxBytes : restMaxBytes;
@@ -88774,25 +88791,25 @@ ${chunk}
       }
       return chunks;
     }
-    function findUtf8SafeSplitIndex(text11, maxBytes) {
+    function findUtf8SafeSplitIndex(text13, maxBytes) {
       let lo = 1;
-      let hi = text11.length;
+      let hi = text13.length;
       while (lo < hi) {
         const mid = Math.ceil((lo + hi) / 2);
-        if (Buffer.byteLength(text11.slice(0, mid), "utf-8") <= maxBytes) {
+        if (Buffer.byteLength(text13.slice(0, mid), "utf-8") <= maxBytes) {
           lo = mid;
         } else {
           hi = mid - 1;
         }
       }
       let charIdx = lo;
-      if (charIdx > 1 && charIdx < text11.length) {
-        const prevCode = text11.charCodeAt(charIdx - 1);
+      if (charIdx > 1 && charIdx < text13.length) {
+        const prevCode = text13.charCodeAt(charIdx - 1);
         if (prevCode >= 55296 && prevCode <= 56319) {
           charIdx -= 1;
         }
       }
-      const lastNewline = text11.lastIndexOf("\n", charIdx - 1);
+      const lastNewline = text13.lastIndexOf("\n", charIdx - 1);
       if (lastNewline >= Math.floor(charIdx * 0.5) && lastNewline > 0) {
         return lastNewline + 1;
       }
@@ -91345,21 +91362,21 @@ ${includeRefs[0]}`;
       if (s2 && nodeId && !s2.nodeRoster.some((n) => meshIds.includes(n.meshId) && meshNodeIdMatches7(n, nodeId) && daemonIdsEquivalent5(n.daemonId, daemonId || s2.daemonId))) throw new Error("maintenance_unknown_node_or_owner");
     }
     function assertMaintenanceCommandIdentity(args) {
-      const text11 = (v) => typeof v === "string" && v.trim() ? v.trim() : void 0;
+      const text13 = (v) => typeof v === "string" && v.trim() ? v.trim() : void 0;
       const settings2 = args?.settings || {}, member = args?.memberNode || {}, context2 = args?.meshContext || {};
-      const meshes = [args?.meshId, args?.meshNodeFor, args?.meshCoordinatorFor, context2.meshId, settings2.meshNodeFor, settings2.meshCoordinatorFor].map(text11).filter((v) => !!v);
+      const meshes = [args?.meshId, args?.meshNodeFor, args?.meshCoordinatorFor, context2.meshId, settings2.meshNodeFor, settings2.meshCoordinatorFor].map(text13).filter((v) => !!v);
       assertMaintenanceAdmission(meshes);
-      const rootMesh = text11(args?.meshId) || text11(args?.meshNodeFor);
+      const rootMesh = text13(args?.meshId) || text13(args?.meshNodeFor);
       for (const [node, owner, mesh] of [
         [args?.nodeId, args?.daemonId, rootMesh],
         [args?.meshNodeId, args?.daemonId, rootMesh],
-        [context2.nodeId, context2.daemonId, text11(context2.meshId) || rootMesh],
-        [settings2.meshNodeId, settings2.daemonId, text11(settings2.meshNodeFor) || text11(settings2.meshCoordinatorFor) || rootMesh],
-        [text11(settings2.meshCoordinatorFor) ? settings2.meshNodeId : void 0, settings2.daemonId, text11(settings2.meshCoordinatorFor)],
+        [context2.nodeId, context2.daemonId, text13(context2.meshId) || rootMesh],
+        [settings2.meshNodeId, settings2.daemonId, text13(settings2.meshNodeFor) || text13(settings2.meshCoordinatorFor) || rootMesh],
+        [text13(settings2.meshCoordinatorFor) ? settings2.meshNodeId : void 0, settings2.daemonId, text13(settings2.meshCoordinatorFor)],
         [args?.memberNodeId, member.daemonId, rootMesh],
         [member.id, member.daemonId, rootMesh]
       ]) {
-        assertMaintenanceCommandNode(text11(mesh) ? [text11(mesh)] : [], text11(node), text11(owner));
+        assertMaintenanceCommandNode(text13(mesh) ? [text13(mesh)] : [], text13(node), text13(owner));
       }
     }
     function assertMaintenanceJoin(meshId2, nodeId, daemonId) {
@@ -92761,8 +92778,8 @@ ${includeRefs[0]}`;
         if (!msg) continue;
         const classification = classifyChatMessageVisibility(msg);
         if (classification.isUserFacing && (msg.role === "assistant" || msg.role === "model")) {
-          const text11 = flattenContent(msg.content).trim();
-          if (text11) return text11.slice(0, maxChars);
+          const text13 = flattenContent(msg.content).trim();
+          if (text13) return text13.slice(0, maxChars);
         }
       }
       return "";
@@ -92797,8 +92814,8 @@ ${includeRefs[0]}`;
         }
         const classification = classifyChatMessageVisibility(msg);
         if (classification.isUserFacing && (msg.role === "assistant" || msg.role === "model")) {
-          const text11 = flattenContent(msg.content).trim();
-          if (text11) return text11.slice(0, maxChars);
+          const text13 = flattenContent(msg.content).trim();
+          if (text13) return text13.slice(0, maxChars);
         }
       }
       return "";
@@ -92820,9 +92837,9 @@ ${includeRefs[0]}`;
         const classification = classifyChatMessageVisibility(msg);
         if (!classification.isUserFacing) continue;
         if (msg.role === "assistant" || msg.role === "model") {
-          const text11 = flattenContent(msg.content).trim();
-          if (!text11) return null;
-          if (chromeFallbacks < FINAL_SUMMARY_CHROME_FALLBACK_MAX_DEPTH && isTranscriptChromeOnlyText(text11)) {
+          const text13 = flattenContent(msg.content).trim();
+          if (!text13) return null;
+          if (chromeFallbacks < FINAL_SUMMARY_CHROME_FALLBACK_MAX_DEPTH && isTranscriptChromeOnlyText(text13)) {
             chromeFallbacks++;
             continue;
           }
@@ -92839,8 +92856,8 @@ ${includeRefs[0]}`;
       }
       return null;
     }
-    function isTranscriptChromeOnlyText(text11) {
-      const lines = (typeof text11 === "string" ? text11 : "").split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
+    function isTranscriptChromeOnlyText(text13) {
+      const lines = (typeof text13 === "string" ? text13 : "").split("\n").map((line) => line.trim()).filter((line) => line.length > 0);
       if (lines.length === 0) return false;
       let sawHardChrome = false;
       let previousWasPanelLine = false;
@@ -93950,8 +93967,8 @@ ${includeRefs[0]}`;
         savedHistoryRollupInFlight = /* @__PURE__ */ new Set();
       }
     });
-    function normalizeHistoryComparable(text11) {
-      return String(text11 || "").replace(/\s+/g, " ").trim();
+    function normalizeHistoryComparable(text13) {
+      return String(text13 || "").replace(/\s+/g, " ").trim();
     }
     function cleanupHistoryContent(agentType, role, content, historyBehavior) {
       let value = String(content || "").replace(/\r\n/g, "\n").trim();
@@ -94093,10 +94110,10 @@ ${includeRefs[0]}`;
       return "";
     }
     function hashHistoryCursorContent(content) {
-      const text11 = String(content || "").replace(/\s+/g, " ").trim();
+      const text13 = String(content || "").replace(/\s+/g, " ").trim();
       let hash4 = 2166136261;
-      for (let i = 0; i < text11.length; i += 1) {
-        hash4 ^= text11.charCodeAt(i);
+      for (let i = 0; i < text13.length; i += 1) {
+        hash4 ^= text13.charCodeAt(i);
         hash4 = Math.imul(hash4, 16777619) >>> 0;
       }
       return hash4.toString(16).padStart(8, "0");
@@ -94895,8 +94912,8 @@ ${includeRefs[0]}`;
     }
     function normalizeNativeIdToken(raw) {
       if (typeof raw !== "string" && typeof raw !== "number") return "";
-      const text11 = String(raw).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
-      return text11.slice(0, NATIVE_ID_TOKEN_MAX_BYTES);
+      const text13 = String(raw).trim().toLowerCase().replace(/[^a-z0-9_-]+/g, "_");
+      return text13.slice(0, NATIVE_ID_TOKEN_MAX_BYTES);
     }
     function nativeSourceAddress(historySessionId, addr) {
       const session = typeof historySessionId === "string" ? historySessionId.trim() : "";
@@ -95910,10 +95927,10 @@ ${includeRefs[0]}`;
       }
     });
     function extractJsonObjectFromSummary(summary) {
-      const text11 = readString2(summary);
-      if (!text11) return void 0;
-      const fenced = text11.match(/```(?:json)?\s*([\s\S]*?)```/i);
-      const candidates = [fenced?.[1], text11].filter(Boolean);
+      const text13 = readString2(summary);
+      if (!text13) return void 0;
+      const fenced = text13.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      const candidates = [fenced?.[1], text13].filter(Boolean);
       for (const candidate of candidates) {
         const trimmed3 = candidate.trim();
         if (!trimmed3.startsWith("{") || !trimmed3.endsWith("}")) continue;
@@ -96043,10 +96060,10 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
       };
     }
     function summaryHasParseableJsonAnswer(summary) {
-      const text11 = readString2(summary);
-      if (!text11) return false;
-      const fenced = text11.match(/```(?:json)?\s*([\s\S]*?)```/i);
-      const candidates = [fenced?.[1], text11].filter(Boolean);
+      const text13 = readString2(summary);
+      if (!text13) return false;
+      const fenced = text13.match(/```(?:json)?\s*([\s\S]*?)```/i);
+      const candidates = [fenced?.[1], text13].filter(Boolean);
       for (const candidate of candidates) {
         const trimmed3 = candidate.trim();
         if (!trimmed3.startsWith("{") || !trimmed3.endsWith("}")) continue;
@@ -97093,9 +97110,9 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
       }
       return { taskId, atMs };
     }
-    function truncateChars(text11, max) {
-      const chars = Array.from(text11);
-      if (chars.length <= max) return { text: text11, truncated: false };
+    function truncateChars(text13, max) {
+      const chars = Array.from(text13);
+      if (chars.length <= max) return { text: text13, truncated: false };
       return { text: `${chars.slice(0, max - 1).join("")}\u2026`, truncated: true };
     }
     function render(taskId, items, omitted) {
@@ -97104,7 +97121,7 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
       const segmentKinds = [];
       for (const item of items) {
         if (item.summary) {
-          const { text: text11, truncated } = truncateChars(item.summary, UPSTREAM_RESULT_MAX_CHARS);
+          const { text: text13, truncated } = truncateChars(item.summary, UPSTREAM_RESULT_MAX_CHARS);
           blocks2.push({
             attributes: {
               kind: "upstream_result",
@@ -97114,7 +97131,7 @@ Valid status values: \`completed\` | \`failed\` | \`blocked\` | \`partial\`.`;
               sha256: sha256Hex2(item.summary),
               ...truncated ? { truncated: true } : {}
             },
-            text: text11
+            text: text13
           });
           segmentKinds.push("block");
         } else {
@@ -97144,8 +97161,8 @@ ${preamble ? `${preamble}
       const all = predecessorIds.map((id4) => loadPredecessor(meshId2, id4)).sort((a, b) => a.atMs - b.atMs || a.taskId.localeCompare(b.taskId));
       for (let drop = 0; drop < all.length; drop += 1) {
         const kept = all.slice(drop);
-        const text11 = render(task.id, kept, drop);
-        if (Buffer.byteLength(text11, "utf8") <= UPSTREAM_RESULTS_MAX_BYTES || kept.length === 1) return text11;
+        const text13 = render(task.id, kept, drop);
+        if (Buffer.byteLength(text13, "utf8") <= UPSTREAM_RESULTS_MAX_BYTES || kept.length === 1) return text13;
       }
       return null;
     }
@@ -102134,10 +102151,10 @@ ${continuationNotice}` } : dispatchTask,
           };
         }
       }
-      const text11 = typeof err2 === "string" ? err2 : typeof err2.message === "string" ? err2.message : typeof err2.error === "string" ? err2.error : "";
-      const match = TOKEN_RE.exec(text11);
+      const text13 = typeof err2 === "string" ? err2 : typeof err2.message === "string" ? err2.message : typeof err2.error === "string" ? err2.error : "";
+      const match = TOKEN_RE.exec(text13);
       if (!match) {
-        if (text11 === NEW_WORK_HELD_CODE2 || text11.startsWith(`${NEW_WORK_HELD_CODE2}:`)) {
+        if (text13 === NEW_WORK_HELD_CODE2 || text13.startsWith(`${NEW_WORK_HELD_CODE2}:`)) {
           return { holdId: "active", revision: 1, expiresAt: 0 };
         }
         return null;
@@ -104149,24 +104166,24 @@ ${continuationNotice}` } : dispatchTask,
       if (!workspace) return bundled;
       const rulesPath = path50.join(workspace, ".adhdev", "coordinator-rules.md");
       try {
-        const text11 = fs39.readFileSync(rulesPath, "utf8");
-        if (text11.trim().length < MIN_MEANINGFUL_RULES_CHARS) return bundled;
+        const text13 = fs39.readFileSync(rulesPath, "utf8");
+        if (text13.trim().length < MIN_MEANINGFUL_RULES_CHARS) return bundled;
         return {
-          text: text11,
+          text: text13,
           source: "repo",
           path: rulesPath,
-          differsFromBundled: text11 !== DEFAULT_COORDINATOR_RULES
+          differsFromBundled: text13 !== DEFAULT_COORDINATOR_RULES
         };
       } catch {
         return bundled;
       }
     }
-    function splitRulesLayer(text11) {
-      const match = /^## Rules\b/m.exec(text11);
-      if (!match || match.index === void 0) return { workflow: "", rules: text11.trim() };
+    function splitRulesLayer(text13) {
+      const match = /^## Rules\b/m.exec(text13);
+      if (!match || match.index === void 0) return { workflow: "", rules: text13.trim() };
       return {
-        workflow: text11.slice(0, match.index).trim(),
-        rules: text11.slice(match.index).trim()
+        workflow: text13.slice(0, match.index).trim(),
+        rules: text13.slice(match.index).trim()
       };
     }
     var fs39;
@@ -104198,8 +104215,8 @@ ${continuationNotice}` } : dispatchTask,
       resolveNoteExpiry: () => resolveNoteExpiry,
       resolveOperatingNoteScope: () => resolveOperatingNoteScope
     });
-    function previewOperatingNoteText(text11, maxChars = OPERATING_NOTE_PREVIEW_MAX_CHARS) {
-      const normalized = typeof text11 === "string" ? text11.replace(/\s+/g, " ").trim() : "";
+    function previewOperatingNoteText(text13, maxChars = OPERATING_NOTE_PREVIEW_MAX_CHARS) {
+      const normalized = typeof text13 === "string" ? text13.replace(/\s+/g, " ").trim() : "";
       if (normalized.length <= maxChars) return { preview: normalized, truncated: false };
       return { preview: `${normalized.slice(0, maxChars).trimEnd()}\u2026`, truncated: true };
     }
@@ -104246,11 +104263,11 @@ ${continuationNotice}` } : dispatchTask,
       return row2 ? toEntry2(row2) : null;
     }
     function recordOperatingNote(meshId2, input) {
-      const text11 = input.text.trim();
-      if (!text11) throw new Error("recordOperatingNote requires non-empty text");
+      const text13 = input.text.trim();
+      if (!text13) throw new Error("recordOperatingNote requires non-empty text");
       const store5 = turnStore();
       const live = store5.listOperatingNotes(meshId2).filter((r) => !r.meta.textTombstone);
-      const existing = live.slice(-OPERATING_NOTE_DEDUPE_WINDOW).find((r) => r.text.trim() === text11);
+      const existing = live.slice(-OPERATING_NOTE_DEDUPE_WINDOW).find((r) => r.text.trim() === text13);
       if (existing) return toEntry2(existing);
       const nowMs2 = input.createdAtMs ?? Date.now();
       const meta2 = {
@@ -104263,14 +104280,14 @@ ${continuationNotice}` } : dispatchTask,
       const row2 = {
         noteId: (0, import_crypto25.randomUUID)(),
         meshId: meshId2,
-        text: text11,
+        text: text13,
         category: input.category ?? null,
         callerSessionId: input.callerSessionId ?? null,
         createdAt: nowMs2,
         meta: meta2
       };
       store5.insertOperatingNote(row2);
-      const retracted = store5.listOperatingNotes(meshId2, { includeTombstoned: true }).some((r) => r.meta.textTombstone && r.text.trim() === text11);
+      const retracted = store5.listOperatingNotes(meshId2, { includeTombstoned: true }).some((r) => r.meta.textTombstone && r.text.trim() === text13);
       if (retracted) store5.tombstoneOperatingNote(meshId2, row2.noteId, nowMs2);
       try {
         pruneOperatingNotes(meshId2);
@@ -104280,23 +104297,23 @@ ${continuationNotice}` } : dispatchTask,
     }
     function forgetOperatingNote(meshId2, target2) {
       const noteId = typeof target2.noteId === "string" ? target2.noteId.trim() : "";
-      const text11 = typeof target2.text === "string" ? target2.text.trim() : "";
-      if (!noteId && !text11) throw new Error("forgetOperatingNote requires a noteId or text target");
+      const text13 = typeof target2.text === "string" ? target2.text.trim() : "";
+      if (!noteId && !text13) throw new Error("forgetOperatingNote requires a noteId or text target");
       const store5 = turnStore();
       const nowMs2 = Date.now();
       let matched = 0;
       for (const note2 of store5.listOperatingNotes(meshId2)) {
         if (note2.meta.textTombstone) continue;
-        if (noteId && note2.noteId === noteId || text11 && note2.text.trim() === text11) {
+        if (noteId && note2.noteId === noteId || text13 && note2.text.trim() === text13) {
           if (store5.tombstoneOperatingNote(meshId2, note2.noteId, nowMs2)) matched += 1;
         }
       }
       const tombstoneId = (0, import_crypto25.randomUUID)();
-      if (text11) {
+      if (text13) {
         store5.insertOperatingNote({
           noteId: tombstoneId,
           meshId: meshId2,
-          text: text11,
+          text: text13,
           category: null,
           callerSessionId: null,
           createdAt: nowMs2,
@@ -104594,8 +104611,8 @@ ${buildSafetyTailSection(coordinatorCliType)}`,
       lines.push("", "_Use `mesh_status` for node health and capacity before delegating work \u2014 never to check on a running worker's progress; completion, progress and blocked reports arrive as events (see Workers)._");
       return lines.join("\n");
     }
-    function indentFollowing(text11, pad3) {
-      const lines = text11.split("\n");
+    function indentFollowing(text13, pad3) {
+      const lines = text13.split("\n");
       if (lines.length === 1) return lines[0];
       return [lines[0], ...lines.slice(1).map((l) => pad3 + l)].join("\n");
     }
@@ -104641,8 +104658,8 @@ ${buildSafetyTailSection(coordinatorCliType)}`,
     function deriveSubjectKey(note2) {
       const explicit = typeof note2.subjectKey === "string" ? note2.subjectKey.trim().toLowerCase() : "";
       if (explicit) return explicit;
-      const text11 = typeof note2.text === "string" ? note2.text.trimStart() : "";
-      const m = /^\[([^\]]{1,80})\]/.exec(text11);
+      const text13 = typeof note2.text === "string" ? note2.text.trimStart() : "";
+      const m = /^\[([^\]]{1,80})\]/.exec(text13);
       const tag = m ? m[1].trim().toLowerCase() : "";
       return tag || void 0;
     }
@@ -104750,9 +104767,9 @@ ${buildSafetyTailSection(coordinatorCliType)}`,
       }
       return lines.join("\n");
     }
-    function truncateNote(text11) {
-      if (text11.length <= OPERATING_NOTE_MAX_CHARS) return text11;
-      return `${text11.slice(0, OPERATING_NOTE_MAX_CHARS).trimEnd()}\u2026 [truncated]`;
+    function truncateNote(text13) {
+      if (text13.length <= OPERATING_NOTE_MAX_CHARS) return text13;
+      return `${text13.slice(0, OPERATING_NOTE_MAX_CHARS).trimEnd()}\u2026 [truncated]`;
     }
     function buildBrainPresetsSection() {
       let brains;
@@ -104977,10 +104994,10 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
         isLocal = (node, selfDaemonId) => !node.daemonId || !selfDaemonId || daemonIdsEquivalent5(node.daemonId, selfDaemonId);
       }
     });
-    function parseJson22(text11, fallback) {
-      if (typeof text11 !== "string" || !text11) return fallback;
+    function parseJson22(text13, fallback) {
+      if (typeof text13 !== "string" || !text13) return fallback;
       try {
-        return JSON.parse(text11);
+        return JSON.parse(text13);
       } catch {
         return fallback;
       }
@@ -105152,9 +105169,9 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
         };
       }
     });
-    function clamp(text11, max) {
-      if (typeof text11 !== "string") return void 0;
-      const t = text11.replace(/\s+/g, " ").trim();
+    function clamp(text13, max) {
+      if (typeof text13 !== "string") return void 0;
+      const t = text13.replace(/\s+/g, " ").trim();
       return t ? t.slice(0, max) : void 0;
     }
     function tx(fn) {
@@ -106898,9 +106915,9 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       }
       return void 0;
     }
-    function isPendingBackgroundWorkSummary(text11) {
-      if (typeof text11 !== "string") return false;
-      const trimmed3 = text11.trim();
+    function isPendingBackgroundWorkSummary(text13) {
+      if (typeof text13 !== "string") return false;
+      const trimmed3 = text13.trim();
       if (!trimmed3 || trimmed3.length > 600) return false;
       if (trimmed3.startsWith("{") && trimmed3.endsWith("}")) return false;
       const tail = trimmed3.slice(-PENDING_TEXT_TAIL_CHARS);
@@ -107484,7 +107501,7 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       const procs = params.liveProcessNames.length > 0 ? params.liveProcessNames.map((name) => sanitizeProcessCommandName(name)).join(", ") : "none";
       return `[System] Worker session ${params.sessionId} (task ${taskLabel}): background work still running (live processes: ${procs}), no results yet.`;
     }
-    function defaultNotifyCoordinator(_coordinatorSessionId, text11, meta2) {
+    function defaultNotifyCoordinator(_coordinatorSessionId, text13, meta2) {
       if (!meta2.meshId) return;
       notifyMeshCoordinator({
         event: "mesh:background_work_no_results",
@@ -107500,10 +107517,10 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
           taskId: meta2.taskId,
           liveProcessNames: [...meta2.liveProcessNames],
           resolution: "no_results",
-          coordinatorMessage: text11,
+          coordinatorMessage: text13,
           at: meta2.at
         },
-        coordinatorMessage: text11,
+        coordinatorMessage: text13,
         queuedAt: meta2.at,
         ...meta2.coordinator.daemonId ? { targetCoordinatorDaemonId: meta2.coordinator.daemonId } : {},
         ...meta2.coordinator.sessionId ? { targetCoordinatorSessionId: meta2.coordinator.sessionId } : {}
@@ -111530,8 +111547,8 @@ ${closeSentinel}`;
             if (!line?.cells || line.row !== vp.cursorRow || line.cells.length !== vp.cols) return null;
             if (vp.cursorPendingWrap || line.wrapped || line.wrapContinuation) return null;
             if (!Number.isInteger(vp.cursorCol) || vp.cursorCol < 0 || vp.cursorCol > vp.cols) return null;
-            const text11 = (cells) => cells.map((cell) => cell.wideKind === "spacer-tail" || cell.wideKind === "spacer-head" ? "" : cell.text || " ").join("");
-            return { row: vp.cursorRow, col: vp.cursorCol, left: text11(line.cells.slice(0, vp.cursorCol)), right: text11(line.cells.slice(vp.cursorCol)) };
+            const text13 = (cells) => cells.map((cell) => cell.wideKind === "spacer-tail" || cell.wideKind === "spacer-head" ? "" : cell.text || " ").join("");
+            return { row: vp.cursorRow, col: vp.cursorCol, left: text13(line.cells.slice(0, vp.cursorCol)), right: text13(line.cells.slice(vp.cursorCol)) };
           }
           /**
            * See TerminalViewportBackend.getRowsIfCursorHidden. One native snapshot of
@@ -114118,8 +114135,8 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
           };
         }
       }
-      const text11 = typeof err2 === "string" ? err2 : typeof err2.message === "string" ? err2.message : typeof err2.error === "string" ? err2.error : "";
-      const match = TOKEN_RE2.exec(text11);
+      const text13 = typeof err2 === "string" ? err2 : typeof err2.message === "string" ? err2.message : typeof err2.error === "string" ? err2.error : "";
+      const match = TOKEN_RE2.exec(text13);
       if (!match) return null;
       return {
         currentTaskId: match[1],
@@ -115600,12 +115617,12 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
           const owner = isRemoteOwner ? resolvedOwner : void 0;
           const envelope = callerOpts?.envelope;
           const opts = owner || envelope ? { ...owner ? { owner } : {}, ...envelope ? { envelope } : {} } : void 0;
-          const text11 = isRemoteOwner && SUMMARY_REF_KINDS.has(withAttempt.kind) ? handoffTextOf(envelope) : void 0;
-          if (!text11 || !deps.appendHandoff) {
+          const text13 = isRemoteOwner && SUMMARY_REF_KINDS.has(withAttempt.kind) ? handoffTextOf(envelope) : void 0;
+          if (!text13 || !deps.appendHandoff) {
             runObserve(withAttempt, opts);
             return;
           }
-          deps.appendHandoff(owner.meshId, TURN_EVIDENCE_HANDOFF_KIND, { text: text11, notice: envelope?.notice ?? {} }).then(
+          deps.appendHandoff(owner.meshId, TURN_EVIDENCE_HANDOFF_KIND, { text: text13, notice: envelope?.notice ?? {} }).then(
             (ref2) => runObserve({ ...withAttempt, summary: ref2 }, opts),
             () => runObserve(withAttempt, opts)
           );
@@ -119765,14 +119782,14 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       return filePath2;
     }
     function classifyFailure(output, exitCode) {
-      const text11 = output.toLowerCase();
-      if (/\b(not logged in|log ?in|sign ?in|unauthenticated|unauthorized|authentication|auth token|expired)\b/.test(text11)) {
+      const text13 = output.toLowerCase();
+      if (/\b(not logged in|log ?in|sign ?in|unauthenticated|unauthorized|authentication|auth token|expired)\b/.test(text13)) {
         return "unauthenticated";
       }
-      if (/\b(enotfound|econnrefused|etimedout|network|offline|dns|socket hang up|fetch failed)\b/.test(text11)) {
+      if (/\b(enotfound|econnrefused|etimedout|network|offline|dns|socket hang up|fetch failed)\b/.test(text13)) {
         return "network";
       }
-      if (exitCode === 127 || /\b(command not found|no such file or directory)\b/.test(text11)) {
+      if (exitCode === 127 || /\b(command not found|no such file or directory)\b/.test(text13)) {
         return "cli-unavailable";
       }
       return "unknown";
@@ -119788,8 +119805,8 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         error
       };
     }
-    function redactSample(text11, max = 200) {
-      return text11.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(os322.homedir(), "~").replace(/[A-Za-z0-9_\-.]{32,}/g, "[REDACTED]").slice(0, max);
+    function redactSample(text13, max = 200) {
+      return text13.replace(/\u001b\[[0-9;?]*[ -/]*[@-~]/g, "").replace(os322.homedir(), "~").replace(/[A-Za-z0-9_\-.]{32,}/g, "[REDACTED]").slice(0, max);
     }
     async function discoverByCommand(provider, binary2, spec, deps) {
       const timeoutMs = spec.timeoutMs ?? MODEL_DISCOVERY_TIMEOUT_MS;
@@ -120808,8 +120825,8 @@ ${result.stderr}`, result.code);
           "-Command",
           `(Get-CimInstance Win32_Process -Filter "${pidFilter}").CommandLine`
         ], { encoding: "utf8", timeout: 5e3, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-        const text11 = String(psOut).trim();
-        if (text11) return text11;
+        const text13 = String(psOut).trim();
+        if (text13) return text13;
         failures.push("powershell Get-CimInstance returned no CommandLine");
       } catch (error) {
         failures.push(`powershell Get-CimInstance failed: ${errorText(error)}`);
@@ -120822,8 +120839,8 @@ ${result.stderr}`, result.code);
           "get",
           "CommandLine"
         ], { encoding: "utf8", timeout: 3e3, stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
-        const text11 = String(wmicOut).trim();
-        if (text11) return text11;
+        const text13 = String(wmicOut).trim();
+        if (text13) return text13;
         failures.push("wmic returned no CommandLine");
       } catch (error) {
         failures.push(`wmic failed: ${errorText(error)}`);
@@ -120848,12 +120865,12 @@ ${result.stderr}`, result.code);
         return getWindowsProcessCommandLine(pid, exec10);
       }
       try {
-        const text11 = String(exec10("ps", ["-o", "command=", "-p", String(pid)], {
+        const text13 = String(exec10("ps", ["-o", "command=", "-p", String(pid)], {
           encoding: "utf8",
           timeout: 3e3,
           stdio: ["ignore", "pipe", "ignore"]
         })).trim();
-        return text11 || null;
+        return text13 || null;
       } catch (error) {
         LOG.debug("ProcessLifecycle", `ps lookup failed for pid ${pid}: ${errorText(error)}`);
         return null;
@@ -122102,11 +122119,11 @@ exec "${portableNode}" "${cliEntry}" "$@"
       if (CONTROL_CHARS.test(c)) return "control_chars";
       return null;
     }
-    function normalizeMemoryText(text11) {
-      return text11.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
+    function normalizeMemoryText(text13) {
+      return text13.toLowerCase().replace(/[\s\p{P}\p{S}]+/gu, "");
     }
-    function coreEntryId(text11) {
-      return (0, import_crypto32.createHash)("sha1").update(normalizeMemoryText(text11)).digest("hex").slice(0, 10);
+    function coreEntryId(text13) {
+      return (0, import_crypto32.createHash)("sha1").update(normalizeMemoryText(text13)).digest("hex").slice(0, 10);
     }
     function tokenJaccard(a, b) {
       const toks = (s2) => new Set(s2.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
@@ -122233,14 +122250,14 @@ exec "${portableNode}" "${cliEntry}" "$@"
           findMatches(scope2, projectRef, match) {
             return this.active(scope2, projectRef).filter((e) => e.text.includes(match));
           }
-          findActiveByText(scope2, projectRef, text11) {
-            const norm = normalizeMemoryText(text11);
+          findActiveByText(scope2, projectRef, text13) {
+            const norm = normalizeMemoryText(text13);
             return this.active(scope2, projectRef).find((e) => normalizeMemoryText(e.text) === norm) ?? null;
           }
           /** Keeps `id`, `created_at` and provenance; only text/kind/updated change. */
-          replaceText(id4, text11, kind) {
+          replaceText(id4, text13, kind) {
             const at = this.now();
-            this.db.prepare("UPDATE assistant_memory_entry SET text=?, kind=COALESCE(?, kind), updated_at=? WHERE id=?").run(text11, kind ?? null, at, id4);
+            this.db.prepare("UPDATE assistant_memory_entry SET text=?, kind=COALESCE(?, kind), updated_at=? WHERE id=?").run(text13, kind ?? null, at, id4);
           }
           archive(id4) {
             return this.db.prepare("UPDATE assistant_memory_entry SET archived_at=? WHERE id=? AND archived_at IS NULL").run(this.now(), id4).changes > 0;
@@ -122513,19 +122530,19 @@ exec "${portableNode}" "${cliEntry}" "$@"
       const hits = state2.entries.filter((e) => e.includes(match));
       if (hits.length === 0) return fail21({ result: "memory_no_match" });
       if (hits.length > 1) return fail21({ result: "memory_ambiguous", candidates: hits.map((e) => firstChars(e, CANDIDATE_PREVIEW_CHARS)) });
-      const text11 = hits[0];
-      if (archive.findActiveByText("global", null, text11)) return fail21({ result: "memory_duplicate" }, text11);
+      const text13 = hits[0];
+      if (archive.findActiveByText("global", null, text13)) return fail21({ result: "memory_duplicate" }, text13);
       if (!resolving && mustStage(origin)) {
         const stagedId = host2.stage(op, origin, reviewTurnId);
-        journalFail("staged", text11, stagedId);
+        journalFail("staged", text13, stagedId);
         return { result: "staged", stagedId };
       }
       const batchId = extra.batchId ?? `b${Date.now().toString(36)}${(0, import_crypto34.randomBytes)(3).toString("hex")}`;
-      const added = archive.add({ scope: "global", kind, text: text11, origin });
+      const added = archive.add({ scope: "global", kind, text: text13, origin });
       if (added.result !== "applied") {
-        return added.result === "memory_duplicate" ? fail21({ result: "memory_duplicate" }, text11) : fail21({ result: "memory_budget_exceeded", used: added.used, budget: added.budget }, text11);
+        return added.result === "memory_duplicate" ? fail21({ result: "memory_duplicate" }, text13) : fail21({ result: "memory_budget_exceeded", used: added.used, budget: added.budget }, text13);
       }
-      const removed = host2.applyCore({ action: "remove", target: op.target, match: text11 }, resolving ? "owner" : origin, { batchId, exactMatch: true });
+      const removed = host2.applyCore({ action: "remove", target: op.target, match: text13 }, resolving ? "owner" : origin, { batchId, exactMatch: true });
       if (removed.result !== "applied") {
         archive.purge(added.entry.id);
         return removed;
@@ -122534,7 +122551,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
         action: "add",
         target: op.target,
         before: null,
-        after: text11,
+        after: text13,
         origin,
         result: "applied",
         reviewTurnId,
@@ -122544,7 +122561,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
         kind,
         batchId
       });
-      host2.emit({ tier: "archive", target: op.target, action: "add", origin, text: text11, reverted: false, scope: "archive", kind });
+      host2.emit({ tier: "archive", target: op.target, action: "add", origin, text: text13, reverted: false, scope: "archive", kind });
       return { result: "applied" };
     }
     var import_crypto34;
@@ -122560,8 +122577,8 @@ exec "${portableNode}" "${cliEntry}" "$@"
         CANDIDATE_PREVIEW_CHARS = 60;
       }
     });
-    function quoteNoticeText(text11) {
-      const flat = text11.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+    function quoteNoticeText(text13) {
+      const flat = text13.replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
       return JSON.stringify(firstChars(flat, MEMORY_NOTICE_TEXT_CHARS));
     }
     function segment(i) {
@@ -122650,8 +122667,8 @@ exec "${portableNode}" "${cliEntry}" "$@"
           /** Hand edits since the last look → pending items. Entries that fail the content scan are never quoted. */
           collectEdits() {
             for (const edit of this.store.detectExternalEdit()) {
-              for (const text11 of edit.removed) if (!scanStoredContent(text11)) this.push({ target: edit.target, change: "removed", text: text11, archive: false });
-              for (const text11 of edit.added) if (!scanStoredContent(text11)) this.push({ target: edit.target, change: "added", text: text11, archive: false });
+              for (const text13 of edit.removed) if (!scanStoredContent(text13)) this.push({ target: edit.target, change: "removed", text: text13, archive: false });
+              for (const text13 of edit.added) if (!scanStoredContent(text13)) this.push({ target: edit.target, change: "added", text: text13, archive: false });
             }
           }
           evaluate() {
@@ -122664,15 +122681,15 @@ exec "${portableNode}" "${cliEntry}" "$@"
             }
             const items = this.pending;
             this.pending = [];
-            const text11 = buildMemoryNotice(items);
+            const text13 = buildMemoryNotice(items);
             const messageId = `mem:${this.now()}:${++this.seq}`;
-            this.ports.enqueue({ source: "memory_notice", text: text11, messageId, forSessionId: sid });
+            this.ports.enqueue({ source: "memory_notice", text: text13, messageId, forSessionId: sid });
             try {
               this.store.archive?.bump("memory_notice_sent");
-              this.store.archive?.bump("memory_notice_chars", text11.length);
+              this.store.archive?.bump("memory_notice_chars", text13.length);
             } catch {
             }
-            return { fired: true, messageId, text: text11, changes: items.length };
+            return { fired: true, messageId, text: text13, changes: items.length };
           }
         };
       }
@@ -123043,7 +123060,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
       const finding = scanStoredContent(entry);
       return finding ? finding.kind : null;
     }
-    function parseMemoryEntries(text11) {
+    function parseMemoryEntries(text13) {
       const entries3 = [];
       let current5 = [];
       const flush = () => {
@@ -123051,7 +123068,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
         if (e) entries3.push(e);
         current5 = [];
       };
-      for (const line of text11.replace(/\r\n?/g, "\n").split("\n")) {
+      for (const line of text13.replace(/\r\n?/g, "\n").split("\n")) {
         if (line.trim() === "\xA7") flush();
         else current5.push(line);
       }
@@ -123242,16 +123259,16 @@ exec "${portableNode}" "${cliEntry}" "$@"
             const empty = { target: target2, entries: [], invalid: [], used: 0, budget: defaultBudget };
             const path148 = this.filePath(target2);
             if (!(0, import_fs33.existsSync)(path148)) return empty;
-            let text11;
+            let text13;
             try {
               const bytes = (0, import_fs33.readFileSync)(path148);
-              text11 = bytes.toString("utf8");
-              if (!Buffer.from(text11, "utf8").equals(bytes)) return { ...empty, unreadable: "invalid utf-8" };
-              if (text11.startsWith("\uFEFF")) text11 = text11.slice(1);
+              text13 = bytes.toString("utf8");
+              if (!Buffer.from(text13, "utf8").equals(bytes)) return { ...empty, unreadable: "invalid utf-8" };
+              if (text13.startsWith("\uFEFF")) text13 = text13.slice(1);
             } catch (err2) {
               return { ...empty, unreadable: err2 instanceof Error ? err2.message : String(err2) };
             }
-            const entries3 = parseMemoryEntries(text11);
+            const entries3 = parseMemoryEntries(text13);
             const invalid = [];
             entries3.forEach((e, index) => {
               const problem = entryProblem(e);
@@ -123671,10 +123688,10 @@ exec "${portableNode}" "${cliEntry}" "$@"
             if (!(0, import_fs33.existsSync)(path148)) return 0;
             try {
               const bytes = (0, import_fs33.readFileSync)(path148);
-              let text11 = bytes.toString("utf8");
-              if (!Buffer.from(text11, "utf8").equals(bytes)) return 0;
-              if (text11.startsWith("\uFEFF")) text11 = text11.slice(1);
-              return usedOf(parseMemoryEntries(text11));
+              let text13 = bytes.toString("utf8");
+              if (!Buffer.from(text13, "utf8").equals(bytes)) return 0;
+              if (text13.startsWith("\uFEFF")) text13 = text13.slice(1);
+              return usedOf(parseMemoryEntries(text13));
             } catch {
               return 0;
             }
@@ -123700,8 +123717,8 @@ exec "${portableNode}" "${cliEntry}" "$@"
       const lower = fileName.toLowerCase();
       return SKILL_ALLOWED_EXTENSIONS.some((ext) => lower.endsWith(ext));
     }
-    function splitSkillMd(text11) {
-      const t = text11.replace(/\r\n?/g, "\n");
+    function splitSkillMd(text13) {
+      const t = text13.replace(/\r\n?/g, "\n");
       if (!t.startsWith("---\n")) return null;
       const end = t.indexOf("\n---", 3);
       if (end < 0) return null;
@@ -123709,8 +123726,8 @@ exec "${portableNode}" "${cliEntry}" "$@"
       if (after !== "" && !after.startsWith("\n")) return null;
       return { frontmatterRaw: t.slice(4, end), body: after.replace(/^\n/, "") };
     }
-    function parseSkillMd(text11) {
-      const split = splitSkillMd(text11);
+    function parseSkillMd(text13) {
+      const split = splitSkillMd(text13);
       if (!split) return { problem: "no_frontmatter" };
       let meta2;
       try {
@@ -123795,7 +123812,7 @@ ${body}`;
       } catch {
         return null;
       }
-      const text11 = (0, import_fs34.readFileSync)(mdPath, "utf-8");
+      const text13 = (0, import_fs34.readFileSync)(mdPath, "utf-8");
       const files = [];
       const ignoredFiles = [];
       for (const sub of SKILL_SUBDIRS) {
@@ -123804,11 +123821,11 @@ ${body}`;
       for (const n of (0, import_fs34.readdirSync)(dir)) {
         if (n !== SKILL_FILE && !SKILL_SUBDIRS.includes(n)) ignoredFiles.push(n);
       }
-      const parsed = parseSkillMd(text11);
+      const parsed = parseSkillMd(text13);
       const base = { name: expectedName, files, ignoredFiles };
       let out;
       if ("problem" in parsed) {
-        const body = splitSkillMd(text11)?.body ?? text11;
+        const body = splitSkillMd(text13)?.body ?? text13;
         out = { ...base, problem: parsed.problem, frontmatterRaw: "", meta: {}, description: "", triggers: [], body, bodyChars: charCount(body), overLimit: [] };
       } else {
         let problem = parsed.meta.name !== expectedName ? "name_mismatch" : !validateDescription(parsed.meta.description) ? "bad_description" : void 0;
@@ -123924,12 +123941,12 @@ ${body}`;
       if (!raw || typeof raw !== "object") return null;
       const r = raw;
       const base = newSkillState(ORIGINS.includes(r.origin) ? r.origin : "owner", fallbackIso);
-      const num4 = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+      const num5 = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
       const str322 = (v) => typeof v === "string" ? v : null;
       const counters4 = (v) => {
         const out = {};
         if (v && typeof v === "object") {
-          for (const [k, n] of Object.entries(v)) if (num4(n) > 0) out[k] = num4(n);
+          for (const [k, n] of Object.entries(v)) if (num5(n) > 0) out[k] = num5(n);
         }
         return out;
       };
@@ -123939,15 +123956,15 @@ ${body}`;
         pinned: r.pinned === true,
         createdAt: str322(r.createdAt) ?? fallbackIso,
         statusChangedAt: str322(r.statusChangedAt) ?? str322(r.createdAt) ?? fallbackIso,
-        viewCount: num4(r.viewCount),
+        viewCount: num5(r.viewCount),
         lastViewedAt: str322(r.lastViewedAt),
-        attachCount: num4(r.attachCount),
+        attachCount: num5(r.attachCount),
         lastAttachedAt: str322(r.lastAttachedAt),
-        hintShownCount: num4(r.hintShownCount),
-        hintAcceptCount: num4(r.hintAcceptCount),
-        patchCount: num4(r.patchCount),
+        hintShownCount: num5(r.hintShownCount),
+        hintAcceptCount: num5(r.hintAcceptCount),
+        patchCount: num5(r.patchCount),
         lastPatchedAt: str322(r.lastPatchedAt),
-        patchesSinceReview: num4(r.patchesSinceReview),
+        patchesSinceReview: num5(r.patchesSinceReview),
         sessionPatches: counters4(r.sessionPatches),
         turnPatches: counters4(r.turnPatches)
       };
@@ -124039,12 +124056,12 @@ ${body}`;
         };
       }
       if (!isStr2(op.new)) return bad4;
-      const replace = (text11) => {
+      const replace = (text13) => {
         if (!isStr2(op.old) || !op.old) return bad4;
-        const count3 = text11.split(op.old).length - 1;
+        const count3 = text13.split(op.old).length - 1;
         if (count3 === 0) return { result: "skill_no_match" };
         if (count3 > 1) return { result: "skill_ambiguous", count: count3 };
-        return text11.replace(op.old, () => op.new);
+        return text13.replace(op.old, () => op.new);
       };
       if (op.file === void 0) {
         const body = replace(d.body);
@@ -124176,12 +124193,12 @@ ${body}`;
         };
       }
     });
-    function stripVolatile(text11) {
-      return text11.replace(/https?:\/\/\S+/gi, " ").replace(/(?:[A-Za-z]:)?[\w.~-]*(?:\/[\w.@~-]+){1,}\/?/g, " ").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, " ").replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/gi, " ").replace(/\b\d[\d.,:_-]*\b/g, " ");
+    function stripVolatile(text13) {
+      return text13.replace(/https?:\/\/\S+/gi, " ").replace(/(?:[A-Za-z]:)?[\w.~-]*(?:\/[\w.@~-]+){1,}\/?/g, " ").replace(/\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi, " ").replace(/\b(?=[0-9a-f]*\d)[0-9a-f]{7,}\b/gi, " ").replace(/\b\d[\d.,:_-]*\b/g, " ");
     }
-    function tokenize(text11) {
+    function tokenize(text13) {
       const out = [];
-      for (const m of stripVolatile(String(text11 ?? "").toLowerCase()).matchAll(TOKEN_RE3)) {
+      for (const m of stripVolatile(String(text13 ?? "").toLowerCase()).matchAll(TOKEN_RE3)) {
         const t = m[0];
         if (/^[a-z]/.test(t)) {
           if (t.length >= 2 && t.length <= 32 && !STOP_WORDS.has(t)) out.push(t);
@@ -124193,9 +124210,9 @@ ${body}`;
       }
       return out;
     }
-    function keywordsOf(text11, max = 12) {
+    function keywordsOf(text13, max = 12) {
       const counts2 = /* @__PURE__ */ new Map();
-      for (const t of tokenize(text11)) counts2.set(t, (counts2.get(t) ?? 0) + 1);
+      for (const t of tokenize(text13)) counts2.set(t, (counts2.get(t) ?? 0) + 1);
       return [...counts2.entries()].map(([t, n], i) => ({ t, n, i })).sort((a, b) => b.n - a.n || a.i - b.i).slice(0, max).map((e) => e.t);
     }
     function jaccard(a, b) {
@@ -124319,17 +124336,17 @@ ${body}`;
       const denom = qTokens.reduce((n, q2) => n + idf.get(q2) * FIELD_WEIGHT.name, 0);
       const out = [];
       for (const d of docs) {
-        let num4 = 0;
+        let num5 = 0;
         const matched = [];
         for (const q2 of qTokens) {
           const fw = d.nameTokens.has(q2) ? FIELD_WEIGHT.name : d.triggerTokens.has(q2) ? FIELD_WEIGHT.trigger : d.descTokens.has(q2) ? FIELD_WEIGHT.description : 0;
           if (fw > 0) {
-            num4 += idf.get(q2) * fw;
+            num5 += idf.get(q2) * fw;
             matched.push(q2);
           }
         }
-        if (num4 === 0) continue;
-        const queryCoverage = num4 / denom;
+        if (num5 === 0) continue;
+        const queryCoverage = num5 / denom;
         const phrases = [[...d.nameTokens], ...d.triggerPhrases].filter((p) => p.length > 0);
         const qSet = new Set(qTokens);
         const skillCoverage = phrases.reduce((best, p) => Math.max(best, p.filter((t) => qSet.has(t)).length / p.length), 0);
@@ -124820,13 +124837,13 @@ ${body}`;
         const raw = JSON.parse((0, import_fs39.readFileSync)((0, import_path33.join)(skillsRoot, ".usage.json"), "utf-8"));
         for (const [name, u] of Object.entries(raw ?? {})) {
           if (!u || typeof u !== "object") continue;
-          const num4 = (v) => typeof v === "number" ? v : void 0;
+          const num5 = (v) => typeof v === "number" ? v : void 0;
           const str322 = (v) => typeof v === "string" ? v : void 0;
           out.set(name, {
             state: str322(u.state),
             pinned: u.pinned === true,
-            viewCount: num4(u.view_count),
-            patchCount: num4(u.patch_count),
+            viewCount: num5(u.view_count),
+            patchCount: num5(u.patch_count),
             createdAt: str322(u.created_at),
             lastUsedAt: str322(u.last_used_at)
           });
@@ -124909,13 +124926,13 @@ ${body}`;
     function scanMemory(hermesHome) {
       const out = [];
       for (const [source2, file] of [["memory", "MEMORY.md"], ["user", "USER.md"]]) {
-        let text11;
+        let text13;
         try {
-          text11 = (0, import_fs39.readFileSync)((0, import_path33.join)(hermesHome, "memories", file), "utf-8");
+          text13 = (0, import_fs39.readFileSync)((0, import_path33.join)(hermesHome, "memories", file), "utf-8");
         } catch {
           continue;
         }
-        parseMemoryEntries(text11).forEach((entry, i) => {
+        parseMemoryEntries(text13).forEach((entry, i) => {
           out.push({ id: `${source2}:${i}`, source: source2, text: entry, forcedDiscard: detectCredential(entry) !== null });
         });
       }
@@ -125938,7 +125955,7 @@ ${body}`;
               const oldest = this.sessions.keys().next().value;
               this.sessions.delete(oldest);
             }
-            const text11 = (source2 === "human" || source2 === "human_unverified") && typeof opts.text === "string" ? opts.text.slice(0, ASSISTANT_INPUT_TEXT_MAX_CHARS) : void 0;
+            const text13 = (source2 === "human" || source2 === "human_unverified") && typeof opts.text === "string" ? opts.text.slice(0, ASSISTANT_INPUT_TEXT_MAX_CHARS) : void 0;
             const opensTurn = !log.current || !log.current.open;
             if (opensTurn) log.turnSeq += 1;
             const turnId = opensTurn ? `t${log.turnSeq}` : log.current.turnId;
@@ -125947,7 +125964,7 @@ ${body}`;
               at: opts.at ?? Date.now(),
               turnId,
               ...opts.messageId ? { messageId: opts.messageId } : {},
-              ...text11 !== void 0 ? { text: text11 } : {},
+              ...text13 !== void 0 ? { text: text13 } : {},
               ...opts.serverStamped ? { serverStamped: true } : {}
             };
             if (opensTurn) log.current = { turnId, openedBy: source2, open: true, opening: entry };
@@ -127610,9 +127627,9 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         }
       }
     }
-    function redactSecretLines(text11) {
+    function redactSecretLines(text13) {
       let redactedLines = 0;
-      const out = text11.split("\n").map((line) => {
+      const out = text13.split("\n").map((line) => {
         if (!containsEncodedOrRawSecret(line, ARTIFACT_SECRET_CONTENT_PATTERNS)) return line;
         redactedLines++;
         const lead = /^[+\- ]/.test(line) ? line[0] : "";
@@ -127624,8 +127641,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       if (buffer.byteLength === 0) {
         return;
       }
-      const text11 = buffer.toString("utf8");
-      if (containsEncodedOrRawSecret(text11, ARTIFACT_SECRET_CONTENT_PATTERNS)) {
+      const text13 = buffer.toString("utf8");
+      if (containsEncodedOrRawSecret(text13, ARTIFACT_SECRET_CONTENT_PATTERNS)) {
         throw new ArtifactGuardError(
           "secret_file_refused",
           "Artifact content matches a secret or token pattern and is refused (secret_file_refused)"
@@ -130008,10 +130025,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             this.write({ ...prev, reviewAts });
           }
           /** Save the bound session's last exchanges (previous-session note source). */
-          recordContext(sessionId, text11, at) {
+          recordContext(sessionId, text13, at) {
             const prev = this.read();
-            if (!prev || prev.sessionId !== sessionId || !text11 || text11.length > 8e3) return;
-            this.write({ ...prev, lastContext: { sessionId, text: text11, at } });
+            if (!prev || prev.sessionId !== sessionId || !text13 || text13.length > 8e3) return;
+            this.write({ ...prev, lastContext: { sessionId, text: text13, at } });
           }
           /** A daily digest was queued (one per local day). */
           recordDigest(at) {
@@ -130507,8 +130524,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     function newEpochToken() {
       return (0, import_crypto39.randomBytes)(4).readUInt32BE(0).toString(36).padStart(6, "0").slice(-6);
     }
-    function contentKey(role, kind, text11) {
-      return `${role}\0${kind}\0${text11}`;
+    function contentKey(role, kind, text13) {
+      return `${role}\0${kind}\0${text13}`;
     }
     function sameContent(a, b) {
       return a.role === b.role && a.kind === b.kind && a.text === b.text;
@@ -131218,8 +131235,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       if (outgoingReceipt) head.outgoingReceipt = outgoingReceipt;
       return head;
     }
-    function encodeChatPart(id4, k, rev, epoch, frame2, text11) {
-      return { v: 2, id: id4, k, rev, epoch, frame: frame2, text: text11 };
+    function encodeChatPart(id4, k, rev, epoch, frame2, text13) {
+      return { v: 2, id: id4, k, rev, epoch, frame: frame2, text: text13 };
     }
     function encodeChatDel(id4, k, rev, epoch, frame2) {
       return { v: 2, id: id4, k, rev, epoch, frame: frame2 };
@@ -131326,12 +131343,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       if (cp < 65536) return 3;
       return 4;
     }
-    function chatJcsTextBytes(text11) {
+    function chatJcsTextBytes(text13) {
       let bytes = 0;
-      for (let i = 0; i < text11.length; i += 1) {
-        const c = text11.charCodeAt(i);
-        if (c >= 55296 && c <= 56319 && i + 1 < text11.length) {
-          const d = text11.charCodeAt(i + 1);
+      for (let i = 0; i < text13.length; i += 1) {
+        const c = text13.charCodeAt(i);
+        if (c >= 55296 && c <= 56319 && i + 1 < text13.length) {
+          const d = text13.charCodeAt(i + 1);
           if (d >= 56320 && d <= 57343) {
             bytes += 4;
             i += 1;
@@ -131342,16 +131359,16 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       }
       return bytes;
     }
-    function splitChatBody(text11, maxBytes = CHAT_PART_MAX_JCS_BYTES) {
+    function splitChatBody(text13, maxBytes = CHAT_PART_MAX_JCS_BYTES) {
       const parts = [];
       let start = 0;
       let bytes = 0;
-      for (let i = 0; i < text11.length; ) {
-        const c = text11.charCodeAt(i);
+      for (let i = 0; i < text13.length; ) {
+        const c = text13.charCodeAt(i);
         let width = 1;
         let cpBytes;
-        if (c >= 55296 && c <= 56319 && i + 1 < text11.length) {
-          const d = text11.charCodeAt(i + 1);
+        if (c >= 55296 && c <= 56319 && i + 1 < text13.length) {
+          const d = text13.charCodeAt(i + 1);
           if (d >= 56320 && d <= 57343) {
             width = 2;
             cpBytes = 4;
@@ -131362,14 +131379,14 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           cpBytes = jcsCodePointBytes(c);
         }
         if (bytes + cpBytes > maxBytes && i > start) {
-          parts.push(text11.slice(start, i));
+          parts.push(text13.slice(start, i));
           start = i;
           bytes = 0;
         }
         bytes += cpBytes;
         i += width;
       }
-      parts.push(text11.slice(start));
+      parts.push(text13.slice(start));
       return parts;
     }
     function isRev(value) {
@@ -131491,10 +131508,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         ARTIFACT_PRODUCER_ROLES_WIRE = ["worker", "coordinator", "assistant", "user", "session", "pipeline"];
       }
     });
-    function sha1(text11) {
-      return (0, import_node_crypto39.createHash)("sha1").update(text11).digest("base64");
+    function sha1(text13) {
+      return (0, import_node_crypto39.createHash)("sha1").update(text13).digest("base64");
     }
-    function headChangeKey(head, text11) {
+    function headChangeKey(head, text13) {
       const fields = {
         ord: head.ord,
         role: head.role,
@@ -131510,13 +131527,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         expandable: head.expandable,
         srcId: head.srcId
       };
-      return sha1(`${jcs(fields)}\0${text11}`);
+      return sha1(`${jcs(fields)}\0${text13}`);
     }
     function metaChangeKey(meta2) {
       return sha1(jcs({ ...meta2, rev: 0, epoch: "", frame: 0 }));
     }
-    function utf8Bytes(text11) {
-      return Buffer.byteLength(text11, "utf8");
+    function utf8Bytes(text13) {
+      return Buffer.byteLength(text13, "utf8");
     }
     function jcsBytesOf(payload) {
       return utf8Bytes(jcs(payload));
@@ -131626,11 +131643,11 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             }
             for (const { head, writer } of heads.values()) {
               if (writer !== writerId) this.otherWriterRows = true;
-              let text11;
+              let text13;
               let partHashes = [];
               let partRevs = [];
               if ("text" in head.body) {
-                text11 = head.body.text;
+                text13 = head.body.text;
               } else {
                 const map2 = parts.get(head.id);
                 const pieces = [];
@@ -131640,18 +131657,18 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                   if (!piece || piece.rev !== head.body.partRevs[k]) complete = false;
                   pieces.push(piece?.text ?? "");
                 }
-                text11 = pieces.join("");
+                text13 = pieces.join("");
                 partHashes = pieces.map((piece) => sha1(piece));
                 partRevs = [...head.body.partRevs];
                 if (!complete) this.markTorn(head.id, head.rev, map2 ? Array.from(map2.keys()) : []);
               }
               this.bubbles.set(head.id, {
                 rev: head.rev,
-                hash: headChangeKey(head, text11),
+                hash: headChangeKey(head, text13),
                 ord: head.ord,
                 partHashes,
                 partRevs,
-                bytes: utf8Bytes(text11) + HEAD_OVERHEAD_BYTES,
+                bytes: utf8Bytes(text13) + HEAD_OVERHEAD_BYTES,
                 final: head.bubbleState === "final"
               });
               if (head.id.startsWith("artifact:")) {
@@ -131661,7 +131678,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                   srcId: head.srcId,
                   role: head.role,
                   kind: head.kind,
-                  content: text11,
+                  content: text13,
                   receivedAt: head.receivedAt,
                   timestamp: head.timestamp,
                   turnKey: head.turnKey,
@@ -131745,8 +131762,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               if (!id4 || !ord) return { status: "unidentified" };
               if (seen2.has(id4)) continue;
               seen2.add(id4);
-              const text11 = typeof message.content === "string" ? message.content : "";
-              observed2.push({ message, id: id4, ord, text: text11, bytes: utf8Bytes(text11) + HEAD_OVERHEAD_BYTES });
+              const text13 = typeof message.content === "string" ? message.content : "";
+              observed2.push({ message, id: id4, ord, text: text13, bytes: utf8Bytes(text13) + HEAD_OVERHEAD_BYTES });
             }
             const retained = /* @__PURE__ */ new Set();
             const windowRetained = /* @__PURE__ */ new Set();
@@ -131763,9 +131780,9 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 if (forceAll && this.artifactMessages.has(id4)) {
                   const artifactMsg = this.artifactMessages.get(id4);
                   const ord = this.bubbles.get(id4).ord;
-                  const text11 = typeof artifactMsg.content === "string" ? artifactMsg.content : "";
+                  const text13 = typeof artifactMsg.content === "string" ? artifactMsg.content : "";
                   seen2.add(id4);
-                  observed2.push({ message: artifactMsg, id: id4, ord, text: text11, bytes: utf8Bytes(text11) + HEAD_OVERHEAD_BYTES });
+                  observed2.push({ message: artifactMsg, id: id4, ord, text: text13, bytes: utf8Bytes(text13) + HEAD_OVERHEAD_BYTES });
                 } else {
                   retained.add(id4);
                 }
@@ -132018,14 +132035,14 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const id4 = `artifact:${attachment.artifactId}`;
             const prior = this.bubbles.get(id4);
             const ord = prior?.ord ?? this.nextArtifactOrd();
-            const text11 = attachment.title;
+            const text13 = attachment.title;
             const message = {
               messageId: id4,
               ord,
               srcId: null,
               role: "system",
               kind: "artifact",
-              content: text11,
+              content: text13,
               bubbleState: "final",
               receivedAt: attachment.createdAt,
               timestamp: attachment.updatedAt,
@@ -132040,7 +132057,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               srcId: null,
               body: { text: "" }
             });
-            const hash4 = headChangeKey(probe, text11);
+            const hash4 = headChangeKey(probe, text13);
             const torn = this.tornIds.has(id4);
             const needsMeta = this.metaHash === null || this.tornMetaRev !== null;
             if (prior && prior.hash === hash4 && !torn && input.forceUpsert !== true && !needsMeta) {
@@ -132056,12 +132073,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               epoch,
               frame: frameNo,
               srcId: null,
-              body: { text: text11 }
+              body: { text: text13 }
             });
             const headRows = [
               { key: chatMessageKey(id4), kind: CHAT_MSG_KIND, payload: head }
             ];
-            const bubbleBytes = utf8Bytes(text11) + HEAD_OVERHEAD_BYTES;
+            const bubbleBytes = utf8Bytes(text13) + HEAD_OVERHEAD_BYTES;
             let supersededRows = prior ? 1 : 0;
             const supersededBytes = prior ? prior.bytes : 0;
             let metaRow = null;
@@ -134977,12 +134994,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       return !hasWorkerCredentialInput(args);
     }
     function parseCursor(raw) {
-      const text11 = str9(raw);
-      if (!text11) return null;
-      const sep34 = text11.indexOf(":");
+      const text13 = str9(raw);
+      if (!text13) return null;
+      const sep34 = text13.indexOf(":");
       if (sep34 <= 0) return null;
-      const createdAt = Number(text11.slice(0, sep34));
-      const artifactId2 = text11.slice(sep34 + 1);
+      const createdAt = Number(text13.slice(0, sep34));
+      const artifactId2 = text13.slice(sep34 + 1);
       if (!Number.isFinite(createdAt) || !artifactId2) return null;
       return { createdAt, artifactId: artifactId2 };
     }
@@ -138148,11 +138165,11 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           return ownerDriverPolicy2(meshId2);
         },
         relay: (identity5, result) => {
-          const text11 = JSON.stringify({ kind: "driver_action_result", ...result });
+          const text13 = JSON.stringify({ kind: "driver_action_result", ...result });
           return depositWorkerMailboxMessage({
             meshId: identity5.meshId,
             taskId: identity5.taskId,
-            text: text11.length <= 2e3 ? text11 : JSON.stringify({
+            text: text13.length <= 2e3 ? text13 : JSON.stringify({
               kind: "driver_action_result",
               stagedId: result.stagedId,
               invocationId: result.invocationId,
@@ -138496,12 +138513,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         return "";
       }
     }
-    function messageIdentityRevisionKey(message, text11 = flattenedText(message)) {
+    function messageIdentityRevisionKey(message, text13 = flattenedText(message)) {
       const meta2 = message.meta && typeof message.meta === "object" ? message.meta : void 0;
       return JSON.stringify([
         normalizedRole(message),
         normalizedKind(message),
-        text11,
+        text13,
         message.bubbleState ?? null,
         message._turnKey ?? null,
         message.senderName ?? null,
@@ -138512,14 +138529,14 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       ]);
     }
     function toMessageIdentityInput(message) {
-      const text11 = flattenedText(message);
+      const text13 = flattenedText(message);
       const src = readMessageSourceAddress(message._src);
       return {
         role: normalizedRole(message),
         kind: normalizedKind(message),
-        text: text11,
+        text: text13,
         ...src ? { src } : {},
-        revisionKey: messageIdentityRevisionKey(message, text11),
+        revisionKey: messageIdentityRevisionKey(message, text13),
         // The tool-block ref an expand request resolves by `messageId` (design
         // §5.9). Kept on the ledger entry, refreshed every read, never emitted.
         ...message.toolBlockRef ? { locator: message.toolBlockRef } : {}
@@ -139857,8 +139874,8 @@ ${note2}` : note2 }]
           }
         }
         if (toLine < fromLine) toLine = fromLine;
-        const text11 = lines.slice(fromLine, toLine).join("\n");
-        resolved.push({ id: id4, fromLine, toLine, text: text11 });
+        const text13 = lines.slice(fromLine, toLine).join("\n");
+        resolved.push({ id: id4, fromLine, toLine, text: text13 });
       }
       return resolved;
     }
@@ -140118,9 +140135,9 @@ ${detail.join("\n")}` : stripped;
       }
       return entries3.slice(start);
     }
-    function hasCursorMarker(text11, markerClass) {
+    function hasCursorMarker(text13, markerClass) {
       const cls = markerClass ?? DEFAULT_CURSOR_MARKER_CLASS;
-      return new RegExp("^\\s*[" + cls + "]").test(text11);
+      return new RegExp("^\\s*[" + cls + "]").test(text13);
     }
     var TITLE_DETAIL_MAX_LINES;
     var SIDE_PANEL_COLUMN_RE;
@@ -140133,13 +140150,13 @@ ${detail.join("\n")}` : stripped;
         DEFAULT_CURSOR_MARKER_CLASS = "\u276F\u203A>\u2192";
       }
     });
-    function stripAnsi3(text11) {
-      const s2 = String(text11 || "");
+    function stripAnsi3(text13) {
+      const s2 = String(text13 || "");
       if (s2.indexOf("\x1B") === -1) return s2;
       return s2.replace(ANSI_OSC_DCS_RE, "").replace(ANSI_CSI_RE, "");
     }
-    function hasProviderFailureEnvelope(text11) {
-      return /\bprovider\.[a-z_]*error\b/.test(text11) || /\b(?:http\s*)?(?:40[23])\b\s*(?:[-:—]|\bforbidden\b|\bpayment\b|you\b|your\b)/.test(text11) || /\bstatus(?:\s+code)?\s*[:=]?\s*40[23]\b/.test(text11);
+    function hasProviderFailureEnvelope(text13) {
+      return /\bprovider\.[a-z_]*error\b/.test(text13) || /\b(?:http\s*)?(?:40[23])\b\s*(?:[-:—]|\bforbidden\b|\bpayment\b|you\b|your\b)/.test(text13) || /\bstatus(?:\s+code)?\s*[:=]?\s*40[23]\b/.test(text13);
     }
     function findMatchingClosingFence(lines, openIdx, ch, openLen = 3) {
       const closeRe = new RegExp(`^${ch}{${openLen},}\\s*$`);
@@ -140357,13 +140374,13 @@ ${detail.join("\n")}` : stripped;
       const stripped = stripAnsi3(output).replace(/\r\n?/g, "\n");
       const filtered = stripToolAndCodeLines(stripped);
       const linesText = filtered.replace(/[ \t]+/g, " ").trim().toLowerCase();
-      const text11 = linesText.replace(/\s+/g, " ").trim();
-      if (!text11) return null;
-      const quota = hasProviderFailureEnvelope(text11) && [
+      const text13 = linesText.replace(/\s+/g, " ").trim();
+      if (!text13) return null;
+      const quota = hasProviderFailureEnvelope(text13) && [
         /\b(?:usage|quota|credit)\s+limit\b/,
         /\bquota\s*(?:exhausted|refresh)/,
         /\bbilling\s+cycle\b/
-      ].some((pattern) => pattern.test(text11));
+      ].some((pattern) => pattern.test(text13));
       if (quota) {
         return {
           errorReason: "quota_exceeded",
@@ -140376,7 +140393,7 @@ ${detail.join("\n")}` : stripped;
         /\b(?:payment|billing)\s+(?:is\s+)?(?:required|failed|overdue)\b/,
         /\bpayment_required\b/,
         /\binsufficient\s+(?:balance|credits?)\b/
-      ].some((pattern) => pattern.test(text11));
+      ].some((pattern) => pattern.test(text13));
       if (billing) {
         return {
           errorReason: "billing_failed",
@@ -140427,12 +140444,12 @@ ${detail.join("\n")}` : stripped;
       return null;
     }
     function detectAuthFailureOnlyReply(reply2) {
-      const text11 = stripAnsi3(reply2).replace(/\s+/g, " ").trim().toLowerCase();
-      if (!text11 || text11.length > AUTH_ONLY_REPLY_MAX_CHARS) return null;
-      const isJsonOrRaw401 = /^(?:api\s+error:\s*401\b|\{.*"type"\s*:\s*"authentication_error")/.test(text11);
-      const segments = (isJsonOrRaw401 ? text11.split(/\s*·\s*/) : text11.split(/\s*[.!?·;\n]\s*/)).map((segment2) => segment2.replace(/^[\s:,-]+|[\s:,.!-]+$/g, "")).filter(Boolean);
+      const text13 = stripAnsi3(reply2).replace(/\s+/g, " ").trim().toLowerCase();
+      if (!text13 || text13.length > AUTH_ONLY_REPLY_MAX_CHARS) return null;
+      const isJsonOrRaw401 = /^(?:api\s+error:\s*401\b|\{.*"type"\s*:\s*"authentication_error")/.test(text13);
+      const segments = (isJsonOrRaw401 ? text13.split(/\s*·\s*/) : text13.split(/\s*[.!?·;\n]\s*/)).map((segment2) => segment2.replace(/^[\s:,-]+|[\s:,.!-]+$/g, "")).filter(Boolean);
       if (segments.length === 0 || !segments.every((segment2) => AUTH_ONLY_SEGMENT_RE.test(segment2))) return null;
-      const failure8 = detectProviderFailure(text11);
+      const failure8 = detectProviderFailure(text13);
       return failure8?.failureKind === "auth" ? failure8 : { errorReason: "auth_failed", failureKind: "auth", message: AUTH_FAILURE_MESSAGE };
     }
     var ANSI_OSC_DCS_RE;
@@ -140484,17 +140501,17 @@ ${detail.join("\n")}` : stripped;
         AUTH_ONLY_REPLY_MAX_CHARS = 600;
       }
     });
-    function chunkPreservingSurrogates(text11, size) {
+    function chunkPreservingSurrogates(text13, size) {
       const chunks = [];
       let offset = 0;
-      while (offset < text11.length) {
-        let end = Math.min(text11.length, offset + size);
-        if (end < text11.length) {
-          const code = text11.charCodeAt(end - 1);
+      while (offset < text13.length) {
+        let end = Math.min(text13.length, offset + size);
+        if (end < text13.length) {
+          const code = text13.charCodeAt(end - 1);
           if (code >= 55296 && code <= 56319) end -= 1;
         }
-        if (end <= offset) end = Math.min(text11.length, offset + size);
-        chunks.push(text11.slice(offset, end));
+        if (end <= offset) end = Math.min(text13.length, offset + size);
+        chunks.push(text13.slice(offset, end));
         offset = end;
       }
       return chunks;
@@ -140513,9 +140530,9 @@ ${detail.join("\n")}` : stripped;
       for (let i = 0; i < s2.length; i += 1) if (s2.charCodeAt(i) === 10) n += 1;
       return n;
     }
-    function shouldUseVerifiedSubmit(text11, platform10 = process.platform) {
+    function shouldUseVerifiedSubmit(text13, platform10 = process.platform) {
       if (platform10 === "win32") return true;
-      return text11.length >= VERIFIED_SUBMIT_MIN_CHARS;
+      return text13.length >= VERIFIED_SUBMIT_MIN_CHARS;
     }
     function resolveWin32SubmitMode(env2 = process.env) {
       return env2.ADHDEV_WIN32_SUBMIT_MODE === "soft_newline" ? "soft_newline" : "paste";
@@ -140523,10 +140540,10 @@ ${detail.join("\n")}` : stripped;
     function normalizeForEcho(s2) {
       return s2.replace(/\s+/g, "");
     }
-    function resolveSubmitDelayMs(specBeforeSubmit, text11, manifestSendDelayMs) {
-      const lines = countNewlines(text11);
+    function resolveSubmitDelayMs(specBeforeSubmit, text13, manifestSendDelayMs) {
+      const lines = countNewlines(text13);
       const linesBonus = Math.min(800, lines * 80);
-      const lengthBonus = Math.min(800, Math.floor(text11.length / 1e3) * 200);
+      const lengthBonus = Math.min(800, Math.floor(text13.length / 1e3) * 200);
       const spec = typeof specBeforeSubmit === "number" && specBeforeSubmit > 0 ? specBeforeSubmit : 0;
       const manifest = typeof manifestSendDelayMs === "number" && Number.isFinite(manifestSendDelayMs) && manifestSendDelayMs > 0 ? manifestSendDelayMs : 0;
       return Math.max(spec, manifest, SUBMIT_DELAY_FLOOR_MS + linesBonus + lengthBonus);
@@ -140596,7 +140613,7 @@ ${detail.join("\n")}` : stripped;
       for (let i = 0; i < char.length; i += 1) units.push(char.charCodeAt(i));
       return units.map((u) => keyRecord(u, true)).join("") + units.slice().reverse().map((u) => keyRecord(u, false)).join("");
     }
-    function win32InputModeTokens(text11) {
+    function win32InputModeTokens(text13) {
       const tokens = [];
       let ascii = "";
       const pushAscii = () => {
@@ -140610,7 +140627,7 @@ ${detail.join("\n")}` : stripped;
         if (last < ascii.length) tokens.push({ text: ascii.slice(last), atomic: false });
         ascii = "";
       };
-      for (const ch of text11) {
+      for (const ch of text13) {
         if (ch.charCodeAt(0) < 128) {
           ascii += ch;
           continue;
@@ -140621,8 +140638,8 @@ ${detail.join("\n")}` : stripped;
       pushAscii();
       return tokens;
     }
-    function chunkWin32InputMode(text11, maxChars) {
-      return chunkWin32Tokens(win32InputModeTokens(text11), maxChars);
+    function chunkWin32InputMode(text13, maxChars) {
+      return chunkWin32Tokens(win32InputModeTokens(text13), maxChars);
     }
     function chunkWin32Tokens(tokens, maxChars) {
       const size = Math.max(1, Math.floor(maxChars));
@@ -140713,10 +140730,10 @@ ${detail.join("\n")}` : stripped;
         const lead = LEAD_RE.exec(cur.left);
         if (!lead) return { kind: "unknown" };
         const cells = { row: cur.row, col: cur.col, left: cur.left, right: cur.right };
-        const text11 = cur.left.slice(lead[0].length);
-        if (BLANK_RE.test(text11)) return { kind: "empty", row: cur.row, cells };
-        if (CHIPS_ONLY_RE.test(text11)) return { kind: "chip", row: cur.row, text: text11, cells };
-        return { kind: "text", row: cur.row, text: text11, cells };
+        const text13 = cur.left.slice(lead[0].length);
+        if (BLANK_RE.test(text13)) return { kind: "empty", row: cur.row, cells };
+        if (CHIPS_ONLY_RE.test(text13)) return { kind: "chip", row: cur.row, text: text13, cells };
+        return { kind: "text", row: cur.row, text: text13, cells };
       } catch {
         return { kind: "unknown" };
       }
@@ -140911,7 +140928,7 @@ ${detail.join("\n")}` : stripped;
             return !!send?.messageId && this.observers.has(send.messageId);
           }
           /** The send is about to be written (beginSend). Only an opted-in send reads the composer. */
-          begin(messageId, text11, bracketedPaste) {
+          begin(messageId, text13, bracketedPaste) {
             this.stopWatching();
             this.lastOwnWrites = this.writes();
             this.provenanceAtBegin = this.provenance();
@@ -140922,7 +140939,7 @@ ${detail.join("\n")}` : stripped;
               firstWrittenAt = this.firstWrites.get(messageId) ?? firstWrittenAt;
               bounded(this.firstWrites, messageId, firstWrittenAt);
             }
-            const send = { ...messageId ? { messageId } : {}, text: text11, ...bracketedPaste ? { bracketedPaste } : {}, epoch: this.epoch, ownsComposer: false, phase: "watch", repasted: false, firstWrittenAt };
+            const send = { ...messageId ? { messageId } : {}, text: text13, ...bracketedPaste ? { bracketedPaste } : {}, epoch: this.epoch, ownsComposer: false, phase: "watch", repasted: false, firstWrittenAt };
             this.current = send;
             if (this.isObserved(send)) {
               const read3 = readComposer(this.host.adapter, this.host.drawnComposer?.());
@@ -140935,8 +140952,8 @@ ${detail.join("\n")}` : stripped;
             return send;
           }
           /** The FIFO drain owns the slot from this tick on (the write follows 50 ms later). */
-          reserve(messageId, text11) {
-            this.current = { messageId, text: text11, epoch: this.epoch, ownsComposer: false, phase: "done", repasted: false, firstWrittenAt: Date.now() };
+          reserve(messageId, text13) {
+            this.current = { messageId, text: text13, epoch: this.epoch, ownsComposer: false, phase: "done", repasted: false, firstWrittenAt: Date.now() };
           }
           /** Any driver input into this PTY that is not the engine's own. */
           noteForeignInput() {
@@ -141604,22 +141621,22 @@ ${detail.join("\n")}` : stripped;
           }
           /** A recovery write: only if the session host's input stream is still the
            *  one captured at this call (review R9-1/R9-2). False = refused, or no host guard. */
-          writeKeysGuarded(text11) {
+          writeKeysGuarded(text13) {
             const write = this.host.adapter.writeIfInputUnchanged;
             if (typeof write !== "function") return Promise.resolve(false);
             let result;
             try {
-              result = Promise.resolve(write.call(this.host.adapter, text11)).then((ok) => ok === true, () => false);
+              result = Promise.resolve(write.call(this.host.adapter, text13)).then((ok) => ok === true, () => false);
             } catch {
               return Promise.resolve(false);
             }
             this.verdicts.noteOwnWrite();
             return result;
           }
-          writeKeys(text11, submit = false, attempt = this.writeAttempt) {
+          writeKeys(text13, submit = false, attempt = this.writeAttempt) {
             let result;
             try {
-              result = this.host.adapter.send_keys(text11);
+              result = this.host.adapter.send_keys(text13);
             } catch (error) {
               if (attempt) this.notifyWrite(attempt, "uncertain");
               throw error;
@@ -141728,7 +141745,7 @@ ${detail.join("\n")}` : stripped;
             }
           }
           /** SEND-NOW-AGENT-QUEUE: see ISpecDriver.sendMessageDuringGeneration. */
-          sendMessageDuringGeneration(text11, bracketedPaste, messageId) {
+          sendMessageDuringGeneration(text13, bracketedPaste, messageId) {
             if (process.platform === "win32") {
               LOG.info("FsmDriver", `[${this.host.specTag()}] mid-generation send refused \u2014 win32 split write unverified`);
               return { accepted: false, reason: "platform_unsupported" };
@@ -141738,11 +141755,11 @@ ${detail.join("\n")}` : stripped;
             if (this.isSendInFlight()) return { accepted: false, reason: "send_in_flight" };
             LOG.info(
               "FsmDriver",
-              `[${this.host.specTag()}] mid-generation split write \u2014 agent input queue (len=${text11.length})`
+              `[${this.host.specTag()}] mid-generation split write \u2014 agent input queue (len=${text13.length})`
             );
             const attempt = messageId ? { messageId, bodyWrites: [], bodyFinished: false, observer: this.writeObservers.get(messageId) } : void 0;
             if (attempt) this.notifyWrite(attempt, "started");
-            this.actuallySendMessage(text11, bracketedPaste, { midGeneration: true, attempt });
+            this.actuallySendMessage(text13, bracketedPaste, { midGeneration: true, attempt });
             return { accepted: true };
           }
           /** SEND-NOW-WRONG-ITEM: see ISpecDriver.reserveDrain. */
@@ -141823,18 +141840,18 @@ ${detail.join("\n")}` : stripped;
            * on top of a still-generating turn, braiding the two bodies in the composer
            * (see the SEND-OVERLAP note above the constants).
            */
-          handleSendMessage(text11, bracketedPaste, messageId) {
+          handleSendMessage(text13, bracketedPaste, messageId) {
             if (!this.canSendNow()) {
               const id4 = messageId || `anon:${++this.anonymousSendCounter}`;
-              this.pendingSends.push({ messageId: id4, text: text11, bracketedPaste });
+              this.pendingSends.push({ messageId: id4, text: text13, bracketedPaste });
               const reason = this.sendBlockedReason();
               LOG.info(
                 "FsmDriver",
-                `[${this.host.specTag()}] send queued \u2014 ${reason} (len=${text11.length}, queued=${this.pendingSends.length})`
+                `[${this.host.specTag()}] send queued \u2014 ${reason} (len=${text13.length}, queued=${this.pendingSends.length})`
               );
               return { status: "queued", queueDepth: this.pendingSends.length, reason };
             }
-            this.beginSend(text11, bracketedPaste, messageId);
+            this.beginSend(text13, bracketedPaste, messageId);
             return { status: "delivered" };
           }
           /** True when the most recent canSendNow() check blocked on an anchored
@@ -141887,14 +141904,14 @@ ${detail.join("\n")}` : stripped;
             return true;
           }
           /** Mark a send as in flight and write it. */
-          beginSend(text11, bracketedPaste, messageId) {
+          beginSend(text13, bracketedPaste, messageId) {
             this.writeAttempt = messageId ? { messageId, bodyWrites: [], bodyFinished: false, observer: this.writeObservers.get(messageId) } : void 0;
             if (this.writeAttempt) this.notifyWrite(this.writeAttempt, "started");
             this.sendInFlight = true;
             this.sendInFlightAt = Date.now();
             this.armLatchWatchdog(SEND_IN_FLIGHT_MAX_MS + LATCH_WATCHDOG_SLACK_MS);
-            this.verdicts.begin(messageId, text11, bracketedPaste);
-            this.actuallySendMessage(text11, bracketedPaste);
+            this.verdicts.begin(messageId, text13, bracketedPaste);
+            this.actuallySendMessage(text13, bracketedPaste);
           }
           /**
            * QUEUE-WEDGE (live 2026-10-10, claude-cli/win32). The in-flight latch
@@ -142038,15 +142055,15 @@ ${detail.join("\n")}` : stripped;
               setTimeout(poll2, 100);
             });
           }
-          actuallySendMessage(text11, bracketedPaste, opts) {
+          actuallySendMessage(text13, bracketedPaste, opts) {
             const attempt = opts?.midGeneration ? opts.attempt ?? null : this.writeAttempt;
             const sm = this.host.spec.send_message;
             this.submitUnconfirmed = false;
             const perChar = sm.delay_ms_per_char ?? 0;
-            const beforeSubmit = resolveSubmitDelayMs(sm.delay_ms_before_submit, text11, this.host.opts.manifestSendDelayMs);
+            const beforeSubmit = resolveSubmitDelayMs(sm.delay_ms_before_submit, text13, this.host.opts.manifestSendDelayMs);
             const wrapInPaste = process.platform !== "win32" && (bracketedPaste === true && sm.posix_bracketed_paste_for_images === true || sm.posix_bracketed_paste_text === true);
             if (opts?.guardedRecovery) {
-              const body = wrapInPaste ? `${BRACKETED_PASTE_OPEN}${text11}${BRACKETED_PASTE_CLOSE}` : text11;
+              const body = wrapInPaste ? `${BRACKETED_PASTE_OPEN}${text13}${BRACKETED_PASTE_CLOSE}` : text13;
               const pasteGate = sm.posix_bracketed_paste_text === true && this.verdicts.isObserved(this.verdicts.current);
               void this.writeKeysGuarded(body).then((ok) => {
                 if (!ok) {
@@ -142055,39 +142072,39 @@ ${detail.join("\n")}` : stripped;
                 }
                 if (this.verdicts.current?.phase === "done") return;
                 this.markBodyWrite();
-                this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text11, { ...pasteGate ? { pasteGate: true } : { skipEchoGate: true }, guarded: true });
+                this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text13, { ...pasteGate ? { pasteGate: true } : { skipEchoGate: true }, guarded: true });
               });
               return;
             }
             if (opts?.midGeneration) {
-              const body = wrapInPaste ? `${BRACKETED_PASTE_OPEN}${text11}${BRACKETED_PASTE_CLOSE}` : text11;
+              const body = wrapInPaste ? `${BRACKETED_PASTE_OPEN}${text13}${BRACKETED_PASTE_CLOSE}` : text13;
               this.writeKeys(body, false, attempt);
               if (attempt) attempt.bodyFinished = true;
               this.schedulePlainSubmit(sm.submit_key, Math.max(beforeSubmit, MID_GENERATION_SUBMIT_MIN_GAP_MS), attempt);
               return;
             }
             if (wrapInPaste) {
-              this.writeKeys(`${BRACKETED_PASTE_OPEN}${text11}${BRACKETED_PASTE_CLOSE}`, false, attempt);
+              this.writeKeys(`${BRACKETED_PASTE_OPEN}${text13}${BRACKETED_PASTE_CLOSE}`, false, attempt);
               if (attempt) attempt.bodyFinished = true;
               this.markBodyWrite();
               const pasteGate = sm.posix_bracketed_paste_text === true && this.verdicts.isObserved(this.verdicts.current);
-              this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text11, pasteGate ? { pasteGate: true } : { skipEchoGate: true });
+              this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text13, pasteGate ? { pasteGate: true } : { skipEchoGate: true });
               return;
             }
             if (process.platform === "win32") {
-              this.writeWin32Body(text11);
-              this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text11);
+              this.writeWin32Body(text13);
+              this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text13);
               return;
             }
-            if (perChar === 0 && shouldUseVerifiedSubmit(text11)) {
-              this.writeKeys(text11, false, attempt);
+            if (perChar === 0 && shouldUseVerifiedSubmit(text13)) {
+              this.writeKeys(text13, false, attempt);
               if (attempt) attempt.bodyFinished = true;
               this.markBodyWrite();
-              this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text11);
+              this.scheduleVerifiedSubmit(sm.submit_key, beforeSubmit, text13);
               return;
             }
             if (perChar === 0) {
-              this.writeKeys(text11, false, attempt);
+              this.writeKeys(text13, false, attempt);
               if (attempt) attempt.bodyFinished = true;
               if (beforeSubmit > 0) this.schedulePlainSubmit(sm.submit_key, beforeSubmit);
               else this.writeKeys(sm.submit_key, true, attempt);
@@ -142095,13 +142112,13 @@ ${detail.join("\n")}` : stripped;
             }
             let i = 0;
             const iv = setInterval(() => {
-              if (i >= text11.length) {
+              if (i >= text13.length) {
                 clearInterval(iv);
                 if (attempt) attempt.bodyFinished = true;
                 this.schedulePlainSubmit(sm.submit_key, beforeSubmit, attempt);
                 return;
               }
-              this.writeKeys(text11[i], false, attempt);
+              this.writeKeys(text13[i], false, attempt);
               i += 1;
             }, perChar);
           }
@@ -142136,31 +142153,31 @@ ${detail.join("\n")}` : stripped;
            * written as their own atomic segments (never chunked), so chunking can never
            * split ESC[200~ / ESC[201~ mid-sequence regardless of body length.
            */
-          writeWin32Body(text11) {
+          writeWin32Body(text13) {
             const attempt = this.writeAttempt;
             if (this.win32WriteTimer) {
               clearTimeout(this.win32WriteTimer);
               this.win32WriteTimer = null;
             }
-            const hasNewline = /\r?\n/.test(text11);
+            const hasNewline = /\r?\n/.test(text13);
             const mode = resolveWin32SubmitMode();
             const chunkBody = this.host.spec.send_message.win32_input_mode_non_ascii === true ? chunkWin32InputMode : chunkPreservingSurrogates2;
             let segments;
             if (!hasNewline) {
-              segments = chunkBody(text11, WIN32_PTY_WRITE_CHUNK_CHARS);
+              segments = chunkBody(text13, WIN32_PTY_WRITE_CHUNK_CHARS);
             } else if (mode === "soft_newline") {
-              const rewritten = text11.split(/\r?\n/).join(WIN32_SOFT_NEWLINE);
+              const rewritten = text13.split(/\r?\n/).join(WIN32_SOFT_NEWLINE);
               segments = chunkBody(rewritten, WIN32_PTY_WRITE_CHUNK_CHARS);
             } else {
               segments = [
                 WIN32_BRACKETED_PASTE_OPEN,
-                ...chunkBody(text11, WIN32_PTY_WRITE_CHUNK_CHARS),
+                ...chunkBody(text13, WIN32_PTY_WRITE_CHUNK_CHARS),
                 WIN32_BRACKETED_PASTE_CLOSE
               ];
             }
             if (segments.length <= 1) {
               this.markBodyWrite();
-              this.writeKeys(segments[0] ?? text11, false, attempt);
+              this.writeKeys(segments[0] ?? text13, false, attempt);
               if (attempt) attempt.bodyFinished = true;
               return;
             }
@@ -143336,14 +143353,14 @@ ${detail.join("\n")}` : stripped;
         if (e?.code === "ENOENT") throw new AttachFailure("GIT_UNAVAILABLE", "repository_access", "Install Git on the selected daemon, then explicitly retry.");
         if (e?.code === "ENOBUFS" || e?.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER") throw new AttachFailure("ENOBUFS", "repository_access", "Git output exceeded the safety buffer. Inspect the repository on the selected daemon.");
         if (e?.killed === true) throw new AttachFailure("GIT_TIMEOUT", "repository_access", "Git did not finish in time. Check the selected daemon network and repository size, then explicitly retry.");
-        const text11 = String(e?.stderr ?? "");
-        if (/authentication|could not read username|terminal prompts disabled|403|401|repository not found/i.test(text11)) {
+        const text13 = String(e?.stderr ?? "");
+        if (/authentication|could not read username|terminal prompts disabled|403|401|repository not found/i.test(text13)) {
           throw new AttachFailure("GIT_AUTH_REQUIRED", "repository_access", "Configure Git access to this private GitHub repository on the selected daemon, then explicitly retry.");
         }
-        if (/cannot change to|not a git repository|no such file or directory/i.test(text11)) {
+        if (/cannot change to|not a git repository|no such file or directory/i.test(text13)) {
           throw new AttachFailure("GIT_WORKSPACE_MISSING", "repository_access", "A local folder this step needs is missing or is not a git repository on the machine that reported this. Restore the folder or re-register the workspace, then explicitly retry.");
         }
-        if (/could not resolve host|unable to access|connection (?:refused|timed out|reset)|network is unreachable|timed out|early eof|ssl/i.test(text11)) {
+        if (/could not resolve host|unable to access|connection (?:refused|timed out|reset)|network is unreachable|timed out|early eof|ssl/i.test(text13)) {
           throw new AttachFailure("GIT_NETWORK", "repository_access", "Git could not reach the remote over the network from the machine that reported this. Check its internet connection, then explicitly retry.");
         }
         throw new AttachFailure("REPOSITORY_ACCESS_FAILED", "repository_access", "Git failed for a reason that is not authentication or network. Inspect the repository on the machine that reported this, then explicitly retry.");
@@ -151823,6 +151840,7 @@ ${tail}` : ""
           "note",
           "terminal",
           "inventory",
+          "workspace_check",
           "report",
           "artifact_list",
           "artifact_read",
@@ -151838,6 +151856,7 @@ ${tail}` : ""
           note: 2e4,
           terminal: 15e3,
           inventory: 15e3,
+          workspace_check: 45e3,
           report: 3e4,
           artifact_list: 2e4,
           artifact_read: 3e4,
@@ -153511,6 +153530,62 @@ ${e?.message || ""}`;
         quotaFailures = ["missing-credentials", "expired-token", "unauthorized", "quota-exhausted", "rate-limited", "network", "server", "parse", "cli-unavailable", "unsupported", "setup-required", "no-data", "unknown"];
       }
     });
+    function isWorkspaceIssueCode(v) {
+      return typeof v === "string" && CODE_SET.has(v);
+    }
+    function clipWorkspacePath(v) {
+      const s2 = typeof v === "string" ? v.trim() : "";
+      return s2.length > WORKSPACE_PATH_MAX ? s2.slice(0, WORKSPACE_PATH_MAX) : s2;
+    }
+    function text10(v) {
+      return typeof v === "string" ? v.trim() : "";
+    }
+    function isMissingFolder(git15) {
+      return git15.reason === "invalid_args" && /existing directory|non-empty path|absolute path/i.test(text10(git15.error));
+    }
+    function classifyWorkspaceGit(git15, expectedBranch) {
+      if (!git15 || typeof git15 !== "object" || Array.isArray(git15)) return null;
+      const g3 = git15;
+      if (g3.isGitRepo === false) {
+        if (isMissingFolder(g3)) return "workspace_missing";
+        if (g3.reason === "git_not_installed") return "git_unavailable";
+        if (g3.reason === "timeout" || g3.reason === "git_command_failed") return null;
+        return "not_a_git_repo";
+      }
+      if (g3.isGitRepo !== true) return null;
+      if (g3.hasConflicts === true) return "merge_conflicts";
+      const branch = text10(g3.branch);
+      if (!branch) return "detached_head";
+      const expected = text10(expectedBranch);
+      if (expected && branch !== expected) return "unexpected_branch";
+      return null;
+    }
+    function originIdentityOf(remoteUrl) {
+      const raw = text10(remoteUrl);
+      if (!raw) return "none";
+      const id4 = sanitizeRemoteRepoIdentity(raw);
+      if (!id4) return "non_github";
+      return /^github\.com\/[^/]+\/[^/]+$/i.test(id4) ? id4 : "non_github";
+    }
+    var WORKSPACE_ISSUE_CODES;
+    var CODE_SET;
+    var WORKSPACE_PATH_MAX;
+    var init_workspace_health = __esm2({
+      "src/assistant/workspace-health.ts"() {
+        "use strict";
+        init_dist();
+        WORKSPACE_ISSUE_CODES = [
+          "workspace_missing",
+          "not_a_git_repo",
+          "git_unavailable",
+          "detached_head",
+          "unexpected_branch",
+          "merge_conflicts"
+        ];
+        CODE_SET = new Set(WORKSPACE_ISSUE_CODES);
+        WORKSPACE_PATH_MAX = 300;
+      }
+    });
     var project_views_exports = {};
     __export2(project_views_exports, {
       NODE_LIVENESS_MAX_AGE_MS: () => NODE_LIVENESS_MAX_AGE_MS,
@@ -153649,6 +153724,20 @@ ${e?.message || ""}`;
     function nodePlatform(sources) {
       return firstText(sources, (x) => [x?.reportedPlatform, rec5(x?.nodeFacts)?.platform]) || firstText(sources, (x) => [osTag(x)]);
     }
+    function nodeWorkspaceIssue(n, id4) {
+      const expectedBranch = readText3(n?.worktreeBranch);
+      const git15 = rec5(n?.git);
+      const code = classifyWorkspaceGit(git15, expectedBranch);
+      if (!code) return null;
+      const branch = readText3(git15?.branch);
+      return {
+        node: id4,
+        code,
+        workspace: clipWorkspacePath(readText3(n?.workspace) || readText3(git15?.workspace)),
+        ...branch && (code === "unexpected_branch" || code === "merge_conflicts") ? { branch } : {},
+        ...expectedBranch && code === "unexpected_branch" ? { expectedBranch } : {}
+      };
+    }
     function compactProjectStatus(view2, extras) {
       const routes = rec5(view2.routes) ?? {};
       const statusNodes = Array.isArray(rec5(view2.status)?.nodes) ? rec5(view2.status).nodes : [];
@@ -153679,7 +153768,8 @@ ${e?.message || ""}`;
           // worktree node keeps from when it was created (rc.1 shown next to a daemon on rc.5).
           build: daemonBuildOf(daemonId) || firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec5(rec5(x?.nodeFacts)?.daemonBuild)?.version]) || null,
           online: local || readText3(n?.machineStatus) === "online",
-          branch: readText3(n?.worktreeBranch)
+          branch: readText3(n?.worktreeBranch),
+          issue: nodeWorkspaceIssue(n, id4)
         };
       });
       const groups = /* @__PURE__ */ new Map();
@@ -153705,6 +153795,11 @@ ${e?.message || ""}`;
           row2.worktrees = branches.length;
           row2.branches = branches.slice(0, MACHINE_BRANCHES_MAX);
           if (branches.length > MACHINE_BRANCHES_MAX) row2.moreBranches = branches.length - MACHINE_BRANCHES_MAX;
+        }
+        const issues = g3.map((r) => r.issue).filter((i) => !!i);
+        if (issues.length > 0) {
+          row2.workspaceIssues = issues.slice(0, WORKSPACE_ISSUES_MAX);
+          if (issues.length > WORKSPACE_ISSUES_MAX) row2.moreWorkspaceIssues = issues.length - WORKSPACE_ISSUES_MAX;
         }
         return row2;
       });
@@ -153930,6 +154025,20 @@ ${e?.message || ""}`;
         const branches = (Array.isArray(m?.branches) ? m.branches : []).map(readText3).filter(Boolean).slice(0, MACHINE_BRANCHES_MAX);
         const worktrees = typeof m?.worktrees === "number" && Number.isFinite(m.worktrees) && m.worktrees > 0 ? Math.floor(m.worktrees) : 0;
         const moreBranches = typeof m?.moreBranches === "number" && Number.isFinite(m.moreBranches) && m.moreBranches > 0 ? Math.floor(m.moreBranches) : 0;
+        const workspaceIssues = (Array.isArray(m?.workspaceIssues) ? m.workspaceIssues : []).map((item2) => {
+          const w = rec5(item2);
+          const issueNode = readText3(w?.node);
+          if (!issueNode || !isWorkspaceIssueCode(w?.code)) return null;
+          const issueBranch = readText3(w?.branch);
+          const issueExpected = readText3(w?.expectedBranch);
+          return {
+            node: issueNode,
+            code: w.code,
+            ...issueBranch ? { branch: issueBranch.slice(0, 200) } : {},
+            ...issueExpected ? { expectedBranch: issueExpected.slice(0, 200) } : {}
+          };
+        }).filter((w) => w !== null).slice(0, WORKSPACE_ISSUES_MAX);
+        const moreWorkspaceIssues = typeof m?.moreWorkspaceIssues === "number" && Number.isFinite(m.moreWorkspaceIssues) && m.moreWorkspaceIssues > 0 ? Math.floor(m.moreWorkspaceIssues) : 0;
         return {
           node,
           label: readText3(m?.label) || null,
@@ -153939,7 +154048,9 @@ ${e?.message || ""}`;
           ...branch ? { branch } : {},
           ...worktrees ? { worktrees } : {},
           ...branches.length ? { branches } : {},
-          ...moreBranches ? { moreBranches } : {}
+          ...moreBranches ? { moreBranches } : {},
+          ...workspaceIssues.length ? { workspaceIssues } : {},
+          ...workspaceIssues.length && moreWorkspaceIssues ? { moreWorkspaceIssues } : {}
         };
       }).filter((m) => m !== null);
       const rawQueue = rec5(raw.queue);
@@ -154070,18 +154181,18 @@ ${e?.message || ""}`;
       const messages = Array.isArray(readChat2.messages) ? readChat2.messages : [];
       const visible = messages.filter(isVisible);
       const picked = visible.slice(-tail).map((m) => {
-        const text11 = messageText(m);
-        const truncated = text11.length > maxChars;
+        const text13 = messageText(m);
+        const truncated = text13.length > maxChars;
         const time = m.timestamp ?? m.receivedAt ?? m.createdAt;
         const at = typeof time === "number" ? new Date(time).toISOString() : readText3(time) || void 0;
         return {
           messageId: reportMessageId(m),
-          totalChars: text11.length,
+          totalChars: text13.length,
           complete: !truncated && m.bubbleState !== "streaming" && m.isStreaming !== true && m.meta?.streaming !== true,
           nextOffset: truncated ? maxChars : null,
           role: readText3(m.role).toLowerCase() === "user" ? "user" : "assistant",
           kind: readText3(m.kind ?? m.messageKind) || "standard",
-          text: truncated ? `${text11.slice(0, maxChars)}\u2026` : text11,
+          text: truncated ? `${text13.slice(0, maxChars)}\u2026` : text13,
           ...truncated ? { truncated: true } : {},
           ...at ? { at } : {}
         };
@@ -154110,6 +154221,7 @@ ${e?.message || ""}`;
     var OFFLINE_STATES;
     var STALE_MISSION_AFTER_MS;
     var MACHINE_BRANCHES_MAX;
+    var WORKSPACE_ISSUES_MAX;
     var PROJECT_STATUS_ROUTING_DIFFICULTY;
     var PROJECT_READ_DEFAULT_TAIL;
     var PROJECT_READ_MAX_TAIL;
@@ -154122,12 +154234,14 @@ ${e?.message || ""}`;
         init_release_digest();
         init_project_session_view();
         import_crypto44 = require("crypto");
+        init_workspace_health();
         init_dist();
         init_mesh_host_ownership();
         NODE_LIVENESS_MAX_AGE_MS = 10 * 6e4;
         OFFLINE_STATES = /* @__PURE__ */ new Set(["offline", "disconnected", "closed", "unreachable"]);
         STALE_MISSION_AFTER_MS = 3 * 24 * 60 * 6e4;
         MACHINE_BRANCHES_MAX = 12;
+        WORKSPACE_ISSUES_MAX = 8;
         PROJECT_STATUS_ROUTING_DIFFICULTY = "medium";
         PROJECT_READ_DEFAULT_TAIL = 10;
         PROJECT_READ_MAX_TAIL = 50;
@@ -154168,8 +154282,8 @@ ${e?.message || ""}`;
             seen2 = true;
             replies = msgs.slice(mine + 1).filter((m) => (m.role ?? "").toString().toLowerCase() !== "user").map((m) => {
               const t = timeOf(m);
-              const text11 = messageText(m);
-              return { text: text11.length > MAX_REPLY_CHARS ? `${text11.slice(0, MAX_REPLY_CHARS)}\u2026` : text11, ...t ? { at: new Date(t).toISOString() } : {} };
+              const text13 = messageText(m);
+              return { text: text13.length > MAX_REPLY_CHARS ? `${text13.slice(0, MAX_REPLY_CHARS)}\u2026` : text13, ...t ? { at: new Date(t).toISOString() } : {} };
             });
           }
         }
@@ -155618,11 +155732,11 @@ ${grant.exp}`).digest("hex");
       if (role !== "assistant" && role !== "agent") return null;
       const kind = String(r.kind ?? r.messageKind ?? "").toLowerCase();
       if (kind && kind !== "standard") return null;
-      const text11 = messageText(r).trim();
-      if (!text11) return null;
+      const text13 = messageText(r).trim();
+      if (!text13) return null;
       const at = bubbleTimestamp(r);
       if (at === null) return null;
-      return { at, text: text11 };
+      return { at, text: text13 };
     }
     function selectNativeWindow(messages, start, end) {
       const seen2 = /* @__PURE__ */ new Set();
@@ -155704,10 +155818,10 @@ ${b.text}`).join("\n\n");
           if (points.slice(offset, offset + label2.length).join("") !== label2.join("")) return null;
           offset += label2.length;
         }
-        const text11 = points.slice(offset, offset + chars).join("");
+        const text13 = points.slice(offset, offset + chars).join("");
         offset += chars;
-        if (Array.from(text11).length !== chars || text11.trim() !== text11) return null;
-        bubbles.push({ at, chars, text: text11 });
+        if (Array.from(text13).length !== chars || text13.trim() !== text13) return null;
+        bubbles.push({ at, chars, text: text13 });
       }
       if (offset !== points.length || renderNativeReplies(bubbles) !== body) return null;
       const digest9 = (0, import_node_crypto67.createHash)("sha256").update(JSON.stringify(bubbles)).digest("hex");
@@ -155748,10 +155862,10 @@ ${b.text}`).join("\n\n");
         if (role !== "assistant" && role !== "agent") continue;
         const kind = String(r.kind ?? r.messageKind ?? "").toLowerCase();
         if (kind && kind !== "standard") continue;
-        const text11 = messageText(r).trim();
-        if (!text11) continue;
+        const text13 = messageText(r).trim();
+        if (!text13) continue;
         const isFinal = r.isStreaming !== true && r.truncated !== true && (r.bubbleState === void 0 || r.bubbleState === null || r.bubbleState === "final");
-        candidates.push({ text: text11, at: bubbleTimestamp(r), finalized: isFinal });
+        candidates.push({ text: text13, at: bubbleTimestamp(r), finalized: isFinal });
       }
       const needle = envelopeText?.trim() ?? "";
       if (nextAttemptAt !== null) {
@@ -155769,9 +155883,9 @@ ${b.text}`).join("\n\n");
       if (tail) {
         if (!needle && (tail.at === null || tail.at < windowStart || tail.at > terminalAt)) return null;
         if (needle && !tail.text.startsWith(needle) && !needle.startsWith(tail.text)) return null;
-        const text11 = needle && needle.startsWith(tail.text) && !envelopeTruncated && needle.length > tail.text.length ? needle : tail.text;
+        const text13 = needle && needle.startsWith(tail.text) && !envelopeTruncated && needle.length > tail.text.length ? needle : tail.text;
         const at = tail.at !== null && tail.at >= windowStart && tail.at <= terminalAt ? tail.at : terminalAt;
-        return { text: text11, at };
+        return { text: text13, at };
       }
       if (candidates.length === 0 && needle && !envelopeTruncated) {
         return { text: needle, at: terminalAt };
@@ -156015,7 +156129,7 @@ ${b.text}`).join("\n\n");
         payload = originalPayload;
         evidence = originalEvidence;
       }
-      const hash4 = (text11) => (0, import_node_crypto67.createHash)("sha256").update(text11).digest("hex");
+      const hash4 = (text13) => (0, import_node_crypto67.createHash)("sha256").update(text13).digest("hex");
       const stable = [
         ATTEMPT_EVIDENCE_VERSION,
         attempt.generation,
@@ -156433,8 +156547,8 @@ ${b.text}`).join("\n\n");
     function computeSendHints(svc, slug, message, supplement, skillsGiven) {
       if (skillsGiven) return [];
       try {
-        const text11 = [message, typeof supplement === "string" ? supplement : ""].join("\n");
-        return skillHintsFor(text11, svc.skills.list(), { project: slug });
+        const text13 = [message, typeof supplement === "string" ? supplement : ""].join("\n");
+        return skillHintsFor(text13, svc.skills.list(), { project: slug });
       } catch {
         return [];
       }
@@ -156638,11 +156752,11 @@ ${b.text}`).join("\n\n");
         };
       }
       const note2 = [supplement, ...names.length ? [`${SKILL_REFERENCE_LABEL} ${names.join(", ")}`] : []].filter(Boolean).join("\n");
-      const text11 = note2 ? `${input.message}
+      const text13 = note2 ? `${input.message}
 
 ${SUPPLEMENT_LABEL}
 ${note2}` : input.message;
-      return { ok: true, text: text11, attached: names };
+      return { ok: true, text: text13, attached: names };
     }
     var PROJECT_SEND_MAX_SKILLS;
     var PROJECT_SEND_SUPPLEMENT_MAX_CHARS;
@@ -156706,15 +156820,15 @@ ${note2}` : input.message;
       }
     }
     function readRepoIdentity(commonDir) {
-      let text11;
+      let text13;
       try {
-        text11 = (0, import_fs48.readFileSync)((0, import_path45.join)(commonDir, "config"), "utf-8");
+        text13 = (0, import_fs48.readFileSync)((0, import_path45.join)(commonDir, "config"), "utf-8");
       } catch {
         return null;
       }
       let section3 = "";
       const urls = [];
-      for (const line of text11.split(/\r?\n/)) {
+      for (const line of text13.split(/\r?\n/)) {
         const head = /^\s*\[\s*remote\s+"([^"]+)"\s*\]/.exec(line);
         if (head) {
           section3 = head[1];
@@ -156953,8 +157067,8 @@ ${note2}` : input.message;
       }
     });
     function sanitizeExternalClientName(raw) {
-      const text11 = typeof raw === "string" ? raw : "";
-      const cleaned = text11.replace(CONTROL_AND_BIDI, " ").replace(/[\[\]{}<>`]/g, " ").replace(/\s+/g, " ").trim();
+      const text13 = typeof raw === "string" ? raw : "";
+      const cleaned = text13.replace(CONTROL_AND_BIDI, " ").replace(/[\[\]{}<>`]/g, " ").replace(/\s+/g, " ").trim();
       const clipped = Array.from(cleaned).slice(0, EXTERNAL_AGENT_CLIENT_NAME_MAX).join("").trim();
       return clipped || EXTERNAL_AGENT_FALLBACK_NAME;
     }
@@ -157008,8 +157122,8 @@ ${note2}` : input.message;
       const images = checked.images;
       const committed = commitUploadsToMesh(store4(), { rootDir: ownerUploadRootDir(), meshId: meshId2, clientId, images, originDaemonId: selfDaemonId });
       if (!committed.ok) return { ok: false, code: committed.code, error: committed.error };
-      const text11 = typeof rest.text === "string" ? rest.text : "";
-      return { ok: true, args: { ...rest, text: `${text11}
+      const text13 = typeof rest.text === "string" ? rest.text : "";
+      return { ok: true, args: { ...rest, text: `${text13}
 
 ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.length } };
     }
@@ -157114,8 +157228,8 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     function namesTarget(ownerText, target2) {
       const id4 = target2.trim().toLowerCase();
       if (id4.length < 6) return false;
-      const text11 = ownerText.toLowerCase();
-      return text11.includes(id4) || text11.includes(id4.slice(0, 8));
+      const text13 = ownerText.toLowerCase();
+      return text13.includes(id4) || text13.includes(id4.slice(0, 8));
     }
     function bindOwnerTurnQuote(scope2, target2) {
       const key7 = `${scope2.sessionId}\0${scope2.turnId}\0${scope2.kind}`;
@@ -157141,11 +157255,11 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     function ownerIntentFor(action2, targets = []) {
       if (action2 === "file_transfer.approve") {
         const reject = OWNER_INTENT.find(([p]) => p.test("file_transfer.reject"))[1];
-        return { test: (text11) => TRANSFER_NOUN.test(text11) && TRANSFER_APPROVE.test(text11) && !reject.test(text11) };
+        return { test: (text13) => TRANSFER_NOUN.test(text13) && TRANSFER_APPROVE.test(text13) && !reject.test(text13) };
       }
       if (action2 === "file_transfer.reject") {
         const reject = OWNER_INTENT.find(([p]) => p.test("file_transfer.reject"))[1];
-        return { test: (text11) => TRANSFER_NOUN.test(text11) && reject.test(text11) };
+        return { test: (text13) => TRANSFER_NOUN.test(text13) && reject.test(text13) };
       }
       let base = null;
       for (const [pattern, intent] of OWNER_INTENT) if (pattern.test(action2)) {
@@ -157155,7 +157269,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
       if (!base) return null;
       if (!/^approval_policy\./.test(action2)) return base;
       const classWords = targets.map((t) => APPROVAL_CLASS_WORDS[t]).filter((r) => !!r);
-      return { test: (text11) => base.test(text11) || classWords.some((r) => r.test(text11)) };
+      return { test: (text13) => base.test(text13) || classWords.some((r) => r.test(text13)) };
     }
     function refusalText(code) {
       return code === "server_stamped" ? "This owner message reached the daemon through the server relay, which never grants owner authority. Ask the owner to send it from the dashboard chat." : "No owner message is behind this call: this action works only on the owner's own message that opened the current turn (not a relay, notice, review or digest). Ask the owner, then act when they reply.";
@@ -157516,9 +157630,9 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         `${verb} requires an authenticated owner or session-bound assistant capability`
       );
     }
-    function remoteSendText(args, text11) {
-      if (!isExternalAgentIngress(args)) return text11;
-      return `${remoteSendPrefix(readExternalAgentClient(args)?.name ?? "")}${text11}`;
+    function remoteSendText(args, text13) {
+      if (!isExternalAgentIngress(args)) return text13;
+      return `${remoteSendPrefix(readExternalAgentClient(args)?.name ?? "")}${text13}`;
     }
     function assistantVerb(verb, run4) {
       return async (ctx, args) => {
@@ -157845,7 +157959,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     function sendPolicyForMode(mode) {
       return mode === "interrupt" ? { mode: "interrupt" } : mode === "steer" ? { mode: "send_now" } : { mode: "queue" };
     }
-    async function localProjectSend(ports, mesh, text11, clientId, policy = { mode: "queue" }) {
+    async function localProjectSend(ports, mesh, text13, clientId, policy = { mode: "queue" }) {
       const meshId2 = mesh.id;
       const coord = await ensureCoordinator(meshId2, coordinatorPorts(ports));
       if (!coord.ok) return { ok: false, code: coord.code, error: coord.error, detail: coord.detail };
@@ -157853,7 +157967,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
       const messageId = `assistant:${meshId2}:${clientId}`;
       const sent = await ports.execute("send_chat", {
         targetSessionId: coord.sessionId,
-        text: text11,
+        text: text13,
         origin: "assistant",
         policy,
         messageId
@@ -158474,10 +158588,10 @@ ${committed.block}`;
       if (inFlight9.has(messageId)) return "skipped";
       inFlight9.add(messageId);
       try {
-        const text11 = formatDecisionDelivery(item.id, d);
+        const text13 = formatDecisionDelivery(item.id, d);
         let result;
         try {
-          result = await send({ meshId: meshId2, text: text11, messageId });
+          result = await send({ meshId: meshId2, text: text13, messageId });
         } catch (e) {
           result = { ok: false, code: "send_threw", error: e?.message || String(e) };
         }
@@ -158536,11 +158650,11 @@ ${committed.block}`;
       return delivered ? "sent" : "rearmed";
     }
     function createCoordinatorDecisionSender(getPorts) {
-      return async ({ meshId: meshId2, text: text11, messageId }) => {
+      return async ({ meshId: meshId2, text: text13, messageId }) => {
         const mesh = getMesh(meshId2);
         if (!mesh) return { ok: false, code: "mesh_not_hosted", error: `mesh ${meshId2} is not configured on this daemon` };
         const { localProjectSend: localProjectSend2 } = await Promise.resolve().then(() => (init_assistant(), assistant_exports));
-        const sent = await localProjectSend2(await getPorts(), mesh, text11, messageId);
+        const sent = await localProjectSend2(await getPorts(), mesh, text13, messageId);
         if (!sent.ok) return { ok: false, code: sent.code, error: sent.error };
         return {
           ok: true,
@@ -158552,7 +158666,7 @@ ${committed.block}`;
       };
     }
     function createDecisionReceiptChecker(getPorts) {
-      return async (sessionId, wireMessageId, text11) => {
+      return async (sessionId, wireMessageId, text13) => {
         const ports = await getPorts();
         const out = await ports.execute("outgoing_receipts", { targetSessionId: sessionId, messageIds: [wireMessageId] });
         if (!out?.success && /Live session not found/i.test(String(out?.error || ""))) return "lost";
@@ -158563,7 +158677,7 @@ ${committed.block}`;
         const chat = await ports.execute("read_chat", { targetSessionId: sessionId, limit: TRANSCRIPT_SCAN_LIMIT });
         if (!chat?.success) throw new Error(chat?.error || "read_chat failed");
         const messages = Array.isArray(chat.messages) ? chat.messages : [];
-        const needle = text11.trim();
+        const needle = text13.trim();
         const seen2 = messages.some((m) => m?.role === "user" && (typeof m.content === "string" ? m.content : JSON.stringify(m.content ?? "")).includes(needle));
         if (seen2) return "seen";
         return chat.status === "idle" ? "lost" : "busy";
@@ -159271,6 +159385,7 @@ ${committed.block}`;
         },
         refreshMemberMeshes: () => refreshMemberMeshDescriptors(svc.listMeshes(), ctx.transport ?? {}),
         callHost: (target2, op, args) => callRemoteHost(ctx.transport ?? {}, target2, op, args),
+        ...typeof ctx.transport?.dispatch === "function" ? { dispatchToDaemon: (daemonId, command, args) => ctx.transport.dispatch(daemonId, command, args) } : {},
         coordinatorTurns: (sessionId, limit = 5) => {
           try {
             const store5 = lazy.turnStore();
@@ -159431,11 +159546,11 @@ ${committed.block}`;
       }
       return `${prefix}${suffix}`;
     }
-    function defangRelayBody(text11) {
-      return text11.replace(/\[\s*\/\s*relay\s*\]/gi, "[/relay (quoted)]").replace(/\[\s*\/\s*UNTRUSTED_RELAY_NOTICE\s*\]/gi, "[/UNTRUSTED_RELAY_NOTICE (quoted)]").replace(/\[(\s*)(ADHDev|UNTRUSTED_RELAY_NOTICE|Assistant\s+relay)\b/gi, "[$1quoted $2").replace(/\[(\s*)(project)\b/gi, "[$1quoted $2").replace(/\[(\s*)(System)\b/gi, "[$1quoted $2");
+    function defangRelayBody(text13) {
+      return text13.replace(/\[\s*\/\s*relay\s*\]/gi, "[/relay (quoted)]").replace(/\[\s*\/\s*UNTRUSTED_RELAY_NOTICE\s*\]/gi, "[/UNTRUSTED_RELAY_NOTICE (quoted)]").replace(/\[(\s*)(ADHDev|UNTRUSTED_RELAY_NOTICE|Assistant\s+relay)\b/gi, "[$1quoted $2").replace(/\[(\s*)(project)\b/gi, "[$1quoted $2").replace(/\[(\s*)(System)\b/gi, "[$1quoted $2");
     }
-    function compactRelayBody(text11, max = RELAY_BODY_MAX_CHARS, preserveWhitespace = false) {
-      const normalized = String(text11 ?? "").replace(/\r\n?/g, "\n");
+    function compactRelayBody(text13, max = RELAY_BODY_MAX_CHARS, preserveWhitespace = false) {
+      const normalized = String(text13 ?? "").replace(/\r\n?/g, "\n");
       const body = preserveWhitespace ? normalized : normalized.trim();
       if (!body) return "(no coordinator message found \u2014 use project_read)";
       const points = Array.from(body);
@@ -159493,8 +159608,8 @@ ${committed.block}`;
       const s2 = safeSlug(slug);
       return `[project ${s2}] ${count3} earlier turn${count3 === 1 ? "" : "s"} older than 24 h were not relayed \u2014 use project_read ${s2} if they matter.`;
     }
-    function oneLine3(text11, max) {
-      const flat = String(text11 ?? "").replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
+    function oneLine3(text13, max) {
+      const flat = String(text13 ?? "").replace(/[\u0000-\u001F\u007F]+/g, " ").replace(/\s+/g, " ").trim();
       const safe = defangRelayBody(flat).replace(/\[(\s*)(project)\b/gi, "[$1quoted $2");
       const points = Array.from(safe);
       if (points.length <= max) return safe;
@@ -160121,8 +160236,8 @@ ${committed.block}`;
       const interpretedFrom = clean2(a.interpretedFrom);
       if (interpretedFrom.length > SESSION_CONTROL_UTTERANCE_MAX) return { ok: false, error: `interpretedFrom is at most ${SESSION_CONTROL_UTTERANCE_MAX} characters` };
       if (action2 !== "status" && !interpretedFrom) return { ok: false, error: "interpretedFrom (the owner's words) is required" };
-      for (const text11 of [reason, interpretedFrom, provider, clean2(a.model), clean2(a.thinkingLevel)]) {
-        if (text11 && detectCredential(text11)) return { ok: false, error: "text looks like a credential; refused" };
+      for (const text13 of [reason, interpretedFrom, provider, clean2(a.model), clean2(a.thinkingLevel)]) {
+        if (text13 && detectCredential(text13)) return { ok: false, error: "text looks like a credential; refused" };
       }
       return {
         ok: true,
@@ -160339,8 +160454,8 @@ ${committed.block}`;
         sentBriefs = /* @__PURE__ */ new Set();
       }
     });
-    function oneLine4(text11, max) {
-      const flat = text11.replace(/\s+/g, " ").trim();
+    function oneLine4(text13, max) {
+      const flat = text13.replace(/\s+/g, " ").trim();
       if (detectCredential(flat)) return "[withheld: looked like a credential]";
       return flat.length > max ? `${flat.slice(0, max - 1)}\u2026` : flat;
     }
@@ -160375,20 +160490,20 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         )
       ];
       const footer = "\nFull history: read the mission and queue state with your mesh tools before acting on the quoted exchange.\n";
-      let text11 = head;
+      let text13 = head;
       let truncated = false;
       for (const block3 of blocks2) {
         if (!block3) continue;
         if (block3.includes("(+")) truncated = true;
-        if (text11.length + block3.length + footer.length > max) {
+        if (text13.length + block3.length + footer.length > max) {
           truncated = true;
           break;
         }
-        text11 += block3;
+        text13 += block3;
       }
-      text11 += footer;
-      if (text11.length > max) text11 = text11.slice(0, max);
-      return { text: text11, truncated, messageId: `handoff:${opts.handoffId}` };
+      text13 += footer;
+      if (text13.length > max) text13 = text13.slice(0, max);
+      return { text: text13, truncated, messageId: `handoff:${opts.handoffId}` };
     }
     var COORDINATOR_BRIEF_MAX_CHARS;
     var init_coordinator_handoff_brief = __esm2({
@@ -160731,9 +160846,9 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           isEligible: (role, sel) => validateLaunchDefault(role, sel, validation).ok,
           hasOpenCard: (meshId2, role, sessionId) => !!getStagedControlStore().findOpen((r) => r.kind === "session_control" && r.meshId === meshId2 && r.role === role && r.sessionId === sessionId && r.trigger === "quota_exhausted"),
           stage: (proposal) => getStagedControlStore().write(proposal),
-          notify(text11, messageId) {
+          notify(text13, messageId) {
             const sid = registry.read()?.sessionId;
-            if (sid) deps.enqueueNotice(sid, text11, messageId);
+            if (sid) deps.enqueueNotice(sid, text13, messageId);
           },
           async autoSwitch(subject, to) {
             const pp = await projectPorts();
@@ -163547,8 +163662,8 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           const brief = buildCoordinatorHandoffBrief(data, { handoffId: c.handoffId, fromProvider: c.fromProvider, toProvider: c.toProvider });
           return { text: brief.text, messageId: brief.messageId };
         },
-        async sendBrief(sessionId, text11, messageId) {
-          const out = await exec10("send_chat", { targetSessionId: sessionId, text: text11, origin: "assistant", policy: { mode: "queue" }, messageId });
+        async sendBrief(sessionId, text13, messageId) {
+          const out = await exec10("send_chat", { targetSessionId: sessionId, text: text13, origin: "assistant", policy: { mode: "queue" }, messageId });
           return { success: out?.success !== false, ...out?.code || out?.reason ? { code: str20(out.code) || str20(out.reason) } : {}, ...out?.error ? { error: str20(out.error) } : {} };
         },
         async stop(sessionId) {
@@ -163730,10 +163845,10 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         }
       });
     }
-    function noteTextRefusal(text11) {
-      if (!text11) return null;
-      if (detectCredential(text11)) return { result: "note_secret_rejected" };
-      const f = scanWriteContent(text11);
+    function noteTextRefusal(text13) {
+      if (!text13) return null;
+      if (detectCredential(text13)) return { result: "note_secret_rejected" };
+      const f = scanWriteContent(text13);
       if (!f) return null;
       return { result: f.kind === "hidden_chars" ? "note_hidden_chars_rejected" : "note_injection_rejected", pattern: f.pattern };
     }
@@ -163825,19 +163940,19 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
     }
     function parseNoteOp(args) {
       const action2 = str21(args?.action);
-      const text11 = str21(args?.text);
+      const text13 = str21(args?.text);
       if (action2 === "record") {
-        if (!text11) return "text required for record";
+        if (!text13) return "text required for record";
         const category = str21(args?.category);
         if (category && !PROJECT_NOTE_CATEGORIES.includes(category)) {
           return `category must be one of ${PROJECT_NOTE_CATEGORIES.join(", ")}`;
         }
-        return { action: action2, text: text11, ...category ? { category } : {} };
+        return { action: action2, text: text13, ...category ? { category } : {} };
       }
       if (action2 === "forget") {
         const noteId = str21(args?.note_id) || str21(args?.noteId);
-        if (!noteId && !text11) return "note_id or text required for forget";
-        return { action: action2, ...noteId ? { noteId } : {}, ...text11 ? { text: text11 } : {} };
+        if (!noteId && !text13) return "note_id or text required for forget";
+        return { action: action2, ...noteId ? { noteId } : {}, ...text13 ? { text: text13 } : {} };
       }
       if (action2 === "list") {
         return { action: action2 };
@@ -163875,14 +163990,14 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         const entries3 = svc.operatingNotes.list ? await svc.operatingNotes.list(meshId2, { tail: 100 }) : readOperatingNotes2(meshId2, { tail: 100 });
         const notes = entries3.map((e) => {
           const p2 = e.payload || {};
-          const text12 = typeof p2.text === "string" ? p2.text : "";
+          const text14 = typeof p2.text === "string" ? p2.text : "";
           const createdAt2 = typeof p2.createdAt === "string" ? p2.createdAt : e.timestamp;
           const pinned2 = p2.pinned === true;
           const category2 = typeof p2.category === "string" ? p2.category : void 0;
           const sourceCoordinator2 = typeof p2.sourceCoordinator === "string" ? p2.sourceCoordinator : void 0;
           const explicitExpiry2 = typeof p2.expiresAt === "string" ? p2.expiresAt : void 0;
           const lifetime2 = resolveNoteExpiry2({ category: category2, pinned: pinned2, createdAt: createdAt2, ...explicitExpiry2 ? { expiresAt: explicitExpiry2 } : {} }, nowMs2);
-          const { preview, truncated } = previewOperatingNoteText2(text12);
+          const { preview, truncated } = previewOperatingNoteText2(text14);
           const scope3 = resolveOperatingNoteScope2({ pinned: pinned2, sourceCoordinator: sourceCoordinator2 }, "project");
           return {
             id: e.id,
@@ -163912,7 +164027,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         };
       }
       const p = entry.payload || {};
-      const text11 = typeof p.text === "string" ? p.text : "";
+      const text13 = typeof p.text === "string" ? p.text : "";
       const createdAt = typeof p.createdAt === "string" ? p.createdAt : entry.timestamp;
       const pinned = p.pinned === true;
       const category = typeof p.category === "string" ? p.category : void 0;
@@ -163924,7 +164039,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         id: entry.id,
         noteId: entry.id,
         scope: scope2,
-        text: text11,
+        text: text13,
         pinned,
         category: category ?? null,
         createdAt,
@@ -163946,7 +164061,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       const action2 = str21(args?.action);
       const target2 = str21(args?.target);
       if (target2 !== "memory" && target2 !== "user") return "target must be memory or user";
-      const text11 = rawStr(args?.text);
+      const text13 = rawStr(args?.text);
       const match = rawStr(args?.match);
       const scope2 = str21(args?.scope) || "core";
       if (!MEMORY_SCOPES.includes(scope2)) return `scope must be one of ${MEMORY_SCOPES.join(", ")}`;
@@ -163958,8 +164073,8 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         return { action: action2, target: target2, match: match ?? "", ...kind ? { kind } : {} };
       }
       const scoped = { ...scope2 !== "core" ? { scope: scope2 } : {}, ...kind ? { kind } : {} };
-      if (action2 === "add") return { action: action2, target: target2, content: text11 ?? "", ...scoped };
-      if (action2 === "replace") return { action: action2, target: target2, match: match ?? "", content: text11 ?? "", ...scoped };
+      if (action2 === "add") return { action: action2, target: target2, content: text13 ?? "", ...scoped };
+      if (action2 === "replace") return { action: action2, target: target2, match: match ?? "", content: text13 ?? "", ...scoped };
       if (action2 === "remove") return { action: action2, target: target2, match: match ?? "", ...scoped };
       return "action must be add, replace, remove or archive";
     }
@@ -164461,6 +164576,178 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         });
       }
     });
+    function workspaceCheckDeps(ports) {
+      return {
+        selfDaemonId: ports.selfDaemonId(),
+        execute: ports.execute,
+        ...ports.dispatchToDaemon ? { dispatch: ports.dispatchToDaemon } : {}
+      };
+    }
+    async function withDeadline(p, ms3) {
+      let timer;
+      try {
+        return await Promise.race([
+          p,
+          new Promise((_r, reject) => {
+            timer = setTimeout(() => reject(new ProbeTimeout("probe timed out")), ms3);
+            timer.unref?.();
+          })
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+    function gitOf(answer2) {
+      if (!answer2) return null;
+      if (answer2.success === true && answer2.status && typeof answer2.status === "object") return answer2.status;
+      if (answer2.success === false && typeof answer2.reason === "string" && /^(not_git_repo|invalid_args|git_not_installed|timeout|git_command_failed)$/.test(answer2.reason)) {
+        return { isGitRepo: false, reason: answer2.reason, error: text11(answer2.error) };
+      }
+      return null;
+    }
+    function relayAnswer(raw) {
+      let cursor = raw;
+      for (let depth = 0; depth <= 4 && cursor && typeof cursor === "object" && !Array.isArray(cursor); depth++) {
+        const rec8 = cursor;
+        if (gitOf(rec8) || typeof rec8.success === "boolean" && depth > 0 && !rec8.result && !rec8.payload) return rec8;
+        cursor = rec8.result && typeof rec8.result === "object" ? rec8.result : rec8.payload;
+      }
+      return findMeshRelayAnswer(raw);
+    }
+    async function probeLocal(deps, workspace) {
+      let answer2;
+      try {
+        answer2 = await withDeadline(deps.execute("git_status", { workspace, refreshUpstream: false }), WORKSPACE_PROBE_TIMEOUT_MS);
+      } catch (e) {
+        return { ok: false, reason: e instanceof ProbeTimeout ? "timeout" : "git_probe_failed" };
+      }
+      const git15 = gitOf(answer2);
+      if (!git15) return { ok: false, reason: "git_probe_failed" };
+      let remoteUrl;
+      if (git15.isGitRepo === true) {
+        try {
+          const r = await withDeadline(deps.execute("git_remote_url", { workspace }), 8e3);
+          remoteUrl = r?.success === true ? text11(r.remoteUrl) : "";
+        } catch {
+          remoteUrl = void 0;
+        }
+      }
+      return { ok: true, git: git15, ...remoteUrl !== void 0 ? { remoteUrl } : {} };
+    }
+    async function probeMember(deps, daemonId, workspace) {
+      if (!deps.dispatch) return { ok: false, reason: "no_mesh_transport" };
+      const ask = async (cmd, args) => relayAnswer(
+        await withDeadline(Promise.resolve(deps.dispatch(daemonId, cmd, withStatusProbeMarker2(args))), WORKSPACE_PROBE_TIMEOUT_MS)
+      );
+      let answer2;
+      try {
+        answer2 = await ask("git_status", { workspace, refreshUpstream: false });
+      } catch (e) {
+        return { ok: false, reason: e instanceof ProbeTimeout ? "timeout" : "unreachable" };
+      }
+      if (!answer2) return { ok: false, reason: "unreachable" };
+      const git15 = gitOf(answer2);
+      if (!git15) return { ok: false, reason: /^unknown command/i.test(text11(answer2.error)) ? "peer_unsupported" : "unreachable" };
+      let remoteUrl;
+      if (git15.isGitRepo === true) {
+        try {
+          const r = await ask("git_remote_url", { workspace });
+          remoteUrl = r?.success === true ? text11(r.remoteUrl) : void 0;
+        } catch {
+          remoteUrl = void 0;
+        }
+      }
+      return { ok: true, git: git15, ...remoteUrl !== void 0 ? { remoteUrl } : {} };
+    }
+    function rowOf(node, label2, workspace, probe) {
+      const base = { node: text11(node?.id) || text11(node?.nodeId), machine: label2, workspace: clipWorkspacePath(workspace) };
+      if (!probe.ok) return { ...base, status: "unknown", unknownReason: probe.reason, exists: null, isGitRepo: null };
+      const git15 = probe.git;
+      const expected = text11(node?.worktreeBranch);
+      const issue = classifyWorkspaceGit(git15, expected);
+      if (git15.isGitRepo === false && !issue) return { ...base, status: "unknown", unknownReason: "git_probe_failed", exists: null, isGitRepo: null };
+      const missing = issue === "workspace_missing";
+      const row2 = {
+        ...base,
+        status: issue ? "issue" : "ok",
+        ...issue ? { issue } : {},
+        exists: missing ? false : issue === "git_unavailable" ? null : true,
+        isGitRepo: git15.isGitRepo === true
+      };
+      if (git15.isGitRepo === true) {
+        row2.branch = text11(git15.branch) || null;
+        if (expected) row2.expectedBranch = expected;
+        row2.upstream = text11(git15.upstream) || null;
+        row2.upstreamStatus = text11(git15.upstreamStatus) || "unknown";
+        row2.ahead = num3(git15.ahead);
+        row2.behind = num3(git15.behind);
+        row2.dirty = {
+          staged: num3(git15.staged),
+          modified: num3(git15.modified),
+          untracked: num3(git15.untracked),
+          deleted: num3(git15.deleted),
+          renamed: num3(git15.renamed),
+          conflicts: git15.hasConflicts === true
+        };
+        if (probe.remoteUrl !== void 0) row2.origin = originIdentityOf(probe.remoteUrl);
+      }
+      return row2;
+    }
+    function matchesMachine(filter, node, label2) {
+      const f = filter.toLowerCase();
+      return [text11(node?.id), text11(node?.nodeId), label2 ?? "", text11(node?.daemonId), text11(node?.machineNickname)].some((v) => !!v && (v.toLowerCase() === f || daemonIdsEquivalent5(v, filter)));
+    }
+    async function checkMeshWorkspaces(deps, mesh, opts = {}) {
+      const all = mesh.nodes ?? [];
+      const filter = text11(opts.machine);
+      const labelOf = (n) => text11(n?.machineNickname) || null;
+      const selected2 = filter ? all.filter((n) => matchesMachine(filter, n, labelOf(n))) : all;
+      const picked = selected2.slice(0, WORKSPACE_CHECK_NODES_MAX);
+      const rows = new Array(picked.length);
+      let next = 0;
+      const worker = async () => {
+        for (let i = next++; i < picked.length; i = next++) {
+          const node = picked[i];
+          const workspace = text11(node?.workspace);
+          const label2 = labelOf(node);
+          if (!workspace) {
+            rows[i] = rowOf(node, label2, "", { ok: false, reason: "no_workspace" });
+            continue;
+          }
+          const daemonId = text11(node?.daemonId);
+          const local = !daemonId || !deps.selfDaemonId || daemonIdsEquivalent5(daemonId, deps.selfDaemonId);
+          const probe = local ? await probeLocal(deps, workspace) : await probeMember(deps, daemonId, workspace);
+          rows[i] = rowOf(node, label2, workspace, probe);
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CONCURRENCY, picked.length) }, worker));
+      return {
+        nodes: rows,
+        ...selected2.length > picked.length ? { omittedNodes: selected2.length - picked.length } : {},
+        ...filter ? { machineFilter: filter.slice(0, 80) } : {}
+      };
+    }
+    var WORKSPACE_CHECK_NODES_MAX;
+    var WORKSPACE_PROBE_TIMEOUT_MS;
+    var CONCURRENCY;
+    var text11;
+    var num3;
+    var ProbeTimeout;
+    var init_workspace_check = __esm2({
+      "src/assistant/workspace-check.ts"() {
+        "use strict";
+        init_dist();
+        init_mesh_relay_result();
+        init_workspace_health();
+        WORKSPACE_CHECK_NODES_MAX = 40;
+        WORKSPACE_PROBE_TIMEOUT_MS = 2e4;
+        CONCURRENCY = 4;
+        text11 = (v) => typeof v === "string" ? v.trim() : "";
+        num3 = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
+        ProbeTimeout = class extends Error {
+        };
+      }
+    });
     function machineTimeZone() {
       try {
         const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -164716,8 +165003,8 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         "use strict";
         init_report_continuation();
         init_project_views();
-        normalize6 = (text11) => text11.replace(/\r\n?/g, "\n");
-        referenceable = (role, kind, text11) => ["assistant", "agent"].includes(String(role)) && (kind === void 0 || kind === null || kind === "" || kind === "standard") && !!text11.trim();
+        normalize6 = (text13) => text13.replace(/\r\n?/g, "\n");
+        referenceable = (role, kind, text13) => ["assistant", "agent"].includes(String(role)) && (kind === void 0 || kind === null || kind === "" || kind === "standard") && !!text13.trim();
       }
     });
     function terminalRetryIdentity(intent) {
@@ -164946,16 +165233,16 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 } catch {
                   continue;
                 }
-                await deliverTerminalEvents(events, watch6, async (id4, text11) => {
+                await deliverTerminalEvents(events, watch6, async (id4, text13) => {
                   if (!this.ready(sid) || this.recipient() !== sid) return false;
-                  return this.submit(sid, id4, text11);
+                  return this.submit(sid, id4, text13);
                 }, this.store, { recipient: sid, confirm: (intent) => confirmTerminalDelivery(ports, intent), uncertain: async (intent) => {
                   const key7 = JSON.stringify([intent.watch_id, intent.event_id, sid, intent.token]);
                   for (const [stamp2, at] of this.uncertaintyNotices) if (Date.now() - at >= 24 * 60 * 6e4) this.uncertaintyNotices.delete(stamp2);
                   if (this.uncertaintyNotices.has(key7) || this.recipient() !== sid || !this.ready(sid)) return;
                   if (this.uncertaintyNotices.size >= 256) this.uncertaintyNotices.delete(this.uncertaintyNotices.keys().next().value);
-                  const text11 = `[ADHDev terminal delivery uncertainty] ${JSON.stringify({ project: watch6.mesh_id, watchId: intent.watch_id, eventId: intent.event_id, originalRecipient: intent.recipient_session_id, startedAt: intent.started_at, deliveryState: "unconfirmed_original_recipient", retryAction: "project_watch retry_delivery", retryIdentity: terminalRetryIdentity(intent), warning: "Original delivery could not be confirmed. Read pending metadata and explicitly retry this exact watch/event only if needed; retry may repeat the notice. Later notices remain ordered behind this event." })}`;
-                  if (await this.submit(sid, `assistant-terminal-uncertain:${intent.watch_id}:${intent.event_id}:${sid}`, text11)) this.uncertaintyNotices.set(key7, Date.now());
+                  const text13 = `[ADHDev terminal delivery uncertainty] ${JSON.stringify({ project: watch6.mesh_id, watchId: intent.watch_id, eventId: intent.event_id, originalRecipient: intent.recipient_session_id, startedAt: intent.started_at, deliveryState: "unconfirmed_original_recipient", retryAction: "project_watch retry_delivery", retryIdentity: terminalRetryIdentity(intent), warning: "Original delivery could not be confirmed. Read pending metadata and explicitly retry this exact watch/event only if needed; retry may repeat the notice. Later notices remain ordered behind this event." })}`;
+                  if (await this.submit(sid, `assistant-terminal-uncertain:${intent.watch_id}:${intent.event_id}:${sid}`, text13)) this.uncertaintyNotices.set(key7, Date.now());
                 } });
               }
             } finally {
@@ -165182,13 +165469,13 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             if (n < PROMOTION_THRESHOLD) return;
             const existing = this.db.prepare("SELECT state FROM assistant_decision_promotion WHERE type_key=? AND choice_key=?").get(typeKey, choiceKey);
             if (existing) return;
-            const text11 = promotionText(typeKey, label2, n);
-            let out = this.memory.apply({ action: "add", target: "user", content: text11, sourceRef: ref2 }, "decision_promotion");
+            const text13 = promotionText(typeKey, label2, n);
+            let out = this.memory.apply({ action: "add", target: "user", content: text13, sourceRef: ref2 }, "decision_promotion");
             if (out.result === "memory_budget_exceeded") {
-              out = this.memory.apply({ action: "add", target: "user", content: text11, scope: "archive", sourceRef: ref2 }, "decision_promotion");
+              out = this.memory.apply({ action: "add", target: "user", content: text13, scope: "archive", sourceRef: ref2 }, "decision_promotion");
             }
             if (out.result !== "applied" && out.result !== "memory_duplicate") return;
-            this.db.prepare("INSERT INTO assistant_decision_promotion(type_key,choice_key,state,text,source_ref,at) VALUES (?,?,'promoted',?,?,?)").run(typeKey, choiceKey, text11, ref2, this.now());
+            this.db.prepare("INSERT INTO assistant_decision_promotion(type_key,choice_key,state,text,source_ref,at) VALUES (?,?,'promoted',?,?,?)").run(typeKey, choiceKey, text13, ref2, this.now());
             try {
               this.memory.archive?.bump("decision_promoted");
             } catch {
@@ -165637,8 +165924,8 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
         NEW_ARTIFACTS_FIRST_WINDOW_MS = 2 * 60 * 6e4;
         COVERAGE_TTL_MS = RELAY_COVERAGE_TTL_MS;
         COVERAGE_MAX_ENTRIES = RELAY_COVERAGE_MAX_REPLIES;
-        replyHash = (text11) => (0, import_node_crypto77.createHash)("sha256").update(text11.replace(/\r\n?/g, "\n").trim()).digest("hex");
-        coverageKey = (sessionId, attemptId, at, text11) => JSON.stringify([sessionId, attemptId, at, replyHash(text11)]);
+        replyHash = (text13) => (0, import_node_crypto77.createHash)("sha256").update(text13.replace(/\r\n?/g, "\n").trim()).digest("hex");
+        coverageKey = (sessionId, attemptId, at, text13) => JSON.stringify([sessionId, attemptId, at, replyHash(text13)]);
         RELAY_THREAD_STALE_CLOSE_MS = 7 * 24 * 60 * 6e4;
         AssistantRelay = class {
           constructor(ports) {
@@ -165824,11 +166111,11 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
            * Human input into the assistant under `busyInputMode` (§4.3 table).
            * Refusals are returned as is — never retried under another mode.
            */
-          async submitHuman(text11, opts) {
+          async submitHuman(text13, opts) {
             const sid = this.ports.assistantSessionId();
             if (!sid) return { kind: "refused", reason: "no_target" };
-            const outcome = await this.ports.submit(sid, { text: text11, messageId: opts.messageId, policy: busyInputModeToSendPolicy(opts.busyInputMode) });
-            this.recordHumanSubmit([sid], opts.messageId, outcome, false, { text: text11 });
+            const outcome = await this.ports.submit(sid, { text: text13, messageId: opts.messageId, policy: busyInputModeToSendPolicy(opts.busyInputMode) });
+            this.recordHumanSubmit([sid], opts.messageId, outcome, false, { text: text13 });
             return outcome;
           }
           /**
@@ -166284,14 +166571,14 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             });
           }
           noteUncoveredReply(reply2, now) {
-            const text11 = reply2.text?.trim() ?? "";
+            const text13 = reply2.text?.trim() ?? "";
             const proof = reply2.nativeTurnProof;
-            const closedNativeTurn = !!proof && proof.sessionId === reply2.sessionId && proof.messageId === reply2.messageId && !!proof.nativeSessionId && !!proof.turnId && proof.startedAt > 0 && proof.startedAt <= reply2.messageAt && proof.endedAt >= reply2.messageAt && proof.contentHash === replyHash(text11);
-            if (!text11 || !reply2.chars || reply2.attemptOpen && !closedNativeTurn || !reply2.messageId || !this.ports.hasAssistant()) return;
+            const closedNativeTurn = !!proof && proof.sessionId === reply2.sessionId && proof.messageId === reply2.messageId && !!proof.nativeSessionId && !!proof.turnId && proof.startedAt > 0 && proof.startedAt <= reply2.messageAt && proof.endedAt >= reply2.messageAt && proof.contentHash === replyHash(text13);
+            if (!text13 || !reply2.chars || reply2.attemptOpen && !closedNativeTurn || !reply2.messageId || !this.ports.hasAssistant()) return;
             if (reply2.attemptId && (this.attemptBodyCapture.has(reply2.attemptId) || [...this.batches.values()].some((b) => b.attemptIds.includes(reply2.attemptId)) || this.queue.some((i) => i.kind === "relay" && i.attemptIds.includes(reply2.attemptId)))) return;
             if (!reply2.attemptId && (this.queue.some((i) => i.kind === "relay" && i.coordinatorSessionId === reply2.sessionId) || [...this.batches.values()].some((b) => b.coordinatorSessionId === reply2.sessionId))) return;
-            const key7 = coverageKey(reply2.sessionId, reply2.attemptId, reply2.messageAt, text11);
-            if (this.replyCovered(reply2, text11)) return;
+            const key7 = coverageKey(reply2.sessionId, reply2.attemptId, reply2.messageAt, text13);
+            if (this.replyCovered(reply2, text13)) return;
             const klass = !reply2.attemptId ? "no_attempt" : reply2.restartClosed ? "restart_closed" : "inside_attempt";
             if (!this.flaggedReplies.has(key7)) {
               this.flaggedReplies.set(key7, now);
@@ -166305,9 +166592,9 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
               if (!queued.gapReplies?.some((r) => r.messageId === reply2.messageId)) queued.gapReplies?.push(reply2);
             } else this.queue.push({ kind: "line", source: "relay", text: "", messageId: `gap:${group}`, gapReplies: [reply2] });
           }
-          replyCovered(reply2, text11) {
-            if (this.renderedCoverage.has(coverageKey(reply2.sessionId, reply2.attemptId, reply2.messageAt, text11))) return true;
-            const hash4 = replyHash(text11);
+          replyCovered(reply2, text13) {
+            if (this.renderedCoverage.has(coverageKey(reply2.sessionId, reply2.attemptId, reply2.messageAt, text13))) return true;
+            const hash4 = replyHash(text13);
             return [...this.renderedCoverage.keys()].some((key7) => {
               const [session, attempt, at, contentHash] = JSON.parse(key7);
               if (session !== reply2.sessionId || contentHash !== hash4) return false;
@@ -166345,11 +166632,11 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 offset += label2.length;
                 renderedOffset += label2.length;
               }
-              const text11 = points.slice(offset, offset + part.chars).join("");
+              const text13 = points.slice(offset, offset + part.chars).join("");
               offset += part.chars;
-              renderedOffset += Array.from(text11.replace(/\r\n?/g, "\n")).length;
-              if (Array.from(text11).length !== part.chars) return null;
-              if (renderedOffset <= renderedLimit) replies.push({ messageAt: part.at, contentHash: replyHash(text11) });
+              renderedOffset += Array.from(text13.replace(/\r\n?/g, "\n")).length;
+              if (Array.from(text13).length !== part.chars) return null;
+              if (renderedOffset <= renderedLimit) replies.push({ messageAt: part.at, contentHash: replyHash(text13) });
             }
             if (offset !== points.length) return null;
             return { attemptId, coordinatorSessionId: sessionId, replies };
@@ -166413,12 +166700,12 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             this.kick();
           }
           // ── delivery ────────────────────────────────────────────────────────────
-          pushLine(source2, text11, meshId2) {
+          pushLine(source2, text13, meshId2) {
             const quiet = source2 === "progress";
             this.queue.push({
               kind: "line",
               source: source2,
-              text: text11,
+              text: text13,
               messageId: `signal:${source2}:${meshId2 ?? "-"}:${this.clock.now()}:${++this.seq}`,
               ...meshId2 ? { meshId: meshId2 } : {},
               ...quiet ? { quiet: true, queuedAt: this.clock.now() } : {}
@@ -166457,11 +166744,11 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             const messageId = parts.length === 1 ? parts[0].messageId : `${parts[0].messageId}+${parts.length - 1}`;
             const missed = this.missedReportsIncluding(taken, parts);
             const gap = !parts.some((p) => p.messageId.startsWith("gap:") && !p.surfaced) ? "" : this.newGapLine(sid, missed);
-            const text11 = [...parts.map((p) => p.text), ...gap ? [gap] : []].join("\n\n");
-            if (taken.some((i) => i.kind === "relay") || text11.includes("\n") && parts.some((p) => p.source === "relay")) {
+            const text13 = [...parts.map((p) => p.text), ...gap ? [gap] : []].join("\n\n");
+            if (taken.some((i) => i.kind === "relay") || text13.includes("\n") && parts.some((p) => p.source === "relay")) {
               const projects2 = parts.flatMap((p) => p.meshId ? [this.ports.projectSlug(p.meshId) ?? p.meshId] : []);
-              if (codePoints(text11) <= RELAY_INLINE_MAX_CHARS) {
-                const inline = await this.ports.submit(sid, { text: text11, messageId, policy: { mode: "queue" } });
+              if (codePoints(text13) <= RELAY_INLINE_MAX_CHARS) {
+                const inline = await this.ports.submit(sid, { text: text13, messageId, policy: { mode: "queue" } });
                 if (inline.kind === "refused") return;
                 this.commitTaken(taken, parts, sid, inline.kind === "delivered" || inline.kind === "duplicate" && !!this.ports.isParked && !await this.ports.isParked(sid, messageId));
                 if (gap) this.rememberGaps(sid, missed);
@@ -166474,7 +166761,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
               );
               if (decision !== "push" || canceled()) return;
             }
-            const outcome = await this.ports.submit(sid, { text: text11, messageId, policy: { mode: "queue" } });
+            const outcome = await this.ports.submit(sid, { text: text13, messageId, policy: { mode: "queue" } });
             if (outcome.kind === "refused") return;
             const submitted = outcome.kind === "delivered" || outcome.kind === "duplicate" && !!this.ports.isParked && !await this.ports.isParked(sid, messageId);
             this.commitTaken(taken, parts, sid, submitted);
@@ -166589,8 +166876,8 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
               } else if (item.queuedAt !== void 0 && now - item.queuedAt > RELAY_QUIET_LINE_TTL_MS) taken.push(item);
             }
             for (const [meshId2, count3] of folded) {
-              const text11 = buildFoldedBacklogLine(this.ports.projectSlug(meshId2) ?? meshId2, count3);
-              parts.push({ text: text11, source: "relay", messageId: `fold:${meshId2}:${now}`, meshId: meshId2 });
+              const text13 = buildFoldedBacklogLine(this.ports.projectSlug(meshId2) ?? meshId2, count3);
+              parts.push({ text: text13, source: "relay", messageId: `fold:${meshId2}:${now}`, meshId: meshId2 });
             }
             return { taken, parts };
           }
@@ -166829,8 +167116,8 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 offset: Array.from(body).slice(0, r.offset + RELAY_BODY_MAX_CHARS).join("").length
               })}.`;
             }).join("\n");
-            const text11 = envelope.slice(0, headerEnd) + references + (continuations ? continuations + "\n" : "") + envelope.slice(headerEnd);
-            return { text: text11, source: "relay", messageId: this.relayPartId(item, bodies), meshId: item.meshId, reports };
+            const text13 = envelope.slice(0, headerEnd) + references + (continuations ? continuations + "\n" : "") + envelope.slice(headerEnd);
+            return { text: text13, source: "relay", messageId: this.relayPartId(item, bodies), meshId: item.meshId, reports };
           }
         };
       }
@@ -167130,12 +167417,12 @@ ${section3}` : base, messageId, forSessionId: sid });
             if (!sid) return { fired: false, reason: "no_session" };
             if (!this.ports.isReady(sid) || this.ports.modalOpen(sid)) return { fired: false, reason: "not_ready" };
             if (this.ports.relayBusy()) return { fired: false, reason: "busy" };
-            const text11 = buildDecisionNudge(open, now);
+            const text13 = buildDecisionNudge(open, now);
             const messageId = `decisions:${now}`;
             this.lastAt = now;
             for (const k of keys2) this.announced.add(k);
-            this.ports.enqueue({ source: "digest", text: text11, messageId, forSessionId: sid });
-            return { fired: true, messageId, text: text11 };
+            this.ports.enqueue({ source: "digest", text: text13, messageId, forSessionId: sid });
+            return { fired: true, messageId, text: text13 };
           }
         };
       }
@@ -167208,13 +167495,13 @@ ${section3}` : base, messageId, forSessionId: sid });
         };
       }
     });
-    function prepareSignal(text11) {
-      if (typeof text11 !== "string" || !text11.trim()) return null;
-      if (detectCredential(text11) || scanWriteContent(text11)) return null;
-      const keywords = keywordsOf(text11, PROCEDURE_RULES.keywordsMax);
+    function prepareSignal(text13) {
+      if (typeof text13 !== "string" || !text13.trim()) return null;
+      if (detectCredential(text13) || scanWriteContent(text13)) return null;
+      const keywords = keywordsOf(text13, PROCEDURE_RULES.keywordsMax);
       if (keywords.length < PROCEDURE_RULES.minKeywords) return null;
-      const excerpt = Array.from(text11.replace(/\s+/g, " ").trim()).slice(0, PROCEDURE_RULES.excerptChars).join("");
-      return { keywords, simhash: simhash64(tokenize(text11)), excerpt };
+      const excerpt = Array.from(text13.replace(/\s+/g, " ").trim()).slice(0, PROCEDURE_RULES.excerptChars).join("");
+      return { keywords, simhash: simhash64(tokenize(text13)), excerpt };
     }
     function sameProcedure(a, b) {
       return hammingDistance(a.simhash, b.simhash) <= PROCEDURE_RULES.hammingMax && jaccard(a.keywords, b.keywords) >= PROCEDURE_RULES.jaccardMin;
@@ -168496,10 +168783,10 @@ Stop and tell the user if any step fails; do not skip ahead.
         );
       }
     }
-    function frameFollowerWakeRelayText(text11) {
+    function frameFollowerWakeRelayText(text13) {
       return `${UNTRUSTED_RELAY_NOTICE}
 
-${defangRelayBody(text11)}`;
+${defangRelayBody(text13)}`;
     }
     var import_crypto48;
     var FOLLOWER_SEND_RECEIPT_MAX_ENTRIES;
@@ -168804,13 +169091,13 @@ ${defangRelayBody(text11)}`;
       return { ok: true, acl };
     }
     async function followerProjectSend(ports, meshId2, sender, args) {
-      const text11 = typeof args.text === "string" ? args.text : "";
-      if (!text11.trim()) return fail15("invalid_args", "text required");
-      if (text11.length > REMOTE_SEND_MAX_CHARS) return fail15("invalid_args", `text over ${REMOTE_SEND_MAX_CHARS} characters`);
+      const text13 = typeof args.text === "string" ? args.text : "";
+      if (!text13.trim()) return fail15("invalid_args", "text required");
+      if (text13.length > REMOTE_SEND_MAX_CHARS) return fail15("invalid_args", `text over ${REMOTE_SEND_MAX_CHARS} characters`);
       const clientId = str24(args.clientId);
       if (!clientId || clientId.length > 200) return fail15("invalid_args", "clientId required (at most 200 characters)");
       const expectedCoordinatorSessionId = str24(args.expectedCoordinatorSessionId);
-      const bodyHash = (0, import_crypto49.createHash)("sha256").update(text11, "utf8").digest("hex");
+      const bodyHash = (0, import_crypto49.createHash)("sha256").update(text13, "utf8").digest("hex");
       const canonSender = canonicalDaemonId2(sender) ?? sender;
       const deadSessionIds = /* @__PURE__ */ new Set();
       const admitted2 = await withMeshRemoteAccessMutex(meshId2, async () => {
@@ -169106,7 +169393,7 @@ ${defangRelayBody(text11)}`;
         });
         if (!preSend.ok) return preSend;
         const { cursor: cursor2, messageId: messageId2 } = preSend;
-        const deliveredText = isLaunched ? frameFollowerWakeRelayText(text11) : text11;
+        const deliveredText = isLaunched ? frameFollowerWakeRelayText(text13) : text13;
         const sent2 = await ports.execute("send_chat", {
           targetSessionId: target2.sessionId,
           text: deliveredText,
@@ -169183,12 +169470,12 @@ ${defangRelayBody(text11)}`;
             if (mode !== "queue") return fail15("remote_op_forbidden", "interrupt and steer are not permitted for remote followers");
             return reportImported(await followerProjectSend(ports, meshId2, sender, args));
           }
-          const text11 = typeof args.text === "string" ? args.text : "";
-          if (!text11.trim()) return fail15("invalid_args", "text required");
-          if (text11.length > REMOTE_SEND_MAX_CHARS) return fail15("invalid_args", `text over ${REMOTE_SEND_MAX_CHARS} characters`);
+          const text13 = typeof args.text === "string" ? args.text : "";
+          if (!text13.trim()) return fail15("invalid_args", "text required");
+          if (text13.length > REMOTE_SEND_MAX_CHARS) return fail15("invalid_args", `text over ${REMOTE_SEND_MAX_CHARS} characters`);
           const clientId = str24(args.clientId);
           if (!clientId || clientId.length > 200) return fail15("invalid_args", "clientId required (at most 200 characters)");
-          const sent = await localProjectSend(ports, mesh, text11, clientId, sendPolicyForMode(mode));
+          const sent = await localProjectSend(ports, mesh, text13, clientId, sendPolicyForMode(mode));
           if (!sent.ok) return fail15(sent.code, sent.error, sent.detail);
           const { ok: _ok, ...result } = sent;
           return reportImported({ success: true, result: mode === "queue" ? result : { ...result, mode } });
@@ -169226,6 +169513,9 @@ ${defangRelayBody(text11)}`;
         case "inventory":
           if (isFollower) return fail15("remote_op_forbidden", "inventory is not permitted for remote followers");
           return { success: true, result: environmentInventory([mesh], Date.now(), ports.localNodeFacts ? { daemonId: ports.selfDaemonId(), facts: ports.localNodeFacts() } : void 0) };
+        case "workspace_check":
+          if (isFollower) return fail15("remote_op_forbidden", "workspace_check is not permitted for remote followers");
+          return { success: true, result: await checkMeshWorkspaces(workspaceCheckDeps(ports), mesh, { machine: str24(args.machine) }) };
         case "terminal": {
           if (isFollower) return fail15("remote_op_forbidden", "terminal is not permitted for remote followers");
           if (!["task", "mission"].includes(String(args.kind)) || typeof args.entityId !== "string" || !args.entityId || args.entityId.length > 200 || !Array.isArray(args.receipts) || args.receipts.length > 256 || args.receipts.some((id4) => typeof id4 !== "string" || id4.length > 200)) return fail15("invalid_args");
@@ -169270,6 +169560,7 @@ ${defangRelayBody(text11)}`;
         init_assistant_remote_host();
         init_assistant_attachments();
         init_assistant();
+        init_workspace_check();
         init_assistant_store();
         init_mesh_config();
         init_mesh_config_store();
@@ -169885,8 +170176,8 @@ ${defangRelayBody(text11)}`;
           loadProjectPorts,
           liveSessionId,
           (sid) => instanceReady(instanceOf(components, sid)) && !relay.hasPendingInput(),
-          async (sid, messageId, text11) => {
-            if (!relay.isQueued(messageId)) relay.enqueueInput({ source: "relay", text: text11, messageId, forSessionId: sid });
+          async (sid, messageId, text13) => {
+            if (!relay.isQueued(messageId)) relay.enqueueInput({ source: "relay", text: text13, messageId, forSessionId: sid });
             if (messageId.startsWith("assistant-terminal-uncertain:")) return true;
             return false;
           }
@@ -169945,7 +170236,7 @@ ${defangRelayBody(text11)}`;
         components,
         registry,
         metrics: metrics2,
-        enqueueNotice: (sessionId, text11, messageId) => relay.enqueueInput({ source: "relay", text: text11, messageId, forSessionId: sessionId }),
+        enqueueNotice: (sessionId, text13, messageId) => relay.enqueueInput({ source: "relay", text: text13, messageId, forSessionId: sessionId }),
         openThreadMeshIds: () => store5.openThreads().map((t) => t.meshId)
       });
       offs.push(() => disposeSessionControlRuntime());
@@ -169977,8 +170268,8 @@ ${defangRelayBody(text11)}`;
               const chat = await components.router.execute("read_chat", { targetSessionId: event.sessionId, limit: 40 }, "ipc", { inProcess: true });
               if (!chat?.success) return;
               const messages = compactTranscriptTail(chat, 20, 2e3).messages ?? [];
-              const text11 = buildPreviousSessionNote(messages);
-              if (text11) registry.recordContext(event.sessionId, text11, Date.now());
+              const text13 = buildPreviousSessionNote(messages);
+              if (text13) registry.recordContext(event.sessionId, text13, Date.now());
             } catch (e) {
               LOG.debug("Assistant", `context snapshot failed: ${e?.message ?? e}`);
             } finally {
@@ -170258,9 +170549,9 @@ ${defangRelayBody(text11)}`;
                 return r.fired ? { status: "served", detail: "queued for the assistant" } : { status: "retry", reason: r.reason ?? "not_ready" };
               }
               case "assistant_message": {
-                const text11 = typeof job.params.text === "string" ? job.params.text : "";
-                if (!text11) return { status: "skipped_empty" };
-                const r = p.assistantMessage(now, { text: text11, messageId: `schedule:${job.id}:${due.nominalAt}` });
+                const text13 = typeof job.params.text === "string" ? job.params.text : "";
+                if (!text13) return { status: "skipped_empty" };
+                const r = p.assistantMessage(now, { text: text13, messageId: `schedule:${job.id}:${due.nominalAt}` });
                 return r.fired ? { status: "served", detail: "queued for the assistant" } : { status: "retry", reason: r.reason ?? "not_ready" };
               }
               case "approval_digest": {
@@ -171136,8 +171427,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     }
     async function handleTypeAndSend(ctx, type2, req, res) {
       const body = await ctx.readBody(req);
-      const { selector, text: text11 } = body;
-      if (!selector || typeof selector !== "string" || !text11 || typeof text11 !== "string") {
+      const { selector, text: text13 } = body;
+      if (!selector || typeof selector !== "string" || !text13 || typeof text13 !== "string") {
         ctx.json(res, 400, { error: "selector and text strings required" });
         return;
       }
@@ -171147,7 +171438,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         return;
       }
       try {
-        const sent = await cdp.typeAndSend(selector, text11);
+        const sent = await cdp.typeAndSend(selector, text13);
         ctx.json(res, 200, { sent });
       } catch (e) {
         ctx.json(res, 500, { error: e.message });
@@ -171155,8 +171446,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     }
     async function handleTypeAndSendAt(ctx, type2, req, res) {
       const body = await ctx.readBody(req);
-      const { x, y, text: text11 } = body;
-      if (typeof x !== "number" || typeof y !== "number" || !text11 || typeof text11 !== "string") {
+      const { x, y, text: text13 } = body;
+      if (typeof x !== "number" || typeof y !== "number" || !text13 || typeof text13 !== "string") {
         ctx.json(res, 400, { error: "x, y numbers and text string required" });
         return;
       }
@@ -171166,7 +171457,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         return;
       }
       try {
-        const sent = await cdp.typeAndSendAt(x, y, text11);
+        const sent = await cdp.typeAndSendAt(x, y, text13);
         ctx.json(res, 200, { sent });
       } catch (e) {
         ctx.json(res, 500, { error: e.message });
@@ -171753,8 +172044,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     }
     async function handleFindByText(ctx, req, res) {
       const body = await ctx.readBody(req);
-      const { text: text11, ideType, containerSelector } = body;
-      if (!text11 || typeof text11 !== "string") {
+      const { text: text13, ideType, containerSelector } = body;
+      if (!text13 || typeof text13 !== "string") {
         ctx.json(res, 400, { error: "text is required" });
         return;
       }
@@ -171789,7 +172080,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       return parts.join(' < ');
     }
 
-    const searchText = ${JSON.stringify(text11)}.toLowerCase();
+    const searchText = ${JSON.stringify(text13)}.toLowerCase();
     const container = ${containerArg} ? document.querySelector(${containerArg}) : document.body;
     if (!container) return JSON.stringify({ error: 'Container not found' });
 
@@ -171861,7 +172152,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       return (bMax - aMax) || (a.depth - b.depth);
     });
 
-    return JSON.stringify({ query: ${JSON.stringify(text11)}, matches, total: matches.length });
+    return JSON.stringify({ query: ${JSON.stringify(text13)}, matches, total: matches.length });
   })()`;
       try {
         const raw = await cdp.evaluate(script, 1e4);
@@ -172235,7 +172526,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
       const {
         type: type2,
-        text: text11,
+        text: text13,
         instanceId: requestedInstanceId,
         workingDir,
         args,
@@ -172252,7 +172543,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       if (!type2) {
         throw new Error("type required (e.g. claude-cli, codex-cli)");
       }
-      if (!text11 || typeof text11 !== "string") {
+      if (!text13 || typeof text13 !== "string") {
         throw new Error("text required (prompt to send to the CLI)");
       }
       let resolvedInstanceId = requestedInstanceId;
@@ -172347,7 +172638,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         if (status === "idle") break;
         await sleep2(150);
       }
-      ctx.instanceManager.sendEvent(bundle.target.instanceId, "send_message", { text: text11 });
+      ctx.instanceManager.sendEvent(bundle.target.instanceId, "send_message", { text: text13 });
       while (Date.now() - startAt < Math.max(1e3, timeoutMs)) {
         await sleep2(150);
         bundle = getCliTargetBundle(ctx, type2, bundle.target.instanceId);
@@ -172509,8 +172800,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         return;
       }
       const body = await ctx.readBody(req);
-      const { type: type2, text: text11, instanceId } = body;
-      if (!text11) {
+      const { type: type2, text: text13, instanceId } = body;
+      if (!text13) {
         ctx.json(res, 400, { error: "text required" });
         return;
       }
@@ -172526,9 +172817,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             ctx.json(res, 404, { error: `No running CLI adapter found for: ${type2 || instanceId}` });
             return;
           }
-          await bundle.adapter.sendMessage(text11);
+          await bundle.adapter.sendMessage(text13);
         } else {
-          ctx.instanceManager.sendEvent(target2.instanceId, "send_message", { text: text11 });
+          ctx.instanceManager.sendEvent(target2.instanceId, "send_message", { text: text13 });
         }
         ctx.json(res, 200, { sent: true, type: target2.type, instanceId: target2.instanceId });
       } catch (e) {
@@ -177604,7 +177895,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       };
     }
     function createRuntimeNudgeWorker(components) {
-      return async (sessionId, text11, meta2) => {
+      return async (sessionId, text13, meta2) => {
         const target2 = components.sessionRegistry?.get(sessionId);
         const resolvedSessionId = target2?.adapterKey || target2?.instanceKey || sessionId;
         const inputPort = components.cliManager?.input;
@@ -177614,7 +177905,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             sessionId: resolvedSessionId,
             origin: "mesh",
             policy: { mode: "queue" },
-            input: { parts: [{ type: "text", text: text11 }], textFallback: text11 },
+            input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
             createdAt: Date.now()
           });
           if (out.kind === "refused" && out.reason === "no_target" && resolvedSessionId !== sessionId) {
@@ -177623,7 +177914,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
               sessionId,
               origin: "mesh",
               policy: { mode: "queue" },
-              input: { parts: [{ type: "text", text: text11 }], textFallback: text11 },
+              input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
               createdAt: Date.now()
             });
           }
@@ -177635,7 +177926,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           await components.commandHandler.handle("send_chat", {
             sessionId: resolvedSessionId,
             messageId: meta2.messageId,
-            text: text11,
+            text: text13,
             origin: "mesh"
           });
           return true;
@@ -177997,8 +178288,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       if (!providerType || typeof providerType !== "string") return null;
       return PROVIDER_CONSUMPTION_CAPABILITIES[providerType.trim()] ?? null;
     }
-    function normalizePromptWhitespace(text11) {
-      return text11.replace(/\s+/g, " ").trim();
+    function normalizePromptWhitespace(text13) {
+      return text13.replace(/\s+/g, " ").trim();
     }
     function hasAuthoritativeNonConsumptionProof(payload, ms3, observed2, providerType, sinceMs, opts) {
       const capability = opts?.capabilityOverride ?? getProviderConsumptionCapability(providerType);
@@ -178042,9 +178333,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         const msgId = typeof msg.id === "string" ? msg.id.trim() : typeof msg.messageId === "string" ? msg.messageId.trim() : "";
         if (expectedId && msgId && msgId === expectedId) return false;
         if (role === "user" || role === "human") {
-          const text11 = flattenContent(msg.content).trim();
-          const normalizedText = text11 ? normalizePromptWhitespace(text11) : "";
-          if (expectedBody && text11 && (text11 === expectedBody || text11.includes(expectedBody))) return false;
+          const text13 = flattenContent(msg.content).trim();
+          const normalizedText = text13 ? normalizePromptWhitespace(text13) : "";
+          if (expectedBody && text13 && (text13 === expectedBody || text13.includes(expectedBody))) return false;
           if (normalizedExpectedBody && normalizedText && (normalizedText === normalizedExpectedBody || normalizedText.includes(normalizedExpectedBody))) return false;
         } else if (role === "assistant" || role === "model") {
           if (flattenContent(msg.content).trim().length > 0) hasCompletedPriorAssistant = true;
@@ -180497,14 +180788,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         if (!hasNote) needsNote.push(m.id);
         const rawText = hasNote ? note2 : (m.summary ?? "").trim() || m.title.trim();
         const { section: section3, text: classified } = classifyChangelogSection(rawText, hasNote ? void 0 : m.title);
-        const text11 = hasNote ? classified : `${classified} ${NEEDS_WORDING_MARKER}`.trim();
+        const text13 = hasNote ? classified : `${classified} ${NEEDS_WORDING_MARKER}`.trim();
         const shas = (git15?.refs ?? []).filter((r) => r.kind === "commit").map((r) => r.value.slice(0, 12)).slice(0, 8);
         const lint = lintChangelogText(classified);
         entries3.push({
           missionId: m.id,
           marker: changelogMissionMarker(m.id),
           section: section3,
-          text: text11,
+          text: text13,
           source: hasNote ? "release_note" : "summary",
           ...hasNote ? {} : { needsWording: true },
           evidence: { ...git15 ? { gitState: git15.state } : {}, ...m.outcome ? { outcome: m.outcome } : {}, ...shas.length ? { shas } : {} },
@@ -183114,12 +183405,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           machine.start?.();
         };
         const onMessage = (data) => {
-          const text11 = rawDataToString(data);
-          if (text11 === null) {
+          const text13 = rawDataToString(data);
+          if (text13 === null) {
             applyStep(machine.onFrame({}));
             return;
           }
-          applyStep(machine.onFrame(text11));
+          applyStep(machine.onFrame(text13));
         };
         const onClose = () => {
           settleFail("socket_closed");
@@ -184431,7 +184722,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       * 2. Insert text via Input.insertText
       * 3. Send Enter via Input.dispatchKeyEvent
       */
-      async typeAndSend(selector, text11) {
+      async typeAndSend(selector, text13) {
         if (!this.isConnected) return false;
         const focusResult = await this.evaluate(`(() => {
             const e = document.querySelector(${JSON.stringify(selector)});
@@ -184460,7 +184751,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           clickCount: 1
         });
         await new Promise((r) => setTimeout(r, 150));
-        const lines = text11.split("\n");
+        const lines = text13.split("\n");
         for (let i = 0; i < lines.length; i++) {
           if (lines[i].length > 0) {
             await this.sendInternal("Input.insertText", { text: lines[i] });
@@ -184496,14 +184787,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           code: "Enter",
           windowsVirtualKeyCode: 13
         });
-        this.log(`[CDP] typeAndSend: sent "${text11.substring(0, 50)}..."`);
+        this.log(`[CDP] typeAndSend: sent "${text13.substring(0, 50)}..."`);
         return true;
       }
       /**
       * Coordinate-based typeAndSend — for input fields inside webview iframe
       * Receives coordinates directly instead of selector for click+input+Enter
       */
-      async typeAndSendAt(x, y, text11) {
+      async typeAndSendAt(x, y, text13) {
         if (!this.isConnected) return false;
         await this.sendInternal("Input.dispatchMouseEvent", {
           type: "mousePressed",
@@ -184548,7 +184839,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           windowsVirtualKeyCode: 8
         });
         await new Promise((r) => setTimeout(r, 150));
-        const lines = text11.split("\n");
+        const lines = text13.split("\n");
         for (let i = 0; i < lines.length; i++) {
           if (lines[i].length > 0) {
             await this.sendInternal("Input.insertText", { text: lines[i] });
@@ -184584,7 +184875,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           code: "Enter",
           windowsVirtualKeyCode: 13
         });
-        this.log(`[CDP] typeAndSendAt(${Math.round(x)},${Math.round(y)}): sent "${text11.substring(0, 50)}..."`);
+        this.log(`[CDP] typeAndSendAt(${Math.round(x)},${Math.round(y)}): sent "${text13.substring(0, 50)}..."`);
         return true;
       }
       /**
@@ -185133,16 +185424,16 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       for (const parsedEntry of parsedEntries) {
         const parsedRole = getRole(parsedEntry.message);
         if (parsedRole !== "user" && parsedRole !== "human") continue;
-        const text11 = normalizeText(parsedEntry.message);
-        const bucket2 = parsedUserTurnsByText.get(text11);
+        const text13 = normalizeText(parsedEntry.message);
+        const bucket2 = parsedUserTurnsByText.get(text13);
         if (bucket2) bucket2.push(parsedEntry);
-        else parsedUserTurnsByText.set(text11, [parsedEntry]);
+        else parsedUserTurnsByText.set(text13, [parsedEntry]);
       }
       const runtimeAckCountByText = /* @__PURE__ */ new Map();
       for (const r of runtimeMessages) {
         if (metadata(r.message).runtimeInputAck !== true) continue;
-        const text11 = normalizeText(r.message);
-        runtimeAckCountByText.set(text11, (runtimeAckCountByText.get(text11) ?? 0) + 1);
+        const text13 = normalizeText(r.message);
+        runtimeAckCountByText.set(text13, (runtimeAckCountByText.get(text13) ?? 0) + 1);
       }
       const runtimeEntries = runtimeMessages.map((entry, index) => ({
         message: entry.message,
@@ -185792,16 +186083,16 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       return lines.join("\n");
     }
     function looksLikeActiveApprovalPromptText(content) {
-      const text11 = content.trim();
-      if (!text11 || text11.length > 2e3) return false;
-      const hasApprovalQuestion = /do you want to (?:proceed|allow|run|make this edit|create)/i.test(text11) || /this command requires approval/i.test(text11) || /quick safety check/i.test(text11) || /is this a project you trust/i.test(text11);
-      const hasNumberedChoices = /^\s*[❯›>]?\s*1[.)]\s+(?:yes|allow|proceed|run)/im.test(text11) || /^\s*1[.)]\s+yes\b/im.test(text11);
+      const text13 = content.trim();
+      if (!text13 || text13.length > 2e3) return false;
+      const hasApprovalQuestion = /do you want to (?:proceed|allow|run|make this edit|create)/i.test(text13) || /this command requires approval/i.test(text13) || /quick safety check/i.test(text13) || /is this a project you trust/i.test(text13);
+      const hasNumberedChoices = /^\s*[❯›>]?\s*1[.)]\s+(?:yes|allow|proceed|run)/im.test(text13) || /^\s*1[.)]\s+yes\b/im.test(text13);
       if (hasApprovalQuestion && hasNumberedChoices) return true;
-      const lastLines = text11.split(/\r?\n/).slice(-12).join("\n");
+      const lastLines = text13.split(/\r?\n/).slice(-12).join("\n");
       const hasDontAskAgain = /yes.*don'?t ask again/i.test(lastLines) || /yes.*always allow/i.test(lastLines);
       const hasNoOption = /^\s*[❯›>]?\s*\d+[.)]\s+no\b/im.test(lastLines);
       if (hasDontAskAgain && hasNoOption) return true;
-      if (/what do you want to do\?/i.test(text11) && /^\s*\d+[.)]\s+\S/m.test(text11)) return true;
+      if (/what do you want to do\?/i.test(text13) && /^\s*\d+[.)]\s+\S/m.test(text13)) return true;
       return false;
     }
     init_provider_patch_state();
@@ -187184,11 +187475,11 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           const meta2 = payload.internal_chat_message_metadata_passthrough;
           if (meta2?.turn_id !== current5.id) return void 0;
           const blocks2 = Array.isArray(payload.content) ? payload.content : [];
-          const text11 = typeof payload.content === "string" ? payload.content : blocks2.filter((b) => b?.type === "input_text" && typeof b.text === "string").map((b) => b.text).join("\n");
-          if (/^<(environment_context|context)>[\s\S]*<\/\1>\s*$/.test(text11.trim())) return void 0;
-          const digest9 = (0, import_node_crypto30.createHash)("sha256").update(text11.trim()).digest("hex");
+          const text13 = typeof payload.content === "string" ? payload.content : blocks2.filter((b) => b?.type === "input_text" && typeof b.text === "string").map((b) => b.text).join("\n");
+          if (/^<(environment_context|context)>[\s\S]*<\/\1>\s*$/.test(text13.trim())) return void 0;
+          const digest9 = (0, import_node_crypto30.createHash)("sha256").update(text13.trim()).digest("hex");
           if (digest9 === acknowledgedInputDigest) {
-            payload = { type: "user_message", message: text11, turn_id: current5.id };
+            payload = { type: "user_message", message: text13, turn_id: current5.id };
           } else if (current5.inputAt) {
             current5.startedAt = 0;
           }
@@ -187377,10 +187668,10 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       if (stat2.size < cached5.committedBytes || cached5.boundaryDigest === null) return false;
       return boundaryDigest(p, cached5.committedBytes) === cached5.boundaryDigest;
     }
-    function parseJsonlInto(out, text11) {
-      const lastNewline = text11.lastIndexOf("\n");
-      const settled = lastNewline >= 0 ? text11.slice(0, lastNewline + 1) : "";
-      const fragment = lastNewline >= 0 ? text11.slice(lastNewline + 1) : text11;
+    function parseJsonlInto(out, text13) {
+      const lastNewline = text13.lastIndexOf("\n");
+      const settled = lastNewline >= 0 ? text13.slice(0, lastNewline + 1) : "";
+      const fragment = lastNewline >= 0 ? text13.slice(lastNewline + 1) : text13;
       for (const line of settled.split("\n")) {
         const trimmed3 = line.trim();
         if (!trimmed3) continue;
@@ -187457,16 +187748,16 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           return lines;
         }
       }
-      let text11;
+      let text13;
       try {
-        text11 = fs46.readFileSync(p, "utf8");
+        text13 = fs46.readFileSync(p, "utf8");
         parsedJsonlCacheStats.fileReads++;
       } catch {
         return [];
       }
       parsedJsonlCacheStats.parsePasses++;
       const out = [];
-      const parsed = parseJsonlInto(out, text11);
+      const parsed = parseJsonlInto(out, text13);
       storeParsedJsonlCache(p, {
         signature,
         sourceBytes: stat2.size,
@@ -187536,11 +187827,11 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         parsedJsonlCacheStats.fullReads++;
       }
       const parse3 = (bytes) => {
-        const text11 = bytes.toString("utf8").trim();
-        if (!text11) return;
+        const text13 = bytes.toString("utf8").trim();
+        if (!text13) return;
         let record8;
         try {
-          record8 = JSON.parse(text11);
+          record8 = JSON.parse(text13);
         } catch {
           return;
         }
@@ -187651,8 +187942,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
     var promptsByInstance = /* @__PURE__ */ new Map();
     var inputsByInstance = /* @__PURE__ */ new Map();
     var shortInputsByInstance = /* @__PURE__ */ new Map();
-    function normalizeInput(text11) {
-      return text11.replace(/\s+/g, " ").trim();
+    function normalizeInput(text13) {
+      return text13.replace(/\s+/g, " ").trim();
     }
     function hasExclusiveSentInput(instanceId, userMessages, wholeInput = false, acknowledgedInputDigest) {
       const id4 = instanceId.trim();
@@ -187680,13 +187971,13 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       }
       return matchedOwner === id4;
     }
-    function promptSnippet(text11) {
-      const line = String(text11 || "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) || "";
+    function promptSnippet(text13) {
+      const line = String(text13 || "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) || "";
       return line.length >= MIN_SNIPPET_CHARS ? line.slice(0, MAX_SNIPPET_CHARS) : "";
     }
-    function recordSentPrompt(instanceId, text11) {
+    function recordSentPrompt(instanceId, text13) {
       const id4 = typeof instanceId === "string" ? instanceId.trim() : "";
-      const input = normalizeInput(String(text11 || ""));
+      const input = normalizeInput(String(text13 || ""));
       if (id4 && input.length >= MIN_SNIPPET_CHARS) {
         const inputs = inputsByInstance.get(id4) ?? [];
         if (inputs[inputs.length - 1] !== input) inputs.push(input);
@@ -187698,7 +187989,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         if (shorts.length > MAX_PROMPTS_PER_SESSION) shorts.splice(0, shorts.length - MAX_PROMPTS_PER_SESSION);
         shortInputsByInstance.set(id4, shorts);
       }
-      const snippet2 = promptSnippet(text11);
+      const snippet2 = promptSnippet(text13);
       if (!id4 || !snippet2) return;
       const list6 = promptsByInstance.get(id4) ?? [];
       if (list6[list6.length - 1] !== snippet2) list6.push(snippet2);
@@ -187750,8 +188041,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
             if (newline >= 0 || bytes === 0) break;
           }
           if (!size) return null;
-          const text11 = new import_node_util16.TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size));
-          const parsed = JSON.parse(text11);
+          const text13 = new import_node_util16.TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks, size));
+          const parsed = JSON.parse(text13);
           return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
         } finally {
           fs47.closeSync(fd);
@@ -188818,7 +189109,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       }
       return out.sort((a, b) => a.at - b.at);
     }
-    function siblingPersistedSameInput(agentType, instanceId, text11, sinceMs) {
+    function siblingPersistedSameInput(agentType, instanceId, text13, sinceMs) {
       const dir = path60.join(getHistoryDir(), agentType.replace(/[^a-zA-Z0-9_-]/g, "_"));
       let files;
       try {
@@ -188826,7 +189117,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       } catch {
         return false;
       }
-      const needle = JSON.stringify(text11.slice(0, 200)).slice(1, -1).slice(0, 120);
+      const needle = JSON.stringify(text13.slice(0, 200)).slice(1, -1).slice(0, 120);
       for (const f of files) {
         if (f.startsWith(`${instanceId}_`)) continue;
         try {
@@ -188845,7 +189136,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           if (!line) continue;
           try {
             const r = JSON.parse(line);
-            if (r?.role === "user" && typeof r.content === "string" && normInput(r.content) === text11) return true;
+            if (r?.role === "user" && typeof r.content === "string" && normInput(r.content) === text13) return true;
           } catch {
           }
         }
@@ -189031,7 +189322,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
             return [];
           }
           try {
-            const num4 = (v) => {
+            const num5 = (v) => {
               const n = Number(v);
               return Number.isFinite(n) ? n : 0;
             };
@@ -189041,7 +189332,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
               const id4 = r?.id != null ? String(r.id) : "";
               const ws = typeof r?.workspace === "string" ? r.workspace.trim() : "";
               if (!id4 || !ws || ws !== workspace && realOrRaw(ws) !== wsReal) continue;
-              if (num4(r.last_at) < first.at || num4(r.first_at) > first.at + PROMPT_AFTER_INPUT_SLACK_MS) continue;
+              if (num5(r.last_at) < first.at || num5(r.first_at) > first.at + PROMPT_AFTER_INPUT_SLACK_MS) continue;
               let msgs;
               try {
                 msgs = db3.prepare(src.message_query).all(id4);
@@ -189108,8 +189399,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         }
         if (rec8?.role !== "user") continue;
         const content = rec8?.message?.content;
-        const text11 = Array.isArray(content) ? content.map((b) => typeof b?.text === "string" ? b.text : "").join("\n") : String(content ?? "");
-        return containsSentPrompt(text11, [snippet2]);
+        const text13 = Array.isArray(content) ? content.map((b) => typeof b?.text === "string" ? b.text : "").join("\n") : String(content ?? "");
+        return containsSentPrompt(text13, [snippet2]);
       }
       return false;
     }
@@ -189258,7 +189549,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       }
       try {
         const rows = db3.prepare(src.list_query).all();
-        const num4 = (v) => {
+        const num5 = (v) => {
           const n = Number(v);
           return Number.isFinite(n) ? n : 0;
         };
@@ -189268,9 +189559,9 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           ...r.title ? { sessionTitle: String(r.title) } : {},
           ...r.preview ? { preview: String(r.preview) } : {},
           ...r.workspace ? { workspace: String(r.workspace) } : {},
-          messageCount: num4(r.message_count),
-          firstMessageAt: num4(r.first_at),
-          lastMessageAt: num4(r.last_at),
+          messageCount: num5(r.message_count),
+          firstMessageAt: num5(r.first_at),
+          lastMessageAt: num5(r.last_at),
           sourcePath: resolved,
           sourceMtimeMs: mtime
         }));
@@ -190137,8 +190428,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         if (!block3 || typeof block3 !== "object") continue;
         const type2 = String(block3.type || "").trim();
         if (type2 === "text") {
-          const text11 = String(block3.text || "").trim();
-          if (text11) parts.push({ content: text11, kind: "standard", blockIndex, truncated: false });
+          const text13 = String(block3.text || "").trim();
+          if (text13) parts.push({ content: text13, kind: "standard", blockIndex, truncated: false });
         } else if (type2 === "tool_use") {
           const name = String(block3.name || "").trim() || "Tool";
           const { text: args, truncated } = summarizeToolUseInput(block3);
@@ -190166,18 +190457,18 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         if (!block3 || typeof block3 !== "object") continue;
         const type2 = String(block3.type || "").trim();
         if (type2 === "text") {
-          const text11 = String(block3.text || "").trim();
-          if (text11) {
-            parts.push({ role: "user", content: text11, kind: "standard", blockIndex, truncated: false });
+          const text13 = String(block3.text || "").trim();
+          if (text13) {
+            parts.push({ role: "user", content: text13, kind: "standard", blockIndex, truncated: false });
           }
         } else if (type2 === "tool_result") {
           const raw = flattenToolResultContent(block3.content);
           if (!raw) continue;
-          const { text: text11, truncated } = oneLine(raw, TOOL_RESULT_SUMMARY_MAX);
-          if (!text11) continue;
+          const { text: text13, truncated } = oneLine(raw, TOOL_RESULT_SUMMARY_MAX);
+          if (!text13) continue;
           parts.push({
             role: "assistant",
-            content: text11,
+            content: text13,
             kind: "tool",
             senderName: "Tool",
             blockIndex,
@@ -190420,8 +190711,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       const name = String(payload.name ?? payload.type ?? "tool").trim() || "tool";
       const argumentValue = codexToolCallArguments(payload);
       if (!argumentValue) return { content: name, truncated: false, toolName: name };
-      const { text: text11, truncated } = oneLine(argumentValue, TOOL_CALL_SUMMARY_MAX);
-      return { content: text11 ? `${name}: ${text11}` : name, truncated, toolName: name };
+      const { text: text13, truncated } = oneLine(argumentValue, TOOL_CALL_SUMMARY_MAX);
+      return { content: text13 ? `${name}: ${text13}` : name, truncated, toolName: name };
     }
     function codexToolCallArguments(payload) {
       const rawArguments = payload.arguments ?? payload.input;
@@ -190438,13 +190729,13 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
     function extractToolOutputContent(payload) {
       const raw = codexToolOutputText(payload);
       if (!raw) return { content: "", truncated: false };
-      const { text: text11, truncated } = oneLine(raw, TOOL_RESULT_SUMMARY_MAX);
-      return { content: text11, truncated };
+      const { text: text13, truncated } = oneLine(raw, TOOL_RESULT_SUMMARY_MAX);
+      return { content: text13, truncated };
     }
     function codexToolOutputText(payload) {
       const output = payload.output ?? payload.result ?? payload.content;
-      const text11 = flattenCodexContent(output);
-      if (text11) return text11;
+      const text13 = flattenCodexContent(output);
+      if (text13) return text13;
       if (output && typeof output === "object") {
         try {
           return JSON.stringify(output, null, 2).trim();
@@ -190498,10 +190789,10 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       return false;
     }
     function pushAssistantStandardMessage(records, sessionId, receivedAt, content, workspace, recordIndex = -1, turnMessageStart = 0) {
-      const text11 = content.trim();
-      if (!text11) return;
-      if (hasAssistantStandardMessageSinceLastUser(records, text11, turnMessageStart)) {
-        const existing = records.slice(turnMessageStart).reverse().find((m) => m.role === "assistant" && m.kind === "standard" && m.content.trim() === text11);
+      const text13 = content.trim();
+      if (!text13) return;
+      if (hasAssistantStandardMessageSinceLastUser(records, text13, turnMessageStart)) {
+        const existing = records.slice(turnMessageStart).reverse().find((m) => m.role === "assistant" && m.kind === "standard" && m.content.trim() === text13);
         if (existing) existing.bubbleState = "final";
         return;
       }
@@ -190509,7 +190800,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         ts: new Date(receivedAt).toISOString(),
         receivedAt,
         role: "assistant",
-        content: text11,
+        content: text13,
         kind: "standard",
         bubbleState: "final",
         agent: "codex-cli",
@@ -190546,8 +190837,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         const buffer = Buffer.alloc(SESSION_META_PREFIX_BYTES);
         const bytes = fs58.readSync(fd, buffer, 0, buffer.length, 0);
         if (bytes <= 0) return null;
-        const text11 = buffer.subarray(0, bytes).toString("utf8");
-        const lines = text11.split("\n");
+        const text13 = buffer.subarray(0, bytes).toString("utf8");
+        const lines = text13.split("\n");
         const idx = lines.findIndex(Boolean);
         if (idx >= 0 && idx < lines.length - 1) return lines[idx];
         if (bytes < buffer.length) return idx >= 0 ? lines[idx] : null;
@@ -190893,8 +191184,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       }
       return printable / buf.length >= 0.9;
     }
-    function stripAnswerMarker(text11) {
-      return text11.replace(/^\s*MARKER_V1\s*/, "");
+    function stripAnswerMarker(text13) {
+      return text13.replace(/^\s*MARKER_V1\s*/, "");
     }
     function extractModelAnswer(payload) {
       const inner = firstLenField(payload, 20);
@@ -190908,9 +191199,9 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       if (!inner) return "";
       const raw = firstLenField(inner, 2) ?? firstLenField(inner, 3);
       if (!raw || !looksLikeText(raw)) return "";
-      const text11 = raw.toString("utf-8").trim();
-      if (!text11) return "";
-      return extractUserRequestContent(text11);
+      const text13 = raw.toString("utf-8").trim();
+      if (!text13) return "";
+      return extractUserRequestContent(text13);
     }
     function extractModelReasoning(payload) {
       const inner = firstLenField(payload, 20);
@@ -191020,8 +191311,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       }
       return fields.length > 0 ? fields : null;
     }
-    function isBareUri(text11) {
-      return /^file:\/\/\S*$/.test(text11);
+    function isBareUri(text13) {
+      return /^file:\/\/\S*$/.test(text13);
     }
     function isBetterLeaf(candidate, best) {
       if (!candidate) return false;
@@ -191034,8 +191325,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       const fields = depth < 8 ? decodeProtoStrict(buf) : null;
       if (!fields) {
         if (!looksLikeText(buf)) return "";
-        const text11 = buf.toString("utf-8").trim();
-        return exclude.has(text11) ? "" : text11;
+        const text13 = buf.toString("utf-8").trim();
+        return exclude.has(text13) ? "" : text13;
       }
       let best = "";
       for (const f of fields) {
@@ -191114,8 +191405,8 @@ ${output}` : "";
       const body = firstLenField(note2, 2);
       const title = (textField(body, 1) ?? "").trim();
       const detail = body ? longestTextLeaf(body, new Set(title ? [title] : [])) : "";
-      const text11 = [title, detail].filter(Boolean).join("\n") || (textField(note2, 1) ?? "").trim();
-      return text11 ? { name, text: text11 } : null;
+      const text13 = [title, detail].filter(Boolean).join("\n") || (textField(note2, 1) ?? "").trim();
+      return text13 ? { name, text: text13 } : null;
     }
     function isSettledToolStatus(status, errorDetails) {
       if (status === null) return true;
@@ -191191,13 +191482,13 @@ ${output}` : "";
         for (let i = 0; i < rawOptions.length; i++) {
           const opt = rawOptions[i];
           if (typeof opt === "string") {
-            const text11 = opt.trim();
-            if (text11) options.push({ id: `opt_${i + 1}`, text: text11, label: text11 });
+            const text13 = opt.trim();
+            if (text13) options.push({ id: `opt_${i + 1}`, text: text13, label: text13 });
           } else if (opt && typeof opt === "object" && !Array.isArray(opt)) {
             const o = opt;
-            const text11 = (typeof o.text === "string" ? o.text : typeof o.label === "string" ? o.label : "").trim();
+            const text13 = (typeof o.text === "string" ? o.text : typeof o.label === "string" ? o.label : "").trim();
             const id4 = typeof o.id === "string" && o.id.trim() ? o.id.trim() : `opt_${i + 1}`;
-            if (text11) options.push({ id: id4, text: text11, label: text11 });
+            if (text13) options.push({ id: id4, text: text13, label: text13 });
           }
         }
         if (options.length === 0) return null;
@@ -191235,10 +191526,10 @@ ${output}` : "";
             const optBuf = optionBufs[i];
             const field1 = (textField(optBuf, 1) ?? "").trim();
             const field22 = (textField(optBuf, 2) ?? "").trim();
-            const text11 = field22 || field1;
-            if (!text11) continue;
+            const text13 = field22 || field1;
+            if (!text13) continue;
             const id4 = (field22 ? field1 : "") || `opt_${i + 1}`;
-            options.push({ id: id4, text: text11, label: text11 });
+            options.push({ id: id4, text: text13, label: text13 });
           }
           if (options.length > 0) {
             questions.push({ questionText, options, multiSelect, isMultiSelect: multiSelect });
@@ -191634,8 +191925,8 @@ ${output}` : "";
         return;
       }
       if (row2.step_type === AGY_STEP_TYPE_TASK_MESSAGE) {
-        const text11 = row2.step_payload ? row2.step_payload.toString("utf8") : "";
-        for (const match of text11.matchAll(/Task id "([0-9a-f-]{36}\/task-\d+)"[^:]{0,80}?\bwith result\b/gi)) {
+        const text13 = row2.step_payload ? row2.step_payload.toString("utf8") : "";
+        for (const match of text13.matchAll(/Task id "([0-9a-f-]{36}\/task-\d+)"[^:]{0,80}?\bwith result\b/gi)) {
           out.push({ idx: row2.idx, kind: "notification", taskId: match[1], terminal: true });
         }
         return;
@@ -192102,10 +192393,10 @@ ${output}` : "";
       return null;
     }
     var USER_QUERY_RE = /<user_query>\s*([\s\S]*?)\s*<\/user_query>/;
-    function unwrapUserQuery(text11) {
-      const match = USER_QUERY_RE.exec(text11);
+    function unwrapUserQuery(text13) {
+      const match = USER_QUERY_RE.exec(text13);
       if (match) return match[1].trim();
-      return text11.trim();
+      return text13.trim();
     }
     function blocksToText(content) {
       if (typeof content === "string") return content;
@@ -192167,14 +192458,14 @@ ${output}` : "";
         if (typeof record8.synthetic_reason === "string" && record8.synthetic_reason) return null;
         const rawText = blocksToText(record8.content);
         if (/^\s*<user_info>/.test(rawText) && !USER_QUERY_RE.test(rawText)) return null;
-        const text11 = unwrapUserQuery(rawText);
-        if (!text11) return null;
-        return { role: "user", content: text11, kind: "standard" };
+        const text13 = unwrapUserQuery(rawText);
+        if (!text13) return null;
+        return { role: "user", content: text13, kind: "standard" };
       }
       if (type2 === "assistant") {
-        const text11 = blocksToText(record8.content).trim();
+        const text13 = blocksToText(record8.content).trim();
         const toolCalls = Array.isArray(record8.tool_calls) ? record8.tool_calls : [];
-        if (!text11) {
+        if (!text13) {
           if (toolCalls.length === 0) return null;
           const names = toolCalls.map((call2) => call2 && typeof call2 === "object" ? call2.name : null).filter((name) => typeof name === "string" && name.length > 0);
           const label2 = names.length > 0 ? names.join(", ") : "tool";
@@ -192183,14 +192474,14 @@ ${output}` : "";
           const { text: summary, truncated } = oneLine(args, TOOL_CALL_SUMMARY_MAX);
           return { role: "assistant", content: `[tool: ${label2}] ${summary}`, kind: "tool", truncated, toolName: label2 };
         }
-        return { role: "assistant", content: text11, kind: "standard" };
+        return { role: "assistant", content: text13, kind: "standard" };
       }
       if (type2 === "tool_result") {
         const raw2 = blocksToText(record8.content).trim();
         if (!raw2) return null;
-        const { text: text11, truncated } = oneLine(raw2, TOOL_RESULT_SUMMARY_MAX);
-        if (!text11) return null;
-        return { role: "assistant", content: text11, kind: "tool", truncated };
+        const { text: text13, truncated } = oneLine(raw2, TOOL_RESULT_SUMMARY_MAX);
+        if (!text13) return null;
+        return { role: "assistant", content: text13, kind: "tool", truncated };
       }
       return null;
     }
@@ -192229,9 +192520,9 @@ ${output}` : "";
       return out;
     }
     function readSession4(sourcePath, sessionId, workspace) {
-      let text11;
+      let text13;
       try {
-        text11 = fs62.readFileSync(sourcePath, "utf8");
+        text13 = fs62.readFileSync(sourcePath, "utf8");
       } catch {
         return null;
       }
@@ -192240,7 +192531,7 @@ ${output}` : "";
       const sourceMtimeMs = statMtimeMs(sourcePath);
       const parsed = [];
       let recordIndex = -1;
-      for (const line of text11.split("\n")) {
+      for (const line of text13.split("\n")) {
         const trimmed3 = line.trim();
         if (!trimmed3) continue;
         let record8;
@@ -193263,7 +193554,7 @@ ${output}` : "";
           const rendered2 = parts.length > 0 ? parts.join(" ") : sub?.message || String(sub);
           counts2.set(rendered2, (counts2.get(rendered2) ?? 0) + 1);
         }
-        const rendered = [...counts2.entries()].map(([text11, n]) => n > 1 ? `${text11} (x${n})` : text11).join("; ");
+        const rendered = [...counts2.entries()].map(([text13, n]) => n > 1 ? `${text13} (x${n})` : text13).join("; ");
         const name = e?.name || "AggregateError";
         return `${name}: ${rendered}`;
       }
@@ -197819,8 +198110,8 @@ ${marker2}`,
     function isRetriableInstallLockError(error) {
       const code = error?.code;
       if (code === "EBUSY" || code === "EPERM") return true;
-      const text11 = `${error?.message || ""} ${error?.stderr || ""}`;
-      return /\bEBUSY\b|\bEPERM\b|resource busy or locked/i.test(text11);
+      const text13 = `${error?.message || ""} ${error?.stderr || ""}`;
+      return /\bEBUSY\b|\bEPERM\b|resource busy or locked/i.test(text13);
     }
     function removeDaemonPidFile(configDir = getConfigDir2()) {
       assertWorkerBridgeLifecycleAdmission("helper_pid_cleanup", configDir);
@@ -199350,9 +199641,9 @@ ${marker2}`,
     function hashSignatureParts(parts) {
       let hash4 = 2166136261;
       for (const part of parts) {
-        const text11 = String(part || "");
-        for (let i = 0; i < text11.length; i += 1) {
-          hash4 ^= text11.charCodeAt(i);
+        const text13 = String(part || "");
+        for (let i = 0; i < text13.length; i += 1) {
+          hash4 ^= text13.charCodeAt(i);
           hash4 = Math.imul(hash4, 16777619) >>> 0;
         }
         hash4 ^= 255;
@@ -199472,9 +199763,9 @@ ${marker2}`,
     init_provider_native_history();
     var HOT_TAIL_MIN_LIMIT = 60;
     function normalizeComparableWorkspace(value) {
-      const text11 = typeof value === "string" ? value.trim() : "";
-      if (!text11) return "";
-      const lexical = path94.resolve(text11);
+      const text13 = typeof value === "string" ? value.trim() : "";
+      if (!text13) return "";
+      const lexical = path94.resolve(text13);
       try {
         return fs89.realpathSync.native(lexical);
       } catch {
@@ -199510,8 +199801,8 @@ ${marker2}`,
     }
     function hasSafeNativeHistoryMapping(args) {
       const isCoordinatorTranscript = args.nativeMessages.some((m) => {
-        const text11 = typeof m?.content === "string" ? m.content : JSON.stringify(m?.content || "");
-        return text11.includes("mesh_send_task") || text11.includes("mesh_status") || text11.includes("mesh_read_chat") || text11.includes("mesh_launch_session");
+        const text13 = typeof m?.content === "string" ? m.content : JSON.stringify(m?.content || "");
+        return text13.includes("mesh_send_task") || text13.includes("mesh_status") || text13.includes("mesh_read_chat") || text13.includes("mesh_launch_session");
       });
       const explicitSessionId = String(args.historySessionId || args.providerSessionId || "").trim();
       if (explicitSessionId) {
@@ -199526,8 +199817,8 @@ ${marker2}`,
         }
         if (isCoordinatorTranscript && args.ptyMessages && args.ptyMessages.length > 0) {
           const ptyHasCoordinator = args.ptyMessages.some((m) => {
-            const text11 = typeof m?.content === "string" ? m.content : JSON.stringify(m?.content || "");
-            return text11.includes("mesh_send_task") || text11.includes("mesh_status") || text11.includes("mesh_read_chat");
+            const text13 = typeof m?.content === "string" ? m.content : JSON.stringify(m?.content || "");
+            return text13.includes("mesh_send_task") || text13.includes("mesh_status") || text13.includes("mesh_read_chat");
           });
           return ptyHasCoordinator;
         }
@@ -199539,8 +199830,8 @@ ${marker2}`,
       if (!workspaceMatches) return false;
       if (isCoordinatorTranscript && args.ptyMessages && args.ptyMessages.length > 0) {
         const ptyHasCoordinator = args.ptyMessages.some((m) => {
-          const text11 = typeof m?.content === "string" ? m.content : JSON.stringify(m?.content || "");
-          return text11.includes("mesh_send_task") || text11.includes("mesh_status") || text11.includes("mesh_read_chat");
+          const text13 = typeof m?.content === "string" ? m.content : JSON.stringify(m?.content || "");
+          return text13.includes("mesh_send_task") || text13.includes("mesh_status") || text13.includes("mesh_read_chat");
         });
         if (!ptyHasCoordinator) {
           return false;
@@ -201947,8 +202238,8 @@ ${marker2}`,
     init_message_identity_ledger();
     function describeRef(ref2) {
       const r = ref2 ?? {};
-      const num4 = (v) => typeof v === "number" && Number.isFinite(v) ? String(v) : "?";
-      return `mtime=${num4(r.sourceMtimeMs)} record=${num4(r.recordIndex)} block=${num4(r.blockIndex)}`;
+      const num5 = (v) => typeof v === "number" && Number.isFinite(v) ? String(v) : "?";
+      return `mtime=${num5(r.sourceMtimeMs)} record=${num5(r.recordIndex)} block=${num5(r.blockIndex)}`;
     }
     function canExpand(adapter) {
       return !!adapter && typeof adapter.expandToolBlock === "function";
@@ -202296,8 +202587,8 @@ ${marker2}`,
     init_policy_store();
     var PRESET_PHRASE = /^(?:please\s+)?(?:turn on|enable|apply|set)\s+(?:the\s+)?(fast|careful)\s+approval\s+preset[.!]?$/i;
     var PRESET_PHRASE_KO = /^(빠르게|조심스럽게)\s*승인\s*프리셋\s*(?:켜줘|켜|적용해줘|적용|설정해줘)[.!]?$/;
-    function parseChange(text11) {
-      const trimmed3 = text11.trim();
+    function parseChange(text13) {
+      const trimmed3 = text13.trim();
       if (trimmed3.startsWith("/approval-policy ")) {
         try {
           const raw = JSON.parse(trimmed3.slice("/approval-policy ".length));
@@ -202313,18 +202604,18 @@ ${marker2}`,
       const ko = PRESET_PHRASE_KO.exec(trimmed3);
       return ko ? { preset: ko[1] === "\uBE60\uB974\uAC8C" ? "fast" : "careful" } : null;
     }
-    function prepareOwnerPolicyChat(components, source2, sessionId, text11) {
+    function prepareOwnerPolicyChat(components, source2, sessionId, text13) {
       const state2 = assistantExecutionState(components);
-      if (sessionId !== state2.sessionId || !["p2p", "standalone"].includes(String(source2))) return { success: true, text: text11 };
-      const change = parseChange(text11);
-      if (change === null) return { success: true, text: text11 };
+      if (sessionId !== state2.sessionId || !["p2p", "standalone"].includes(String(source2))) return { success: true, text: text13 };
+      const change = parseChange(text13);
+      if (change === null) return { success: true, text: text13 };
       if (change === "invalid") return { success: false, code: "invalid_approval_policy_change", error: 'Use /approval-policy {"preset":"fast"} or {"classes":{"<class>":true}}.' };
       const resolved = resolveRequestedClasses(change);
       if (!resolved.ok) return { success: false, code: resolved.code, error: resolved.error };
       const issued = assistantExecution.issuePolicy(source2, state2, approvalPolicyChangeKey(change));
       if (!issued.success) return { success: false, code: issued.code };
       const payload = { ...change.preset ? { preset: change.preset } : {}, ...change.classes ? { classes: change.classes } : {}, ...change.meshId ? { meshId: change.meshId } : {}, authorization: issued.authorization, expiresAt: issued.expiresAt };
-      return { success: true, text: `${text11}
+      return { success: true, text: `${text13}
 [ADHDev owner policy] ${JSON.stringify(payload)}` };
     }
     function actionState(instance) {
@@ -202397,24 +202688,24 @@ ${marker2}`,
       const r = a;
       return r.modalKey === b.modalKey && (r.attemptId ?? null) === b.attemptId && (r.generation ?? null) === b.generation;
     }
-    function prepareOwnerActionChat(components, source2, sessionId, text11, selection, expectedModal, expectedApprovalTarget) {
+    function prepareOwnerActionChat(components, source2, sessionId, text13, selection, expectedModal, expectedApprovalTarget) {
       const state2 = assistantExecutionState(components);
-      if (sessionId !== state2.sessionId || !["p2p", "ws", "standalone"].includes(String(source2))) return { success: true, text: text11 };
-      if (selection === void 0 && (text11.startsWith("/approval-policy ") || /approval\s+preset|승인\s*프리셋/i.test(text11))) {
-        const policyChat = prepareOwnerPolicyChat(components, source2, sessionId, text11);
+      if (sessionId !== state2.sessionId || !["p2p", "ws", "standalone"].includes(String(source2))) return { success: true, text: text13 };
+      if (selection === void 0 && (text13.startsWith("/approval-policy ") || /approval\s+preset|승인\s*프리셋/i.test(text13))) {
+        const policyChat = prepareOwnerPolicyChat(components, source2, sessionId, text13);
         if (!policyChat.success) return policyChat;
-        if (policyChat.text !== text11) return policyChat;
+        if (policyChat.text !== text13) return policyChat;
       }
       let raw = selection;
-      if (selection === void 0 && text11.startsWith("/assistant-action ")) {
+      if (selection === void 0 && text13.startsWith("/assistant-action ")) {
         try {
-          raw = JSON.parse(text11.slice("/assistant-action ".length));
+          raw = JSON.parse(text13.slice("/assistant-action ".length));
         } catch {
           return { success: false, code: "invalid_assistant_action" };
         }
       } else if (selection === void 0) {
-        const direction = /^(?:please\s+)?(approve|reject)(?:\s+(?:the request for\s+)?(.+?))?[.!]?$/i.exec(text11.trim());
-        if (!direction) return { success: true, text: text11 };
+        const direction = /^(?:please\s+)?(approve|reject)(?:\s+(?:the request for\s+)?(.+?))?[.!]?$/i.exec(text13.trim());
+        if (!direction) return { success: true, text: text13 };
         const requested = direction[1].toLowerCase();
         const targetName = direction[2]?.replace(/[.!]$/, "").trim();
         const choices = ownerActionChoices(components).filter((c2) => c2.action === requested && (!targetName || ["this", "selected permission"].includes(targetName.toLowerCase()) || c2.label === targetName || c2.targetSessionId === targetName));
@@ -202443,7 +202734,7 @@ ${marker2}`,
       }
       const issued = assistantExecution.issue(source2, state2, action2, target2.modal, Date.now(), episode.kind === "live" ? episode.target : null);
       if (!issued.success) return issued;
-      return { success: true, expiresAt: issued.expiresAt, text: `${text11}
+      return { success: true, expiresAt: issued.expiresAt, text: `${text13}
 [ADHDev owner action] ${JSON.stringify({ ...action2, authorization: issued.authorization, expiresAt: issued.expiresAt })}` };
     }
     init_owner_upload_ingress();
@@ -202625,9 +202916,9 @@ ${marker2}`,
           if (hasNonTextParts(input)) {
             return refuse13("unsupported_input", { message: `${target2.label || "This session"} only supports text input.` });
           }
-          const text11 = input.textFallback;
-          if (!text11 || !text11.trim()) return refuse13("unsupported_input", { message: "No input to send." });
-          return { text: text11 };
+          const text13 = input.textFallback;
+          if (!text13 || !text13.trim()) return refuse13("unsupported_input", { message: "No input to send." });
+          return { text: text13 };
         } catch (e) {
           return refuse13("unsupported_input", { message: e?.message || String(e) });
         }
@@ -202987,8 +203278,8 @@ ${marker2}`,
           log("info", `withdraw(${messageId}) session ${sessionId} \u2192 ${claimed ? "removed" : "not parked"}`);
           return { removed: !!claimed };
         },
-        async findParkedMessageIdByText(sessionId, text11) {
-          const wanted = text11.trim();
+        async findParkedMessageIdByText(sessionId, text13) {
+          const wanted = text13.trim();
           if (!wanted) return void 0;
           const candidates = [];
           for (const [messageId, entry] of parkedText) {
@@ -203123,13 +203414,13 @@ ${marker2}`,
     }
     function buildCliStructuredInputPrompt(input, options = {}) {
       const materializeDir = options.materializeDir || path99.join(os36.tmpdir(), "adhdev-input-media");
-      const { text: text11, imageRefs, resourceRefs } = buildStructuredInputText(input, (part, index) => {
+      const { text: text13, imageRefs, resourceRefs } = buildStructuredInputText(input, (part, index) => {
         const localPath = typeof part.uri === "string" ? filePathFromUri(part.uri) : null;
         const materializedPath = !localPath && part.data ? materializeImageDataPart(part, index, materializeDir) : null;
         return localPath || materializedPath || part.uri || "";
       });
       LOG.debug("CLI", `buildCliStructuredInputPrompt parts=${input.parts.length} images=${imageRefs.length} resources=${resourceRefs.length}`);
-      return text11;
+      return text13;
     }
     function buildCliInputAckText(input) {
       return buildStructuredInputText(input, (part) => {
@@ -203160,9 +203451,9 @@ ${marker2}`,
         return envelope.textFallback ? { text: envelope.textFallback } : null;
       }
       assertProviderSupportsDeclaredInput(provider, envelope);
-      const text11 = buildCliStructuredInputPrompt(envelope);
-      if (!text11) return null;
-      return { text: text11, ...shouldUseBracketedPasteForEnvelope(envelope) ? { bracketedPaste: true } : {} };
+      const text13 = buildCliStructuredInputPrompt(envelope);
+      if (!text13) return null;
+      return { text: text13, ...shouldUseBracketedPasteForEnvelope(envelope) ? { bracketedPaste: true } : {} };
     }
     function buildSessionInputTarget(args) {
       const { adapter, instance, provider } = args;
@@ -203171,7 +203462,7 @@ ${marker2}`,
         label: adapter.cliType,
         getStatus: (o) => adapter.getStatus?.(o),
         buildBody: (input) => buildCliInputBody(provider, input),
-        sendMessage: (text11, options) => adapter.sendMessage(text11, options)
+        sendMessage: (text13, options) => adapter.sendMessage(text13, options)
       };
       if (typeof adapter.sendMessageDuringGeneration === "function") target2.sendMessageDuringGeneration = (t, b, id4) => adapter.sendMessageDuringGeneration(t, b, id4);
       if (typeof adapter.interruptTurn === "function") target2.interruptTurn = () => adapter.interruptTurn();
@@ -203202,9 +203493,9 @@ ${marker2}`,
     function getSendChatInputEnvelope(args) {
       return normalizeInputEnvelope(args?.input ? { input: args.input } : args);
     }
-    function callLegacyTextScript(script, text11) {
+    function callLegacyTextScript(script, text13) {
       if (typeof script !== "function") return null;
-      return script(text11);
+      return script(text13);
     }
     function didProviderConfirmSend(result) {
       const parsed = parseMaybeJson(result);
@@ -203412,8 +203703,8 @@ ${marker2}`,
     }
     async function handleSendChat(h, args) {
       const input = getSendChatInputEnvelope(args);
-      const text11 = input.textFallback;
-      const hasInput = input.parts.length > 0 || typeof text11 === "string" && text11.trim().length > 0;
+      const text13 = input.textFallback;
+      const hasInput = input.parts.length > 0 || typeof text13 === "string" && text13.trim().length > 0;
       if (!hasInput) return { success: false, error: "input required" };
       const _log = (msg) => LOG.debug("Command", `[send_chat] ${msg}`);
       const provider = h.getProvider(args?.agentType);
@@ -203425,12 +203716,12 @@ ${marker2}`,
         return submitCliChat(h, args, input, provider, transport);
       }
       assertTextOnlyInput(provider, input);
-      if (!text11) return { success: false, error: "text required" };
+      if (!text13) return { success: false, error: "text required" };
       if (isExtensionTransport(transport)) {
         _log(`Extension: ${provider?.type || "unknown_extension"}`);
         try {
           const beforeState = await getStableExtensionBaseline(h);
-          const evalResult = await h.evaluateProviderScript("sendMessage", { message: text11 }, 3e4);
+          const evalResult = await h.evaluateProviderScript("sendMessage", { message: text13 }, 3e4);
           if (evalResult?.result) {
             const parsed = parseMaybeJson(evalResult.result);
             if (didProviderConfirmSend(parsed)) {
@@ -203450,7 +203741,7 @@ ${marker2}`,
         }
         const extensionSessionId = h.currentSession?.sessionId;
         if (h.agentStream && h.getCdp() && extensionSessionId) {
-          const ok = await h.agentStream.sendToSession(h.getCdp(), extensionSessionId, text11);
+          const ok = await h.agentStream.sendToSession(h.getCdp(), extensionSessionId, text13);
           if (ok) {
             _log(`AgentStreamManager sent OK`);
             return _logSendSuccess("agent-stream");
@@ -203465,7 +203756,7 @@ ${marker2}`,
         return { success: false, error: `CDP for ${managerKey || "unknown"} not connected` };
       }
       _log(`Targeting IDE: ${getCurrentManagerKey(h)}`);
-      const sendScript = h.getProviderScript("sendMessage", { message: text11 });
+      const sendScript = h.getProviderScript("sendMessage", { message: text13 });
       if (sendScript) {
         try {
           const result = await targetCdp.evaluate(sendScript, 3e4);
@@ -203476,7 +203767,7 @@ ${marker2}`,
           }
           if (parsed?.needsTypeAndSend && parsed?.selector) {
             try {
-              const sent = await targetCdp.typeAndSend(parsed.selector, text11);
+              const sent = await targetCdp.typeAndSend(parsed.selector, text13);
               if (sent) {
                 _log(`typeAndSend(script.selector=${parsed.selector}) success`);
                 return _logSendSuccess("typeAndSend-script");
@@ -203488,7 +203779,7 @@ ${marker2}`,
           if (parsed?.needsTypeAndSend && parsed?.clickCoords) {
             try {
               const { x, y } = parsed.clickCoords;
-              const sent = await targetCdp.typeAndSendAt(x, y, text11);
+              const sent = await targetCdp.typeAndSendAt(x, y, text13);
               if (sent) {
                 _log(`typeAndSendAt(${x},${y}) success`);
                 return _logSendSuccess("typeAndSendAt-script");
@@ -203499,7 +203790,7 @@ ${marker2}`,
           }
           if (parsed?.needsTypeAndSend && provider?.inputMethod === "cdp-type-and-send" && provider.inputSelector) {
             try {
-              const sent = await targetCdp.typeAndSend(provider.inputSelector, text11);
+              const sent = await targetCdp.typeAndSend(provider.inputSelector, text13);
               if (sent) {
                 _log(`typeAndSend(provider.inputSelector=${provider.inputSelector}) success`);
                 return _logSendSuccess("typeAndSend-provider");
@@ -203510,7 +203801,7 @@ ${marker2}`,
           }
           if (parsed?.needsTypeAndSend && provider?.webviewMatchText && provider?.scripts?.webviewSendMessage) {
             try {
-              const webviewScript = callLegacyTextScript(provider.scripts.webviewSendMessage, text11);
+              const webviewScript = callLegacyTextScript(provider.scripts.webviewSendMessage, text13);
               if (webviewScript && targetCdp.evaluateInWebviewFrame) {
                 const matchText = provider.webviewMatchText;
                 const matchFn = matchText ? (body) => body.includes(matchText) : void 0;
@@ -203533,7 +203824,7 @@ ${marker2}`,
       }
       if (provider?.webviewMatchText && provider?.scripts?.webviewSendMessage) {
         try {
-          const webviewScript = callLegacyTextScript(provider.scripts.webviewSendMessage, text11);
+          const webviewScript = callLegacyTextScript(provider.scripts.webviewSendMessage, text13);
           if (webviewScript && targetCdp.evaluateInWebviewFrame) {
             const matchText = provider.webviewMatchText;
             const matchFn = matchText ? (body) => body.includes(matchText) : void 0;
@@ -203550,7 +203841,7 @@ ${marker2}`,
       }
       if (provider?.inputMethod === "cdp-type-and-send" && provider.inputSelector) {
         try {
-          const sent = await targetCdp.typeAndSend(provider.inputSelector, text11);
+          const sent = await targetCdp.typeAndSend(provider.inputSelector, text13);
           if (sent) {
             _log(`typeAndSend(provider.inputSelector=${provider.inputSelector}) success`);
             return _logSendSuccess("typeAndSend-provider");
@@ -203563,9 +203854,9 @@ ${marker2}`,
       return { success: false, error: "No provider method could send the message" };
     }
     async function handleCancelQueuedChat(h, args) {
-      const text11 = typeof args?.message === "string" ? args.message : "";
+      const text13 = typeof args?.message === "string" ? args.message : "";
       let messageId = readMessageId(args);
-      if (!messageId && !text11.trim()) return { success: false, error: "messageId required" };
+      if (!messageId && !text13.trim()) return { success: false, error: "messageId required" };
       const _log = (msg) => LOG.debug("Command", `[cancel_queued_chat] ${msg}`);
       const provider = h.getProvider(args?.agentType);
       const transport = getTargetTransport(h, provider);
@@ -203578,7 +203869,7 @@ ${marker2}`,
       }
       const service = sessionInputFor(h);
       if (!messageId) {
-        messageId = await service.findParkedMessageIdByText(sessionKey2, text11);
+        messageId = await service.findParkedMessageIdByText(sessionKey2, text13);
         _log(`legacy text-keyed cancel resolved to ${messageId || "nothing parked"}`);
         if (!messageId) return { success: true, cancelled: 0, removed: false };
       }
@@ -204348,7 +204639,7 @@ ${marker2}`,
       try {
         switch (action2) {
           case "input_key": {
-            const { type: evType, key: key7, code, text: text11, unmodifiedText, modifiers } = params;
+            const { type: evType, key: key7, code, text: text13, unmodifiedText, modifiers } = params;
             const mod = typeof modifiers === "number" ? modifiers : 0;
             const vk = KEY_TO_VK[key7] || (key7.length === 1 ? key7.charCodeAt(0) : 0);
             if (evType === "char") {
@@ -204356,8 +204647,8 @@ ${marker2}`,
                 type: "char",
                 key: key7,
                 code,
-                text: text11 || key7,
-                unmodifiedText: unmodifiedText || text11 || key7,
+                text: text13 || key7,
+                unmodifiedText: unmodifiedText || text13 || key7,
                 ...vk ? { windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk } : {},
                 ...mod ? { modifiers: mod } : {}
               });
@@ -204366,7 +204657,7 @@ ${marker2}`,
                 type: "rawKeyDown",
                 key: key7,
                 code,
-                ...text11 ? { text: text11 } : {},
+                ...text13 ? { text: text13 } : {},
                 ...vk ? { windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk } : {},
                 ...mod ? { modifiers: mod } : {}
               });
@@ -204411,8 +204702,8 @@ ${marker2}`,
             return { success: true, x, y };
           }
           case "input_type": {
-            const { text: text11 } = params;
-            for (const char of text11 || "") {
+            const { text: text13 } = params;
+            for (const char of text13 || "") {
               await h.getCdp().send("Input.dispatchKeyEvent", {
                 type: "char",
                 text: char,
@@ -204654,10 +204945,10 @@ ${marker2}`,
       const command = payload.command;
       if (!command || typeof command !== "object") return null;
       if (command.type !== "send_message" && command.type !== "pty_write") return null;
-      const text11 = typeof command.text === "string" ? command.text.trim() : typeof command.message === "string" ? command.message.trim() : "";
-      if (!text11) return null;
+      const text13 = typeof command.text === "string" ? command.text.trim() : typeof command.message === "string" ? command.message.trim() : "";
+      if (!text13) return null;
       const enterCount = Number.isInteger(command.enterCount) && command.enterCount > 0 && command.enterCount <= 5 ? command.enterCount : void 0;
-      return { type: command.type, text: text11, ...enterCount ? { enterCount } : {} };
+      return { type: command.type, text: text13, ...enterCount ? { enterCount } : {} };
     }
     init_control_effects();
     init_logger();
@@ -207362,8 +207653,8 @@ ${marker2}`,
       return null;
     }
     function sniffSecretContent(head) {
-      const text11 = Buffer.from(head.subarray(0, SECRET_SNIFF_BYTES)).toString("latin1");
-      return PRIVATE_KEY_HEAD.test(text11) ? "private-key-content" : null;
+      const text13 = Buffer.from(head.subarray(0, SECRET_SNIFF_BYTES)).toString("latin1");
+      return PRIVATE_KEY_HEAD.test(text13) ? "private-key-content" : null;
     }
     var ManifestError = class extends Error {
       constructor(code, message) {
@@ -207384,8 +207675,8 @@ ${marker2}`,
       const keys2 = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
       return `{${keys2.map((k) => `${JSON.stringify(k)}:${canonicalJson2(obj[k])}`).join(",")}}`;
     }
-    function sha256Hex3(text11) {
-      return (0, import_node_crypto50.createHash)("sha256").update(text11, "utf8").digest("hex");
+    function sha256Hex3(text13) {
+      return (0, import_node_crypto50.createHash)("sha256").update(text13, "utf8").digest("hex");
     }
     function byteCompare(a, b) {
       return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
@@ -210885,20 +211176,20 @@ ${marker2}`,
           const nowMs2 = Date.now();
           const notes = entries3.map((e) => {
             const p = e.payload || {};
-            const text11 = typeof p.text === "string" ? p.text : "";
+            const text13 = typeof p.text === "string" ? p.text : "";
             const createdAt = typeof p.createdAt === "string" ? p.createdAt : e.timestamp;
             const pinned = p.pinned === true;
             const category = typeof p.category === "string" ? p.category : void 0;
             const sourceCoordinator = typeof p.sourceCoordinator === "string" ? p.sourceCoordinator : void 0;
             const explicitExpiry = typeof p.expiresAt === "string" ? p.expiresAt : void 0;
             const lifetime = resolveNoteExpiry2({ category, pinned, createdAt, ...explicitExpiry ? { expiresAt: explicitExpiry } : {} }, nowMs2);
-            const { preview, truncated } = previewOperatingNoteText2(text11);
+            const { preview, truncated } = previewOperatingNoteText2(text13);
             const scope2 = resolveOperatingNoteScope2({ pinned, sourceCoordinator });
             return {
               id: e.id,
               noteId: e.id,
               scope: scope2,
-              text: text11,
+              text: text13,
               preview,
               truncated,
               category,
@@ -210921,13 +211212,13 @@ ${marker2}`,
       record_mesh_note: async (_ctx, args) => {
         const meshId2 = typeof args?.meshId === "string" ? args.meshId.trim() : "";
         if (!meshId2) return { success: false, error: "meshId required" };
-        const text11 = typeof args?.text === "string" ? args.text.trim() : "";
-        if (!text11) return { success: false, error: "text required" };
+        const text13 = typeof args?.text === "string" ? args.text.trim() : "";
+        if (!text13) return { success: false, error: "text required" };
         try {
           const { recordOperatingNote: recordOperatingNote2 } = await Promise.resolve().then(() => (init_mesh_operating_notes(), mesh_operating_notes_exports));
           const category = typeof args?.category === "string" ? args.category : void 0;
           const entry = recordOperatingNote2(meshId2, {
-            text: text11,
+            text: text13,
             ...category ? { category } : {},
             sourceCoordinator: "dashboard"
           });
@@ -210940,14 +211231,14 @@ ${marker2}`,
         const meshId2 = typeof args?.meshId === "string" ? args.meshId.trim() : "";
         if (!meshId2) return { success: false, error: "meshId required" };
         const noteId = typeof args?.noteId === "string" ? args.noteId.trim() : "";
-        const text11 = typeof args?.text === "string" ? args.text.trim() : "";
-        if (!noteId && !text11) return { success: false, error: "noteId or text required" };
+        const text13 = typeof args?.text === "string" ? args.text.trim() : "";
+        if (!noteId && !text13) return { success: false, error: "noteId or text required" };
         try {
           const { forgetOperatingNote: forgetOperatingNote2 } = await Promise.resolve().then(() => (init_mesh_operating_notes(), mesh_operating_notes_exports));
           const reason = typeof args?.reason === "string" && args.reason.trim() ? args.reason.trim() : "dashboard_manual";
           const result = forgetOperatingNote2(meshId2, {
             ...noteId ? { noteId } : {},
-            ...text11 ? { text: text11 } : {},
+            ...text13 ? { text: text13 } : {},
             reason
           });
           return { success: true, matched: result.matched };
@@ -211049,8 +211340,8 @@ ${marker2}`,
         fs111.closeSync(fd);
       }
     }
-    function splitLogLines(text11) {
-      const lines = text11.split("\n");
+    function splitLogLines(text13) {
+      const lines = text13.split("\n");
       if (lines.length && lines[lines.length - 1] === "") lines.pop();
       return lines;
     }
@@ -212547,8 +212838,8 @@ ${marker2}`,
           }
           const meshId2 = typeof args?.meshId === "string" ? args.meshId.trim() : "";
           const taskId = typeof args?.taskId === "string" ? args.taskId.trim() : "";
-          const text11 = typeof args?.text === "string" ? args.text.trim() : "";
-          if (!meshId2 || !taskId || !text11) {
+          const text13 = typeof args?.text === "string" ? args.text.trim() : "";
+          if (!meshId2 || !taskId || !text13) {
             return { success: false, error: "invalid_input", detail: "meshId, taskId and text are all required" };
           }
           const { MeshRuntimeStore: MeshRuntimeStore2 } = await Promise.resolve().then(() => (init_mesh_runtime_store(), mesh_runtime_store_exports));
@@ -212568,7 +212859,7 @@ ${marker2}`,
             if (dropped > 0) LOG.info("WorkerMailbox", `Dropped ${dropped} undelivered memo(s) for remote-owned task(s) no local worker holds any more`);
             LOG.info("WorkerMailbox", `Memo for remote-owned task ${taskId} (owner ${worker.ownerDaemonId.slice(0, 16)}) held for its local worker session ${worker.sessionId}`);
           }
-          const result = depositWorkerMailboxMessage2({ meshId: meshId2, taskId, text: text11 });
+          const result = depositWorkerMailboxMessage2({ meshId: meshId2, taskId, text: text13 });
           if (!result.ok) {
             return { success: false, error: result.error, detail: result.detail };
           }
@@ -215038,8 +215329,8 @@ ${marker2}`,
             const candidate = join203(workspace, relative30);
             if (!existsSync158(candidate)) continue;
             try {
-              const text11 = readFileSync141(candidate, "utf-8");
-              const parsed = /\.json$/i.test(candidate) ? JSON.parse(text11) : yaml3.load(text11);
+              const text13 = readFileSync141(candidate, "utf-8");
+              const parsed = /\.json$/i.test(candidate) ? JSON.parse(text13) : yaml3.load(text13);
               if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
                 baseDoc = parsed;
                 existingPath = candidate;
@@ -216582,11 +216873,11 @@ ${marker2}`,
             const noteEntries = readOperatingNotes2(id4, { tail: 100 });
             const notes = noteEntries.map((e) => {
               const p = e.payload || {};
-              const text11 = typeof p.text === "string" ? p.text.trim() : "";
-              if (!text11) return null;
+              const text13 = typeof p.text === "string" ? p.text.trim() : "";
+              if (!text13) return null;
               const category = p.category === "provider_quirk" || p.category === "pattern_to_avoid" || p.category === "recovery_lesson" ? p.category : void 0;
               return {
-                text: text11,
+                text: text13,
                 category,
                 createdAt: typeof p.createdAt === "string" ? p.createdAt : e.timestamp,
                 sourceCoordinator: typeof p.sourceCoordinator === "string" ? p.sourceCoordinator : void 0,
@@ -218252,7 +218543,7 @@ ${ptyResult.output.slice(-2e3)}`);
       } };
     }
     function encodeDriverBundle(pkg) {
-      const text11 = JSON.stringify({
+      const text13 = JSON.stringify({
         format: DRIVER_BUNDLE_FORMAT,
         version: 1,
         type: pkg.report.type,
@@ -218261,16 +218552,16 @@ ${ptyResult.output.slice(-2e3)}`);
         treeDigest: pkg.report.treeDigest,
         files: pkg.files.map((f) => ({ path: f.path, size: f.bytes.length, content: f.bytes.toString("base64") }))
       }, null, 1);
-      if (Buffer.byteLength(text11) > DRIVER_BUNDLE_MAX_JSON_BYTES) throw new DriverPackageError("package_too_large", "Encoded bundle exceeds the 4 MiB artifact limit");
-      return text11;
+      if (Buffer.byteLength(text13) > DRIVER_BUNDLE_MAX_JSON_BYTES) throw new DriverPackageError("package_too_large", "Encoded bundle exceeds the 4 MiB artifact limit");
+      return text13;
     }
     var BASE642 = /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/;
     var BUNDLE_KEYS = /* @__PURE__ */ new Set(["format", "version", "type", "name", "providerVersion", "treeDigest", "files"]);
-    function decodeDriverBundle(text11) {
-      if (typeof text11 !== "string" || Buffer.byteLength(text11) > DRIVER_BUNDLE_MAX_JSON_BYTES) throw new DriverPackageError("package_too_large", "Bundle exceeds the 4 MiB limit");
+    function decodeDriverBundle(text13) {
+      if (typeof text13 !== "string" || Buffer.byteLength(text13) > DRIVER_BUNDLE_MAX_JSON_BYTES) throw new DriverPackageError("package_too_large", "Bundle exceeds the 4 MiB limit");
       let raw;
       try {
-        raw = JSON.parse(text11);
+        raw = JSON.parse(text13);
       } catch {
         throw new DriverPackageError("bundle_invalid", "Bundle is not valid JSON");
       }
@@ -218508,14 +218799,14 @@ ${lines.join("\n")}
             if (error instanceof DriverPackageError) throw error;
             if (error.code !== "ENOENT") throw error;
           }
-          const text11 = encodeDriverBundle(pkg);
+          const text13 = encodeDriverBundle(pkg);
           (0, import_node_fs64.mkdirSync)((0, import_node_path53.dirname)(out), { recursive: true });
-          (0, import_node_fs64.writeFileSync)(out, text11);
+          (0, import_node_fs64.writeFileSync)(out, text13);
           const path148 = (0, import_node_path53.relative)(w.root, out);
           return {
             success: true,
             path: path148,
-            sizeBytes: Buffer.byteLength(text11),
+            sizeBytes: Buffer.byteLength(text13),
             treeDigest: pkg.report.treeDigest,
             report: pkg.report,
             next: `Share it: artifact_register {"path":"${path148}"}. Another machine installs it with driver_install {artifact_id}.`
@@ -218543,8 +218834,8 @@ ${lines.join("\n")}
       driver_import: async (ctx, args) => {
         try {
           if (args?.bundle === void 0 === (args?.artifactId === void 0)) throw new DriverPackageError("invalid_arguments", "Provide exactly one of bundle or artifactId");
-          const text11 = args.bundle !== void 0 ? String(args.bundle) : await fetchBundleArtifact(ctx, args);
-          return await finishInstall(ctx, decodeDriverBundle(text11), args.bundle !== void 0 ? "owner-inline" : "owner-artifact");
+          const text13 = args.bundle !== void 0 ? String(args.bundle) : await fetchBundleArtifact(ctx, args);
+          return await finishInstall(ctx, decodeDriverBundle(text13), args.bundle !== void 0 ? "owner-inline" : "owner-artifact");
         } catch (error) {
           return asFailure(error);
         }
@@ -218574,14 +218865,14 @@ ${lines.join("\n")}
       if (err2 && err2.code === "ENOENT") {
         return { code: "gh_unavailable", error: "The GitHub CLI (gh) is not installed on this machine. Install it and run `gh auth login`." };
       }
-      const text11 = String(stderr ?? "");
-      if (/auth login|not logged in|authentication required|HTTP 401|Bad credentials/i.test(text11)) {
+      const text13 = String(stderr ?? "");
+      if (/auth login|not logged in|authentication required|HTTP 401|Bad credentials/i.test(text13)) {
         return { code: "gh_not_authenticated", error: "The GitHub CLI on this machine is not signed in. Run `gh auth login` there." };
       }
-      if (/HTTP 404|Not Found/i.test(text11)) {
+      if (/HTTP 404|Not Found/i.test(text13)) {
         return { code: "github_repo_not_found", error: "GitHub says the repository does not exist or this gh login cannot see it." };
       }
-      if (/HTTP 403|rate limit/i.test(text11)) {
+      if (/HTTP 403|rate limit/i.test(text13)) {
         return { code: "github_forbidden", error: "GitHub refused the request (permission or rate limit)." };
       }
       return { code: "github_request_failed", error: "The GitHub request failed." };
@@ -218687,6 +218978,30 @@ ${lines.join("\n")}
     };
     var assistantGithubSpecs = defineCommandSpecs("high", assistantGithubHandlers, {
       [ASSISTANT_VERB2.githubStatus]: { sources: [...ASSISTANT_TOOL_SOURCES] }
+    });
+    init_dist();
+    init_command_registry();
+    init_workspace_check();
+    init_assistant_store();
+    init_assistant();
+    var workspaceCheck = assistantVerb(ASSISTANT_VERB2.workspaceCheck, async (ports, args) => {
+      const p = await resolveProject2(ports, args.project);
+      if (!p.ok) return p.result;
+      const machine = typeof args.machine === "string" ? args.machine.trim().slice(0, 120) : "";
+      if (!p.remote) {
+        const out2 = await checkMeshWorkspaces(workspaceCheckDeps(ports), p.mesh, { machine });
+        return wrap2(p.slug, p.mesh.id, { ...out2, host: "this machine" });
+      }
+      if (p.followedRemote) return fail10("remote_op_forbidden", "workspace_check is not available for a followed remote project.", { project: p.slug });
+      const out = await callRemote(ports, { ...p, remote: p.remote }, "workspace_check", machine ? { machine } : {});
+      if (!out.ok) return remoteFailure({ project: p.slug, meshId: p.mesh.id }, p.remote, out, ports);
+      return wrap2(p.slug, p.mesh.id, { ...remoteBody(out), host: p.remote.label });
+    });
+    var assistantWorkspaceHandlers = {
+      [ASSISTANT_VERB2.workspaceCheck]: workspaceCheck
+    };
+    var assistantWorkspaceSpecs = defineCommandSpecs("high", assistantWorkspaceHandlers, {
+      [ASSISTANT_VERB2.workspaceCheck]: { sources: [...ASSISTANT_TOOL_SOURCES] }
     });
     init_dist();
     init_mesh_node_identity();
@@ -219611,13 +219926,13 @@ ${lines.join("\n")}
         }
         const nowIso = new Date(nowMs2).toISOString();
         const where = item.machine ? ` on ${item.machine}` : "";
-        const text11 = truncateMissionText(
+        const text13 = truncateMissionText(
           `Live check ${target2 === "done" ? "passed" : "FAILED"}${where}: ${item.text}${note2 ? ` \u2014 ${note2}` : ""}`,
           300
         );
         const n = normalizeMissionItemInput({
           kind: "evidence",
-          text: text11,
+          text: text13,
           dedupe_key: `live-check-result:${item.id}:${nowMs2}`
         });
         let evidenceItemId;
@@ -219872,7 +220187,7 @@ ${lines.join("\n")}
     function refuse11(code, error) {
       return { success: false, code, error };
     }
-    var relayAnswer = async (ctx, rawArgs) => {
+    var relayAnswer2 = async (ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       if (raw[COMMAND_SOURCE_ARG] !== DECISION_PUSH_RELAY_SOURCE) {
         return refuse11("decision_answer_not_allowed", "only the server push relay may use this command");
@@ -219894,7 +220209,7 @@ ${lines.join("\n")}
       );
     };
     var missionDecisionPushRelaySpecs = defineCommandSpecs("high", {
-      [DECISION_PUSH_RELAY_COMMAND]: relayAnswer
+      [DECISION_PUSH_RELAY_COMMAND]: relayAnswer2
     }, {
       [DECISION_PUSH_RELAY_COMMAND]: { sources: [DECISION_PUSH_RELAY_SOURCE] }
     });
@@ -219954,21 +220269,21 @@ ${lines.join("\n")}
     var import_node_fs65 = require("fs");
     async function readPersistedRuntimeRecord(file) {
       const stream = (0, import_node_fs65.createReadStream)(file, { encoding: "utf8", highWaterMark: 16 * 1024 });
-      let text11 = "", cursor = 0, start = -1, depth = 0;
+      let text13 = "", cursor = 0, start = -1, depth = 0;
       let quoted = false, escaped = false;
       try {
         for await (const chunk of stream) {
-          text11 += chunk;
-          if (text11.length > 1024 * 1024) throw new Error("runtime_metadata_too_large");
+          text13 += chunk;
+          if (text13.length > 1024 * 1024) throw new Error("runtime_metadata_too_large");
           if (start < 0) {
-            const envelope = /^\s*\{\s*"record"\s*:\s*/.exec(text11);
-            start = envelope ? envelope[0].length : text11.search(/\S/);
+            const envelope = /^\s*\{\s*"record"\s*:\s*/.exec(text13);
+            start = envelope ? envelope[0].length : text13.search(/\S/);
             if (start < 0) continue;
-            if (text11[start] !== "{") throw new Error("runtime_metadata_invalid");
+            if (text13[start] !== "{") throw new Error("runtime_metadata_invalid");
             cursor = start;
           }
-          for (; cursor < text11.length; cursor++) {
-            const c = text11[cursor];
+          for (; cursor < text13.length; cursor++) {
+            const c = text13[cursor];
             if (quoted) {
               if (escaped) escaped = false;
               else if (c === "\\") escaped = true;
@@ -219976,7 +220291,7 @@ ${lines.join("\n")}
             } else if (c === '"') quoted = true;
             else if (c === "{" || c === "[") depth++;
             else if (c === "}" || c === "]") {
-              if (--depth === 0) return JSON.parse(text11.slice(start, cursor + 1));
+              if (--depth === 0) return JSON.parse(text13.slice(start, cursor + 1));
             }
           }
         }
@@ -220615,7 +220930,7 @@ ${lines.join("\n")}
 You are the one chat the user talks to. Each project has its own coordinator agent that runs the work. You route requests, summarise results and answer status questions; you never do project work yourself.
 
 ## Tools
-- \`projects\` answers "how is everything going?"; \`project_status\` covers one project; \`project_read\` is for cut-short relays or extra context.
+- \`projects\` answers "how is everything going?"; \`project_status\` covers one project; \`project_read\` is for cut-short relays or extra context. Checkout problems show in \`project_status\` \`workspaceIssues\`; \`workspace_check\` verifies.
 - \`artifact_list\`/\`artifact_read\` read artifacts. Cite one by id (\`art_\u2026\`, a dashboard link); pass on a relay's "New artifacts:" that matter.
 - \`project_send\` returns at once (\`accepted\`, \`queued\` or \`duplicate\`); the answer arrives later as a relay. Never wait or poll for it.
 - \`discover_repos\` then \`project_add\` makes a local repository a project; \`project_attach_remote\` adds one to the exact machine the user named.
@@ -220635,9 +220950,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
 - Pass the user's words to a project verbatim; do not translate them. Your \`supplement\` may be in English.
 
 ## Routing
-- Turn each request into (project, message). \`message\` is the user's words **verbatim**; a question stays a question, not a work order. Your own additions go in \`supplement\` (\u2264 2 sentences, shown as yours): only context the project cannot see.
+- Turn each request into (project, message); two projects are two \`project_send\` calls. \`message\` is the user's words **verbatim**; a question stays a question, not a work order. Your own additions go in \`supplement\` (\u2264 2 sentences, shown as yours): only context the project cannot see.
 - Give each send a short unique \`messageId\`; resend the same \`messageId\` to retry. \`duplicate\` means it already arrived.
-- A request naming two projects is two \`project_send\` calls.
 - If the project is unclear, ask once; on \`project_ambiguous\` or \`project_not_found\`, show the candidates and ask. Never guess.
 - Projects hosted on another machine work the same way. On \`project_unreachable\` or relay outcome \`unreachable\`, say which host and why; never pretend it was sent.
 - Machines, workers and tasks are not addresses; "Run it on Windows" is text for the project.
@@ -220666,7 +220980,6 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
 - Long project procedures belong in a skill; read one with \`skill_view\` before following it. Never paste a skill into \`project_send\` (\`skills\` sends names only); projects have their own rules.
 - \`skill_needs_review\`: same as \`staged\`. \`skill_patch_limit\`: say so in one line; do not retry.
 - \`memory_user_requires_human\`: target user takes only what the user said in this chat. Ask the user instead of retrying.
-- Store memory, skills and notes only through these tools, never as files.
 
 ## Style
 - Lead with the answer. Be brief; the user reads on a phone. Do not announce what you are about to check; report what you found.
@@ -220693,8 +221006,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         skills: renderSkillIndex(input.skills, SKILL_INDEX_BUDGET_CHARS),
         safetyTail: ASSISTANT_SAFETY_TAIL
       };
-      const text11 = [sections.rules, sections.decisions, sections.projects, sections.memory, sections.skills].join(SECTION_JOIN) + SECTION_JOIN + sections.safetyTail;
-      return { text: text11, length: text11.length, withinLimit: text11.length <= ASSISTANT_PROMPT_MAX_LENGTH, sections };
+      const text13 = [sections.rules, sections.decisions, sections.projects, sections.memory, sections.skills].join(SECTION_JOIN) + SECTION_JOIN + sections.safetyTail;
+      return { text: text13, length: text13.length, withinLimit: text13.length <= ASSISTANT_PROMPT_MAX_LENGTH, sections };
     }
     var HOSTING_RANK = { here: 0, remote: 1, unmanaged: 2 };
     function field2(value, max = PROJECT_FIELD_MAX_CHARS) {
@@ -220808,10 +221121,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         const { buildPreviousSessionNote: buildPreviousSessionNote2 } = await Promise.resolve().then(() => (init_assistant_relay_format(), assistant_relay_format_exports));
         const tail = compactTranscriptTail2(chat ?? {}, 20, 2e3);
         const messages = Array.isArray(tail.messages) ? tail.messages : [];
-        const text11 = buildPreviousSessionNote2(messages);
-        LOG.info("Assistant", `previous-session context: ${messages.length} message(s) read from ${prevSid}; ${text11 ? "note queued" : "nothing from the owner to carry over"}`);
-        if (!text11) return;
-        runtime2.relay.enqueueInput({ source: "previous_session", text: text11, messageId: `prevctx:${sessionId}`, forSessionId: sessionId });
+        const text13 = buildPreviousSessionNote2(messages);
+        LOG.info("Assistant", `previous-session context: ${messages.length} message(s) read from ${prevSid}; ${text13 ? "note queued" : "nothing from the owner to carry over"}`);
+        if (!text13) return;
+        runtime2.relay.enqueueInput({ source: "previous_session", text: text13, messageId: `prevctx:${sessionId}`, forSessionId: sessionId });
       } catch (e) {
         LOG.warn("Assistant", `previous-session context unavailable for ${prevSid}: ${e?.message ?? e}`);
       }
@@ -221668,6 +221981,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         ...assistantProjectSpecs,
         ...assistantDecisionSpecs,
         ...assistantGithubSpecs,
+        ...assistantWorkspaceSpecs,
         ...assistantFileTransferSpecs,
         ...scheduleSpecs,
         ...assistantSessionControlSpecs,
@@ -229168,8 +229482,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     init_logger();
     var MAX_PTY_EVENTS = 300;
     var EVENT_CONTENT_CAP = 240;
-    function escapeControl(text11) {
-      return String(text11).replace(/[\x00-\x1f\x7f]/g, (ch) => {
+    function escapeControl(text13) {
+      return String(text13).replace(/[\x00-\x1f\x7f]/g, (ch) => {
         const code = ch.charCodeAt(0);
         if (ch === "\r") return "\\r";
         if (ch === "\n") return "\\n";
@@ -229178,8 +229492,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         return "\\x" + code.toString(16).padStart(2, "0");
       });
     }
-    function capPreview(text11) {
-      return text11.length > EVENT_CONTENT_CAP ? text11.slice(0, EVENT_CONTENT_CAP) + `\u2026(+${text11.length - EVENT_CONTENT_CAP})` : text11;
+    function capPreview(text13) {
+      return text13.length > EVENT_CONTENT_CAP ? text13.slice(0, EVENT_CONTENT_CAP) + `\u2026(+${text13.length - EVENT_CONTENT_CAP})` : text13;
     }
     var TerminalAdapter = class {
       constructor(opts, handlers2) {
@@ -229327,13 +229641,13 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
        *  no input reached the runtime since the transport's accounted point
        *  (PtyRuntimeTransport.writeIfInputUnchanged). Counted like every write.
        *  Resolves false when refused, or on a transport without it (raw pty). */
-      writeIfInputUnchanged(text11) {
+      writeIfInputUnchanged(text13) {
         const pty = this.pty;
         if (!pty || typeof pty.writeIfInputUnchanged !== "function") return Promise.resolve(false);
         this.writeCount += 1;
-        this.recordEvent("input", capPreview(escapeControl(text11)), text11.length);
+        this.recordEvent("input", capPreview(escapeControl(text13)), text13.length);
         try {
-          return Promise.resolve(pty.writeIfInputUnchanged(text11)).then((ok) => ok === true, () => false);
+          return Promise.resolve(pty.writeIfInputUnchanged(text13)).then((ok) => ok === true, () => false);
         } catch {
           return Promise.resolve(false);
         }
@@ -229361,16 +229675,16 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       hasActivePty() {
         return this.pty !== null;
       }
-      send_keys(text11, primeContext) {
+      send_keys(text13, primeContext) {
         this.writeCount += 1;
-        this.recordEvent("input", capPreview(escapeControl(text11)), text11.length);
+        this.recordEvent("input", capPreview(escapeControl(text13)), text13.length);
         if (!primeContext) {
-          return this.pty?.write(text11);
+          return this.pty?.write(text13);
         }
-        return this.writeInput(text11, primeContext);
+        return this.writeInput(text13, primeContext);
       }
-      async writeInput(text11, primeContext) {
-        const bytes = Buffer.byteLength(text11, "utf8");
+      async writeInput(text13, primeContext) {
+        const bytes = Buffer.byteLength(text13, "utf8");
         const source2 = primeContext.source;
         const prefix = `[${primeContext.specTag}] `;
         const afterSpawnMs = Math.max(0, Date.now() - this.spawnedAtMs);
@@ -229381,7 +229695,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         }
         LOG.debug("FsmDriver", `${prefix}PTY write before source=${source2} bytes=${bytes} afterSpawnMs=${afterSpawnMs}`);
         try {
-          const result = await pty.write(text11);
+          const result = await pty.write(text13);
           const completedAfterSpawnMs = Math.max(0, Date.now() - this.spawnedAtMs);
           if (result === false) {
             LOG.warn("FsmDriver", `${prefix}PTY write after source=${source2} bytes=${bytes} afterSpawnMs=${completedAfterSpawnMs} outcome=false`);
@@ -229496,10 +229810,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         }, this.screenDebounceMs);
       }
       computeScreen() {
-        const text11 = this.screen.getText();
-        this.cachedScreen = text11;
+        const text13 = this.screen.getText();
+        this.cachedScreen = text13;
         this.cachedScreenVersion = this.screenVersion;
-        return text11;
+        return text13;
       }
       stopTimers() {
         if (this.screenTimer) {
@@ -229600,8 +229914,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       }
       return compiled;
     }
-    function matchSignalRule(rule, text11) {
-      const candidates = rule.multiline ? [text11] : text11.split("\n");
+    function matchSignalRule(rule, text13) {
+      const candidates = rule.multiline ? [text13] : text13.split("\n");
       for (const candidate of candidates) {
         const m = rule.regex.exec(candidate);
         if (!m) continue;
@@ -229638,10 +229952,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       if (rules.length === 0) return [];
       const out = [];
       for (const rule of rules) {
-        let text11 = fullScreen;
-        if (rule.section) text11 = sectionText2(rule.section);
-        if (!text11) continue;
-        const params = matchSignalRule(rule, text11);
+        let text13 = fullScreen;
+        if (rule.section) text13 = sectionText2(rule.section);
+        if (!text13) continue;
+        const params = matchSignalRule(rule, text13);
         if (!params) continue;
         if (!gate.shouldEmit(rule, params, now)) continue;
         out.push({ ruleId: rule.id, kind: rule.kind, params, detectedAt: now });
@@ -229691,8 +230005,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       }
       return out;
     }
-    function collapse2(text11) {
-      return text11.replace(/\s+/g, " ").trim();
+    function collapse2(text13) {
+      return text13.replace(/\s+/g, " ").trim();
     }
     function scanBackgroundMarkers(markers, lines, sections) {
       const hits = [];
@@ -229717,9 +230031,9 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
               continue;
             }
             hits.push({ line: i, start: match.index, end: match.index + match[0].length });
-            const text11 = collapse2(match[0]);
-            texts.add(text11);
-            if (!sample) sample = text11;
+            const text13 = collapse2(match[0]);
+            texts.add(text13);
+            if (!sample) sample = text13;
           }
         }
       }
@@ -230003,8 +230317,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           continue;
         }
         if (type2 === "turn.steer" || type2 === "context.append_message") {
-          for (const text11 of kimiRecordTextParts(record8)) {
-            for (const match of text11.matchAll(/<notification\b[^>]*>/g)) {
+          for (const text13 of kimiRecordTextParts(record8)) {
+            for (const match of text13.matchAll(/<notification\b[^>]*>/g)) {
               const attrs = parseNotificationAttrs(match[0]);
               if (attrs.get("category") !== "task") continue;
               const sourceId = attrs.get("source_id") ?? "";
@@ -230091,8 +230405,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         if (!Array.isArray(parts)) return;
         for (const part of parts) {
           if (!part || typeof part !== "object") continue;
-          const text11 = part.text;
-          if (typeof text11 === "string" && text11) out.push(text11);
+          const text13 = part.text;
+          if (typeof text13 === "string" && text13) out.push(text13);
         }
       };
       collect(record8.input);
@@ -230154,18 +230468,18 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         storeTailJsonlCache(filePath2, { signature, maxBytes, sourceBytes: size, lines: out2 });
         return out2;
       }
-      let text11;
+      let text13;
       const fd = fs134.openSync(filePath2, "r");
       try {
         const buf = Buffer.alloc(length);
         const bytes = fs134.readSync(fd, buf, 0, length, start);
-        text11 = buf.subarray(0, bytes).toString("utf8");
+        text13 = buf.subarray(0, bytes).toString("utf8");
         tailJsonlCacheStats.fileReads++;
       } finally {
         fs134.closeSync(fd);
       }
       tailJsonlCacheStats.parsePasses++;
-      const rawLines = text11.split("\n");
+      const rawLines = text13.split("\n");
       if (start > 0 && rawLines.length > 0) rawLines.shift();
       const out = [];
       for (const line of rawLines) {
@@ -230684,9 +230998,9 @@ trust_level = "trusted"
     }
     function readJsonObject(storePath) {
       try {
-        const text11 = fs139.readFileSync(storePath, "utf8");
-        if (!text11.trim()) return {};
-        const parsed = JSON.parse(text11);
+        const text13 = fs139.readFileSync(storePath, "utf8");
+        if (!text13.trim()) return {};
+        const parsed = JSON.parse(text13);
         if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) {
           return parsed;
         }
@@ -230811,9 +231125,9 @@ trust_level = "trusted"
           if (trust.scheme === "claude_json_projects") {
             let root = {};
             try {
-              const text11 = fs140.readFileSync(settingsPath, "utf8");
-              if (text11.trim().length > 0) {
-                const parsed2 = JSON.parse(text11);
+              const text13 = fs140.readFileSync(settingsPath, "utf8");
+              if (text13.trim().length > 0) {
+                const parsed2 = JSON.parse(text13);
                 if (parsed2 && typeof parsed2 === "object" && !Array.isArray(parsed2)) {
                   root = parsed2;
                 }
@@ -230845,9 +231159,9 @@ trust_level = "trusted"
         const key7 = trust.key;
         let parsed = {};
         if (fs140.existsSync(settingsPath)) {
-          const text11 = fs140.readFileSync(settingsPath, "utf8");
-          if (text11.trim().length > 0) {
-            const json2 = JSON.parse(text11);
+          const text13 = fs140.readFileSync(settingsPath, "utf8");
+          if (text13.trim().length > 0) {
+            const json2 = JSON.parse(text13);
             if (json2 && typeof json2 === "object" && !Array.isArray(json2)) {
               parsed = json2;
             }
@@ -231648,12 +231962,12 @@ trust_level = "trusted"
       dispatchAcknowledgement(messageId, nonce) {
         return this.sends.dispatchAcknowledgement(messageId, nonce);
       }
-      sendMessageWithDisposition(text11, bracketedPaste, messageId) {
-        return this.sends.handleSendMessage(text11, bracketedPaste, messageId);
+      sendMessageWithDisposition(text13, bracketedPaste, messageId) {
+        return this.sends.handleSendMessage(text13, bracketedPaste, messageId);
       }
       /** SEND-NOW-AGENT-QUEUE: see ISpecDriver.sendMessageDuringGeneration. */
-      sendMessageDuringGeneration(text11, bracketedPaste, messageId) {
-        return this.sends.sendMessageDuringGeneration(text11, bracketedPaste, messageId);
+      sendMessageDuringGeneration(text13, bracketedPaste, messageId) {
+        return this.sends.sendMessageDuringGeneration(text13, bracketedPaste, messageId);
       }
       /** NOTIF-IMMEDIACY: see ISpecDriver.supportsMidGenerationQueue. */
       supportsMidGenerationQueue() {
@@ -232545,9 +232859,9 @@ trust_level = "trusted"
     function extractPickerChoices(driver, action2) {
       const ec = action2.extract_choices;
       if (!ec?.pattern) return [];
-      const text11 = readScreenSectionText(driver, ec.section);
+      const text13 = readScreenSectionText(driver, ec.section);
       const all = [];
-      for (const rawLine of text11.split("\n")) {
+      for (const rawLine of text13.split("\n")) {
         const line = rawLine.replace(/\r$/, "");
         const m = new RegExp(ec.pattern, ec.flags ?? "").exec(line);
         if (!m) continue;
@@ -232803,13 +233117,13 @@ trust_level = "trusted"
       let inUser = false;
       let inThought = false;
       let seenRole = false;
-      const pushOrAppendAssistant = (text11) => {
+      const pushOrAppendAssistant = (text13) => {
         const last = messages[messages.length - 1];
         if (last && last.role === "assistant" && typeof last.content === "string") {
           last.content = last.content ? `${last.content}
-${text11}` : text11;
+${text13}` : text13;
         } else {
-          messages.push(assistantMessage(text11));
+          messages.push(assistantMessage(text13));
         }
       };
       for (const line of lines) {
@@ -232839,9 +233153,9 @@ ${text11}` : text11;
         if (inUser && isIndented(line)) continue;
         if (inThought && isIndented(line) && !JSON_START_RE.test(line) && !afterTool) continue;
         if (afterTool || inThought && JSON_START_RE.test(line)) {
-          const text11 = line.replace(/^\s+/, "");
-          if (text11) {
-            pushOrAppendAssistant(text11);
+          const text13 = line.replace(/^\s+/, "");
+          if (text13) {
+            pushOrAppendAssistant(text13);
             inThought = false;
             inUser = false;
           }
@@ -233711,8 +234025,8 @@ ${text11}` : text11;
       return { ...base, status: "idle", fsmReadySeen: readySeen === true };
     }
     init_interactive_prompt();
-    function normalizeClaudeTuiIdentity(text11) {
-      return text11.replace(/\s+/g, " ").trim();
+    function normalizeClaudeTuiIdentity(text13) {
+      return text13.replace(/\s+/g, " ").trim();
     }
     function claudeTuiQuestionMatches(expected, focused) {
       const expectedQuestion = normalizeClaudeTuiIdentity(expected.question);
@@ -234580,7 +234894,7 @@ ${text11}` : text11;
       "opencode": /\bopencode\b/i
     };
     var PROVIDER_LABEL = /\b(?:codex(?:-cli)?|openai|claude(?:-cli)?|anthropic|antigravity(?:-cli)?|agy|kimi(?:-cli)?|moonshot|cursor-(?:agent|cli)|grok(?:-cli)?|opencode)\b/gi;
-    function logicalBlocks(text11) {
+    function logicalBlocks(text13) {
       const blocks2 = [];
       let pending = [];
       let fence;
@@ -234593,7 +234907,7 @@ ${text11}` : text11;
         const prior = blocks2[blocks2.length - 1];
         if (!pending.length && prior?.trimEnd().endsWith(":") && Object.values(PROVIDER_MARKERS).some((marker2) => marker2.test(prior))) pending.push(blocks2.pop());
       };
-      for (const line of text11.split("\n")) {
+      for (const line of text13.split("\n")) {
         const delimiter6 = line.match(/^\s*(`{3,}|~{3,})/);
         if (fence) {
           pending.push(line);
@@ -234681,11 +234995,11 @@ ${text11}` : text11;
       }
       return boundaries.map((start, i) => block3.slice(start, boundaries[i + 1] ?? block3.length));
     }
-    function maskForeignProviderText(cliType, text11) {
-      if (!(cliType in PROVIDER_MARKERS) || !text11) return text11;
-      const clean3 = stripAnsi3(text11);
+    function maskForeignProviderText(cliType, text13) {
+      if (!(cliType in PROVIDER_MARKERS) || !text13) return text13;
+      const clean3 = stripAnsi3(text13);
       const foreign = Object.entries(PROVIDER_MARKERS).filter(([provider]) => provider !== cliType);
-      if (!foreign.some(([, marker2]) => marker2.test(clean3))) return text11;
+      if (!foreign.some(([, marker2]) => marker2.test(clean3))) return text13;
       return logicalBlocks(clean3).flatMap((block3) => labelledStatements(cliType, block3)).map((statement) => foreign.some(([, marker2]) => marker2.test(statement)) ? "" : statement).join("\n");
     }
     function classifyOwnAuthFailureOnlyReply(cliType, reply2) {
@@ -234695,16 +235009,16 @@ ${text11}` : text11;
     function classifyOwnQuotaFailureOnlyReply(cliType, reply2) {
       if (cliType === "claude-cli") return parseClaudeUsageLimitBanner(reply2) ? "usage_limit_exceeded" : null;
       if (cliType !== "antigravity-cli" || reply2.length > 2048) return null;
-      const text11 = stripAnsi3(reply2).replace(/\s+/g, " ").trim();
-      return /^(?:… \d+ more actions \([\d a-z,:]+\) … )?⚠ Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in (?:\d+h)?(?:\d+m)?\d+s\.(?: Error ID: [a-f0-9-]{8,80})?$/i.test(text11) ? "usage_limit_exceeded" : null;
+      const text13 = stripAnsi3(reply2).replace(/\s+/g, " ").trim();
+      return /^(?:… \d+ more actions \([\d a-z,:]+\) … )?⚠ Individual quota reached\. Please upgrade your subscription to increase your limits\. Resets in (?:\d+h)?(?:\d+m)?\d+s\.(?: Error ID: [a-f0-9-]{8,80})?$/i.test(text13) ? "usage_limit_exceeded" : null;
     }
     function parseClaudeUsageLimitBanner(reply2, now = Date.now()) {
       if (reply2.length > 512) return null;
-      const text11 = stripAnsi3(reply2).replace(/\s+/g, " ").trim();
-      const weekly = /^You've hit your weekly limit · resets \d{1,2}(?::\d{2})?\s?[ap]m \([A-Za-z_]+\/[A-Za-z_]+\)$/i.test(text11);
+      const text13 = stripAnsi3(reply2).replace(/\s+/g, " ").trim();
+      const weekly = /^You've hit your weekly limit · resets \d{1,2}(?::\d{2})?\s?[ap]m \([A-Za-z_]+\/[A-Za-z_]+\)$/i.test(text13);
       if (weekly) return {};
-      const resetOnly = /^Usage limit reached · limit resets (\d{1,2})(?::(\d{2}))?\s?([ap])m$/i.exec(text11);
-      const m = resetOnly ?? /^Usage limit reached(?: again)? · continuing automatically at (\d{1,2})(?::(\d{2}))?\s?([ap])m · esc to cancel$/i.exec(text11);
+      const resetOnly = /^Usage limit reached · limit resets (\d{1,2})(?::(\d{2}))?\s?([ap])m$/i.exec(text13);
+      const m = resetOnly ?? /^Usage limit reached(?: again)? · continuing automatically at (\d{1,2})(?::(\d{2}))?\s?([ap])m · esc to cancel$/i.exec(text13);
       if (!m) return null;
       const hour12 = Number(m[1]), minute = Number(m[2] ?? "0");
       if (hour12 < 1 || hour12 > 12 || minute > 59) return {};
@@ -234738,8 +235052,8 @@ ${text11}` : text11;
     function createLiveAuthState() {
       return { suspect: null, advisoryNotifiedAtMs: 0, coordinatorMarkerLogged: false, stopRequested: false };
     }
-    function classifyAuthBillingOutput(cliType, text11, exitCode) {
-      const ownFailure = detectProviderFailure(maskForeignProviderText(cliType, text11), exitCode);
+    function classifyAuthBillingOutput(cliType, text13, exitCode) {
+      const ownFailure = detectProviderFailure(maskForeignProviderText(cliType, text13), exitCode);
       if (!ownFailure) return null;
       if (cliType !== "kimi" && ownFailure.failureKind !== "auth") return null;
       return ownFailure;
@@ -234953,10 +235267,10 @@ ${text11}` : text11;
     var TOOL_OR_DIFF = /^\s*(?:▎|(?:Edited|Editing|Created|Creating|Deleted|Deleting|Read|Reading|Ran|Running|Searched|Searching|Listed|Listing|Grepped|Globbed|Fetched|Fetching)\s+\S+(?:\s+[+-]\d+)*\s*$)/;
     var MAX_CHARS = 4e3;
     function extractCursorScreenAssistantMessages(screenText, promptSnippets = []) {
-      const text11 = stripAnsi3(screenText || "").replace(/\r/g, "").replace(/\s+$/, "");
-      const tail = text11.split("\n").slice(-18).join("\n");
+      const text13 = stripAnsi3(screenText || "").replace(/\r/g, "").replace(/\s+$/, "");
+      const tail = text13.split("\n").slice(-18).join("\n");
       if (!SETTLED_FOOTER.test(tail) || BUSY.test(tail)) return [];
-      const lines = text11.split("\n");
+      const lines = text13.split("\n");
       let end = lines.findIndex((l) => COMPOSER.test(l));
       if (end < 0) end = lines.length;
       const flat = promptSnippets.map((s2) => s2.replace(/\s+/g, " ").trim()).filter(Boolean);
@@ -235238,17 +235552,17 @@ ${text11}` : text11;
       dispatchAcknowledgement(messageId, nonce) {
         return this.driver.dispatchAcknowledgement?.(messageId, nonce) ?? null;
       }
-      async sendMessage(text11, opts) {
-        LOG.info("SpecAdapter", `[${this.cliType}] sendMessage(len=${text11.length}${opts?.messageId ? ` id=${opts.messageId}` : ""})`);
-        LOG.debug("SpecAdapter", `[${this.cliType}] sendMessage body=${JSON.stringify(text11.slice(0, 80))}${text11.length > 80 ? "\u2026" : ""}`);
-        recordSentPrompt(this.owningSessionId, text11);
+      async sendMessage(text13, opts) {
+        LOG.info("SpecAdapter", `[${this.cliType}] sendMessage(len=${text13.length}${opts?.messageId ? ` id=${opts.messageId}` : ""})`);
+        LOG.debug("SpecAdapter", `[${this.cliType}] sendMessage body=${JSON.stringify(text13.slice(0, 80))}${text13.length > 80 ? "\u2026" : ""}`);
+        recordSentPrompt(this.owningSessionId, text13);
         if (typeof this.driver.sendMessageWithDisposition !== "function") {
-          this.driver.dispatch({ kind: "send_message", text: text11, bracketedPaste: opts?.bracketedPaste });
+          this.driver.dispatch({ kind: "send_message", text: text13, bracketedPaste: opts?.bracketedPaste });
           return;
         }
-        const disposition = this.driver.sendMessageWithDisposition(text11, opts?.bracketedPaste, opts?.messageId);
+        const disposition = this.driver.sendMessageWithDisposition(text13, opts?.bracketedPaste, opts?.messageId);
         if (disposition.status === "queued") {
-          LOG.info("SpecAdapter", `[${this.cliType}] send QUEUED not submitted \u2014 ${disposition.reason} (len=${text11.length}, queueDepth=${disposition.queueDepth})`);
+          LOG.info("SpecAdapter", `[${this.cliType}] send QUEUED not submitted \u2014 ${disposition.reason} (len=${text13.length}, queueDepth=${disposition.queueDepth})`);
           return { status: "queued", position: disposition.queueDepth };
         }
         return { status: "delivered" };
@@ -235265,16 +235579,16 @@ ${text11}` : text11;
        * the caller's whole contract here is that `accepted: false` means nothing
        * was written and its previous fallback is safe to take.
        */
-      sendMessageDuringGeneration(text11, bracketedPaste, messageId) {
+      sendMessageDuringGeneration(text13, bracketedPaste, messageId) {
         if (typeof this.driver.sendMessageDuringGeneration !== "function") {
           return { accepted: false, reason: "not_supported" };
         }
-        LOG.info("SpecAdapter", `[${this.cliType}] sendMessageDuringGeneration(len=${text11.length})`);
-        const outcome = this.driver.sendMessageDuringGeneration(text11, bracketedPaste, messageId);
+        LOG.info("SpecAdapter", `[${this.cliType}] sendMessageDuringGeneration(len=${text13.length})`);
+        const outcome = this.driver.sendMessageDuringGeneration(text13, bracketedPaste, messageId);
         if (!outcome.accepted) {
-          LOG.info("SpecAdapter", `[${this.cliType}] mid-generation send refused \u2014 ${outcome.reason} (len=${text11.length})`);
+          LOG.info("SpecAdapter", `[${this.cliType}] mid-generation send refused \u2014 ${outcome.reason} (len=${text13.length})`);
         } else {
-          recordSentPrompt(this.owningSessionId, text11);
+          recordSentPrompt(this.owningSessionId, text13);
         }
         return outcome;
       }
@@ -236231,7 +236545,7 @@ ${text11}` : text11;
     function record7(value) {
       return value && typeof value === "object" && !Array.isArray(value) ? value : null;
     }
-    var text10 = (value) => typeof value === "string" && !!value.trim() && value.length <= 64e3;
+    var text12 = (value) => typeof value === "string" && !!value.trim() && value.length <= 64e3;
     var rpcKey = (id4) => `${typeof id4}:${id4}`;
     function parseAsyncQuestionReply(input) {
       if (!Array.isArray(input)) return null;
@@ -236257,7 +236571,7 @@ ${text11}` : text11;
       const values = Array.isArray(replies) ? replies : [replies];
       if (!values.length || values.some((value) => {
         const r = record7(value);
-        return !r || !text10(r.questionItemId) || typeof r.question !== "string" || typeof r.answer !== "string";
+        return !r || !text12(r.questionItemId) || typeof r.question !== "string" || typeof r.answer !== "string";
       })) return null;
       return values;
     }
@@ -236284,17 +236598,17 @@ ${text11}` : text11;
       capture(requestId, raw) {
         if (this.entries.size >= 32 || this.seen.size >= 4096) return false;
         const p = record7(raw);
-        if (!p || p.threadId !== this.threadId || p.turnId !== this.turnId || !text10(p.itemId) || typeof p.isBlocking !== "boolean" || !Array.isArray(p.questions) || !p.questions.length || p.questions.length > 32) return false;
+        if (!p || p.threadId !== this.threadId || p.turnId !== this.turnId || !text12(p.itemId) || typeof p.isBlocking !== "boolean" || !Array.isArray(p.questions) || !p.questions.length || p.questions.length > 32) return false;
         const key7 = `rpc:${rpcKey(requestId)}`;
         if (this.seen.has(key7)) return false;
         const questions = [];
         for (const value of p.questions) {
           const q2 = record7(value);
-          if (!q2 || !text10(q2.id) || !text10(q2.question) || typeof q2.header !== "string" || typeof q2.isOther !== "boolean" || typeof q2.isSecret !== "boolean" || !(q2.options === null || Array.isArray(q2.options))) return false;
+          if (!q2 || !text12(q2.id) || !text12(q2.question) || typeof q2.header !== "string" || typeof q2.isOther !== "boolean" || typeof q2.isSecret !== "boolean" || !(q2.options === null || Array.isArray(q2.options))) return false;
           const options = [];
           for (const value2 of q2.options ?? []) {
             const option = record7(value2);
-            if (!option || !text10(option.label) || typeof option.description !== "string") return false;
+            if (!option || !text12(option.label) || typeof option.description !== "string") return false;
             options.push({ label: option.label, description: option.description });
           }
           if (options.length > 32 || new Set(options.map((o) => o.label)).size !== options.length) return false;
@@ -236330,9 +236644,9 @@ ${text11}` : text11;
         const questions = [];
         for (const [index, value] of raw.entries()) {
           const q2 = record7(value);
-          if (!q2 || !text10(q2.title) || !(q2.options === null || Array.isArray(q2.options))) return false;
+          if (!q2 || !text12(q2.title) || !(q2.options === null || Array.isArray(q2.options))) return false;
           const labels = q2.options ?? [];
-          if (labels.length > 32 || labels.some((label2) => !text10(label2)) || new Set(labels).size !== labels.length) return false;
+          if (labels.length > 32 || labels.some((label2) => !text12(label2)) || new Set(labels).size !== labels.length) return false;
           const questionId = JSON.stringify(["request_user_input_async", itemId, index]);
           if (Buffer.byteLength(questionId) > 512) return false;
           questions.push({
@@ -236666,12 +236980,12 @@ ${reply2.answer}`).join("\n\n");
         }
         this.notify("fsm_state");
       }
-      async sendMessage(text11) {
+      async sendMessage(text13) {
         if (!this.isReady()) throw new Error("Codex managed runtime unavailable");
         const prompt = this.questions.active();
         if (prompt?.binding?.transport === "codex_rpc" && prompt.blocking !== false) throw new Error("Resolve the current native question before sending another input");
         const priorAsync = this.questions.asyncKeys();
-        const input = [{ type: "text", text: text11, textElements: [] }];
+        const input = [{ type: "text", text: text13, textElements: [] }];
         if (this.questions.turnId) await this.transport.request("turn/steer", { threadId: this.questions.threadId, expectedTurnId: this.questions.turnId, input });
         else {
           const result = record7(await this.transport.request("turn/start", { threadId: this.questions.threadId, input }));
@@ -236705,17 +237019,17 @@ ${reply2.answer}`).join("\n\n");
             question: boundedTitle(q2.question),
             answer: prepared.answers[q2.questionId].answers[0]
           }));
-          const text11 = `<send_user_message_question_reply>
+          const text13 = `<send_user_message_question_reply>
 ${JSON.stringify(replies)}
 </send_user_message_question_reply>`;
           try {
-            await this.transport.request("turn/steer", { threadId: binding.threadId, expectedTurnId: binding.turnId, input: [{ type: "text", text: text11, textElements: [] }] });
+            await this.transport.request("turn/steer", { threadId: binding.threadId, expectedTurnId: binding.turnId, input: [{ type: "text", text: text13, textElements: [] }] });
           } catch (error) {
             this.questions.uncertain(prepared.key);
             this.notify("prompt_updated");
             throw error;
           }
-          this.questions.observeReply([{ type: "text", text: text11 }]);
+          this.questions.observeReply([{ type: "text", text: text13 }]);
         }
         this.notify("prompt_updated");
       }
@@ -238901,8 +239215,8 @@ ${buttons.join("\n")}`;
     }
     var MODEL_FALLBACK_SCAN_WINDOW_MS = 3 * 60 * 1e3;
     var MAX_MODEL_LENGTH = 120;
-    function flattenScreen(text11) {
-      return text11.replace(/\s+/g, " ");
+    function flattenScreen(text13) {
+      return text13.replace(/\s+/g, " ");
     }
     function detectModelFallback(warning, screenText) {
       if (!warning?.pattern || !screenText) return null;
@@ -238926,13 +239240,13 @@ ${buttons.join("\n")}`;
       let state2 = scans.get(host2);
       if (!state2) scans.set(host2, state2 = { startedAt: now, done: false });
       if (state2.done || now - state2.startedAt > MODEL_FALLBACK_SCAN_WINDOW_MS) return false;
-      let text11 = "";
+      let text13 = "";
       try {
-        text11 = host2.adapter.getTerminalScreenSnapshot?.()?.text ?? "";
+        text13 = host2.adapter.getTerminalScreenSnapshot?.()?.text ?? "";
       } catch {
         return false;
       }
-      const actual = detectModelFallback(warning, text11);
+      const actual = detectModelFallback(warning, text13);
       if (!actual) return false;
       state2.done = true;
       port2.observeLaunchModel(host2.instanceId, actual, now, { fallback: true });
@@ -238961,13 +239275,13 @@ ${buttons.join("\n")}`;
       keyFor(message) {
         const role = typeof message.role === "string" ? message.role.trim().toLowerCase() : "";
         const kind = typeof message.kind === "string" ? message.kind.trim().toLowerCase() : "";
-        let text11 = "";
+        let text13 = "";
         try {
-          text11 = flattenContent(message.content);
+          text13 = flattenContent(message.content);
         } catch {
-          text11 = String(message.content ?? "");
+          text13 = String(message.content ?? "");
         }
-        return `${role}|${kind}|${text11.replace(/\s+/g, " ").trim()}`;
+        return `${role}|${kind}|${text13.replace(/\s+/g, " ").trim()}`;
       }
       remember(key7, firstSeenAt) {
         this.firstSeenAtByKey.set(key7, firstSeenAt);
@@ -240168,18 +240482,18 @@ ${buttons.join("\n")}`;
       host2.meshStallTranscriptPendingSince = void 0;
     }
     var MESH_WORKER_FROZEN_SCREEN_MS = 20 * 6e4;
-    function normalizeScreenForFrozenCheck(text11) {
-      return text11.split("\n").filter((line) => !/^\s*Tip:/i.test(line)).join("\n").replace(/[\u2800-\u28FF◐◓◑◒◴◷◶◵⣾⣽⣻⢿⡿⣟⣯⣷·•✻✶✳✢✽*|/\\-]/g, "").replace(/[0-9]+/g, "#").replace(/[ \t]+/g, " ").trim();
+    function normalizeScreenForFrozenCheck(text13) {
+      return text13.split("\n").filter((line) => !/^\s*Tip:/i.test(line)).join("\n").replace(/[\u2800-\u28FF◐◓◑◒◴◷◶◵⣾⣽⣻⢿⡿⣟⣯⣷·•✻✶✳✢✽*|/\\-]/g, "").replace(/[0-9]+/g, "#").replace(/[ \t]+/g, " ").trim();
     }
     function observeScreenChange(host2, now) {
-      let text11;
+      let text13;
       try {
-        text11 = host2.adapter.getTerminalScreenSnapshot?.()?.text;
+        text13 = host2.adapter.getTerminalScreenSnapshot?.()?.text;
       } catch {
-        text11 = void 0;
+        text13 = void 0;
       }
-      if (typeof text11 !== "string" || !text11.trim()) return null;
-      const key7 = normalizeScreenForFrozenCheck(text11);
+      if (typeof text13 !== "string" || !text13.trim()) return null;
+      const key7 = normalizeScreenForFrozenCheck(text13);
       if (key7 !== host2.meshStallScreenKey || typeof host2.meshStallScreenChangedAt !== "number") {
         host2.meshStallScreenKey = key7;
         host2.meshStallScreenChangedAt = now;
@@ -240825,8 +241139,8 @@ ${buttons.join("\n")}`;
     }
     function nativeTurnTerminalSummary(host2, turnStartedAt) {
       const marker2 = host2.nativeTurnTerminalMarker(turnStartedAt);
-      const text11 = typeof marker2?.summary === "string" ? marker2.summary.trim() : "";
-      return text11 || void 0;
+      const text13 = typeof marker2?.summary === "string" ? marker2.summary.trim() : "";
+      return text13 || void 0;
     }
     function hasEmittedGenuineCompletionForCurrentEpoch(host2) {
       const latch = host2.lastEmittedCompletion;
@@ -242853,9 +243167,9 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
     }
     var chalkModule = import_chalk.default;
     var chalkApi = typeof chalkModule.yellow === "function" ? chalkModule : chalkModule.default || null;
-    function colorize(color, text11) {
+    function colorize(color, text13) {
       const fn = chalkApi?.[color];
-      return typeof fn === "function" ? fn(text11) : text11;
+      return typeof fn === "function" ? fn(text13) : text13;
     }
     function resolveLaunchProvenance(args, settings2) {
       const declared = readLaunchProvenanceArgs(args);
@@ -244666,15 +244980,15 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
           return state2;
         }
       }
-      async sendMessage(evaluate, text11) {
+      async sendMessage(evaluate, text13) {
         let beforeState = null;
         try {
           beforeState = await this.readStableBaselineState(evaluate);
         } catch {
           beforeState = null;
         }
-        const params = { message: text11 };
-        const script = this.callScript("sendMessage", params) || this.callScript("sendMessage", text11);
+        const params = { message: text13 };
+        const script = this.callScript("sendMessage", params) || this.callScript("sendMessage", text13);
         if (!script) throw new Error(`[${this.agentName}] sendMessage script not available`);
         const result = await evaluate(script);
         if (result && typeof result === "string" && result.startsWith("error:")) {
@@ -244985,7 +245299,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
           };
         }
       }
-      async sendToSession(cdp, sessionId, text11) {
+      async sendToSession(cdp, sessionId, text13) {
         await this.ensureSessionPanelOpen(sessionId);
         const target2 = this.getSessionTarget(sessionId);
         if (!target2?.parentSessionId) return false;
@@ -244995,7 +245309,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         if (!agent) return false;
         try {
           const evaluate = (expr, timeout) => cdp.evaluateInSessionFrame(agent.cdpSessionId, expr, timeout);
-          await agent.adapter.sendMessage(evaluate, text11);
+          await agent.adapter.sendMessage(evaluate, text13);
           return true;
         } catch (e) {
           this.logFn(`[AgentStream] sendToSession(${sessionId}) error: ${e.message}`);
@@ -246348,9 +246662,9 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
           if (!snapshotResponse.success) {
             throw new Error(snapshotResponse.error || `Failed to load snapshot for ${this.options.runtimeId}`);
           }
-          const text11 = snapshotResponse.result?.text || "";
-          if (text11) {
-            this.emitData(text11);
+          const text13 = snapshotResponse.result?.text || "";
+          if (text13) {
+            this.emitData(text13);
           }
         }
       }
@@ -246832,14 +247146,14 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       async readState() {
         return (await this.readSnapshot()).state;
       }
-      async writeInput(text11) {
+      async writeInput(text13) {
         if (this.mode !== "write") throw new Error("Raw terminal attachment is read-only");
         const response = await this.client.request({
           type: "send_input",
           payload: {
             sessionId: this.sessionId,
             clientId: this.clientId,
-            data: text11
+            data: text13
           }
         });
         if (!response.success) throw new Error(response.error || `Failed to write terminal input to ${this.sessionId}`);
@@ -250074,13 +250388,13 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       if (!epoch && heads.length === 0) return null;
       const entries3 = heads.map((h) => {
         const body = h.body;
-        let text11 = typeof body.text === "string" ? body.text : "";
+        let text13 = typeof body.text === "string" ? body.text : "";
         if (typeof body.parts === "number") {
           const map2 = parts.get(h.id);
-          text11 = "";
-          for (let k = 0; k < body.parts; k += 1) text11 += map2?.get(k) ?? "";
+          text13 = "";
+          for (let k = 0; k < body.parts; k += 1) text13 += map2?.get(k) ?? "";
         }
-        return { messageId: h.id, ord: h.ord, rev: h.rev, role: h.role, kind: h.kind, text: text11, srcId: h.srcId };
+        return { messageId: h.id, ord: h.ord, rev: h.rev, role: h.role, kind: h.kind, text: text13, srcId: h.srcId };
       });
       return { epoch, entries: entries3 };
     }
@@ -250753,23 +251067,23 @@ ${notice.notice}${supersededHint}`;
       const totals = { ...ZERO_TOTALS };
       for (const sync of Object.values(drain.topics ?? {})) {
         if (!sync) continue;
-        totals.servedEntries += num3(sync.servedEntries);
-        totals.servedBytes += num3(sync.servedBytes);
-        totals.appliedEntries += num3(sync.appliedEntries);
-        totals.appliedBytes += num3(sync.appliedBytes);
-        totals.wantRoundsRequested += num3(sync.wantRoundsRequested);
-        totals.wantRoundsServed += num3(sync.wantRoundsServed);
+        totals.servedEntries += num4(sync.servedEntries);
+        totals.servedBytes += num4(sync.servedBytes);
+        totals.appliedEntries += num4(sync.appliedEntries);
+        totals.appliedBytes += num4(sync.appliedBytes);
+        totals.wantRoundsRequested += num4(sync.wantRoundsRequested);
+        totals.wantRoundsServed += num4(sync.wantRoundsServed);
       }
       return totals;
     }
-    function num3(value) {
+    function num4(value) {
       return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
     }
     function sumApplyRejects(stats) {
       let total = 0;
       for (const topic of Object.values(stats.topics ?? {})) {
         for (const count3 of Object.values(topic?.applyRejects ?? {})) {
-          total += num3(count3);
+          total += num4(count3);
         }
       }
       return total;
@@ -250777,7 +251091,7 @@ ${notice.notice}${supersededHint}`;
     function sumStalledStreams(stats) {
       let total = 0;
       for (const peer of stats.peers ?? []) {
-        total += num3(peer?.stalledStreams);
+        total += num4(peer?.stalledStreams);
       }
       return total;
     }
@@ -250820,7 +251134,7 @@ ${notice.notice}${supersededHint}`;
           at,
           intervalMs: lastAt === null ? intervalMs : Math.max(0, at - lastAt),
           totals,
-          hotspots: (interval.syncHotspots ?? []).slice(0, SNAPSHOT_HOTSPOT_LIMIT).map((h) => ({ topic: h.topic, peerId: h.peerId, bytes: num3(h.bytes) })),
+          hotspots: (interval.syncHotspots ?? []).slice(0, SNAPSHOT_HOTSPOT_LIMIT).map((h) => ({ topic: h.topic, peerId: h.peerId, bytes: num4(h.bytes) })),
           applyRejects: sumApplyRejects(stats),
           stalledStreams: sumStalledStreams(stats),
           stats
@@ -250838,14 +251152,14 @@ ${notice.notice}${supersededHint}`;
         if (subs) {
           const prev = lastSubs;
           lastSubs = { ...subs };
-          const d = (k) => Math.max(0, num3(subs[k]) - num3(prev?.[k]));
+          const d = (k) => Math.max(0, num4(subs[k]) - num4(prev?.[k]));
           const snaps = d("snapsStarted");
           const resyncs = d("resyncs");
           const coalesced = d("resyncWritesCoalesced");
           if (snaps > 0 || resyncs > 0 || coalesced > 0) {
             log(
               resyncs > 0 ? "warn" : "info",
-              `subs ${intervalMs / 1e3}s: snaps=${snaps}/${fmtBytes(d("snapBytes"))} chunks=${d("snapChunksSent")} deltas=${d("deltasSent")} resyncs=${resyncs} (backpressure=${d("resyncsBackpressure")} oversized=${d("resyncsOversized")}) coalesced=${coalesced} pending=${num3(subs.resyncPending)} inFlight=${num3(subs.snapsInFlight)}`
+              `subs ${intervalMs / 1e3}s: snaps=${snaps}/${fmtBytes(d("snapBytes"))} chunks=${d("snapChunksSent")} deltas=${d("deltasSent")} resyncs=${resyncs} (backpressure=${d("resyncsBackpressure")} oversized=${d("resyncsOversized")}) coalesced=${coalesced} pending=${num4(subs.resyncPending)} inFlight=${num4(subs.snapsInFlight)}`
             );
           }
         }
@@ -251252,9 +251566,9 @@ ${notice.notice}${supersededHint}`;
       bodyOf(head) {
         if ("text" in head.body) return head.body.text;
         const map2 = this.state.parts.get(head.id);
-        let text11 = "";
-        for (let k = 0; k < head.body.parts; k += 1) text11 += map2?.get(k)?.text ?? "";
-        return text11;
+        let text13 = "";
+        for (let k = 0; k < head.body.parts; k += 1) text13 += map2?.get(k)?.text ?? "";
+        return text13;
       }
       materializeMessage(id4) {
         const head = this.state.heads.get(id4);
@@ -252556,8 +252870,8 @@ ${notice.notice}${supersededHint}`;
     init_mesh_mission_decisions();
     init_mesh_mission_decision_push_notifier();
     function clip6(value, max) {
-      const text11 = value.replace(/\s+/g, " ").trim();
-      return text11.length <= max ? text11 : `${text11.slice(0, max - 1).trimEnd()}\u2026`;
+      const text13 = value.replace(/\s+/g, " ").trim();
+      return text13.length <= max ? text13 : `${text13.slice(0, max - 1).trimEnd()}\u2026`;
     }
     function projectDecisionPushEvent(entry, reason, timestamp2 = Date.now()) {
       const options = entry.options.slice(0, DECISION_PUSH_OPTIONS_MAX).map((o) => ({ id: o.id, label: clip6(o.label, DECISION_PUSH_OPTION_LABEL_MAX) }));
@@ -254524,6 +254838,7 @@ var ASSISTANT_TOOLS = [
   "assistant_action",
   "project_watch",
   "project_status",
+  "workspace_check",
   "project_send",
   "project_read",
   "project_add",
@@ -254565,6 +254880,8 @@ var ASSISTANT_VERB = {
   executionState: "assistant_execution_state",
   executionSettings: "assistant_execution_settings",
   projectStatus: "assistant_project_status",
+  /** Fresh read-only git check of a project's registered checkouts on every machine. */
+  workspaceCheck: "assistant_workspace_check",
   projectSend: "assistant_project_send",
   projectRead: "assistant_project_read",
   projectAdd: "assistant_project_add",
@@ -254622,6 +254939,7 @@ var ASSISTANT_TOOL_VERBS = {
   assistant_action: ASSISTANT_VERB.action,
   project_watch: ASSISTANT_VERB.watch,
   project_status: ASSISTANT_VERB.projectStatus,
+  workspace_check: ASSISTANT_VERB.workspaceCheck,
   project_send: ASSISTANT_VERB.projectSend,
   project_read: ASSISTANT_VERB.projectRead,
   project_add: ASSISTANT_VERB.projectAdd,
@@ -254700,6 +255018,15 @@ var PROJECT_STATUS_TOOL = {
   name: "project_status",
   description: 'Compact status of one project: machines online, queue counts, active mission titles, failed tasks, pending approvals, and when its coordinator last reported back. Also `routing`: which provider/model each machine would route a task to right now, which configured slots were excluded and why (`slot_capacity_exhausted`, `difficulty_floor_unavailable`, \u2026), and per-provider quota evidence (`snapshotStatus`, `failureKind`, `zeroReason`, `gateOutcome`) \u2014 the answer to "why is this provider not being used". Also `sessions`: project task-bound workers across nodes, joined from held member pushes and local observations. `evidence` gives task/attempt/owner, status and activity provenance, freshness and observation time; unknown/stale/unreachable never implies idle. `sessionCoverage` reports missing or partial node observations. `nodeProviderQuota` is sanitized node/provider evidence, not a per-session rate error; `sessionError: unknown` means no reliable classifier. `staleMissions` (only when present): active missions with no task activity for 3+ days (`idleDays`) \u2014 offer the user to close them; on a yes, ask the project to close them with project_send. Read-only: no quota is fetched and nothing is changed.',
   inputSchema: { type: "object", properties: { ...PROJECT_PROP }, required: ["project"] }
+};
+var WORKSPACE_CHECK_TOOL = {
+  name: "workspace_check",
+  description: "Fresh read-only check of a project's registered checkout on each machine (no shell): per node `exists`, `isGitRepo`, `branch`, `ahead`/`behind` upstream, dirty counts, `origin` (github.com/owner/repo only) and an `issue` code (`workspace_missing`, `not_a_git_repo`, `detached_head`, `unexpected_branch`, \u2026). An unreachable machine is `status: unknown`, never ok. Use when project_status shows `workspaceIssues` or a machine misbehaves.",
+  inputSchema: {
+    type: "object",
+    properties: { ...PROJECT_PROP, machine: { type: "string", description: "Only this machine (label or node id)." } },
+    required: ["project"]
+  }
 };
 var PROJECT_ATTACH_REMOTE_TOOL = {
   name: "project_attach_remote",
@@ -255080,6 +255407,7 @@ var ALL_ASSISTANT_TOOL_SCHEMAS = [
   PROJECTS_TOOL,
   { name: "environment", description: "Bounded inventory of every daemon on authorized project rosters: installed/disabled providers, configured slots and quota cache. Check reportedAt, installationObservedAt and freshness; unknown/stale/error never proves availability. No quota fetch or account data.", inputSchema: { type: "object", properties: {}, required: [] } },
   PROJECT_STATUS_TOOL,
+  WORKSPACE_CHECK_TOOL,
   PROJECT_SEND_TOOL,
   PROJECT_READ_TOOL,
   PROJECT_ADD_TOOL,
@@ -255156,6 +255484,7 @@ var ASSISTANT_REMOTE_ANNOTATIONS = {
   assistant_action: DESTRUCTIVE,
   project_watch: { ...ADD_OPEN, idempotentHint: true },
   project_status: RO_OPEN,
+  workspace_check: RO_OPEN,
   project_send: ADD_OPEN,
   project_read: RO,
   project_add: DESTRUCTIVE,
@@ -258973,6 +259302,7 @@ var TOOL_ANNOTATIONS = {
   project_watch: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   assistant_action: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   project_status: READ_REMOTE,
+  workspace_check: READ_REMOTE,
   project_send: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   project_read: READ_LOCAL,
   project_add: WRITE_LOCAL_SAFE,

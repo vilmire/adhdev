@@ -43,6 +43,7 @@ const MINIMAL_ARGS: Record<string, Record<string, unknown>> = {
   assistant_action: { authorization: 'cap', meshId: 'm', targetSessionId: 's', action: 'approve', button: 'Accept' },
   project_watch: { project: 'adhdev', action: 'list' },
   project_status: { project: 'adhdev' },
+  workspace_check: { project: 'adhdev' },
   project_send: { project: 'adhdev', message: 'run the tests' },
   project_read: { project: 'adhdev' },
   project_add: { path: '/tmp/repo' },

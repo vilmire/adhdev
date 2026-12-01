@@ -76,6 +76,7 @@ import { ASSISTANT_REMOTE_PROJECT_COMMAND, ASSISTANT_REMOTE_OPS, type AssistantR
 import type { AssistantProjectPorts, CoordinatorLiveness } from '../../assistant/assistant-project-ports.js';
 import { applyHostAttachments } from './assistant-attachments.js';
 import { coordinatorPorts, localArtifactList, localArtifactRead, localProjectRead, localProjectSend, localProjectStatus, localAttemptReport, readTailArg, sendPolicyForMode } from './assistant.js';
+import { checkMeshWorkspaces, workspaceCheckDeps } from '../../assistant/workspace-check.js';
 import { applyNote, noteTextRefusal, parseNoteOp, projectPortsFor } from './assistant-store.js';
 import { normalizeAssistantRemoteAccessBinding } from '../../config/mesh-config.js';
 import {
@@ -857,6 +858,9 @@ async function run(
         case 'inventory':
             if (isFollower) return fail('remote_op_forbidden', 'inventory is not permitted for remote followers');
             return { success: true, result: environmentInventory([mesh], Date.now(), ports.localNodeFacts ? { daemonId: ports.selfDaemonId(), facts: ports.localNodeFacts() } : undefined) };
+        case 'workspace_check':
+            if (isFollower) return fail('remote_op_forbidden', 'workspace_check is not permitted for remote followers');
+            return { success: true, result: await checkMeshWorkspaces(workspaceCheckDeps(ports), mesh, { machine: str(args.machine) }) };
         case 'terminal': {
             if (isFollower) return fail('remote_op_forbidden', 'terminal is not permitted for remote followers');
             if (!['task', 'mission'].includes(String(args.kind)) || typeof args.entityId !== 'string' || !args.entityId || args.entityId.length > 200

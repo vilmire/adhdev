@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
     PROJECT_STATUS_ROUTING_DIFFICULTY,
     compactProjectStatus, dedupeRoutingRows, isUnmanagedRepoIdentity, machinesSummary, projectRoutingView, sessionRows,
-    compactTranscriptTail
+    compactTranscriptTail, followerStatusView
 } from '../../src/assistant/project-views.js';
 
 describe('isUnmanagedRepoIdentity', () => {
@@ -445,5 +445,61 @@ describe('machinesSummary liveness', () => {
         const out = machinesSummary(meshes, 'daemon_mach_self');
         const by = Object.fromEntries(out.map((m) => [m.daemonId, m.online]));
         expect(by).toEqual({ daemon_mach_self: true, daemon_mach_on: true, daemon_mach_off: false, daemon_mach_old: null });
+    });
+});
+
+describe('project_status workspace health (2026-12-01)', () => {
+    const extras = { queue: null, pendingApprovals: 0, coordinator: 'none' as const, threadOpen: null, lastRelayAt: null };
+    const MISSING = { isGitRepo: false, repoRoot: null, workspace: '/Users/x/Work/BATRP', error: 'Workspace must be an existing directory', reason: 'invalid_args' };
+    const healthy = { isGitRepo: true, workspace: '/w/ok', branch: 'main', hasConflicts: false };
+    const nodes = (...n: any[]) => ({ status: { nodes: n } });
+
+    it('lists a node whose checkout folder is gone as workspace_missing with its id and path, no error text', () => {
+        const out: any = compactProjectStatus(nodes(
+            { nodeId: 'batrp', daemonId: 'daemon_mach_a', machineName: 'air', machineStatus: 'online', workspace: '/Users/x/Work/BATRP', git: MISSING },
+        ), extras);
+        expect(out.machines).toHaveLength(1);
+        expect(out.machines[0].workspaceIssues).toEqual([{ node: 'batrp', code: 'workspace_missing', workspace: '/Users/x/Work/BATRP' }]);
+        expect(JSON.stringify(out)).not.toContain('existing directory');
+    });
+
+    it('is absent when every checkout is healthy, git is unknown, or the failure was transient', () => {
+        const out: any = compactProjectStatus(nodes(
+            { nodeId: 'a', daemonId: 'daemon_mach_a', machineStatus: 'online', git: healthy },
+            { nodeId: 'b', daemonId: 'daemon_mach_b', machineStatus: 'online' },
+            { nodeId: 'c', daemonId: 'daemon_mach_c', machineStatus: 'online', git: { isGitRepo: false, reason: 'timeout', error: 'slow' } },
+        ), extras);
+        for (const m of out.machines) expect(m).not.toHaveProperty('workspaceIssues');
+    });
+
+    it('classifies not-a-repo, detached head and a worktree on the wrong branch, grouped under one machine row', () => {
+        const out: any = compactProjectStatus(nodes(
+            { nodeId: 'main', daemonId: 'daemon_mach_a', machineStatus: 'online', workspace: '/w/main', git: { isGitRepo: false, reason: 'not_git_repo', error: 'x' } },
+            { nodeId: 'wt1', daemonId: 'mach_a', worktreeBranch: 'fix/one', workspace: '/w/wt1', git: { isGitRepo: true, branch: null } },
+            { nodeId: 'wt2', daemonId: 'mach_a', worktreeBranch: 'fix/two', workspace: '/w/wt2', git: { isGitRepo: true, branch: 'main' } },
+            { nodeId: 'wt3', daemonId: 'mach_a', worktreeBranch: 'fix/three', workspace: '/w/wt3', git: { isGitRepo: true, branch: 'fix/three' } },
+        ), extras);
+        expect(out.machines).toHaveLength(1);
+        expect(out.machines[0].workspaceIssues).toEqual([
+            { node: 'main', code: 'not_a_git_repo', workspace: '/w/main' },
+            { node: 'wt1', code: 'detached_head', workspace: '/w/wt1' },
+            { node: 'wt2', code: 'unexpected_branch', workspace: '/w/wt2', branch: 'main', expectedBranch: 'fix/two' },
+        ]);
+    });
+
+    it('the follower view keeps the issue codes, drops host paths and unknown codes', () => {
+        const out: any = followerStatusView({
+            machines: [{ node: 'batrp', label: 'air', online: true, workspaceIssues: [
+                { node: 'batrp', code: 'workspace_missing', workspace: '/Users/x/Work/BATRP' },
+                { node: 'n2', code: 'rm -rf /', workspace: '/p' },
+                { node: 'n3', code: 'unexpected_branch', branch: 'main', expectedBranch: 'fix/x', extra: 'leak' },
+            ] }, { node: 'ok', online: true }],
+        }, { id: 'm1', name: 'p', repoIdentity: 'github.com/a/b' } as any);
+        expect(out.machines[0].workspaceIssues).toEqual([
+            { node: 'batrp', code: 'workspace_missing' },
+            { node: 'n3', code: 'unexpected_branch', branch: 'main', expectedBranch: 'fix/x' },
+        ]);
+        expect(out.machines[1]).not.toHaveProperty('workspaceIssues');
+        expect(JSON.stringify(out)).not.toContain('/Users/x');
     });
 });

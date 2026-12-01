@@ -88,6 +88,20 @@ const PROJECT_STATUS_TOOL: AssistantToolSchema = {
   inputSchema: { type: 'object', properties: { ...PROJECT_PROP }, required: ['project'] },
 };
 
+const WORKSPACE_CHECK_TOOL: AssistantToolSchema = {
+  name: 'workspace_check',
+  description:
+    'Fresh read-only check of a project\'s registered checkout on each machine (no shell): per node `exists`, `isGitRepo`, '
+    + '`branch`, `ahead`/`behind` upstream, dirty counts, `origin` (github.com/owner/repo only) and an `issue` code '
+    + '(`workspace_missing`, `not_a_git_repo`, `detached_head`, `unexpected_branch`, …). An unreachable machine is '
+    + '`status: unknown`, never ok. Use when project_status shows `workspaceIssues` or a machine misbehaves.',
+  inputSchema: {
+    type: 'object',
+    properties: { ...PROJECT_PROP, machine: { type: 'string', description: 'Only this machine (label or node id).' } },
+    required: ['project'],
+  },
+};
+
 const PROJECT_ATTACH_REMOTE_TOOL: AssistantToolSchema = {
   name: 'project_attach_remote',
   description:
@@ -584,6 +598,7 @@ export const ALL_ASSISTANT_TOOL_SCHEMAS: readonly AssistantToolSchema[] = [
   PROJECTS_TOOL,
   { name: 'environment', description: 'Bounded inventory of every daemon on authorized project rosters: installed/disabled providers, configured slots and quota cache. Check reportedAt, installationObservedAt and freshness; unknown/stale/error never proves availability. No quota fetch or account data.', inputSchema: { type: 'object', properties: {}, required: [] } },
   PROJECT_STATUS_TOOL,
+  WORKSPACE_CHECK_TOOL,
   PROJECT_SEND_TOOL,
   PROJECT_READ_TOOL,
   PROJECT_ADD_TOOL,
@@ -671,6 +686,7 @@ export const ASSISTANT_REMOTE_ANNOTATIONS: Readonly<Record<AssistantTool, Assist
   assistant_action: DESTRUCTIVE,
   project_watch: { ...ADD_OPEN, idempotentHint: true },
   project_status: RO_OPEN,
+  workspace_check: RO_OPEN,
   project_send: ADD_OPEN,
   project_read: RO,
   project_add: DESTRUCTIVE,

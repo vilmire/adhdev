@@ -44,7 +44,7 @@ describe('tier table parity (default deny)', () => {
         const byTier = (tier: string) => ASSISTANT_TOOLS.filter((t) => remoteTierOf(t) === tier).sort();
         expect(byTier('owner')).toEqual(['assistant_action', 'decision_answer', 'file_transfer', 'launch_defaults_set', 'project_add', 'project_attach_remote', 'session_control', 'skill_manage'].sort());
         expect(byTier('work')).toEqual(['decision_request', 'discover_repos', 'memory', 'project_note', 'project_send', 'project_watch', 'schedule'].sort());
-        expect(byTier('read')).toEqual(['approval_policy', 'artifact_list', 'artifact_read', 'driver_describe', 'driver_list', 'environment', 'launch_defaults', 'memory_search', 'project_read', 'project_status', 'projects', 'skill_view'].sort());
+        expect(byTier('read')).toEqual(['approval_policy', 'artifact_list', 'artifact_read', 'driver_describe', 'driver_list', 'environment', 'launch_defaults', 'memory_search', 'project_read', 'project_status', 'projects', 'skill_view', 'workspace_check'].sort());
     });
 
     it('an unknown tool has no tier', () => {

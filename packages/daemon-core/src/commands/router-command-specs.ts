@@ -55,6 +55,7 @@ import { artifactSpecs } from './med-family/artifacts.js';
 import { assistantProjectSpecs } from './high-family/assistant.js';
 import { assistantDecisionSpecs } from './high-family/assistant-decisions.js';
 import { assistantGithubSpecs } from './high-family/assistant-github.js';
+import { assistantWorkspaceSpecs } from './high-family/assistant-workspace.js';
 import { assistantFileTransferSpecs } from './high-family/assistant-file-transfer.js';
 import { scheduleSpecs } from './high-family/schedules.js';
 import { assistantSessionControlSpecs } from './high-family/assistant-session-control.js';
@@ -138,6 +139,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...assistantProjectSpecs,
         ...assistantDecisionSpecs,
         ...assistantGithubSpecs,
+        ...assistantWorkspaceSpecs,
         ...assistantFileTransferSpecs,
         ...scheduleSpecs,
         ...assistantSessionControlSpecs,

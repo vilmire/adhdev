@@ -344,6 +344,7 @@ export const TOOL_ANNOTATIONS: Record<string, ToolBehaviorAnnotations> = {
   project_watch: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
   assistant_action: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   project_status: READ_REMOTE,
+  workspace_check: READ_REMOTE,
   project_send: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   project_read: READ_LOCAL,
   project_add: WRITE_LOCAL_SAFE,

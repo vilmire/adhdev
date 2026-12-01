@@ -3,6 +3,7 @@ import { sanitizeMissionGitFields } from './mission-git-digest.js';
 import { sanitizeReleaseFields } from './release-digest.js';
 import { sessionProvider, sessionStatus, sessionEvidence, sessionCoverage, nodeProviderQuota, type ProjectSessionEvidence } from './project-session-view.js';
 import { createHash } from 'crypto';
+import { classifyWorkspaceGit, clipWorkspacePath, isWorkspaceIssueCode, type WorkspaceIssueCode } from './workspace-health.js';
 /**
  * Compact projections for the assistant project verbs (design
  * 2026-10-07-assistant-layer.md §4.2, §4.4, §4.6). Pure functions — the
@@ -269,6 +270,33 @@ function nodePlatform(sources: readonly any[]): string {
 }
 
 const MACHINE_BRANCHES_MAX = 12;
+const WORKSPACE_ISSUES_MAX = 8;
+
+/** One node whose checkout is unusable or off its expected branch (enum code + ids + registered path only). */
+export interface WorkspaceIssueRow {
+    node: string;
+    code: WorkspaceIssueCode;
+    /** The registered checkout path on the machine. Omitted for a checkout-less follower (host paths stay on the host). */
+    workspace?: string;
+    branch?: string;
+    expectedBranch?: string;
+}
+
+/** The workspace issue a status node's held git status shows (null: healthy or unknown). */
+function nodeWorkspaceIssue(n: any, id: string): WorkspaceIssueRow | null {
+    const expectedBranch = readText(n?.worktreeBranch);
+    const git = rec(n?.git);
+    const code = classifyWorkspaceGit(git, expectedBranch);
+    if (!code) return null;
+    const branch = readText(git?.branch);
+    return {
+        node: id,
+        code,
+        workspace: clipWorkspacePath(readText(n?.workspace) || readText(git?.workspace)),
+        ...(branch && (code === 'unexpected_branch' || code === 'merge_conflicts') ? { branch } : {}),
+        ...(expectedBranch && code === 'unexpected_branch' ? { expectedBranch } : {}),
+    };
+}
 
 /** The compact projection of a `mesh_status_view` answer (§4.4 project_status). */
 export function compactProjectStatus(view: Record<string, unknown>, extras: ProjectStatusExtras): Record<string, unknown> {
@@ -305,6 +333,7 @@ export function compactProjectStatus(view: Record<string, unknown>, extras: Proj
                 || firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec(rec(x?.nodeFacts)?.daemonBuild)?.version]) || null,
             online: local || readText(n?.machineStatus) === 'online',
             branch: readText(n?.worktreeBranch),
+            issue: nodeWorkspaceIssue(n, id),
         };
     });
     // One row per machine: every worktree node of a daemon is the same machine (25 worktrees on
@@ -329,6 +358,12 @@ export function compactProjectStatus(view: Record<string, unknown>, extras: Proj
             row.worktrees = branches.length;
             row.branches = branches.slice(0, MACHINE_BRANCHES_MAX);
             if (branches.length > MACHINE_BRANCHES_MAX) row.moreBranches = branches.length - MACHINE_BRANCHES_MAX;
+        }
+        // Absent when every checkout of the machine is healthy (or not yet known).
+        const issues = g.map((r) => r.issue).filter((i): i is WorkspaceIssueRow => !!i);
+        if (issues.length > 0) {
+            row.workspaceIssues = issues.slice(0, WORKSPACE_ISSUES_MAX);
+            if (issues.length > WORKSPACE_ISSUES_MAX) row.moreWorkspaceIssues = issues.length - WORKSPACE_ISSUES_MAX;
         }
         return row;
     });
@@ -768,6 +803,23 @@ export function followerStatusView(
             const branches = (Array.isArray(m?.branches) ? m.branches : []).map(readText).filter(Boolean).slice(0, MACHINE_BRANCHES_MAX);
             const worktrees = typeof m?.worktrees === 'number' && Number.isFinite(m.worktrees) && m.worktrees > 0 ? Math.floor(m.worktrees) : 0;
             const moreBranches = typeof m?.moreBranches === 'number' && Number.isFinite(m.moreBranches) && m.moreBranches > 0 ? Math.floor(m.moreBranches) : 0;
+            const workspaceIssues = (Array.isArray(m?.workspaceIssues) ? m.workspaceIssues : [])
+                .map((item: unknown): WorkspaceIssueRow | null => {
+                    const w = rec(item);
+                    const issueNode = readText(w?.node);
+                    if (!issueNode || !isWorkspaceIssueCode(w?.code)) return null;
+                    const issueBranch = readText(w?.branch);
+                    const issueExpected = readText(w?.expectedBranch);
+                    return {
+                        node: issueNode,
+                        code: w!.code,
+                        ...(issueBranch ? { branch: issueBranch.slice(0, 200) } : {}),
+                        ...(issueExpected ? { expectedBranch: issueExpected.slice(0, 200) } : {}),
+                    };
+                })
+                .filter((w: WorkspaceIssueRow | null): w is WorkspaceIssueRow => w !== null)
+                .slice(0, WORKSPACE_ISSUES_MAX);
+            const moreWorkspaceIssues = typeof m?.moreWorkspaceIssues === 'number' && Number.isFinite(m.moreWorkspaceIssues) && m.moreWorkspaceIssues > 0 ? Math.floor(m.moreWorkspaceIssues) : 0;
             return {
                 node,
                 label: readText(m?.label) || null,
@@ -778,6 +830,8 @@ export function followerStatusView(
                 ...(worktrees ? { worktrees } : {}),
                 ...(branches.length ? { branches } : {}),
                 ...(moreBranches ? { moreBranches } : {}),
+                ...(workspaceIssues.length ? { workspaceIssues } : {}),
+                ...(workspaceIssues.length && moreWorkspaceIssues ? { moreWorkspaceIssues } : {}),
             };
         })
         .filter((m): m is NonNullable<typeof m> => m !== null);

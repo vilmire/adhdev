@@ -19,7 +19,7 @@ import { WORKER_TOOLS } from '../src/worker-protocol'
 describe('ASSISTANT_TOOLS', () => {
     it('includes the additive assistant surface in contract order without duplicates', () => {
         expect([...ASSISTANT_TOOLS]).toEqual([
-            'projects', 'environment', 'assistant_action', 'project_watch', 'project_status', 'project_send', 'project_read', 'project_add',
+            'projects', 'environment', 'assistant_action', 'project_watch', 'project_status', 'workspace_check', 'project_send', 'project_read', 'project_add',
             'project_attach_remote', 'discover_repos', 'memory', 'memory_search', 'skill_view', 'skill_manage', 'project_note',
             'launch_defaults', 'launch_defaults_set', 'driver_list', 'driver_describe', 'artifact_list', 'artifact_read',
             'decision_answer', 'decision_request', 'session_control', 'file_transfer', 'approval_policy', 'schedule', 'staged', 'remote_assistant', 'github_status',
@@ -50,9 +50,9 @@ describe('ASSISTANT_TOOLS', () => {
 describe('assistant verbs', () => {
     const all = Object.values(ASSISTANT_VERB)
 
-    it('are forty-two distinct names: thirty tool verbs + launch/pull/state/threads + eight owner verbs', () => {
-        expect(all.length).toBe(42)
-        expect(new Set(all).size).toBe(42)
+    it('are forty-three distinct names: thirty-one tool verbs + launch/pull/state/threads + eight owner verbs', () => {
+        expect(all.length).toBe(43)
+        expect(new Set(all).size).toBe(43)
         const toolVerbs = new Set<string>(Object.values(ASSISTANT_TOOL_VERBS))
         expect(all.filter((v) => !toolVerbs.has(v)).sort()).toEqual([
             'assistant_execution_settings', 'assistant_execution_state', 'assistant_import_skills', 'assistant_memory_digest', 'assistant_memory_undo', 'assistant_pending_relays', 'assistant_skills_list', 'assistant_staged_resolve',

@@ -67,6 +67,7 @@ export const ASSISTANT_REMOTE_TIERS: Readonly<Partial<Record<AssistantTool, Tier
     projects: { tier: 'read' },
     environment: { tier: 'read' },
     project_status: { tier: 'read' },
+    workspace_check: { tier: 'read' },
     project_read: { tier: 'read' },
     memory_search: { tier: 'read' },
     skill_view: { tier: 'read' },

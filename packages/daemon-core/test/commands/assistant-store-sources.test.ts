@@ -21,6 +21,7 @@ const EXPECTED_SOURCES: Record<string, string[]> = {
     assistant_project_watch: ['external_agent', 'ipc', 'standalone'],
     assistant_projects: ['external_agent', 'ipc', 'p2p', 'standalone', 'ws'],
     assistant_project_status: ['external_agent', 'ipc', 'standalone'],
+    assistant_workspace_check: ['external_agent', 'ipc', 'standalone'],
     assistant_project_send: ['external_agent', 'ipc', 'standalone'],
     assistant_project_read: ['external_agent', 'ipc', 'standalone'],
     assistant_project_add: ['external_agent', 'ipc', 'standalone'],

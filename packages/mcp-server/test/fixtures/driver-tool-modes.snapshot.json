@@ -89,6 +89,7 @@
     "assistant_action",
     "project_watch",
     "project_status",
+    "workspace_check",
     "project_send",
     "project_read",
     "project_add",
