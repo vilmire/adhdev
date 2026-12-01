@@ -33,6 +33,8 @@ export interface ProjectSessionCoverage {
     observedAt: number | null;
     coverage: 'observed' | 'partial' | 'not_observed' | 'unknown';
     handshakePending: boolean;
+    /** How many of the project's nodes had exactly this observation (only when more than one). */
+    nodeCount?: number;
 }
 
 /** Used at BOTH follower boundaries. Unknown/new prose never becomes an enum. */
@@ -48,14 +50,37 @@ export function sessionEvidence(raw: unknown): ProjectSessionEvidence | undefine
         sessionError: 'unknown', observedStatus: sessionStatus(r.observedStatus),
     };
 }
+/**
+ * Coverage is observed per daemon too, so every worktree node of one machine reported the same row.
+ * Rows identical in owner/source/freshness/coverage collapse into one (first node kept, newest
+ * observedAt, `nodeCount`); a node whose observation differs keeps its own row.
+ */
 export function sessionCoverage(raw: unknown): ProjectSessionCoverage[] {
-    return list(raw).filter(r => text(r.nodeId)).map(r => ({
-        nodeId: text(r.nodeId), ownerDaemonId: text(r.ownerDaemonId) || null,
-        source: choice(r.source, ['local', 'member_push', 'coordinator_probe', 'none'], 'none'),
-        freshness: choice(r.freshness, freshnesses, 'unknown'), observedAt: num(r.observedAt),
-        coverage: choice(r.coverage, ['observed', 'partial', 'not_observed', 'unknown'], 'unknown'),
-        handshakePending: r.handshakePending === true,
-    }));
+    const out: ProjectSessionCoverage[] = [];
+    const seen = new Map<string, ProjectSessionCoverage>();
+    for (const r of list(raw).filter(r => text(r.nodeId))) {
+        const row: ProjectSessionCoverage = {
+            nodeId: text(r.nodeId), ownerDaemonId: text(r.ownerDaemonId) || null,
+            source: choice(r.source, ['local', 'member_push', 'coordinator_probe', 'none'], 'none'),
+            freshness: choice(r.freshness, freshnesses, 'unknown'), observedAt: num(r.observedAt),
+            coverage: choice(r.coverage, ['observed', 'partial', 'not_observed', 'unknown'], 'unknown'),
+            handshakePending: r.handshakePending === true,
+        };
+        const count = Math.max(1, Math.floor(num(r.nodeCount) ?? 1));
+        const key = row.ownerDaemonId
+            ? JSON.stringify([canonicalDaemonId(row.ownerDaemonId), row.source, row.freshness, row.coverage, row.handshakePending])
+            : null;
+        const prior = key ? seen.get(key) : undefined;
+        if (prior) {
+            prior.nodeCount = (prior.nodeCount ?? 1) + count;
+            if (row.observedAt !== null && (prior.observedAt === null || row.observedAt > prior.observedAt)) prior.observedAt = row.observedAt;
+            continue;
+        }
+        if (count > 1) row.nodeCount = count;
+        out.push(row);
+        if (key) seen.set(key, row);
+    }
+    return out;
 }
 const quotaFailures = ['missing-credentials', 'expired-token', 'unauthorized', 'quota-exhausted', 'rate-limited', 'network', 'server', 'parse', 'cli-unavailable', 'unsupported', 'setup-required', 'no-data', 'unknown'] as const;
 export interface ProjectNodeProviderQuota {
@@ -211,5 +236,5 @@ export function projectSessionView(view: RecordValue, opts: {
                 lastActivitySource: activity(state.lastActivityAt) === null ? 'unknown' : 'session_record', sessionError: 'unknown', observedStatus },
         });
     }
-    return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: coverage, nodeProviderQuota: nodeProviderQuota(quota) };
+    return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: sessionCoverage(coverage), nodeProviderQuota: nodeProviderQuota(quota) };
 }

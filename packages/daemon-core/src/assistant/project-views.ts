@@ -129,8 +129,9 @@ export function machinesSummary(
     remoteHosts: readonly RemoteHostMachine[] = [],
 ): MachineSummary[] {
     const selfKey = canonicalDaemonId(selfDaemonId) ?? selfDaemonId;
-    const facts = new Map<string, { daemonId: string | null; nick: string; os: string; build: string; self: boolean }>();
+    const facts = new Map<string, { daemonId: string | null; nick: string; os: string; build: string; self: boolean; online?: boolean }>();
     if (selfKey) facts.set(selfKey, { daemonId: selfDaemonId || null, nick: selfLabel ?? '', os: process.platform, build: '', self: true });
+    const now = Date.now();
     const keyOf = (raw: string): { key: string; self: boolean } => {
         const self = !raw || (!!selfDaemonId && daemonIdsEquivalent(raw, selfDaemonId));
         if (self) return { key: selfKey, self };
@@ -146,6 +147,12 @@ export function machinesSummary(
             f.nick ||= readText(node.machineNickname);
             f.os ||= readText(node.reportedPlatform);
             f.build ||= readText(node.reportedDaemonBuildVersion);
+            // Liveness from the node's last live probe (in-memory only; never persisted). A fresh
+            // `online` from any node of that daemon wins; a fresh offline state counts only when
+            // no node says online. Older than NODE_LIVENESS_MAX_AGE_MS → unknown (null).
+            const live = nodeLiveness(node, now);
+            if (live === true) f.online = true;
+            else if (live === false && f.online === undefined) f.online = false;
             facts.set(key, f);
         }
     }
@@ -166,10 +173,25 @@ export function machinesSummary(
             daemonId: f.daemonId,
             os: f.os || null,
             build: f.build || null,
-            online: f.self ? true : null,
+            online: f.self ? true : (f.online ?? null),
             self: f.self,
         }))
         .sort((a, b) => Number(b.self) - Number(a.self) || a.label.localeCompare(b.label));
+}
+
+/** A node's last live probe older than this is no evidence of liveness either way. */
+export const NODE_LIVENESS_MAX_AGE_MS = 10 * 60_000;
+const OFFLINE_STATES = new Set(['offline', 'disconnected', 'closed', 'unreachable']);
+
+/** true / false from a fresh in-memory probe stamp (`machineStatus` + `lastSeenAt`), else null. */
+export function nodeLiveness(node: unknown, now: number): boolean | null {
+    const n = node && typeof node === 'object' ? node as Record<string, unknown> : null;
+    if (!n) return null;
+    const state = readText(n.machineStatus);
+    const seen = Date.parse(readText(n.lastSeenAt) || readText(n.updatedAt));
+    if (!state || !Number.isFinite(seen) || now - seen > NODE_LIVENESS_MAX_AGE_MS) return null;
+    if (state === 'online') return true;
+    return OFFLINE_STATES.has(state) ? false : null;
 }
 
 // ── project_status ─────────────────────────────────────────────────────────
@@ -246,6 +268,8 @@ function nodePlatform(sources: readonly any[]): string {
     return firstText(sources, (x) => [x?.reportedPlatform, rec(x?.nodeFacts)?.platform]) || firstText(sources, (x) => [osTag(x)]);
 }
 
+const MACHINE_BRANCHES_MAX = 12;
+
 /** The compact projection of a `mesh_status_view` answer (§4.4 project_status). */
 export function compactProjectStatus(view: Record<string, unknown>, extras: ProjectStatusExtras): Record<string, unknown> {
     const routes = rec(view.routes) ?? {};
@@ -257,20 +281,56 @@ export function compactProjectStatus(view: Record<string, unknown>, extras: Proj
         const id = readText(m?.id) || readText(m?.nodeId);
         if (id && !memberById.has(id)) memberById.set(id, m);
     }
-    const machines = nodes.map((n) => {
+    const daemonBuilds = rec(rec(view.status)?.daemonBuilds) ?? rec(view.daemonBuilds) ?? {};
+    const daemonBuildOf = (daemonId: string): string => {
+        if (!daemonId) return '';
+        const key = Object.keys(daemonBuilds).find((k) => daemonIdsEquivalent(k, daemonId));
+        return key ? readText(rec(daemonBuilds[key])?.version) : '';
+    };
+    const nodeRows = nodes.map((n) => {
         const id = readText(n?.id) || readText(n?.nodeId);
         const local = rec(routes[id])?.route === 'local';
         // A status node carries the machine identity but not the raw record's
         // platform; the membership record (same id) fills what it lacks.
         const sources = [n, memberById.get(id)].filter(Boolean);
+        const daemonId = firstText(sources, (x) => [x?.daemonId, rec(x?.machine)?.daemonId]);
         return {
             node: id,
+            daemonId,
             label: nodeMachineLabel(sources) || null,
             os: nodePlatform(sources) || null,
-            build: firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec(rec(x?.nodeFacts)?.daemonBuild)?.version]) || null,
+            // The daemon's own build (one per machine) beats a node record's build stamp, which a
+            // worktree node keeps from when it was created (rc.1 shown next to a daemon on rc.5).
+            build: daemonBuildOf(daemonId)
+                || firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec(rec(x?.nodeFacts)?.daemonBuild)?.version]) || null,
             online: local || readText(n?.machineStatus) === 'online',
-            ...(readText(n?.worktreeBranch) ? { branch: readText(n.worktreeBranch) } : {}),
+            branch: readText(n?.worktreeBranch),
         };
+    });
+    // One row per machine: every worktree node of a daemon is the same machine (25 worktrees on
+    // one Mac listed it 25 times). The primary node (no worktree branch) names the row; worktree
+    // branches are listed (capped) so the assistant still sees what is checked out where.
+    const groups = new Map<string, typeof nodeRows>();
+    for (const r of nodeRows) {
+        const key = r.daemonId ? `d:${canonicalDaemonId(r.daemonId) ?? r.daemonId}` : `n:${r.node}`;
+        const g = groups.get(key);
+        if (g) g.push(r); else groups.set(key, [r]);
+    }
+    const machines = [...groups.values()].map((g) => {
+        const primary = g.find((r) => !r.branch) ?? g[0]!;
+        const pick = <K extends 'label' | 'os' | 'build'>(k: K) => primary[k] || g.find((r) => r[k])?.[k] || null;
+        const row: Record<string, unknown> & { node: string; online: boolean } = {
+            node: primary.node, label: pick('label'), os: pick('os'), build: pick('build'),
+            online: g.some((r) => r.online),
+        };
+        const branches = g.map((r) => r.branch).filter(Boolean);
+        if (g.length === 1 && branches.length === 1) row.branch = branches[0];
+        else if (branches.length > 0) {
+            row.worktrees = branches.length;
+            row.branches = branches.slice(0, MACHINE_BRANCHES_MAX);
+            if (branches.length > MACHINE_BRANCHES_MAX) row.moreBranches = branches.length - MACHINE_BRANCHES_MAX;
+        }
+        return row;
     });
     const missionList: any[] = Array.isArray(rec(rec(view.missions)?.list)?.missions) ? rec(rec(view.missions)!.list)!.missions : [];
     const activeMissions = missionList
@@ -381,6 +441,30 @@ export interface RoutingNodeRow {
     /** True when quota ranking displaced the fitness stage's first choice. */
     reordered: boolean;
     displacedFitnessWinner?: string;
+    /** How many nodes routed exactly like this one (only when more than one; see dedupeRoutingRows). */
+    nodeCount?: number;
+}
+
+/**
+ * Worktree nodes of one machine route identically (same slots, same quota), so a project with 25
+ * worktrees repeated one row 25 times and its routing view (~30 KB) was always dropped from a
+ * remote answer. Rows identical except for nodeId collapse into the first, with `nodeCount`.
+ */
+export function dedupeRoutingRows(rows: readonly RoutingNodeRow[]): RoutingNodeRow[] {
+    const out: RoutingNodeRow[] = [];
+    const seen = new Map<string, RoutingNodeRow>();
+    for (const row of rows) {
+        const { nodeId: _n, nodeCount, ...rest } = row;
+        const key = JSON.stringify(rest);
+        const prior = seen.get(key);
+        const count = nodeCount && nodeCount > 1 ? nodeCount : 1;
+        if (prior) { prior.nodeCount = (prior.nodeCount ?? 1) + count; continue; }
+        const copy: RoutingNodeRow = { ...row };
+        if (count > 1) copy.nodeCount = count; else delete copy.nodeCount;
+        out.push(copy);
+        seen.set(key, copy);
+    }
+    return out;
 }
 
 export interface ProjectRoutingView {
@@ -493,9 +577,9 @@ export function projectRoutingView(
         predictedWinner: winnerNode && winnerProvider
             ? { nodeId: winnerNode, providerType: winnerProvider, ...(winnerModel ? { model: winnerModel } : {}), fitnessScore: routingNum(winner?.fitnessScore) ?? 0 }
             : null,
-        perNode: (Array.isArray(p.nodes) ? p.nodes : [])
+        perNode: dedupeRoutingRows((Array.isArray(p.nodes) ? p.nodes : [])
             .map((n: unknown) => routingNodeRow(n, labelOf))
-            .filter((n): n is RoutingNodeRow => !!n),
+            .filter((n): n is RoutingNodeRow => !!n)),
     };
 }
 
@@ -653,6 +737,7 @@ function followerRoutingNodeRow(v: unknown): RoutingNodeRow | null {
         quota: (Array.isArray(r?.quota) ? r.quota : []).map(followerRoutingQuotaRow).filter((q): q is RoutingQuotaRow => !!q),
         reordered: r?.reordered === true,
         ...(displaced ? { displacedFitnessWinner: displaced } : {}),
+        ...(typeof r?.nodeCount === 'number' && Number.isFinite(r.nodeCount) && r.nodeCount > 1 ? { nodeCount: Math.floor(r.nodeCount) } : {}),
     };
 }
 
@@ -680,6 +765,9 @@ export function followerStatusView(
             const node = readText(m?.node);
             if (!node) return null;
             const branch = readText(m?.branch);
+            const branches = (Array.isArray(m?.branches) ? m.branches : []).map(readText).filter(Boolean).slice(0, MACHINE_BRANCHES_MAX);
+            const worktrees = typeof m?.worktrees === 'number' && Number.isFinite(m.worktrees) && m.worktrees > 0 ? Math.floor(m.worktrees) : 0;
+            const moreBranches = typeof m?.moreBranches === 'number' && Number.isFinite(m.moreBranches) && m.moreBranches > 0 ? Math.floor(m.moreBranches) : 0;
             return {
                 node,
                 label: readText(m?.label) || null,
@@ -687,6 +775,9 @@ export function followerStatusView(
                 build: readText(m?.build) || null,
                 online: m?.online === true,
                 ...(branch ? { branch } : {}),
+                ...(worktrees ? { worktrees } : {}),
+                ...(branches.length ? { branches } : {}),
+                ...(moreBranches ? { moreBranches } : {}),
             };
         })
         .filter((m): m is NonNullable<typeof m> => m !== null);
@@ -778,9 +869,9 @@ export function followerStatusView(
                     fitnessScore: routingNum(rec(rawRouting.predictedWinner)!.fitnessScore) ?? 0,
                 }
                 : null,
-            perNode: (Array.isArray(rawRouting.perNode) ? rawRouting.perNode : [])
+            perNode: dedupeRoutingRows((Array.isArray(rawRouting.perNode) ? rawRouting.perNode : [])
                 .map(followerRoutingNodeRow)
-                .filter((n): n is RoutingNodeRow => !!n),
+                .filter((n): n is RoutingNodeRow => !!n)),
             ...(readText(rawRouting.error) ? { error: readText(rawRouting.error) } : {}),
         }
         : null;

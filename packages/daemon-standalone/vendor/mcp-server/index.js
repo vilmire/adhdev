@@ -153171,15 +153171,31 @@ ${grant.exp}`).digest("hex");
       };
     }
     function sessionCoverage(raw) {
-      return list(raw).filter((r) => text7(r.nodeId)).map((r) => ({
-        nodeId: text7(r.nodeId),
-        ownerDaemonId: text7(r.ownerDaemonId) || null,
-        source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
-        freshness: choice(r.freshness, freshnesses, "unknown"),
-        observedAt: num(r.observedAt),
-        coverage: choice(r.coverage, ["observed", "partial", "not_observed", "unknown"], "unknown"),
-        handshakePending: r.handshakePending === true
-      }));
+      const out = [];
+      const seen2 = /* @__PURE__ */ new Map();
+      for (const r of list(raw).filter((r2) => text7(r2.nodeId))) {
+        const row2 = {
+          nodeId: text7(r.nodeId),
+          ownerDaemonId: text7(r.ownerDaemonId) || null,
+          source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
+          freshness: choice(r.freshness, freshnesses, "unknown"),
+          observedAt: num(r.observedAt),
+          coverage: choice(r.coverage, ["observed", "partial", "not_observed", "unknown"], "unknown"),
+          handshakePending: r.handshakePending === true
+        };
+        const count3 = Math.max(1, Math.floor(num(r.nodeCount) ?? 1));
+        const key7 = row2.ownerDaemonId ? JSON.stringify([canonicalDaemonId2(row2.ownerDaemonId), row2.source, row2.freshness, row2.coverage, row2.handshakePending]) : null;
+        const prior = key7 ? seen2.get(key7) : void 0;
+        if (prior) {
+          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
+          if (row2.observedAt !== null && (prior.observedAt === null || row2.observedAt > prior.observedAt)) prior.observedAt = row2.observedAt;
+          continue;
+        }
+        if (count3 > 1) row2.nodeCount = count3;
+        out.push(row2);
+        if (key7) seen2.set(key7, row2);
+      }
+      return out;
     }
     function nodeProviderQuota(raw) {
       const out = [];
@@ -153347,7 +153363,7 @@ ${grant.exp}`).digest("hex");
           }
         });
       }
-      return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: coverage, nodeProviderQuota: nodeProviderQuota(quota) };
+      return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: sessionCoverage(coverage), nodeProviderQuota: nodeProviderQuota(quota) };
     }
     var rec3;
     var list;
@@ -154126,6 +154142,7 @@ ${grant.exp}`).digest("hex");
     });
     var project_views_exports = {};
     __export2(project_views_exports, {
+      NODE_LIVENESS_MAX_AGE_MS: () => NODE_LIVENESS_MAX_AGE_MS,
       PROJECT_READ_DEFAULT_TAIL: () => PROJECT_READ_DEFAULT_TAIL,
       PROJECT_READ_MAX_TAIL: () => PROJECT_READ_MAX_TAIL,
       PROJECT_READ_MESSAGE_MAX_CHARS: () => PROJECT_READ_MESSAGE_MAX_CHARS,
@@ -154134,12 +154151,14 @@ ${grant.exp}`).digest("hex");
       compactProjectStatus: () => compactProjectStatus,
       compactTranscriptTail: () => compactTranscriptTail,
       coordinatorState: () => coordinatorState,
+      dedupeRoutingRows: () => dedupeRoutingRows,
       followerStatusView: () => followerStatusView,
       isUnmanagedRepoIdentity: () => isUnmanagedRepoIdentity,
       isVisible: () => isVisible,
       machinesSummary: () => machinesSummary,
       meshHostLabel: () => meshHostLabel,
       messageText: () => messageText,
+      nodeLiveness: () => nodeLiveness,
       projectRoutingView: () => projectRoutingView,
       reportMessageId: () => reportMessageId,
       sessionRows: () => sessionRows
@@ -154171,6 +154190,7 @@ ${grant.exp}`).digest("hex");
       const selfKey = canonicalDaemonId2(selfDaemonId) ?? selfDaemonId;
       const facts = /* @__PURE__ */ new Map();
       if (selfKey) facts.set(selfKey, { daemonId: selfDaemonId || null, nick: selfLabel ?? "", os: process.platform, build: "", self: true });
+      const now = Date.now();
       const keyOf4 = (raw) => {
         const self = !raw || !!selfDaemonId && daemonIdsEquivalent5(raw, selfDaemonId);
         if (self) return { key: selfKey, self };
@@ -154186,6 +154206,9 @@ ${grant.exp}`).digest("hex");
           f.nick ||= readText3(node.machineNickname);
           f.os ||= readText3(node.reportedPlatform);
           f.build ||= readText3(node.reportedDaemonBuildVersion);
+          const live = nodeLiveness(node, now);
+          if (live === true) f.online = true;
+          else if (live === false && f.online === void 0) f.online = false;
           facts.set(key7, f);
         }
       }
@@ -154204,9 +154227,18 @@ ${grant.exp}`).digest("hex");
         daemonId: f.daemonId,
         os: f.os || null,
         build: f.build || null,
-        online: f.self ? true : null,
+        online: f.self ? true : f.online ?? null,
         self: f.self
       })).sort((a, b) => Number(b.self) - Number(a.self) || a.label.localeCompare(b.label));
+    }
+    function nodeLiveness(node, now) {
+      const n = node && typeof node === "object" ? node : null;
+      if (!n) return null;
+      const state2 = readText3(n.machineStatus);
+      const seen2 = Date.parse(readText3(n.lastSeenAt) || readText3(n.updatedAt));
+      if (!state2 || !Number.isFinite(seen2) || now - seen2 > NODE_LIVENESS_MAX_AGE_MS) return null;
+      if (state2 === "online") return true;
+      return OFFLINE_STATES.has(state2) ? false : null;
     }
     function rec5(v) {
       return v && typeof v === "object" && !Array.isArray(v) ? v : null;
@@ -154256,18 +154288,54 @@ ${grant.exp}`).digest("hex");
         const id4 = readText3(m?.id) || readText3(m?.nodeId);
         if (id4 && !memberById.has(id4)) memberById.set(id4, m);
       }
-      const machines = nodes.map((n) => {
+      const daemonBuilds = rec5(rec5(view2.status)?.daemonBuilds) ?? rec5(view2.daemonBuilds) ?? {};
+      const daemonBuildOf = (daemonId) => {
+        if (!daemonId) return "";
+        const key7 = Object.keys(daemonBuilds).find((k) => daemonIdsEquivalent5(k, daemonId));
+        return key7 ? readText3(rec5(daemonBuilds[key7])?.version) : "";
+      };
+      const nodeRows = nodes.map((n) => {
         const id4 = readText3(n?.id) || readText3(n?.nodeId);
         const local = rec5(routes[id4])?.route === "local";
         const sources = [n, memberById.get(id4)].filter(Boolean);
+        const daemonId = firstText(sources, (x) => [x?.daemonId, rec5(x?.machine)?.daemonId]);
         return {
           node: id4,
+          daemonId,
           label: nodeMachineLabel(sources) || null,
           os: nodePlatform(sources) || null,
-          build: firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec5(rec5(x?.nodeFacts)?.daemonBuild)?.version]) || null,
+          // The daemon's own build (one per machine) beats a node record's build stamp, which a
+          // worktree node keeps from when it was created (rc.1 shown next to a daemon on rc.5).
+          build: daemonBuildOf(daemonId) || firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec5(rec5(x?.nodeFacts)?.daemonBuild)?.version]) || null,
           online: local || readText3(n?.machineStatus) === "online",
-          ...readText3(n?.worktreeBranch) ? { branch: readText3(n.worktreeBranch) } : {}
+          branch: readText3(n?.worktreeBranch)
         };
+      });
+      const groups = /* @__PURE__ */ new Map();
+      for (const r of nodeRows) {
+        const key7 = r.daemonId ? `d:${canonicalDaemonId2(r.daemonId) ?? r.daemonId}` : `n:${r.node}`;
+        const g3 = groups.get(key7);
+        if (g3) g3.push(r);
+        else groups.set(key7, [r]);
+      }
+      const machines = [...groups.values()].map((g3) => {
+        const primary = g3.find((r) => !r.branch) ?? g3[0];
+        const pick = (k) => primary[k] || g3.find((r) => r[k])?.[k] || null;
+        const row2 = {
+          node: primary.node,
+          label: pick("label"),
+          os: pick("os"),
+          build: pick("build"),
+          online: g3.some((r) => r.online)
+        };
+        const branches = g3.map((r) => r.branch).filter(Boolean);
+        if (g3.length === 1 && branches.length === 1) row2.branch = branches[0];
+        else if (branches.length > 0) {
+          row2.worktrees = branches.length;
+          row2.branches = branches.slice(0, MACHINE_BRANCHES_MAX);
+          if (branches.length > MACHINE_BRANCHES_MAX) row2.moreBranches = branches.length - MACHINE_BRANCHES_MAX;
+        }
+        return row2;
       });
       const missionList = Array.isArray(rec5(rec5(view2.missions)?.list)?.missions) ? rec5(rec5(view2.missions).list).missions : [];
       const activeMissions = missionList.filter((m) => readText3(m?.status) === "active" || readText3(m?.status) === "paused").map((m) => ({ id: readText3(m?.id), title: readText3(m?.title), status: readText3(m?.status) }));
@@ -154296,6 +154364,26 @@ ${grant.exp}`).digest("hex");
         ...extras.missedReports && extras.missedReports > 0 ? { missedReports: extras.missedReports } : {},
         ...staleMissions.length ? { staleMissions } : {}
       };
+    }
+    function dedupeRoutingRows(rows) {
+      const out = [];
+      const seen2 = /* @__PURE__ */ new Map();
+      for (const row2 of rows) {
+        const { nodeId: _n, nodeCount, ...rest } = row2;
+        const key7 = JSON.stringify(rest);
+        const prior = seen2.get(key7);
+        const count3 = nodeCount && nodeCount > 1 ? nodeCount : 1;
+        if (prior) {
+          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
+          continue;
+        }
+        const copy = { ...row2 };
+        if (count3 > 1) copy.nodeCount = count3;
+        else delete copy.nodeCount;
+        out.push(copy);
+        seen2.set(key7, copy);
+      }
+      return out;
     }
     function routingNum(v) {
       return typeof v === "number" && Number.isFinite(v) ? v : void 0;
@@ -154375,7 +154463,7 @@ ${grant.exp}`).digest("hex");
         strategy: readText3(p.schedulingStrategy) || "unknown",
         difficulty,
         predictedWinner: winnerNode && winnerProvider ? { nodeId: winnerNode, providerType: winnerProvider, ...winnerModel ? { model: winnerModel } : {}, fitnessScore: routingNum(winner?.fitnessScore) ?? 0 } : null,
-        perNode: (Array.isArray(p.nodes) ? p.nodes : []).map((n) => routingNodeRow(n, labelOf)).filter((n) => !!n)
+        perNode: dedupeRoutingRows((Array.isArray(p.nodes) ? p.nodes : []).map((n) => routingNodeRow(n, labelOf)).filter((n) => !!n))
       };
     }
     function countVisibleBubbles(activeChat) {
@@ -154457,7 +154545,8 @@ ${grant.exp}`).digest("hex");
         }).filter((e) => !!e),
         quota: (Array.isArray(r?.quota) ? r.quota : []).map(followerRoutingQuotaRow).filter((q2) => !!q2),
         reordered: r?.reordered === true,
-        ...displaced ? { displacedFitnessWinner: displaced } : {}
+        ...displaced ? { displacedFitnessWinner: displaced } : {},
+        ...typeof r?.nodeCount === "number" && Number.isFinite(r.nodeCount) && r.nodeCount > 1 ? { nodeCount: Math.floor(r.nodeCount) } : {}
       };
     }
     function followerStatusView(raw, mesh) {
@@ -154467,13 +154556,19 @@ ${grant.exp}`).digest("hex");
         const node = readText3(m?.node);
         if (!node) return null;
         const branch = readText3(m?.branch);
+        const branches = (Array.isArray(m?.branches) ? m.branches : []).map(readText3).filter(Boolean).slice(0, MACHINE_BRANCHES_MAX);
+        const worktrees = typeof m?.worktrees === "number" && Number.isFinite(m.worktrees) && m.worktrees > 0 ? Math.floor(m.worktrees) : 0;
+        const moreBranches = typeof m?.moreBranches === "number" && Number.isFinite(m.moreBranches) && m.moreBranches > 0 ? Math.floor(m.moreBranches) : 0;
         return {
           node,
           label: readText3(m?.label) || null,
           os: readText3(m?.os) || null,
           build: readText3(m?.build) || null,
           online: m?.online === true,
-          ...branch ? { branch } : {}
+          ...branch ? { branch } : {},
+          ...worktrees ? { worktrees } : {},
+          ...branches.length ? { branches } : {},
+          ...moreBranches ? { moreBranches } : {}
         };
       }).filter((m) => m !== null);
       const rawQueue = rec5(raw.queue);
@@ -154551,7 +154646,7 @@ ${grant.exp}`).digest("hex");
           ...readText3(rec5(rawRouting.predictedWinner).model) ? { model: readText3(rec5(rawRouting.predictedWinner).model) } : {},
           fitnessScore: routingNum(rec5(rawRouting.predictedWinner).fitnessScore) ?? 0
         } : null,
-        perNode: (Array.isArray(rawRouting.perNode) ? rawRouting.perNode : []).map(followerRoutingNodeRow).filter((n) => !!n),
+        perNode: dedupeRoutingRows((Array.isArray(rawRouting.perNode) ? rawRouting.perNode : []).map(followerRoutingNodeRow).filter((n) => !!n)),
         ...readText3(rawRouting.error) ? { error: readText3(rawRouting.error) } : {}
       } : null;
       const coord = readText3(raw.coordinator);
@@ -154640,7 +154735,10 @@ ${grant.exp}`).digest("hex");
       ])).digest("hex");
     }
     var import_crypto44;
+    var NODE_LIVENESS_MAX_AGE_MS;
+    var OFFLINE_STATES;
     var STALE_MISSION_AFTER_MS;
+    var MACHINE_BRANCHES_MAX;
     var PROJECT_STATUS_ROUTING_DIFFICULTY;
     var PROJECT_READ_DEFAULT_TAIL;
     var PROJECT_READ_MAX_TAIL;
@@ -154655,7 +154753,10 @@ ${grant.exp}`).digest("hex");
         import_crypto44 = require("crypto");
         init_dist();
         init_mesh_host_ownership();
+        NODE_LIVENESS_MAX_AGE_MS = 10 * 6e4;
+        OFFLINE_STATES = /* @__PURE__ */ new Set(["offline", "disconnected", "closed", "unreachable"]);
         STALE_MISSION_AFTER_MS = 3 * 24 * 60 * 6e4;
+        MACHINE_BRANCHES_MAX = 12;
         PROJECT_STATUS_ROUTING_DIFFICULTY = "medium";
         PROJECT_READ_DEFAULT_TAIL = 10;
         PROJECT_READ_MAX_TAIL = 50;

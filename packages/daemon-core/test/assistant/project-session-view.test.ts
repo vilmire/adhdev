@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { nodeProviderQuota, projectSessionView } from '../../src/assistant/project-session-view.js';
+import { nodeProviderQuota, projectSessionView, sessionCoverage } from '../../src/assistant/project-session-view.js';
 import { followerStatusView } from '../../src/assistant/project-views.js';
 
 const NOW = Date.UTC(2026, 9, 30);
@@ -232,5 +232,20 @@ describe('nodeProviderQuota dedupe', () => {
         ]);
         // Re-sanitizing a collapsed result (the status view runs it twice) keeps the count.
         expect(nodeProviderQuota(out)).toEqual(out);
+    });
+});
+
+describe('sessionCoverage dedupe', () => {
+    it('collapses identical per-daemon observations, keeping the newest observedAt and the count', () => {
+        const base = { ownerDaemonId: 'daemon_mach_a', source: 'local', freshness: 'fresh', coverage: 'observed', handshakePending: false };
+        const out = sessionCoverage([
+            { nodeId: 'n1', ...base, observedAt: 10 }, { nodeId: 'n2', ...base, observedAt: 30 }, { nodeId: 'n3', ...base, observedAt: 20 },
+            { nodeId: 'n4', ...base, freshness: 'stale', observedAt: 5 },
+        ]);
+        expect(out).toEqual([
+            { nodeId: 'n1', ...base, observedAt: 30, nodeCount: 3 },
+            { nodeId: 'n4', ...base, freshness: 'stale', observedAt: 5 },
+        ]);
+        expect(sessionCoverage(out)).toEqual(out);
     });
 });

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
     PROJECT_STATUS_ROUTING_DIFFICULTY,
-    compactProjectStatus, isUnmanagedRepoIdentity, machinesSummary, projectRoutingView, sessionRows,
+    compactProjectStatus, dedupeRoutingRows, isUnmanagedRepoIdentity, machinesSummary, projectRoutingView, sessionRows,
     compactTranscriptTail
 } from '../../src/assistant/project-views.js';
 
@@ -402,5 +402,48 @@ describe('compactProjectStatus — stale missions (2026-10-18)', () => {
     it('is absent when nothing is stale', () => {
         const out: any = compactProjectStatus(view([{ id: 'a', title: 'A', status: 'active', updatedAt: iso(now - DAY) }]), extras);
         expect(out).not.toHaveProperty('staleMissions');
+    });
+});
+
+describe('project_status size — one row per machine (2026-12-01)', () => {
+    const extras = { queue: null, pendingApprovals: 0, coordinator: 'none' as const, threadOpen: null, lastRelayAt: null };
+    it('groups worktree nodes of one daemon into one machine row, with the daemon build and branch list', () => {
+        const nodes = [
+            { nodeId: 'main', daemonId: 'daemon_mach_a', machineName: 'mac', reportedPlatform: 'darwin', machineStatus: 'online', reportedDaemonBuildVersion: '1.0.83-rc.1' },
+            ...Array.from({ length: 14 }, (_, i) => ({ nodeId: `wt${i}`, daemonId: 'mach_a', machineName: 'mac', worktreeBranch: `fix/b${i}`, machineStatus: 'online', reportedDaemonBuildVersion: '1.0.83-rc.1' })),
+            { nodeId: 'win', daemonId: 'daemon_mach_b', machineName: 'pc', reportedPlatform: 'win32', machineStatus: 'online' },
+            { nodeId: 'solo-wt', daemonId: 'daemon_mach_c', machineName: 'jup', worktreeBranch: 'feat/x', machineStatus: 'offline' },
+        ];
+        const out: any = compactProjectStatus({ status: { nodes, daemonBuilds: { daemon_mach_a: { version: '1.0.83-rc.5' } } } }, extras);
+        expect(out.machines).toEqual([
+            { node: 'main', label: 'mac', os: 'darwin', build: '1.0.83-rc.5', online: true, worktrees: 14, branches: Array.from({ length: 12 }, (_, i) => `fix/b${i}`), moreBranches: 2 },
+            { node: 'win', label: 'pc', os: 'win32', build: null, online: true },
+            { node: 'solo-wt', label: 'jup', os: null, build: null, online: false, branch: 'feat/x' },
+        ]);
+        expect(out.machinesOnline).toBe(2);
+    });
+});
+
+describe('routing rows dedupe', () => {
+    it('collapses rows identical except nodeId and keeps the count through a second pass', () => {
+        const row = (nodeId: string, provider = 'cursor-cli') => ({ nodeId, machineName: 'mac', predictedWinner: { providerType: provider, fitnessScore: 1 }, admitted: [], excluded: [], quota: [], reordered: false });
+        const once = dedupeRoutingRows([row('a'), row('b'), row('c'), row('d', 'codex-cli')]);
+        expect(once).toEqual([{ ...row('a'), nodeCount: 3 }, row('d', 'codex-cli')]);
+        expect(dedupeRoutingRows(once)).toEqual(once);
+    });
+});
+
+describe('machinesSummary liveness', () => {
+    it('reports a remote daemon online/offline from a fresh node probe, unknown when stale', () => {
+        const now = new Date().toISOString();
+        const old = new Date(Date.now() - 60 * 60_000).toISOString();
+        const meshes: any[] = [{ id: 'm', nodes: [
+            { id: 'n1', daemonId: 'daemon_mach_on', machineStatus: 'online', lastSeenAt: now },
+            { id: 'n2', daemonId: 'daemon_mach_off', machineStatus: 'offline', lastSeenAt: now },
+            { id: 'n3', daemonId: 'daemon_mach_old', machineStatus: 'online', lastSeenAt: old },
+        ] }];
+        const out = machinesSummary(meshes, 'daemon_mach_self');
+        const by = Object.fromEntries(out.map((m) => [m.daemonId, m.online]));
+        expect(by).toEqual({ daemon_mach_self: true, daemon_mach_on: true, daemon_mach_off: false, daemon_mach_old: null });
     });
 });
