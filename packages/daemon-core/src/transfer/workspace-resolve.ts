@@ -5,11 +5,12 @@
  */
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { loadConfig } from '../config/config.js';
+import { getConfigDir, loadConfig } from '../config/config.js';
 import { getMesh } from '../config/mesh-config.js';
 import { expandPath } from '../config/workspaces.js';
 import { MESH_NODE_WORKSPACE_PREFIX, meshScopeFromEntry } from './workspace-scope.js';
 import { resolveRemoteProjectWorkspaceById } from './remote-project-scope.js';
+import { resolveHandoffStageById } from './branch-handoff.js';
 import type { WorkspaceMatch } from './workspace-lookup.js';
 
 function isDir(p: string): boolean { try { return fs.statSync(p).isDirectory(); } catch { return false; } }
@@ -31,6 +32,8 @@ export function resolveMeshNodeWorkspaceById(id: string, selfDaemonId: string): 
 export function resolveTransferWorkspaceById(id: string, selfDaemonId: string): WorkspaceMatch | null {
   const q = id.trim();
   if (!q) return null;
+  const stage = resolveHandoffStageById(q, getConfigDir());
+  if (stage) return stage;
   const w = (loadConfig().workspaces ?? []).find((x) => x.id === q);
   if (w) return { id: w.id, path: path.resolve(expandPath(w.path)), label: w.label };
   const remote = resolveRemoteProjectWorkspaceById(q);

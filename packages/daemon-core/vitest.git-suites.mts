@@ -136,4 +136,5 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/mesh/mesh-task-revision.test.ts',
   'test/mesh/light-source-continuation.test.ts',
   'test/mesh/mesh-active-ownership.test.ts',
+  'test/transfer/branch-handoff.test.ts',
 ];

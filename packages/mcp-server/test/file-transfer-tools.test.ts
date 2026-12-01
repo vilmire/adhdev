@@ -17,9 +17,9 @@ test('mesh_file_transfer is a published coordinator tool with an owner-approval 
   assert.ok((CANONICAL_MESH_TOOL_NAMES as readonly string[]).includes('mesh_file_transfer'));
   const tool = ALL_MESH_TOOLS.find((t) => t.name === 'mesh_file_transfer')!;
   assert.ok(tool);
-  assert.deepEqual((tool.inputSchema.properties as any).action.enum, ['request', 'status', 'cancel']);
+  assert.deepEqual((tool.inputSchema.properties as any).action.enum, ['request', 'status', 'cancel', 'handoff', 'handoff_result']);
   assert.match(tool.description, /YOU CANNOT APPROVE/);
-  assert.ok(JSON.stringify(tool).length < 3500, 'schema stays small');
+  assert.ok(JSON.stringify(tool).length < 4600, 'schema stays small');
 });
 
 test('request resolves a node id to its machine and workspace and calls only project_transfer_agent', async () => {
@@ -44,6 +44,20 @@ test('request can name another machine as the source (node id or daemon id) and 
   const props = (ALL_MESH_TOOLS.find((t) => t.name === 'mesh_file_transfer')!.inputSchema.properties as any);
   assert.ok(props.from_node_id && props.from_daemon_id);
   assert.equal(validateMeshToolArgs('mesh_file_transfer', { action: 'request', fromDaemonId: 'x' }), null);
+});
+
+test('handoff names the source node workspace/machine and the target, with no file selection; handoff_result routes to the target', async () => {
+  const calls: Array<{ type: string; args: any }> = [];
+  const c = ctx(calls);
+  c.mesh.nodes.push({ id: 'node-w', daemonId: 'daemon_mach_w', workspace: '/srv/w' });
+  await meshFileTransfer(c, { action: 'handoff', from_node_id: 'node-w', to_node_id: 'node-b', branch: 'fix/x', base: 'abc' } as any);
+  assert.equal(calls[0].type, 'project_transfer_agent');
+  assert.deepEqual(calls[0].args, { action: 'handoff', fromDaemonId: 'daemon_mach_w', fromWorkspace: '/srv/w', toDaemonId: 'daemon_mach_b', toWorkspace: 'mesh-node:mesh-1:node-b', fromNodeId: 'node-w', branch: 'fix/x', base: 'abc' });
+  await meshFileTransfer(c, { action: 'handoff_result', transfer_id: 't9', to_node_id: 'node-b' } as any);
+  assert.deepEqual(calls[1].args, { action: 'handoff_result', transferId: 't9', toDaemonId: 'daemon_mach_b' });
+  const tool = ALL_MESH_TOOLS.find((t) => t.name === 'mesh_file_transfer')!;
+  assert.match(tool.description, /cannot push/);
+  assert.ok(JSON.stringify(tool).length < 4600, 'schema stays small');
 });
 
 test('status and cancel forward the transfer id; daemon refusals surface as failures', async () => {

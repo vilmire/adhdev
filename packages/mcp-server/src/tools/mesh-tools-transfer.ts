@@ -9,12 +9,12 @@ const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 export async function meshFileTransfer(ctx: MeshContext, args: {
     action?: string; from_workspace?: string; from_node_id?: string; from_daemon_id?: string; selected?: unknown; to_node_id?: string; to_daemon_id?: string; to_workspace?: string;
-    target_mode?: string; final_name?: string; target_dir?: string; transfer_id?: string;
+    target_mode?: string; final_name?: string; target_dir?: string; transfer_id?: string; branch?: string; base?: string;
 } = {}): Promise<string> {
     try {
         const action = str(args.action) || 'status';
         const payload: Obj = { action };
-        if (action === 'request') {
+        if (action === 'request' || action === 'handoff' || action === 'handoff_result') {
             let toDaemonId = str(args.to_daemon_id);
             let toWorkspace = str(args.to_workspace);
             const nodeId = str(args.to_node_id);
@@ -33,7 +33,18 @@ export async function meshFileTransfer(ctx: MeshContext, args: {
                 fromDaemonId = fromDaemonId || str(node.daemonId);
                 fromWorkspace = fromWorkspace || str(node.workspace);
             }
-            Object.assign(payload, {
+            if (action === 'handoff_result') {
+                if (str(args.transfer_id)) payload.transferId = str(args.transfer_id);
+                if (toDaemonId) payload.toDaemonId = toDaemonId;
+            } else if (action === 'handoff') {
+                // Branch handoff: the SOURCE machine bundles the node's committed work (root + submodules);
+                // no file selection. The target imports into refs/handoff/<from node>/<branch>.
+                Object.assign(payload, {
+                    fromDaemonId, fromWorkspace, toDaemonId, toWorkspace, fromNodeId,
+                    ...(str(args.branch) ? { branch: str(args.branch) } : {}),
+                    ...(str(args.base) ? { base: str(args.base) } : {}),
+                });
+            } else Object.assign(payload, {
                 ...(fromDaemonId ? { fromDaemonId } : {}),
                 fromWorkspace, selected: Array.isArray(args.selected) ? args.selected : [],
                 toDaemonId, toWorkspace,

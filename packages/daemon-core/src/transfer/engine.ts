@@ -108,7 +108,7 @@ export class ProjectTransferEngine {
    * the peer creates the record and the owner decision; this only carries the request. A peer that does
    * not know the op answers PROTOCOL_ERROR (or nothing usable): reported as PEER_TOO_OLD, never a hang.
    */
-  async forwardAgentOp(peerId: string, op: 'agent_request' | 'agent_status' | 'agent_cancel', caller: { role: string; sessionId: string; meshId: string }, payload: Record<string, unknown>): Promise<{ ok: boolean; code?: string; [k: string]: unknown }> {
+  async forwardAgentOp(peerId: string, op: 'agent_request' | 'agent_status' | 'agent_cancel' | 'agent_handoff' | 'agent_handoff_result', caller: { role: string; sessionId: string; meshId: string }, payload: Record<string, unknown>): Promise<{ ok: boolean; code?: string; [k: string]: unknown }> {
     if (!this.ports.isPeerAuthorized(peerId)) return { ok: false, code: 'PEER_UNAUTHORIZED' };
     let reply: Awaited<ReturnType<TransferHostPorts['dispatchPeer']>>;
     try { reply = await this.ports.dispatchPeer(peerId, { op, caller, ...payload }); }

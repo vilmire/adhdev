@@ -1,8 +1,9 @@
 /** Resolve a workspace the daemon knows by id, label or path (agent transfer requests name workspaces loosely). */
 import * as path from 'node:path';
-import { loadConfig } from '../config/config.js';
+import { getConfigDir, loadConfig } from '../config/config.js';
 import { expandPath } from '../config/workspaces.js';
 import { resolveMeshNodeWorkspaceById } from './workspace-resolve.js';
+import { resolveHandoffStageById } from './branch-handoff.js';
 
 export interface WorkspaceMatch { id: string; path: string; label?: string; nodeAliasId?: string }
 
@@ -11,6 +12,8 @@ export type WorkspaceLookup = (query: string, selfDaemonId?: string) => Workspac
 const defaultLookup: WorkspaceLookup = (query, selfDaemonId) => {
   const q = query.trim();
   if (!q) return null;
+  const stage = resolveHandoffStageById(q, getConfigDir());
+  if (stage) return stage;
   const all = loadConfig().workspaces ?? [];
   const byId = all.find((w) => w.id === q);
   if (byId) return { id: byId.id, path: path.resolve(expandPath(byId.path)), label: byId.label };

@@ -197,6 +197,10 @@ handlers.project_transfer_agent = async (_ctx, rawArgs) => {
     if (fromRaw && engine && !daemonIdsEquivalent(fromRaw, engine.selfId()) && !resolveMeshScope(caller.meshId, engine.selfId(), fromRaw)) {
         return { success: false, code: 'machine_not_in_project', error: 'fromDaemonId must be a machine of this project' };
     }
+    const toRaw = str(args.action) === 'handoff_result' ? str(args.toDaemonId).trim() : '';
+    if (toRaw && engine && !daemonIdsEquivalent(toRaw, engine.selfId()) && !resolveMeshScope(caller.meshId, engine.selfId(), toRaw)) {
+        return { success: false, code: 'machine_not_in_project', error: 'toDaemonId must be a machine of this project' };
+    }
     const scope = engine ? resolveMeshScope(caller.meshId, engine.selfId()) : null;
     return runAgentTransfer({ role: 'coordinator', sessionId: caller.sessionId, meshId: caller.meshId }, args, {
         sourceWorkspaceIds: scope ? new Set(scope.workspaces.map((w) => w.id)) : null,

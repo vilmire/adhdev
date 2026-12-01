@@ -8,12 +8,14 @@
 import { SAFE_ID } from './agent-ids.js';
 import { cancelLocal, requestLocal, statusLocal, str, type AgentCaller, type R } from './agent-core.js';
 import { resolveMeshScope } from './workspace-scope.js';
+import { handoffLocal, handoffResultLocal } from './branch-handoff-agent.js';
 import type { ProjectTransferEngine } from './engine.js';
 
-export const AGENT_PEER_OPS: ReadonlySet<string> = new Set(['agent_request', 'agent_status', 'agent_cancel']);
+export const AGENT_PEER_OPS: ReadonlySet<string> = new Set(['agent_request', 'agent_status', 'agent_cancel', 'agent_handoff', 'agent_handoff_result']);
 
 /** Fields a remote requester may set. Anything else in the payload is ignored. */
 const REQUEST_FIELDS = ['fromWorkspace', 'selected', 'toDaemonId', 'toWorkspace', 'targetMode', 'finalName', 'targetDir'] as const;
+const HANDOFF_FIELDS = ['fromWorkspace', 'toDaemonId', 'toWorkspace', 'fromNodeId', 'branch', 'base'] as const;
 
 function reply(r: R): { ok: boolean; code?: string; [k: string]: unknown } {
   const { success, ...rest } = r;
@@ -35,8 +37,13 @@ export async function handleAgentPeerOp(engine: ProjectTransferEngine, sender: s
   // agent_request: the sender must be on this mesh's roster here; the source is limited to this mesh's workspaces on this machine.
   const scope = resolveMeshScope(meshId, engine.selfId(), sender);
   if (!scope) return { ok: false, code: 'WORKSPACE_NOT_IN_SCOPE', error: 'this machine does not know that project for you' };
+  if (op === 'agent_handoff_result') return reply(handoffResultLocal(str(args.transferId)));
   const pick: Record<string, unknown> = {};
   const given = (args?.request ?? {}) as Record<string, unknown>;
+  if (op === 'agent_handoff') {
+    for (const k of HANDOFF_FIELDS) if (given[k] !== undefined) pick[k] = given[k];
+    return reply(await handoffLocal(engine, caller, pick, new Set(scope.workspaces.map((w) => w.id))));
+  }
   for (const k of REQUEST_FIELDS) if (given[k] !== undefined) pick[k] = given[k];
   return reply(await requestLocal(engine, caller, pick, new Set(scope.workspaces.map((w) => w.id))));
 }
