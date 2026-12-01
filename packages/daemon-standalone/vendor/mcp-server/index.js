@@ -34227,11 +34227,11 @@ ${renderWorkerProtocolFooter2(input)}`;
       const override2 = env2.ADHDEV_CONFIG_DIR;
       if (!override2 || !override2.trim()) return false;
       const sibling = otherTrackConfigDir(env2, homeDir2);
-      const normalize8 = (p) => {
+      const normalize9 = (p) => {
         const unified = p.trim().replace(/[\\/]+$/, "").replace(/\\/g, "/");
         return platform10 === "win32" ? unified.toLowerCase() : unified;
       };
-      return normalize8(override2) === normalize8(sibling);
+      return normalize9(override2) === normalize9(sibling);
     }
     function configDirChannelMismatch(resolvedConfigDir, resolvedChannel, hasExplicitChannelSignal) {
       if (hasExplicitChannelSignal) return null;
@@ -35286,8 +35286,8 @@ ${renderWorkerProtocolFooter2(input)}`;
         if (nl === -1) continue;
         const sha8 = record8.slice(0, nl).trim();
         const body = record8.slice(nl + 1);
-        const sep33 = body.indexOf("\n\n");
-        const header = sep33 === -1 ? body : body.slice(0, sep33);
+        const sep34 = body.indexOf("\n\n");
+        const header = sep34 === -1 ? body : body.slice(0, sep34);
         for (const l of scanText(scan2, header)) out.push({ kind: "path", sha: sha8, file: "(commit header)", line: l.line, detail: l.name || l.match });
         const lines = header.split("\n");
         const counts2 = { author: 0, committer: 0 };
@@ -35477,9 +35477,9 @@ ${renderWorkerProtocolFooter2(input)}`;
         if (!obj) throw new Error(`missing object ${cur} in tag chain`);
         if (obj.type !== "tag") break;
         const raw = obj.content.toString("utf-8");
-        const sep33 = raw.indexOf("\n\n");
-        const header = sep33 === -1 ? raw : raw.slice(0, sep33);
-        const message = sep33 === -1 ? "" : raw.slice(sep33 + 2);
+        const sep34 = raw.indexOf("\n\n");
+        const header = sep34 === -1 ? raw : raw.slice(0, sep34);
+        const message = sep34 === -1 ? "" : raw.slice(sep34 + 2);
         const tagger = /^tagger (.*) <(.*)> \d+ [+-]\d{4}$/m.exec(header);
         if (policy && (!tagger || tagger[1] !== policy.name || tagger[2] !== policy.email)) {
           out.push({ kind: "identity", sha: cur, detail: `tagger is ${tagger ? `"${tagger[1]} <${tagger[2]}>"` : "missing"}, required ${describeRequired(policy)}` });
@@ -53957,11 +53957,11 @@ ${pattern}
         WORKER_SESSION_BIND_ENV = "ADHDEV_WORKER_SESSION_BIND";
       }
     });
-    function deriveCursorWorkspaceSlug(workspace, realpath7) {
+    function deriveCursorWorkspaceSlug(workspace, realpath8) {
       const raw = path34.resolve(String(workspace || ""));
       let resolved = raw;
       try {
-        resolved = (realpath7 || import_fs19.realpathSync)(raw);
+        resolved = (realpath8 || import_fs19.realpathSync)(raw);
       } catch {
       }
       return resolved.replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
@@ -70168,9 +70168,9 @@ CREATE TABLE IF NOT EXISTS sq_archive (
       }
       const { mkdtempSync: mkdtempSync4, rmSync: rmSync24, openSync: openSync34, closeSync: closeSync34 } = await import("fs");
       const { tmpdir: tmpdir11 } = await import("os");
-      const { join: join201 } = await import("path");
-      const scratch = mkdtempSync4(join201(tmpdir11(), "adhdev-patchid-"));
-      const patchFile = join201(scratch, "patch.diff");
+      const { join: join202 } = await import("path");
+      const scratch = mkdtempSync4(join202(tmpdir11(), "adhdev-patchid-"));
+      const patchFile = join202(scratch, "patch.diff");
       try {
         const out = openSync34(patchFile, "w");
         let diffRun;
@@ -89560,9 +89560,9 @@ ${includeRefs[0]}`;
     function getRegistryPath() {
       return (0, import_path20.join)(getDaemonDataDir(), "mesh-coordinators.json");
     }
-    function isValidRecordedSeparators(sep33) {
+    function isValidRecordedSeparators(sep34) {
       return Boolean(
-        sep33 && typeof sep33 === "object" && typeof sep33.leading === "string" && typeof sep33.trailing === "string" && typeof sep33.createdFile === "boolean"
+        sep34 && typeof sep34 === "object" && typeof sep34.leading === "string" && typeof sep34.trailing === "string" && typeof sep34.createdFile === "boolean"
       );
     }
     function loadMeshCoordinatorRegistry(options = {}) {
@@ -89585,13 +89585,13 @@ ${includeRefs[0]}`;
               isCoordinator: true
             });
             const targetPath = resolveEntryContextFilePath(typedEntry);
-            const sep33 = typedEntry.injection?.contextFile?.separators;
-            if (targetPath && isValidRecordedSeparators(sep33)) {
+            const sep34 = typedEntry.injection?.contextFile?.separators;
+            if (targetPath && isValidRecordedSeparators(sep34)) {
               recordContextFileWrapperSeparators(
                 targetPath,
-                sep33.leading,
-                sep33.trailing,
-                sep33.createdFile
+                sep34.leading,
+                sep34.trailing,
+                sep34.createdFile
               );
             }
           }
@@ -110684,8 +110684,8 @@ ${closeSentinel}`;
       const existingServer = mcpServers?.[serverName];
       if (existingServer === void 0) {
         const suffix = serializeServerBlock(seg, stableServer, staticEnvEntries, eol);
-        const sep33 = existingToml.endsWith("\n") ? existingToml.endsWith("\r\n\r\n") || existingToml.endsWith("\n\n") ? "" : eol : `${eol}${eol}`;
-        const appended = `${existingToml}${sep33}${suffix}${eol}`;
+        const sep34 = existingToml.endsWith("\n") ? existingToml.endsWith("\r\n\r\n") || existingToml.endsWith("\n\n") ? "" : eol : `${eol}${eol}`;
+        const appended = `${existingToml}${sep34}${suffix}${eol}`;
         const verifiedAppended = parseTomlDocument(appended);
         const appendedServer = verifiedAppended.root.mcp_servers?.[serverName];
         if (!isPlainTable(appendedServer) || appendedServer.command !== stableServer.command || !sameStringArray(appendedServer.args, stableServer.args) || !sameEnvRecord(appendedServer.env, Object.fromEntries(staticEnvEntries))) {
@@ -116759,9 +116759,9 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       return specCandidatePaths(providerDir, compatibility, version2).find((p) => fs44.existsSync(p)) ?? null;
     }
     function compareVersions(a, b) {
-      const normalize8 = (v) => v.split(/[-_+]/)[0].split(".").map((x) => parseInt(x, 10) || 0);
-      const pa = normalize8(a);
-      const pb = normalize8(b);
+      const normalize9 = (v) => v.split(/[-_+]/)[0].split(".").map((x) => parseInt(x, 10) || 0);
+      const pa = normalize9(a);
+      const pb = normalize9(b);
       for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
         const va = pa[i] || 0;
         const vb = pb[i] || 0;
@@ -131096,11 +131096,11 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     function parseChatKey(key7) {
       if (key7.startsWith("m:") && key7.length > 2) return { id: key7.slice(2), k: null };
       if (key7.startsWith("p:")) {
-        const sep33 = key7.lastIndexOf(":");
-        if (sep33 <= 2) return null;
-        const k = Number(key7.slice(sep33 + 1));
+        const sep34 = key7.lastIndexOf(":");
+        if (sep34 <= 2) return null;
+        const k = Number(key7.slice(sep34 + 1));
         if (!Number.isSafeInteger(k) || k < 0) return null;
-        return { id: key7.slice(2, sep33), k };
+        return { id: key7.slice(2, sep34), k };
       }
       return null;
     }
@@ -134978,10 +134978,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     function parseCursor(raw) {
       const text11 = str9(raw);
       if (!text11) return null;
-      const sep33 = text11.indexOf(":");
-      if (sep33 <= 0) return null;
-      const createdAt = Number(text11.slice(0, sep33));
-      const artifactId2 = text11.slice(sep33 + 1);
+      const sep34 = text11.indexOf(":");
+      if (sep34 <= 0) return null;
+      const createdAt = Number(text11.slice(0, sep34));
+      const artifactId2 = text11.slice(sep34 + 1);
       if (!Number.isFinite(createdAt) || !artifactId2) return null;
       return { createdAt, artifactId: artifactId2 };
     }
@@ -136921,7 +136921,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       sdk.onclose = () => {
         if (!closing) options.onFailure(new DriverMcpError("connection_closed", "Driver connection closed"));
       };
-      const normalize8 = (error) => {
+      const normalize9 = (error) => {
         if (error instanceof DriverMcpError) return error;
         const e = error;
         if (e?.code === -32001) return new DriverMcpError("timeout", e.message ?? "Driver request timed out");
@@ -136934,7 +136934,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           let cursor;
           do {
             const page = await sdk.listTools(cursor ? { cursor } : void 0, { timeout: options.requestTimeoutMs }).catch((error) => {
-              throw normalize8(error);
+              throw normalize9(error);
             });
             tools.push(...page.tools);
             cursor = page.nextCursor;
@@ -136953,7 +136953,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             void 0,
             { signal: controller.signal, timeout: options.requestTimeoutMs }
           ).catch((error) => {
-            throw controller.signal.aborted ? controller.signal.reason : normalize8(error);
+            throw controller.signal.aborted ? controller.signal.reason : normalize9(error);
           }).finally(() => {
             calls.delete(id4);
             signal?.removeEventListener("abort", abort);
@@ -136973,7 +136973,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         }
       };
       return { client, connect: () => sdk.connect(transport, { timeout: options.startupTimeoutMs }).catch((error) => {
-        throw normalize8(error);
+        throw normalize9(error);
       }) };
     }
     function primeDriverMcpSdk() {
@@ -137039,9 +137039,9 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       }
     });
     function buildDriverEnv(runtime2, source2 = process.env) {
-      const normalize8 = (key7) => process.platform === "win32" ? key7.toUpperCase() : key7;
-      const allowed = new Set([...BASE_ENV, ...runtime2.env ?? []].map(normalize8));
-      return (0, import_session_host_core.sanitizeSpawnEnv)(Object.fromEntries(Object.entries(source2).filter(([key7]) => allowed.has(normalize8(key7)))));
+      const normalize9 = (key7) => process.platform === "win32" ? key7.toUpperCase() : key7;
+      const allowed = new Set([...BASE_ENV, ...runtime2.env ?? []].map(normalize9));
+      return (0, import_session_host_core.sanitizeSpawnEnv)(Object.fromEntries(Object.entries(source2).filter(([key7]) => allowed.has(normalize9(key7)))));
     }
     async function resolvePackagePath(value, packageDir) {
       if (!packageDir || !value || value.startsWith("-") || (0, import_node_path31.isAbsolute)(value)) return value;
@@ -145867,10 +145867,10 @@ ${excerpt}` : "\n--- git output ---\n(none captured)");
       requireApproval(!publishRoot || rootShas.length === stage.count, "approved_root_range_changed");
       const [npmBin, nodeBin] = approvedPath.split(import_node_path41.delimiter);
       const verifyTools = async () => {
-        const nodePath2 = (0, import_node_path41.join)(nodeBin, "node");
+        const nodePath3 = (0, import_node_path41.join)(nodeBin, "node");
         const npmPath = (0, import_node_path41.join)(npmBin, "npm");
         const npxPath = (0, import_node_path41.join)(npmBin, "npx");
-        [nodePath2, npmPath, npxPath].forEach((file) => (0, import_node_fs47.accessSync)(file, import_node_fs47.constants.X_OK));
+        [nodePath3, npmPath, npxPath].forEach((file) => (0, import_node_fs47.accessSync)(file, import_node_fs47.constants.X_OK));
         requireApproval(!(0, import_node_fs47.existsSync)((0, import_node_path41.join)(npmBin, "node")), "approved_runtime_shadowed");
         const run4 = async (command, ...params) => (await exec7(command, params, {
           cwd: "/",
@@ -145880,12 +145880,12 @@ ${excerpt}` : "\n--- git output ---\n(none captured)");
           windowsHide: true
         })).stdout.trim();
         const versions = await Promise.all([
-          run4(nodePath2, "-p", 'process.version + "/" + process.versions.modules'),
+          run4(nodePath3, "-p", 'process.version + "/" + process.versions.modules'),
           run4(npmPath, "--version"),
           run4(npxPath, "--version"),
           run4("node", "-p", 'require("fs").realpathSync(process.execPath)')
         ]);
-        requireApproval((0, import_node_util20.isDeepStrictEqual)(versions, ["v22.22.0/127", "10.9.2", "10.9.2", (0, import_node_fs47.realpathSync)(nodePath2)]), "approved_toolchain_unavailable");
+        requireApproval((0, import_node_util20.isDeepStrictEqual)(versions, ["v22.22.0/127", "10.9.2", "10.9.2", (0, import_node_fs47.realpathSync)(nodePath3)]), "approved_toolchain_unavailable");
       };
       await verifyTools();
       checkAuthority();
@@ -147707,8 +147707,8 @@ ${tail}` : ""
     async function refineBranchWorktreeDirtyStage(_self, ctx) {
       const startedAt = Date.now();
       const workspace = typeof ctx.node?.workspace === "string" ? ctx.node.workspace : "";
-      const normalize8 = (p) => p.replace(/\\/g, "/").replace(/\/+$/, "");
-      if (!workspace || ctx.repoRoot && normalize8(workspace) === normalize8(ctx.repoRoot)) {
+      const normalize9 = (p) => p.replace(/\\/g, "/").replace(/\/+$/, "");
+      if (!workspace || ctx.repoRoot && normalize9(workspace) === normalize9(ctx.repoRoot)) {
         recordMeshRefineStage(ctx.refineStages, "branch_worktree_clean", "skipped", startedAt, { reason: "not_a_branch_worktree" });
         return { kind: "continue", ctx };
       }
@@ -177818,10 +177818,10 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           return register();
         } catch (e) {
           if (e?.code !== "secret_file_refused" || !String(input.path).endsWith(".diff")) throw e;
-          const file = nodePath.join(input.workspaceRoot, input.path);
-          const redacted = redactSecretLines(nodeFs2.readFileSync(file, "utf8"));
+          const file = nodePath2.join(input.workspaceRoot, input.path);
+          const redacted = redactSecretLines(nodeFs3.readFileSync(file, "utf8"));
           if (redacted.redactedLines === 0) throw e;
-          nodeFs2.writeFileSync(file, redacted.text, "utf8");
+          nodeFs3.writeFileSync(file, redacted.text, "utf8");
           input = { ...input, title: `${input.title} (${redacted.redactedLines} line(s) redacted)` };
           return register();
         }
@@ -178207,8 +178207,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         }
       });
     }
-    var nodeFs2;
-    var nodePath;
+    var nodeFs3;
+    var nodePath2;
     var PROVIDER_CONSUMPTION_CAPABILITIES;
     var DISPATCH_TIMESTAMP_CLOCK_SKEW_GUARD_MS;
     var cachedAnalyzeProbeTranscript;
@@ -178222,8 +178222,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         init_notice_submit_inventory();
         init_artifact_store();
         init_artifact_path_guard();
-        nodeFs2 = __toESM2(require("fs"));
-        nodePath = __toESM2(require("path"));
+        nodeFs3 = __toESM2(require("fs"));
+        nodePath2 = __toESM2(require("path"));
         init_stage_ports_default();
         init_light_task_result();
         init_mesh_quota_sources();
@@ -197266,10 +197266,10 @@ ${output}` : "";
     init_cooperative_gate();
     var sha4 = (v) => (0, import_node_crypto33.createHash)("sha256").update(v).digest("hex");
     function lifecycleProcessIdentity() {
-      const nodePath2 = fs76.realpathSync(process.execPath), entryPath = fs76.realpathSync(process.argv[1]);
+      const nodePath3 = fs76.realpathSync(process.execPath), entryPath = fs76.realpathSync(process.argv[1]);
       const birth = (0, import_node_child_process28.execFileSync)("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", timeout: 3e3, windowsHide: true, env: { LC_ALL: "C" } }).trim().replace(/\s+/g, " ");
       if (!birth) throw Error("lifecycle_birth_unknown");
-      return { pid: process.pid, birth, bootNonce: MAINTENANCE_BOOT_NONCE, nodePath: nodePath2, nodeSha256: sha4(fs76.readFileSync(nodePath2)), entryPath, entrySha256: sha4(fs76.readFileSync(entryPath)) };
+      return { pid: process.pid, birth, bootNonce: MAINTENANCE_BOOT_NONCE, nodePath: nodePath3, nodeSha256: sha4(fs76.readFileSync(nodePath3)), entryPath, entrySha256: sha4(fs76.readFileSync(entryPath)) };
     }
     function directory(root, create = false) {
       root = fs76.realpathSync(root);
@@ -208994,7 +208994,7 @@ ${marker2}`,
       try {
         root = openRoot(rootPath);
         parent = walkDir(root, STAGING_DIR_NAME, { allowProtectedMetadata: true });
-        const rm4 = (p, name, abs) => {
+        const rm5 = (p, name, abs) => {
           let dh = null;
           try {
             dh = walkDir(p, name, { allowProtectedMetadata: true });
@@ -209006,7 +209006,7 @@ ${marker2}`,
             return;
           }
           try {
-            for (const n of fs106.readdirSync(abs)) rm4(dh, n, path112.join(abs, n));
+            for (const n of fs106.readdirSync(abs)) rm5(dh, n, path112.join(abs, n));
           } finally {
             safeClose3(dh);
           }
@@ -209015,7 +209015,7 @@ ${marker2}`,
           } catch {
           }
         };
-        rm4(parent, transferId, path112.join(rootPath, STAGING_DIR_NAME, transferId));
+        rm5(parent, transferId, path112.join(rootPath, STAGING_DIR_NAME, transferId));
         safeClose3(parent);
         parent = null;
         try {
@@ -214883,11 +214883,11 @@ ${marker2}`,
             MESH_JSON_CONFIG_LOCATIONS: MESH_JSON_CONFIG_LOCATIONS2
           } = await Promise.resolve().then(() => (init_mesh_json_config(), mesh_json_config_exports));
           const { mkdirSync: mkdirSync82, writeFileSync: writeFileSync66 } = await import("fs");
-          const { dirname: dirname79, join: join201 } = await import("path");
+          const { dirname: dirname79, join: join202 } = await import("path");
           const scaffold = buildMeshJsonConfigScaffold2(mesh);
           const scaffoldJson = serializeMeshJsonConfigScaffold2(scaffold);
           const relativePath = MESH_JSON_CONFIG_LOCATIONS2[0];
-          const absolutePath = join201(workspace, relativePath);
+          const absolutePath = join202(workspace, relativePath);
           const validation = normalizeRepoMeshDeclarativeConfig2(scaffold);
           if (!validation.valid) {
             return { success: false, meshId: meshId2, error: `invalid mesh.json scaffold: ${validation.errors.join("; ")}` };
@@ -214993,14 +214993,14 @@ ${marker2}`,
             MESH_JSON_CONFIG_LOCATIONS: MESH_JSON_CONFIG_LOCATIONS2
           } = await Promise.resolve().then(() => (init_mesh_json_config(), mesh_json_config_exports));
           const { existsSync: existsSync157, readFileSync: readFileSync141, mkdirSync: mkdirSync82, writeFileSync: writeFileSync66 } = await import("fs");
-          const { dirname: dirname79, join: join201 } = await import("path");
+          const { dirname: dirname79, join: join202 } = await import("path");
           const yaml3 = await Promise.resolve().then(() => (init_js_yaml(), js_yaml_exports));
           const relativePath = MESH_JSON_CONFIG_LOCATIONS2[0];
           let baseDoc = { version: 1 };
-          let existingPath = join201(workspace, relativePath);
+          let existingPath = join202(workspace, relativePath);
           let existedAsYaml = false;
           for (const relative30 of MESH_JSON_CONFIG_LOCATIONS2) {
-            const candidate = join201(workspace, relative30);
+            const candidate = join202(workspace, relative30);
             if (!existsSync157(candidate)) continue;
             try {
               const text11 = readFileSync141(candidate, "utf-8");
@@ -220333,28 +220333,28 @@ ${lines.join("\n")}
     }
     function readPrivateAssistantConfigSnapshot(requestedFilePath, canonicalFilePath, expectedRealParent) {
       for (const candidate of /* @__PURE__ */ new Set([(0, import_node_path55.resolve)(requestedFilePath), canonicalFilePath])) {
-        const lstat3 = lstatOrNull(candidate);
-        if (!lstat3) continue;
-        if (lstat3.isSymbolicLink()) {
+        const lstat4 = lstatOrNull(candidate);
+        if (!lstat4) continue;
+        if (lstat4.isSymbolicLink()) {
           throw unsafePathError(`config file ${candidate} must not be a symlink`);
         }
-        if (!lstat3.isFile()) {
+        if (!lstat4.isFile()) {
           throw unsafePathError(`config file ${candidate} must be a regular file`);
         }
-        if (lstat3.nlink > 1) {
-          throw unsafePathError(`config file ${candidate} must not have multiple hard links (nlink=${lstat3.nlink})`);
+        if (lstat4.nlink > 1) {
+          throw unsafePathError(`config file ${candidate} must not have multiple hard links (nlink=${lstat4.nlink})`);
         }
-        assertOwnedByCurrentUser(lstat3, candidate);
+        assertOwnedByCurrentUser(lstat4, candidate);
       }
-      const lstat2 = lstatOrNull(canonicalFilePath);
-      if (!lstat2) {
+      const lstat3 = lstatOrNull(canonicalFilePath);
+      if (!lstat3) {
         return { exists: false, content: "", ino: 0, dev: 0, size: 0, mtimeMs: 0 };
       }
       let fd = null;
       try {
         fd = (0, import_node_fs65.openSync)(canonicalFilePath, import_node_fs65.constants.O_RDONLY | O_NOFOLLOW_FLAG);
         const fstat = (0, import_node_fs65.fstatSync)(fd);
-        if (!fstat.isFile() || fstat.nlink > 1 || fstat.ino !== lstat2.ino || fstat.dev !== lstat2.dev) {
+        if (!fstat.isFile() || fstat.nlink > 1 || fstat.ino !== lstat3.ino || fstat.dev !== lstat3.dev) {
           throw unsafePathError(`config file ${canonicalFilePath} changed or failed descriptor verification on open`);
         }
         assertOwnedByCurrentUser(fstat, canonicalFilePath);
@@ -222944,6 +222944,41 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     init_working_dir();
     init_mesh_refine_gates();
     init_runtime_surface();
+    var nodePath = __toESM2(require("path"));
+    var nodeFs2 = __toESM2(require("fs/promises"));
+    async function removeWorktreeSubmoduleCheckouts(workspace, lsFilesStage) {
+      const realRoot = await nodeFs2.realpath(workspace);
+      for (const entry of lsFilesStage.split("\0")) {
+        const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
+        if (!m) continue;
+        const rel = nodePath.normalize(m[1]);
+        if (nodePath.isAbsolute(rel) || rel.split(nodePath.sep).includes("..")) continue;
+        let cur = realRoot;
+        let safe = true;
+        for (const part of rel.split(nodePath.sep).filter(Boolean)) {
+          cur = nodePath.join(cur, part);
+          try {
+            const st = await nodeFs2.lstat(cur);
+            if (st.isSymbolicLink() || !st.isDirectory()) {
+              safe = false;
+              break;
+            }
+          } catch {
+            safe = false;
+            break;
+          }
+        }
+        if (!safe) continue;
+        let realSub;
+        try {
+          realSub = await nodeFs2.realpath(cur);
+        } catch {
+          continue;
+        }
+        if (realSub !== cur || !realSub.startsWith(realRoot + nodePath.sep)) continue;
+        await nodeFs2.rm(realSub, { recursive: true, force: true });
+      }
+    }
     var LEGACY_WORKTREE_DIR_NAME2 = ".adhdev-worktrees";
     function acceptableManagedWorktreePaths(resolveWorktreePath2, normalizePath2, repoRoot, meshName, branch, worktreeBaseDir, originalBranch) {
       const safeBranch = branch.replace(/[/\\:*?"<>|]/g, "-").replace(/^\.+|\.+$/g, "");
@@ -223288,17 +223323,17 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           });
         } catch {
         }
-        const rm4 = await self.bestEffortRemoveWorktreeDir(workspace);
+        const rm5 = await self.bestEffortRemoveWorktreeDir(workspace);
         return {
           success: true,
           removedPath: workspace,
           repoRoot,
           reason: "worktree_unregistered_residue_recovered",
           recovered: true,
-          ...rm4.residue ? {
+          ...rm5.residue ? {
             residue: true,
-            residueWarning: `Worktree was already de-registered from git but the directory could not be fully removed (leftover residue at '${workspace}'): ${rm4.error || "unknown error"}. The node will be dropped from the mesh; remove the directory manually if needed.`,
-            residueError: rm4.error
+            residueWarning: `Worktree was already de-registered from git but the directory could not be fully removed (leftover residue at '${workspace}'): ${rm5.error || "unknown error"}. The node will be dropped from the mesh; remove the directory manually if needed.`,
+            residueError: rm5.error
           } : {}
         };
       }
@@ -223402,39 +223437,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
                 windowsHide: true,
                 env: gitChildEnv()
               });
-              const nodePath2 = await import("path");
-              const nodeFs3 = await import("fs/promises");
-              const realRoot = await nodeFs3.realpath(workspace);
-              for (const entry of String(stdout).split("\0")) {
-                const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
-                if (!m) continue;
-                const rel = nodePath2.normalize(m[1]);
-                if (nodePath2.isAbsolute(rel) || rel.split(nodePath2.sep).includes("..")) continue;
-                let cur = realRoot;
-                let safe = true;
-                for (const part of rel.split(nodePath2.sep).filter(Boolean)) {
-                  cur = nodePath2.join(cur, part);
-                  try {
-                    const st = await nodeFs3.lstat(cur);
-                    if (st.isSymbolicLink() || !st.isDirectory()) {
-                      safe = false;
-                      break;
-                    }
-                  } catch {
-                    safe = false;
-                    break;
-                  }
-                }
-                if (!safe) continue;
-                let realSub;
-                try {
-                  realSub = await nodeFs3.realpath(cur);
-                } catch {
-                  continue;
-                }
-                if (realSub !== cur || !realSub.startsWith(realRoot + nodePath2.sep)) continue;
-                await nodeFs3.rm(realSub, { recursive: true, force: true });
-              }
+              await removeWorktreeSubmoduleCheckouts(workspace, String(stdout));
             }
             await execFileAsync11("git", ["worktree", "remove", "--force", workspace], {
               cwd: repoRoot,
@@ -223456,7 +223459,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
               convergence: forceFallbackConvergence
             };
           } catch (deinitError) {
-            const rm4 = await self.bestEffortRemoveWorktreeDir(workspace);
+            const rm5 = await self.bestEffortRemoveWorktreeDir(workspace);
             try {
               await execFileAsync11("git", ["worktree", "prune"], {
                 cwd: repoRoot,
@@ -223478,10 +223481,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
               forced: true,
               reason: fallbackReason,
               convergence: forceFallbackConvergence,
-              ...rm4.residue ? {
+              ...rm5.residue ? {
                 residue: true,
-                residueWarning: `Worktree was de-registered from git but the directory could not be fully removed (leftover residue at '${workspace}'): ${rm4.error || "unknown error"}; the forced remove first failed with: ${deinitError?.message || deinitError}. The node will be dropped from the mesh; remove the directory manually if needed.`,
-                residueError: rm4.error
+                residueWarning: `Worktree was de-registered from git but the directory could not be fully removed (leftover residue at '${workspace}'): ${rm5.error || "unknown error"}; the forced remove first failed with: ${deinitError?.message || deinitError}. The node will be dropped from the mesh; remove the directory manually if needed.`,
+                residueError: rm5.error
               } : {}
             };
           }
@@ -242345,8 +242348,8 @@ ${buttons.join("\n")}`;
       };
     }
     function isPathInsideWorkspace(configPath, workspace) {
-      const normalize8 = (value) => value.replace(/[\\/]+$/, "");
-      const ws = normalize8(workspace);
+      const normalize9 = (value) => value.replace(/[\\/]+$/, "");
+      const ws = normalize9(workspace);
       if (!ws) return false;
       const separatorAgnostic = (value) => value.replace(/\\/g, "/");
       const normalizedPath = separatorAgnostic(configPath);
@@ -247863,7 +247866,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         if (maintenance) {
           if (process.platform === "win32") throw new Error("maintenance_windows_retained_host_unsupported");
           const h = maintenance.retainedHost, endpoint = getEndpoint();
-          const nodePath2 = process.platform === "linux" ? fs152.realpathSync(`/proc/${h.pid}/exe`) : String(hiddenExecFileSync("/bin/ps", ["-o", "comm=", "-p", String(h.pid)], { encoding: "utf8", timeout: 5e3 })).trim();
+          const nodePath3 = process.platform === "linux" ? fs152.realpathSync(`/proc/${h.pid}/exe`) : String(hiddenExecFileSync("/bin/ps", ["-o", "comm=", "-p", String(h.pid)], { encoding: "utf8", timeout: 5e3 })).trim();
           const birth = String(hiddenExecFileSync("/bin/ps", ["-o", "lstart=", "-p", String(h.pid)], { encoding: "utf8", timeout: 5e3 })).trim();
           const ownerText = String(hiddenExecFileSync(process.platform === "darwin" ? "/usr/sbin/lsof" : "/usr/bin/lsof", ["-t", endpoint.path], { encoding: "utf8", timeout: 5e3 })).trim();
           if (!/^\d+$/.test(ownerText)) throw new Error("maintenance_retained_socket_owner_unknown");
@@ -247875,7 +247878,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
             verifyRetainedMaintenanceHost(maintenance, {
               pid: getPid(),
               birth,
-              nodePath: nodePath2,
+              nodePath: nodePath3,
               socketOwnerPid: Number(ownerText),
               entryPath: parseNodeScriptPath(getProcessCommandLine(h.pid)),
               endpoint: endpoint.path,

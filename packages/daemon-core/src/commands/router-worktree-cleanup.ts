@@ -31,6 +31,7 @@ import {
     operatorCleanupDeleteUnsupportedFallback,
     resolveOperatorCleanupHostBootId,
 } from './mesh-operator-session-cleanup.js';
+import { removeWorktreeSubmoduleCheckouts } from './worktree-submodule-checkouts.js';
 
 /**
  * Legacy pre-home-dir worktree layout: `<repoParent>/.adhdev-worktrees/<meshName>/<branch>`.
@@ -737,29 +738,7 @@ export async function cleanupLocalWorktreeNode(self: DaemonCommandRouter, args: 
                         const { stdout } = await execFileAsync('git', ['-C', workspace, 'ls-files', '--stage', '-z'], {
                             encoding: 'utf8', timeout: GIT_TIMEOUT_CLEANUP, maxBuffer: GIT_MAX_BUFFER_CLEANUP, windowsHide: true, env: gitChildEnv(),
                         });
-                        const nodePath = await import('node:path');
-                        const nodeFs = await import('node:fs/promises');
-                        const realRoot = await nodeFs.realpath(workspace);
-                        for (const entry of String(stdout).split('\0')) {
-                            const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
-                            if (!m) continue;
-                            const rel = nodePath.normalize(m[1]!);
-                            if (nodePath.isAbsolute(rel) || rel.split(nodePath.sep).includes('..')) continue;
-                            let cur = realRoot;
-                            let safe = true;
-                            for (const part of rel.split(nodePath.sep).filter(Boolean)) {
-                                cur = nodePath.join(cur, part);
-                                try {
-                                    const st = await nodeFs.lstat(cur);
-                                    if (st.isSymbolicLink() || !st.isDirectory()) { safe = false; break; }
-                                } catch { safe = false; break; }
-                            }
-                            if (!safe) continue;
-                            let realSub: string;
-                            try { realSub = await nodeFs.realpath(cur); } catch { continue; }
-                            if (realSub !== cur || !realSub.startsWith(realRoot + nodePath.sep)) continue;
-                            await nodeFs.rm(realSub, { recursive: true, force: true });
-                        }
+                        await removeWorktreeSubmoduleCheckouts(workspace, String(stdout));
                     }
                     await execFileAsync('git', ['worktree', 'remove', '--force', workspace], {
                         cwd: repoRoot, encoding: 'utf8', timeout: GIT_TIMEOUT_CLEANUP, maxBuffer: GIT_MAX_BUFFER_CLEANUP, windowsHide: true, env: gitChildEnv(),
