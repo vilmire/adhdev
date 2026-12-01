@@ -35,6 +35,10 @@ describe('real-looking credentials still block', () => {
         'api_key = "Zq8vR2mK7pX4tL9w-placeholder"',
         'Bearer Zq8vR2mK7pX4tL9w<x>',
         'AKIAQ3M7XK2P9EXAMPLE',
+        // a lone brace / short x-run / empty brackets are not placeholder constructs
+        "password = 'ab1cd2}'",
+        "secret: 'pxxxx9'",
+        'Authorization: Bearer Q7vK2<>',
     ])('%s', (text) => {
         expect(containsEncodedOrRawSecret(text)).toBe(true);
     });

@@ -108,7 +108,7 @@ function getLiveSessionCredential(): string {
 
 /** Generated-token prefixes: their bodies are random, so low variety / ascending runs prove a fixture. */
 const GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
-const PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{4,}|\*{4,}|<[^>]*>|\$\{|\{\{|\}\}|\})/gi;
+const PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{6,}|<[A-Za-z_][^<>]*>|\$\{[^{}]*\}|\{\{[^{}]*\}\})/gi;
 /** The live ADHDev session credential family is never exempt — even "mcp_sess_…" is a leak signal. */
 const NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
 const ASCENDING = '0123456789abcdefghijklmnopqrstuvwxyz';
@@ -151,13 +151,18 @@ export function isPlaceholderCredential(match: string): boolean {
     const full = alnum(body);
     if (prefix && full.length > 0 && new Set(full).size <= 4) return true;
     const unmarked = body.replace(PLACEHOLDER_MARKER_RE, '');
-    let rest = alnum(unmarked);
     const markerStripped = unmarked !== body;
-    const beforeRuns = rest.length;
-    if (prefix) rest = stripAscendingRuns(rest);
-    const stripped = markerStripped || rest.length < beforeRuns;
+    // Remainder counts every character except plain separators — symbols are credential material too.
+    let rest = unmarked.replace(/[\s_.-]/g, '');
+    let runsStripped = false;
+    if (prefix) {
+        const lowered = rest.toLowerCase();
+        const noRuns = stripAscendingRuns(lowered);
+        runsStripped = noRuns.length < lowered.length;
+        rest = noRuns;
+    }
     if (prefix && full.length === 0) return true;
-    return stripped && rest.length < MIN_CREDENTIAL_REMAINDER;
+    return (markerStripped || runsStripped) && rest.length < MIN_CREDENTIAL_REMAINDER;
 }
 
 const globalCopies = new WeakMap<RegExp, RegExp>();

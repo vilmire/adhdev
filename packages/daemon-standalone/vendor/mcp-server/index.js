@@ -50359,13 +50359,17 @@ ${error.message || ""}`;
       const full = alnum(body);
       if (prefix && full.length > 0 && new Set(full).size <= 4) return true;
       const unmarked = body.replace(PLACEHOLDER_MARKER_RE, "");
-      let rest = alnum(unmarked);
       const markerStripped = unmarked !== body;
-      const beforeRuns = rest.length;
-      if (prefix) rest = stripAscendingRuns(rest);
-      const stripped = markerStripped || rest.length < beforeRuns;
+      let rest = unmarked.replace(/[\s_.-]/g, "");
+      let runsStripped = false;
+      if (prefix) {
+        const lowered = rest.toLowerCase();
+        const noRuns = stripAscendingRuns(lowered);
+        runsStripped = noRuns.length < lowered.length;
+        rest = noRuns;
+      }
       if (prefix && full.length === 0) return true;
-      return stripped && rest.length < MIN_CREDENTIAL_REMAINDER;
+      return (markerStripped || runsStripped) && rest.length < MIN_CREDENTIAL_REMAINDER;
     }
     function globalCopy(re) {
       let g3 = globalCopies.get(re);
@@ -50923,7 +50927,7 @@ ${error.message || ""}`;
         MAX_CANDIDATE_RUNS_PER_SUBLAYER = 128;
         MAX_NON_DECODABLE_CACHE_ENTRIES = 4096;
         GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
-        PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{4,}|\*{4,}|<[^>]*>|\$\{|\{\{|\}\}|\})/gi;
+        PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{6,}|<[A-Za-z_][^<>]*>|\$\{[^{}]*\}|\{\{[^{}]*\}\})/gi;
         NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
         ASCENDING = "0123456789abcdefghijklmnopqrstuvwxyz";
         DOCUMENTED_EXAMPLES = /* @__PURE__ */ new Set(["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"]);
