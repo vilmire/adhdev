@@ -1,3 +1,4 @@
+import { lookupRequest, mintRequestId, parseRequestId } from '../../assistant/request-lookup.js';
 import { remoteProjectHandlers, remoteProjectSpecs, attachRemoteProject } from './remote-project-attach.js';
 import { projectSessionView } from '../../assistant/project-session-view.js';
 import { decisionStatusFields, openDecisionCountsField } from './assistant-decisions-core.js';
@@ -834,6 +835,7 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
     const meshId = p.mesh.id;
     const where = { project: p.slug, meshId };
     const clientId = str(args.messageId) || randomUUID();
+    const requestId = mintRequestId(clientId, Date.now());
     if (uploads.length > 0 && !str(args.messageId)) return fail('invalid_args', 'messageId is required when sending attachments (it makes a retry safe)', where);
     const attached = composed.attached.length > 0 ? { attachedSkills: composed.attached } : {};
     const svc = getAssistantServices();
@@ -944,7 +946,7 @@ const projectSend = assistantVerb(ASSISTANT_VERB.projectSend, async (ports, args
     ports.relay.openThread?.(meshId);
     if (composed.attached.length > 0) ports.relay.recordSkillAttaches?.(meshId, composed.attached.length);
     const { ok: _ok, cursor: _cursor, ...result } = sent;
-    return wrap(p.slug, meshId, { ...result, ...attached, ...(uploads.length > 0 ? { attachments: uploads.length } : {}), ...sendNote() });
+    return wrap(p.slug, meshId, { ...result, requestId, ...attached, ...(uploads.length > 0 ? { attachments: uploads.length } : {}), ...sendNote() });
 });
 
 export type LocalSendResult =
@@ -1016,6 +1018,14 @@ const projectRead = assistantVerb(ASSISTANT_VERB.projectRead, async (ports, args
     const meshId = p.mesh.id;
     const tail = readTailArg(args.tail);
     const caller = readAssistantSessionId(args);
+    if (args.request_id !== undefined) {
+        const parsed = parseRequestId(args.request_id);
+        if (!parsed) return fail('invalid_args', 'request_id is not a requestId returned by project_send');
+        if (p.remote) return fail('request_lookup_unsupported_remote', 'request lookup is only available for projects hosted on this machine', { project: p.slug, meshId });
+        const live = pickCoordinator(ports.coordinators(meshId));
+        const sessionId = live?.sessionId ?? ports.lastCoordinatorSessionId(meshId);
+        return wrap(p.slug, meshId, await lookupRequest(ports, { meshId, sessionId, requestId: String(args.request_id), parsed }));
+    }
     const acknowledge = (result: Record<string, unknown>) => {
         if (caller && caller === ports.relay.assistantSessionId?.()) ports.relay.recordProjectRead?.(result, caller);
     };

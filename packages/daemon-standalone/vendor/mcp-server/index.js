@@ -29235,7 +29235,8 @@ ${renderWorkerProtocolFooter2(input)}`;
               attemptId: { type: "string", description: "Exact relay attempt reference; recovers existing evidence before regeneration." },
               reportId: { type: "string", description: "Relay report SHA256 identity, or identity returned by a previous attempt page." },
               coordinatorSessionId: { type: "string", description: "Exact session from the previous read." },
-              offset: { type: "integer", minimum: 0, description: "Previous nextOffset; returns at most 4000 characters." }
+              offset: { type: "integer", minimum: 0, description: "Previous nextOffset; returns at most 4000 characters." },
+              request_id: { type: "string", description: "requestId from project_send: returns that request's status (queued/delivered/coordinator_working/answered/failed), reply, and the missions created or updated since, with dashboard paths." }
             },
             required: ["project"]
           }
@@ -152999,612 +153000,77 @@ ${e?.message || ""}`;
         STALE_BLOCKED_REASON = "stale_blocked_expired: blocked for 3 days with no follow-up";
       }
     });
-    function formatProjectAttachDisabledHint(info) {
-      const roleLabel = info.role === "source" ? "source" : info.role === "target" ? "target" : "selected";
-      const name = str13(info.machineName).trim();
-      const id4 = str13(info.daemonId).trim();
-      const machineDesc = name && id4 && name !== id4 ? `${name} (${id4})` : name || id4 || "this machine";
-      const stagePart = str13(info.stage).trim() ? ` at stage "${str13(info.stage).trim()}"` : "";
-      return `Remote project attachment is disabled on the ${roleLabel} machine ${machineDesc}${stagePart} (\`allowRemoteProjectAttach\` is off). Turn on "Remote project attach" for ${machineDesc} in Dashboard \u2192 Settings, or set \`"allowRemoteProjectAttach": true\` in its daemon \`config.json\` (no restart required). Both source and target machines must have \`allowRemoteProjectAttach\` enabled.`;
+    function rec3(v) {
+      return v && typeof v === "object" && !Array.isArray(v) ? v : null;
     }
-    function selected(ctx, args) {
-      if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args?.targetDaemonId)) || !daemonIdsEquivalent5(args.targetDaemonId, ctx.deps.statusInstanceId)) throw new AttachFailure("WRONG_MACHINE", "target_access", "Address the exact owner-selected canonical daemon.");
+    function text7(v, max) {
+      return typeof v === "string" ? v.trim().slice(0, max) : "";
     }
-    function validGrant(grant, selfId, hostId, meshId2, identity5, secret) {
-      if (!grant || typeof grant !== "object" || typeof secret !== "string" || !secret.trim()) return false;
-      if (!daemonIdsEquivalent5(str13(grant.target), selfId) || !daemonIdsEquivalent5(str13(grant.host), hostId) || grant.meshId !== meshId2 || grant.identity !== identity5) return false;
-      const now = Date.now();
-      if (typeof grant.exp !== "number" || !Number.isFinite(grant.exp) || grant.exp <= now || grant.exp > now + 6e5 || !/^[0-9a-f]{64}$/.test(str13(grant.sig))) return false;
-      const key7 = (0, import_node_crypto65.createHash)("sha256").update(secret).digest("hex");
-      const expected = (0, import_node_crypto65.createHmac)("sha256", key7).update(`${grant.target}
-${grant.host}
-${grant.meshId}
-${grant.identity}
-${grant.exp}`).digest("hex");
-      return (0, import_node_crypto65.timingSafeEqual)(Buffer.from(grant.sig, "hex"), Buffer.from(expected, "hex"));
+    function num(v) {
+      return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
     }
-    function authorizeHost(ctx, args, identity5) {
-      const hostId = str13(args?.hostDaemonId);
-      if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(hostId) || daemonIdsEquivalent5(hostId, ctx.deps.statusInstanceId)) throw new AttachFailure("HOST_NOT_AUTHORIZED", "target_access", "Authorize the project host on the selected daemon before attaching.");
-      const old = readMeshHostRecord(args.meshId);
-      if (old && !daemonIdsEquivalent5(old.hostDaemonId, hostId)) throw new AttachFailure("PROJECT_HOST_CONFLICT", "registration", "Preserve existing membership; resolve the project host conflict locally.");
-      const cfg = loadConfig();
-      if (args?.grant !== void 0) {
-        if (!validGrant(args.grant, str13(ctx.deps.statusInstanceId), hostId, args.meshId, identity5, cfg.machineSecret)) throw new AttachFailure("HOST_NOT_AUTHORIZED", "target_access", "Authorize the project host on the selected daemon before attaching.");
-        return old;
-      }
-      const allowed = (cfg.allowedRemoteProjectHosts ?? []).some((h) => daemonIdsEquivalent5(h, hostId)) || Boolean(old && daemonIdsEquivalent5(old.hostDaemonId, hostId));
-      if (!allowed) throw new AttachFailure("HOST_NOT_AUTHORIZED", "target_access", "Authorize the project host on the selected daemon before attaching.");
-      return old;
-    }
-    async function prepare(ctx, args) {
-      const mesh = getMesh(str13(args?.meshId));
-      if (!mesh) throw new AttachFailure("PROJECT_NOT_FOUND", "registration", "Use a project registered on the authenticated source daemon.");
-      const host2 = resolveMeshHostStatus(mesh, { localDaemonId: ctx.deps.statusInstanceId });
-      if (!host2.canOwnCoordinator || !daemonIdsEquivalent5(host2.hostDaemonId, ctx.deps.statusInstanceId)) throw new AttachFailure("PROJECT_HOST_REQUIRED", "registration", "Request attachment through the registered project host.");
-      const remote = githubRemote(mesh.repoRemoteUrl);
-      if (!remote || remote.identity !== str13(mesh.repoIdentity).toLowerCase()) throw new AttachFailure("LOCAL_ONLY_PROJECT", "registration", "Register a verified GitHub-backed project first; local-only projects cannot attach across machines.");
-      const self = mesh.nodes.find((n) => daemonIdsEquivalent5(n.daemonId, ctx.deps.statusInstanceId));
-      if (!self) throw new AttachFailure("SOURCE_CHECKOUT_REQUIRED", "registration", "The project host needs its registered source checkout for remote identity verification.");
-      const origin = githubRemote(await git9(self.workspace, ["remote", "get-url", "origin"]));
-      if (origin?.identity !== remote.identity) throw new AttachFailure("REMOTE_IDENTITY_MISMATCH", "registration", "Registered project identity must match the source checkout origin.");
-      return { mesh, remote, self, hostSynthesized: host2.hostSynthesized === true };
-    }
-    var import_node_crypto65;
-    var str13;
-    var fail9;
-    var attachRemoteProject;
-    var remoteProjectHandlers;
-    var remoteProjectSpecs;
-    var init_remote_project_attach = __esm2({
-      "src/commands/high-family/remote-project-attach.ts"() {
-        "use strict";
-        import_node_crypto65 = require("crypto");
-        init_dist();
-        init_config();
-        init_mesh_config();
-        init_mesh_config_host_pairing();
-        init_mesh_host_memory();
-        init_mesh_host_ownership();
-        init_remote_project_checkout();
-        str13 = (v) => typeof v === "string" ? v : "";
-        fail9 = (code, stage, action2, subcode) => ({ success: false, code, ...subcode ? { subcode } : {}, stage, action: action2, attached: false });
-        attachRemoteProject = async (ctx, args) => {
-          if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args?.targetDaemonId))) return fail9("INVALID_TARGET", "target_access", "Pass the exact owner-selected canonical daemon_mach_* identity.");
-          try {
-            await prepare(ctx, args);
-          } catch (e) {
-            return refusal(e);
-          }
-          if (!ctx.deps.attachRemoteProject) return fail9("CAPABILITY_NOT_AVAILABLE", "authentication", "This runtime has no authenticated remote attachment bridge. Activate the reviewed cloud preview capability.");
-          const res = await ctx.deps.attachRemoteProject(args.meshId, args.targetDaemonId);
-          if (res && res.code === "PROJECT_ATTACH_DISABLED") {
-            const role = res.role === "source" || res.role === "target" ? res.role : res.stage === "prepare" || res.stage === "register" ? "source" : "target";
-            const stage = str13(res.stage).trim() || (role === "source" ? "prepare" : "checkout");
-            const daemonId = str13(res.daemonId).trim() || (role === "source" ? str13(ctx.deps.statusInstanceId) : str13(args.targetDaemonId));
-            const machineName = str13(res.machineName).trim() || (role === "source" ? loadConfig().machineNickname?.trim() || daemonId : daemonId);
-            const hint = formatProjectAttachDisabledHint({ stage, role, daemonId, machineName });
-            return {
-              ...res,
-              success: false,
-              attached: false,
-              code: "PROJECT_ATTACH_DISABLED",
-              stage,
-              role,
-              daemonId,
-              machineName,
-              setting: "allowRemoteProjectAttach",
-              error: str13(res.error).includes("allowRemoteProjectAttach") ? res.error : hint,
-              action: str13(res.action).includes("allowRemoteProjectAttach") ? res.action : hint,
-              hint: str13(res.hint).includes("allowRemoteProjectAttach") ? res.hint : hint
-            };
-          }
-          return res;
-        };
-        remoteProjectHandlers = {
-          attach_remote_project: attachRemoteProject,
-          remote_project_attach_settings: async (ctx, args) => {
-            const hasToggleArg = args?.enabled !== void 0 || args?.allowRemoteProjectAttach !== void 0;
-            const action2 = args?.action === void 0 ? hasToggleArg ? "set" : "get" : str13(args.action);
-            if (action2 === "get") {
-              const cfg = loadConfig();
-              const enabled2 = cfg.allowRemoteProjectAttach === true;
-              return { success: true, enabled: enabled2, allowRemoteProjectAttach: enabled2, daemonId: str13(ctx.deps.statusInstanceId) };
-            }
-            if (action2 !== "set") return { success: false, code: "INVALID_ARGUMENTS", error: "Expected action get or set." };
-            const rawEnabled = args?.enabled !== void 0 ? args.enabled : args?.allowRemoteProjectAttach;
-            if (typeof rawEnabled !== "boolean") return { success: false, code: "INVALID_ARGUMENTS", error: "Expected boolean enabled." };
-            const updated = updateConfig({ allowRemoteProjectAttach: rawEnabled });
-            const enabled = updated.allowRemoteProjectAttach === true;
-            return { success: true, enabled, allowRemoteProjectAttach: enabled, daemonId: str13(ctx.deps.statusInstanceId) };
-          },
-          remote_project_prepare: async (ctx, args) => {
-            try {
-              const { mesh, remote } = await prepare(ctx, args);
-              return { success: true, meshId: mesh.id, ...remote, hostDaemonId: ctx.deps.statusInstanceId };
-            } catch (e) {
-              return refusal(e);
-            }
-          },
-          remote_project_checkout: async (ctx, args) => {
-            try {
-              selected(ctx, args);
-              const remote = githubRemote(args?.url);
-              if (!remote || remote.identity !== args?.identity || !/^mesh_[a-zA-Z0-9_-]+$/.test(str13(args?.meshId))) throw new AttachFailure("REMOTE_IDENTITY_MISMATCH", "repository_access", "Only canonical verified GitHub projects are supported.");
-              authorizeHost(ctx, args, remote.identity);
-              const checkout = await checkoutRemote(args.meshId, remote);
-              return { success: true, ...checkout, meshId: args.meshId, identity: remote.identity, targetDaemonId: ctx.deps.statusInstanceId, stage: "checkout", attached: false };
-            } catch (e) {
-              return refusal(e);
-            }
-          },
-          remote_project_register: async (ctx, args) => {
-            try {
-              const { mesh, remote, self, hostSynthesized } = await prepare(ctx, args);
-              if (args.identity !== remote.identity || !/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args.targetDaemonId)) || !str13(args.workspace)) return fail9("ATTACH_SCOPE_MISMATCH", "registration", "Repeat the authenticated attachment flow with the exact project and target.");
-              const existing = mesh.nodes.find((n) => daemonIdsEquivalent5(n.daemonId, args.targetDaemonId) && n.workspace === args.workspace);
-              if (existing) return { success: true, nodeId: existing.id, attached: true };
-              if (hostSynthesized) {
-                const pin3 = setMeshHostPin(mesh.id, { hostDaemonId: ctx.deps.statusInstanceId, hostNodeId: self.id });
-                if (!pin3 || !pin3.applied && pin3.reason !== "already_pinned_same") return fail9("REGISTRATION_FAILED", "registration", "Checkout was preserved. Establish this project host before retrying.", "HOST_PIN_FAILED");
-              }
-              const result = await ctx.execute("add_mesh_node", { meshId: mesh.id, workspace: args.workspace, repoRoot: args.workspace, daemonId: args.targetDaemonId }, "internal", { inProcess: true });
-              return result.success ? { success: true, nodeId: result.node?.id, attached: true } : fail9("REGISTRATION_FAILED", "registration", "Checkout was preserved. Retry after resolving host registration access.", "NODE_ADD_FAILED");
-            } catch (e) {
-              return refusal(e);
-            }
-          },
-          remote_project_accept: async (ctx, args) => {
-            try {
-              selected(ctx, args);
-              const remote = githubRemote(args.url);
-              if (!remote || remote.identity !== args.identity || !/^mesh_[a-zA-Z0-9_-]+$/.test(str13(args.meshId)) || !/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args.hostDaemonId))) throw new AttachFailure("ATTACH_SCOPE_MISMATCH", "registration", "Use the authenticated project attachment flow.");
-              const workspace = await managedCheckoutPath(args.meshId, remote.identity);
-              if (workspace !== args.workspace) throw new AttachFailure("PATH_CONFLICT", "registration", "Attachment must use its verified managed checkout.");
-              const old = authorizeHost(ctx, args, remote.identity);
-              await verifyCheckout(workspace, remote.identity);
-              if (!old && !writeMeshHostRecord(args.meshId, args.hostDaemonId, "pairing", void 0, { pairingVerified: true })) return fail9("REGISTRATION_FAILED", "registration", "Checkout is preserved; restore writable daemon configuration before retrying.", "HOST_RECORD_WRITE_FAILED");
-              const resources = await pythonResourcePreflight();
-              return { success: true, attached: true, ready: resources.ready, resources, workspace, targetDaemonId: ctx.deps.statusInstanceId, stage: resources.ready ? "ready" : "resource_preflight" };
-            } catch (e) {
-              return refusal(e);
-            }
-          }
-        };
-        remoteProjectSpecs = {
-          attach_remote_project: { sources: ["ipc", "standalone"] },
-          remote_project_attach_settings: { sources: ["p2p", "ws", "standalone"] },
-          remote_project_prepare: { sources: ["project_attach"] },
-          remote_project_checkout: { sources: ["project_attach"] },
-          remote_project_register: { sources: ["project_attach"] },
-          remote_project_accept: { sources: ["project_attach"] }
-        };
-      }
-    });
-    function sessionEvidence(raw) {
+    function sanitizeRow(raw) {
       const r = rec3(raw);
-      if (!text7(r.ownerDaemonId)) return void 0;
+      if (!r) return null;
+      const itemId = text7(r.itemId, 100);
+      const question = text7(r.question, 300);
+      if (!itemId || !question) return null;
+      const options = (Array.isArray(r.options) ? r.options : []).slice(0, 5).flatMap((o) => {
+        const x = rec3(o);
+        const id4 = text7(x?.id, 8);
+        const label2 = text7(x?.label, 60);
+        return id4 && label2 ? [{ id: id4, label: label2, ...x?.recommended === true ? { recommended: true } : {} }] : [];
+      });
+      const recommended = text7(r.recommended, 8);
+      const dueAt = text7(r.dueAt, 40);
+      const dueIn = text7(r.dueIn, 40);
+      const remindedAt = text7(r.remindedAt, 40);
+      const source2 = r.source === "worker" || r.source === "daemon" ? r.source : "coordinator";
       return {
-        taskId: text7(r.taskId) || null,
-        attemptId: text7(r.attemptId) || null,
-        ownerDaemonId: text7(r.ownerDaemonId),
-        source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
-        freshness: choice(r.freshness, freshnesses, "unknown"),
-        observedAt: num(r.observedAt),
-        lastActivityAt: num(r.lastActivityAt),
-        lastActivitySource: choice(r.lastActivitySource, ["session_record", "last_message", "unknown"], "unknown"),
-        sessionError: "unknown",
-        observedStatus: sessionStatus(r.observedStatus)
-      };
-    }
-    function sessionCoverage(raw) {
-      const out = [];
-      const seen2 = /* @__PURE__ */ new Map();
-      for (const r of list(raw).filter((r2) => text7(r2.nodeId))) {
-        const row2 = {
-          nodeId: text7(r.nodeId),
-          ownerDaemonId: text7(r.ownerDaemonId) || null,
-          source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
-          freshness: choice(r.freshness, freshnesses, "unknown"),
-          observedAt: num(r.observedAt),
-          coverage: choice(r.coverage, ["observed", "partial", "not_observed", "unknown"], "unknown"),
-          handshakePending: r.handshakePending === true
-        };
-        const count3 = Math.max(1, Math.floor(num(r.nodeCount) ?? 1));
-        const key7 = row2.ownerDaemonId ? JSON.stringify([canonicalDaemonId2(row2.ownerDaemonId), row2.source, row2.freshness, row2.coverage, row2.handshakePending]) : null;
-        const prior = key7 ? seen2.get(key7) : void 0;
-        if (prior) {
-          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
-          if (row2.observedAt !== null && (prior.observedAt === null || row2.observedAt > prior.observedAt)) prior.observedAt = row2.observedAt;
-          continue;
-        }
-        if (count3 > 1) row2.nodeCount = count3;
-        out.push(row2);
-        if (key7) seen2.set(key7, row2);
-      }
-      return out;
-    }
-    function nodeProviderQuota(raw) {
-      const out = [];
-      const seen2 = /* @__PURE__ */ new Map();
-      for (const r of list(raw).filter((r2) => text7(r2.nodeId))) {
-        const row2 = {
-          nodeId: text7(r.nodeId),
-          ownerDaemonId: text7(r.ownerDaemonId) || null,
-          provider: sessionProvider(r.provider),
-          scope: "node_provider",
-          status: choice(r.status, ["ok", "error", "unavailable", "unknown"], "unknown"),
-          failureKind: choice(r.failureKind, quotaFailures, "unknown"),
-          updatedAt: num(r.updatedAt)
-        };
-        const count3 = Math.max(1, Math.floor(num(r.nodeCount) ?? 1));
-        const key7 = row2.ownerDaemonId ? JSON.stringify([canonicalDaemonId2(row2.ownerDaemonId), row2.provider, row2.status, row2.failureKind, row2.updatedAt]) : null;
-        const prior = key7 ? seen2.get(key7) : void 0;
-        if (prior) {
-          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
-          continue;
-        }
-        if (count3 > 1) row2.nodeCount = count3;
-        out.push(row2);
-        if (key7) seen2.set(key7, row2);
-      }
-      return out;
-    }
-    function activity(v) {
-      if (typeof v === "number") return num(v);
-      const t = typeof v === "string" ? Date.parse(v) : NaN;
-      return Number.isFinite(t) && t >= 0 ? t : null;
-    }
-    function projectSessionView(view2, opts) {
-      const now = opts.now ?? Date.now();
-      const reportedMembers = list(rec3(rec3(view2.membership).mesh).nodes);
-      const members = reportedMembers.length ? reportedMembers : list(opts.members);
-      const nodes = list(rec3(view2.status).nodes);
-      const activeWork = rec3(rec3(view2.activeWork).activeWork);
-      const bindingsObserved = rec3(view2.activeWork).success === true && Array.isArray(activeWork.activeWork) && (!view2.meshId || view2.meshId === opts.meshId);
-      const tasks = bindingsObserved ? list(activeWork.activeWork) : [];
-      const bindingsPartial = (num(rec3(activeWork.summary).totalActiveCount) ?? 0) > tasks.length;
-      const sessions = [];
-      const coverage = [];
-      const quota = [];
-      for (const member of members) {
-        const nodeId = text7(member.id) || text7(member.nodeId);
-        if (!nodeId) continue;
-        const node = nodes.find((n) => (text7(n.nodeId) || text7(n.id)) === nodeId) ?? {};
-        const route = rec3(rec3(view2.routes)[nodeId]);
-        const owner = text7(route.ownerDaemonId) || text7(node.daemonId) || text7(member.daemonId) || (route.route === "local" ? opts.selfDaemonId : "");
-        const ownershipConsistent = [node.daemonId, member.daemonId, route.ownerDaemonId].map(text7).filter(Boolean).every((id4) => daemonIdsEquivalent5(id4, owner));
-        const local = ownershipConsistent && !!owner && daemonIdsEquivalent5(owner, opts.selfDaemonId);
-        const held = rec3(node.heldRuntime);
-        const ownerMatches = ownershipConsistent && !!owner && !!text7(held.daemonId) && daemonIdsEquivalent5(owner, text7(held.daemonId));
-        const source2 = local ? "local" : ownerMatches ? choice(held.source, ["member_push", "coordinator_probe", "none"], "none") : "none";
-        const observedAt = local && opts.localStates ? now : ownerMatches ? num(held.observedAt) : null;
-        const offline = !local && (route.route === "unreachable" || ["disconnected", "closed", "offline", "unreachable"].includes(text7(rec3(node.connection).state)));
-        const freshness2 = offline ? "unreachable" : local ? opts.localStates ? "fresh" : "unknown" : !ownerMatches || source2 === "none" || observedAt === null ? "not_observed" : held.handshakePending === true ? "stale" : choice(held.freshness, freshnesses, "unknown");
-        coverage.push({
-          nodeId,
-          ownerDaemonId: owner || null,
-          source: source2,
-          freshness: freshness2,
-          observedAt,
-          coverage: source2 === "none" ? "not_observed" : !bindingsObserved ? "unknown" : held.sessionsTruncated === true || bindingsPartial ? "partial" : freshness2 === "fresh" ? "observed" : "unknown",
-          handshakePending: held.handshakePending === true
-        });
-        if (local || ownerMatches) for (const [key7, value] of Object.entries(rec3(rec3(node.nodeFacts).quota))) {
-          const q2 = rec3(value);
-          quota.push({
-            nodeId,
-            ownerDaemonId: owner,
-            provider: q2.provider ?? key7,
-            status: q2.status,
-            failureKind: rec3(q2.metadata).failureKind,
-            updatedAt: q2.updatedAt
-          });
-        }
-        for (const task of tasks.filter((t) => text7(t.nodeId) === nodeId && text7(t.taskId) && text7(t.sessionId))) {
-          const sid = text7(task.sessionId);
-          if (!owner || !ownershipConsistent || text7(task.ownerDaemonId) && !daemonIdsEquivalent5(owner, text7(task.ownerDaemonId))) continue;
-          const localState = local ? (opts.localStates ?? []).map(rec3).find((s2) => sessionIdsEquivalent(text7(s2.instanceId), sid) && text7(rec3(s2.settings).meshNodeFor) === opts.meshId && daemonIdsEquivalent5(text7(rec3(s2.settings).meshNodeId), nodeId) && rec3(s2.settings).assistant !== true) : void 0;
-          const remoteState = !local && ownerMatches ? list(held.sessions).find((s2) => sessionIdsEquivalent(text7(s2.id), sid) && text7(rec3(s2.settings).meshNodeFor) === opts.meshId && daemonIdsEquivalent5(text7(rec3(s2.settings).meshNodeId), nodeId)) : void 0;
-          const detail = list(node.activeSessionDetails).find((s2) => sessionIdsEquivalent(text7(s2.sessionId), sid));
-          const state2 = localState ? detail ?? localState : remoteState ? detail ?? remoteState : void 0;
-          const attemptId = text7(task.attemptId) || null;
-          const stateAttempts = [
-            state2?.attemptId,
-            rec3(state2?.turn).attemptId,
-            rec3(remoteState?.turn).attemptId,
-            rec3(localState?.turn).attemptId,
-            rec3(remoteState?.settings).meshActiveAttemptId,
-            rec3(localState?.settings).meshActiveAttemptId
-          ].map(text7).filter(Boolean);
-          const attemptMatches = !!attemptId && stateAttempts.length > 0 && stateAttempts.every((id4) => id4 === attemptId);
-          const effectiveFreshness = !attemptMatches ? "unknown" : freshness2;
-          const activityValue = local ? state2?.lastActivityAt ?? state2?.lastMessageAt : remoteState?.lastMessageAt ?? state2?.lastActivityAt;
-          const lastActivityAt = state2 && attemptMatches ? activity(activityValue) : null;
-          const lastActivitySource = lastActivityAt === null ? "unknown" : local ? state2?.lastActivityAt !== void 0 ? "session_record" : "last_message" : remoteState?.lastMessageAt !== void 0 ? "last_message" : "session_record";
-          const observedStatus = state2 && attemptMatches ? sessionStatus(rec3(state2.activeChat).status ?? state2.chatStatus ?? state2.status ?? state2.state) : "unknown";
-          const evidence = {
-            taskId: text7(task.taskId),
-            attemptId,
-            ownerDaemonId: owner,
-            source: source2,
-            freshness: state2 ? effectiveFreshness : freshness2 === "fresh" ? "not_observed" : freshness2,
-            observedAt,
-            lastActivityAt,
-            lastActivitySource,
-            sessionError: "unknown",
-            observedStatus
-          };
-          const row2 = {
-            sessionId: sid,
-            provider: sessionProvider(state2?.providerType ?? state2?.type ?? task.providerType),
-            status: state2 && attemptMatches && freshness2 === "fresh" ? observedStatus : "unknown",
-            meshId: opts.meshId,
-            nodeId,
-            ageMs: null,
-            messageCount: localState && Array.isArray(rec3(localState.activeChat).messages) ? rec3(localState.activeChat).messages.length : 0,
-            workspace: null,
-            isCoordinator: false,
-            assistant: false,
-            spawnedForTaskId: text7(task.taskId),
-            launchedBy: null,
-            evidence
-          };
-          const prior = sessions.findIndex((s2) => canonicalDaemonId2(s2.evidence.ownerDaemonId) === canonicalDaemonId2(owner) && sessionIdsEquivalent(s2.sessionId, sid));
-          if (prior < 0) sessions.push(row2);
-          else if (JSON.stringify(sessions[prior].evidence) !== JSON.stringify(evidence)) {
-            sessions[prior].status = "unknown";
-            sessions[prior].evidence.freshness = "unknown";
-          }
-        }
-      }
-      for (const raw of opts.localStates ?? []) {
-        const state2 = rec3(raw), settings2 = rec3(state2.settings);
-        const sid = text7(state2.instanceId);
-        if (settings2.meshCoordinatorFor !== opts.meshId || settings2.assistant === true || !opts.coordinatorSessionIds?.some((id4) => sessionIdsEquivalent(id4, sid))) continue;
-        const observedStatus = sessionStatus(state2.status);
-        sessions.push({
-          sessionId: sid,
-          provider: sessionProvider(state2.type),
-          status: observedStatus,
-          meshId: opts.meshId,
-          nodeId: text7(settings2.meshNodeId) || null,
-          ageMs: null,
-          messageCount: Array.isArray(rec3(state2.activeChat).messages) ? rec3(state2.activeChat).messages.length : 0,
-          workspace: null,
-          isCoordinator: true,
-          assistant: false,
-          spawnedForTaskId: null,
-          launchedBy: null,
-          evidence: {
-            taskId: null,
-            attemptId: null,
-            ownerDaemonId: opts.selfDaemonId,
-            source: "local",
-            freshness: "fresh",
-            observedAt: now,
-            lastActivityAt: activity(state2.lastActivityAt),
-            lastActivitySource: activity(state2.lastActivityAt) === null ? "unknown" : "session_record",
-            sessionError: "unknown",
-            observedStatus
-          }
-        });
-      }
-      return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: sessionCoverage(coverage), nodeProviderQuota: nodeProviderQuota(quota) };
-    }
-    var rec3;
-    var list;
-    var text7;
-    var num;
-    var choice;
-    var sessionProvider;
-    var statuses;
-    var sessionStatus;
-    var freshnesses;
-    var quotaFailures;
-    var init_project_session_view = __esm2({
-      "src/assistant/project-session-view.ts"() {
-        "use strict";
-        init_dist();
-        rec3 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
-        list = (v) => Array.isArray(v) ? v.map(rec3) : [];
-        text7 = (v) => typeof v === "string" ? v.trim() : "";
-        num = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
-        choice = (v, values, fallback) => values.includes(v) ? v : fallback;
-        sessionProvider = (v) => /^[a-z][a-z0-9_-]{0,63}$/.test(text7(v)) ? text7(v) : "unknown";
-        statuses = ["idle", "generating", "working", "running", "waiting_approval", "waiting_choice", "awaiting_approval", "starting", "initializing", "finalizing", "stopping", "stopped", "exited", "terminated", "completed", "failed", "error", "disconnected", "unknown"];
-        sessionStatus = (v) => choice(v, statuses, "unknown");
-        freshnesses = ["fresh", "stale", "unreachable", "not_observed", "unknown"];
-        quotaFailures = ["missing-credentials", "expired-token", "unauthorized", "quota-exhausted", "rate-limited", "network", "server", "parse", "cli-unavailable", "unsupported", "setup-required", "no-data", "unknown"];
-      }
-    });
-    function describeDueIn(dueAt, nowMs2 = Date.now()) {
-      const t = dueAt ? Date.parse(dueAt) : NaN;
-      if (!Number.isFinite(t)) return void 0;
-      const mins = Math.round((t - nowMs2) / 6e4);
-      const abs = Math.abs(mins);
-      const span = abs < 60 ? `${abs}m` : abs < 48 * 60 ? `${Math.floor(abs / 60)}h ${abs % 60}m` : `${Math.round(abs / 1440)}d`;
-      return mins < 0 ? `overdue by ${span}` : `in ${span}`;
-    }
-    function compactDecision(e) {
-      const dueIn = describeDueIn(e.dueAt);
-      return {
-        itemId: e.itemId,
-        question: e.question,
-        options: e.options.map((o) => ({ id: o.id, label: o.label, ...o.id === e.recommended ? { recommended: true } : {} })),
-        ...e.recommended ? { recommended: e.recommended } : {},
-        allowFreeText: e.allowFreeText,
-        urgency: e.urgency,
-        ...e.dueAt ? { dueAt: e.dueAt } : {},
+        itemId,
+        question,
+        options,
+        ...recommended ? { recommended } : {},
+        allowFreeText: r.allowFreeText !== false,
+        urgency: r.urgency === "blocking" ? "blocking" : "normal",
+        ...dueAt ? { dueAt } : {},
         ...dueIn ? { dueIn } : {},
-        onDue: e.onDue,
-        source: e.source,
-        missionId: e.missionId,
-        ...e.carryOver ? { carryOver: true } : {},
-        ...e.remindedAt ? { remindedAt: e.remindedAt } : {}
+        onDue: r.onDue === "apply_recommended" ? "apply_recommended" : "remind",
+        source: source2,
+        missionId: text7(r.missionId, 100),
+        ...r.carryOver === true ? { carryOver: true } : {},
+        ...remindedAt ? { remindedAt } : {}
       };
     }
-    function readableAnswer(meshId2, r) {
-      const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId2, r.itemId);
-      return item?.decision ? describeDecisionAnswer(item.decision) : r.answer.optionId ?? r.answer.text ?? "";
-    }
-    function listDecisionsForMesh(meshId2, opts = {}) {
-      const all = buildOwnerDecisions(meshId2);
-      const out = {
-        openDecisions: { count: all.length, blocking: all.filter((d) => d.urgency === "blocking").length },
-        ownerDecisions: all.slice(0, DECISION_ROWS_MAX).map(compactDecision)
-      };
-      if (opts.includeAutoApplied) {
-        const since2 = (opts.nowMs ?? Date.now()) - RECENT_WINDOW_MS2;
-        const auto = listRecentlyAnswered(meshId2, since2).filter((r) => r.autoApplied).slice(0, RECENT_ROWS_MAX);
-        if (auto.length) {
-          out.autoApplied = auto.map((r) => ({
-            itemId: r.itemId,
-            question: r.question,
-            answer: readableAnswer(meshId2, r),
-            by: r.answer.by,
-            at: r.answer.at
-          }));
-        }
-      }
-      return out;
-    }
-    function decisionStatusFields(meshId2) {
-      try {
-        const l = listDecisionsForMesh(meshId2);
-        return l.openDecisions.count > 0 ? { openDecisions: l.openDecisions, ownerDecisions: l.ownerDecisions } : {};
-      } catch (e) {
-        LOG.warn("AssistantDecisions", `decision listing failed for ${meshId2}: ${e?.message ?? e}`);
-        return {};
-      }
-    }
-    function openDecisionCountsField(meshId2) {
-      try {
-        const all = buildOwnerDecisions(meshId2);
-        return all.length ? { openDecisions: { count: all.length, blocking: all.filter((d) => d.urgency === "blocking").length } } : {};
-      } catch {
-        return {};
-      }
-    }
-    function parseDecisionAnswers(args) {
-      const raw = Array.isArray(args.answers) ? args.answers : [args];
-      if (raw.length === 0) return "answers must not be empty";
-      if (raw.length > DECISION_ANSWERS_MAX) return `at most ${DECISION_ANSWERS_MAX} answers per call`;
-      const out = [];
-      const seen2 = /* @__PURE__ */ new Set();
-      for (const r of raw) {
-        if (!r || typeof r !== "object" || Array.isArray(r)) return "each answer must be an object";
-        const a = r;
-        const itemId = typeof a.itemId === "string" ? a.itemId.trim() : "";
-        if (!itemId) return "each answer needs an itemId";
-        if (seen2.has(itemId)) return `itemId '${itemId}' appears twice`;
-        seen2.add(itemId);
-        const interpretedFrom = typeof a.interpretedFrom === "string" ? a.interpretedFrom.trim() : "";
-        if (!interpretedFrom) return `interpretedFrom is required (the owner's own words) \u2014 missing for '${itemId}'`;
-        out.push({
-          itemId,
-          interpretedFrom,
-          ...typeof a.optionId === "string" && a.optionId.trim() ? { optionId: a.optionId.trim() } : {},
-          ...typeof a.text === "string" && a.text.trim() ? { text: a.text.trim() } : {},
-          ...a.undo === true ? { undo: true } : {}
-        });
-      }
-      return out;
-    }
-    function oneLine2(s2, max = 100) {
-      const t = s2.replace(/\s+/g, " ").trim();
-      return t.length > max ? `${t.slice(0, max - 1)}\u2026` : t;
-    }
-    async function applyDecisionAnswers(ctx, meshId2, answers) {
-      const recorded = [];
-      for (const a of answers) {
-        const r = answerMissionDecision({
-          meshId: meshId2,
-          itemId: a.itemId,
-          interpretedFrom: a.interpretedFrom,
-          ...a.optionId ? { optionId: a.optionId } : {},
-          ...a.text ? { text: a.text } : {},
-          ...a.undo ? { undo: true } : {}
-        }, { by: "owner", via: "assistant" });
-        if (!r.ok) {
-          recorded.push({
-            itemId: a.itemId,
-            ok: false,
-            code: r.code,
-            line: `\u2717 [${a.itemId}] ${r.code}: ${oneLine2(r.error, 160)}`,
-            ...r.validOptions ? { validOptions: r.validOptions } : {}
-          });
-          continue;
-        }
-        let delivery = r.delivery?.state;
-        if (r.delivery) {
-          try {
-            const attempt = await deliverDecisionAnswer(meshId2, a.itemId, createCoordinatorDecisionSender(() => projectPortsFor(ctx)));
-            if (attempt === "sent" || attempt === "duplicate") delivery = "sent";
-            else if (attempt === "queued") delivery = "queued";
-          } catch (e) {
-            LOG.warn("AssistantDecisions", `immediate delivery of ${a.itemId} failed, left pending: ${e?.message ?? e}`);
-          }
-        }
-        const q2 = oneLine2(r.question, 80);
-        let line;
-        if (r.action === "undone") line = `\u21BA [${a.itemId}] "${q2}" \u2014 answer withdrawn, the question is open again`;
-        else {
-          const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId2, a.itemId);
-          const what = item?.decision ? oneLine2(describeDecisionAnswer(item.decision), 100) : oneLine2(r.answer?.optionId ?? r.answer?.text ?? "", 100);
-          const verb = r.action === "unchanged" ? "already recorded" : r.action === "changed" ? "changed to" : "recorded";
-          line = `\u2713 [${a.itemId}] "${q2}" \u2192 ${what} (${verb})  [undo]`;
-        }
-        recorded.push({ itemId: a.itemId, ok: true, action: r.action, line, ...delivery ? { delivery } : {} });
-      }
-      return { allOk: recorded.every((x) => x.ok), answers: recorded, lines: recorded.map((x) => x.line) };
-    }
-    function registerDecisionRequest(meshId2, args) {
-      const question = typeof args.question === "string" ? args.question.trim() : "";
-      if (!question) return { success: false, code: "invalid_args", error: "question is required" };
-      const missionId = typeof args.missionId === "string" ? args.missionId.trim() : "";
-      if (missionId && !getMeshMission(meshId2, missionId)) {
-        return { success: false, code: "mission_not_found", error: `no mission '${missionId}' on this mesh \u2014 omit missionId to use the carry-over mission` };
-      }
-      const options = Array.isArray(args.options) ? args.options : [];
-      const item = { kind: "decision", question, options };
-      for (const k of ["context", "recommended", "urgency", "dueAt", "onDue", "allowFreeText", "approvalClass"]) {
-        if (args[k] !== void 0) item[k] = args[k];
-      }
-      const { result } = upsertStructuredMission(meshId2, missionId ? { id: missionId, itemsAdd: [item] } : { toCarryOver: true, itemsAdd: [item] }, { actor: "daemon" });
-      const r = result.itemResults[0];
-      if (!r || r.error) return { success: false, code: "decision_rejected", error: r?.error ?? "the decision was not recorded" };
+    function sanitizeRecent(raw) {
+      const r = rec3(raw);
+      const itemId = text7(r?.itemId, 100);
+      if (!r || !itemId) return null;
       return {
-        success: true,
-        itemId: r.id,
-        missionId: result.missionId,
-        state: r.state,
-        ...r.deduped ? { deduped: true } : {},
-        ...r.answer ? { answer: r.answer } : {},
-        // The standing approval policy answered at creation: the caller proceeds in the same turn.
-        ...r.autoAnswered ? { autoAnswered: true } : {},
-        ...r.standingPolicySkipped ? { standingPolicySkipped: r.standingPolicySkipped } : {},
-        ...result.warnings.length ? { warnings: result.warnings } : {}
+        itemId,
+        question: text7(r.question, 300),
+        answer: text7(r.answer, 200),
+        by: r.by === "owner" ? "owner" : r.by === "standing_policy" ? "standing_policy" : "auto_recommended",
+        at: text7(r.at, 40)
       };
     }
-    var DECISION_ROWS_MAX;
-    var DECISION_ANSWERS_MAX;
-    var RECENT_WINDOW_MS2;
-    var RECENT_ROWS_MAX;
-    var init_assistant_decisions_core = __esm2({
-      "src/commands/high-family/assistant-decisions-core.ts"() {
+    function sanitizeDecisionFields(raw) {
+      const counts2 = rec3(raw.openDecisions);
+      const rows = (Array.isArray(raw.ownerDecisions) ? raw.ownerDecisions : []).slice(0, ROWS_MAX).map(sanitizeRow).filter((x) => x !== null);
+      const auto = (Array.isArray(raw.autoApplied) ? raw.autoApplied : []).slice(0, ROWS_MAX).map(sanitizeRecent).filter((x) => x !== null);
+      if (!counts2 && rows.length === 0 && auto.length === 0) return {};
+      const count3 = Math.max(num(counts2?.count), rows.length);
+      return {
+        openDecisions: { count: count3, blocking: Math.min(count3, num(counts2?.blocking)) },
+        ownerDecisions: rows,
+        ...auto.length ? { autoApplied: auto } : {}
+      };
+    }
+    var ROWS_MAX;
+    var init_decision_views = __esm2({
+      "src/assistant/decision-views.ts"() {
         "use strict";
-        init_mesh_mission_decisions();
-        init_mesh_mission_decision_delivery();
-        init_mesh_mission_structured();
-        init_mesh_missions();
-        init_mesh_runtime_store();
-        init_logger();
-        init_assistant_store();
-        DECISION_ROWS_MAX = 10;
-        DECISION_ANSWERS_MAX = 10;
-        RECENT_WINDOW_MS2 = 24 * 60 * 60 * 1e3;
-        RECENT_ROWS_MAX = 10;
+        ROWS_MAX = 10;
       }
     });
     function collectMissionGitDigest(meshId2) {
@@ -153684,321 +153150,6 @@ ${grant.exp}`).digest("hex");
         init_mesh_mission_git_eval();
         LIST_MAX = 8;
         TITLE_MAX2 = 60;
-      }
-    });
-    function isTerminalPhase(role, phase) {
-      return TERMINAL4[role].has(phase);
-    }
-    function extOf(r) {
-      const ext = Object.fromEntries(EXT_KEYS.filter((k) => r[k] !== void 0).map((k) => [k, r[k]]));
-      return Object.keys(ext).length ? JSON.stringify(ext) : null;
-    }
-    function fromRow2(r) {
-      return {
-        ...r.ext_json ? JSON.parse(r.ext_json) : {},
-        ...r.launch_plan_json ? { launchPlan: JSON.parse(r.launch_plan_json) } : {},
-        handoffId: r.handoff_id,
-        role: r.role,
-        meshId: r.mesh_id,
-        peerDaemonId: r.peer_daemon_id,
-        phase: r.phase,
-        epoch: r.epoch,
-        ...r.manifest_digest ? { manifestDigest: r.manifest_digest } : {},
-        ...r.row_counts_json ? { rowCounts: JSON.parse(r.row_counts_json) } : {},
-        ...r.target_node_id ? { targetNodeId: r.target_node_id } : {},
-        createdAt: r.created_at,
-        updatedAt: r.updated_at,
-        ...r.abort_reason ? { abortReason: r.abort_reason } : {},
-        ...r.commit_intent_at !== null ? { commitIntentAt: r.commit_intent_at } : {},
-        ...r.probe_count !== null ? { probeCount: r.probe_count } : {},
-        ...r.last_probe_at !== null ? { lastProbeAt: r.last_probe_at } : {},
-        ...r.target_public_key ? { targetPublicKey: r.target_public_key } : {}
-      };
-    }
-    var TERMINAL4;
-    var EXT_KEYS;
-    var SqliteHandoffJournal;
-    var init_journal = __esm2({
-      "src/mesh/host-handoff/journal.ts"() {
-        "use strict";
-        TERMINAL4 = {
-          source: /* @__PURE__ */ new Set(["committed", "aborted"]),
-          target: /* @__PURE__ */ new Set(["active", "discarded"])
-        };
-        EXT_KEYS = ["coordinatorReadyAt", "launchAttempts", "lastLaunchAt", "memberAcks", "lastAdvertiseAt", "restore"];
-        SqliteHandoffJournal = class {
-          constructor(db3) {
-            this.db = db3;
-          }
-          get(id4, role) {
-            const r = this.db.prepare("SELECT * FROM mesh_host_handoff WHERE handoff_id = ? AND role = ?").get(id4, role);
-            return r ? fromRow2(r) : null;
-          }
-          findActive(meshId2, role) {
-            const rows = this.db.prepare("SELECT * FROM mesh_host_handoff WHERE mesh_id = ? AND role = ? ORDER BY updated_at DESC").all(meshId2, role);
-            const hit = rows.find((r) => !isTerminalPhase(role, r.phase));
-            return hit ? fromRow2(hit) : null;
-          }
-          put(r) {
-            this.db.prepare(`INSERT INTO mesh_host_handoff (handoff_id, role, mesh_id, peer_daemon_id, phase, epoch, manifest_digest, row_counts_json, target_node_id, created_at, updated_at, abort_reason, commit_intent_at, probe_count, last_probe_at, target_public_key, launch_plan_json, ext_json)
-            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-            ON CONFLICT(handoff_id, role) DO UPDATE SET mesh_id=excluded.mesh_id, peer_daemon_id=excluded.peer_daemon_id, phase=excluded.phase, epoch=excluded.epoch,
-              manifest_digest=excluded.manifest_digest, row_counts_json=excluded.row_counts_json, target_node_id=excluded.target_node_id, updated_at=excluded.updated_at,
-              abort_reason=excluded.abort_reason, commit_intent_at=excluded.commit_intent_at, probe_count=excluded.probe_count, last_probe_at=excluded.last_probe_at, target_public_key=excluded.target_public_key, launch_plan_json=excluded.launch_plan_json, ext_json=excluded.ext_json`).run(
-              r.handoffId,
-              r.role,
-              r.meshId,
-              r.peerDaemonId,
-              r.phase,
-              r.epoch,
-              r.manifestDigest ?? null,
-              r.rowCounts ? JSON.stringify(r.rowCounts) : null,
-              r.targetNodeId ?? null,
-              r.createdAt,
-              r.updatedAt,
-              r.abortReason ?? null,
-              r.commitIntentAt ?? null,
-              r.probeCount ?? null,
-              r.lastProbeAt ?? null,
-              r.targetPublicKey ?? null,
-              r.launchPlan ? JSON.stringify(r.launchPlan) : null,
-              extOf(r)
-            );
-          }
-          update(id4, role, patch) {
-            const cur = this.get(id4, role);
-            if (!cur) throw new Error(`handoff ${id4} (${role}) not journalled`);
-            const next = { ...cur, ...patch };
-            this.put(next);
-            return next;
-          }
-          list(meshId2) {
-            const rows = meshId2 ? this.db.prepare("SELECT * FROM mesh_host_handoff WHERE mesh_id = ? ORDER BY created_at").all(meshId2) : this.db.prepare("SELECT * FROM mesh_host_handoff ORDER BY created_at").all();
-            return rows.map(fromRow2);
-          }
-          putManifest(id4, m) {
-            this.db.prepare("INSERT INTO mesh_host_handoff_manifest (handoff_id, manifest_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET manifest_json = excluded.manifest_json").run(id4, JSON.stringify(m));
-          }
-          getManifest(id4) {
-            const r = this.db.prepare("SELECT manifest_json FROM mesh_host_handoff_manifest WHERE handoff_id = ?").get(id4);
-            return r ? JSON.parse(r.manifest_json) : null;
-          }
-          putCertificate(id4, certificate) {
-            this.db.prepare("INSERT INTO mesh_host_handoff_certificate (handoff_id, certificate_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET certificate_json = excluded.certificate_json").run(id4, JSON.stringify(certificate));
-          }
-          getCertificate(id4) {
-            const r = this.db.prepare("SELECT certificate_json FROM mesh_host_handoff_certificate WHERE handoff_id = ?").get(id4);
-            return r ? JSON.parse(r.certificate_json) : null;
-          }
-          putChunk(id4, seq2, sha2564, data) {
-            this.db.prepare("INSERT INTO mesh_host_handoff_stage (handoff_id, seq, sha256, data) VALUES (?,?,?,?) ON CONFLICT(handoff_id, seq) DO UPDATE SET sha256 = excluded.sha256, data = excluded.data").run(id4, seq2, sha2564, data);
-          }
-          getChunks(id4) {
-            return this.db.prepare("SELECT seq, sha256, data FROM mesh_host_handoff_stage WHERE handoff_id = ? ORDER BY seq").all(id4);
-          }
-          clearStage(id4) {
-            this.db.prepare("DELETE FROM mesh_host_handoff_stage WHERE handoff_id = ?").run(id4);
-            this.db.prepare("DELETE FROM mesh_host_handoff_manifest WHERE handoff_id = ?").run(id4);
-          }
-        };
-      }
-    });
-    function syncDir2(dir) {
-      if (process.platform === "win32") return;
-      const fd = (0, import_node_fs56.openSync)(dir, "r");
-      try {
-        (0, import_node_fs56.fsyncSync)(fd);
-      } finally {
-        (0, import_node_fs56.closeSync)(fd);
-      }
-    }
-    function getStagedControlStore() {
-      return shared2 ?? (shared2 = new StagedControlStore());
-    }
-    var import_node_crypto66;
-    var import_node_fs56;
-    var import_node_path47;
-    var STAGED_CONTROL_TTL_MS;
-    var ID_RE5;
-    var StagedControlStore;
-    var shared2;
-    var init_staged_control = __esm2({
-      "src/assistant/staged-control.ts"() {
-        "use strict";
-        import_node_crypto66 = require("crypto");
-        import_node_fs56 = require("fs");
-        import_node_path47 = require("path");
-        init_project_write_cut();
-        init_config();
-        STAGED_CONTROL_TTL_MS = 60 * 6e4;
-        ID_RE5 = /^ctl-[a-f0-9]{24}$/;
-        StagedControlStore = class {
-          dir;
-          configDir;
-          now;
-          constructor(opts = {}) {
-            this.configDir = opts.configDir ?? getConfigDir2();
-            this.dir = (0, import_node_path47.join)(this.configDir, "assistant", "staged-control");
-            this.now = opts.now ?? Date.now;
-          }
-          projectReference(record8) {
-            return record8.kind === "session_control" && record8.role === "assistant" ? void 0 : record8.meshId;
-          }
-          path(id4) {
-            return (0, import_node_path47.join)(this.dir, `${id4}.json`);
-          }
-          write(proposal) {
-            return withProjectApprovalWrite(this.configDir, this.projectReference(proposal), () => this.writeUnlocked(proposal));
-          }
-          writeUnlocked(proposal) {
-            const at = this.now();
-            const id4 = `ctl-${(0, import_node_crypto66.randomBytes)(12).toString("hex")}`;
-            const record8 = { version: 1, id: id4, createdAt: at, expiresAt: at + STAGED_CONTROL_TTL_MS, ...proposal };
-            (0, import_node_fs56.mkdirSync)(this.dir, { recursive: true, mode: 448 });
-            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto66.randomBytes)(6).toString("hex")}`;
-            const fd = (0, import_node_fs56.openSync)(tmp, "wx", 384);
-            try {
-              (0, import_node_fs56.writeFileSync)(fd, JSON.stringify(record8, null, 2));
-              (0, import_node_fs56.fsyncSync)(fd);
-            } finally {
-              (0, import_node_fs56.closeSync)(fd);
-            }
-            (0, import_node_fs56.renameSync)(tmp, this.path(id4));
-            syncDir2(this.dir);
-            return record8;
-          }
-          /** `null` when absent or unreadable; an expired record is returned with `expired: true`. */
-          read(id4) {
-            if (!ID_RE5.test(id4)) return null;
-            try {
-              const value = JSON.parse((0, import_node_fs56.readFileSync)(this.path(id4), "utf8"));
-              if (!value || value.version !== 1 || value.id !== id4 || value.kind !== "session_control" && value.kind !== "host_handoff") return null;
-              return { record: value, expired: this.now() >= value.expiresAt };
-            } catch {
-              return null;
-            }
-          }
-          /** Live (unexpired) proposals, oldest first; expired ones are removed. */
-          list() {
-            if (!(0, import_node_fs56.existsSync)(this.dir)) return [];
-            const out = [];
-            for (const name of (0, import_node_fs56.readdirSync)(this.dir)) {
-              if (!name.startsWith("ctl-") || !name.endsWith(".json")) continue;
-              const id4 = name.slice(0, -5);
-              const read3 = this.read(id4);
-              if (!read3) continue;
-              if (read3.expired) {
-                try {
-                  this.remove(id4);
-                } catch {
-                }
-                continue;
-              }
-              out.push(read3.record);
-            }
-            return out.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
-          }
-          remove(id4) {
-            const value = this.read(id4);
-            if (!value) return;
-            withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.removeUnlocked(id4));
-          }
-          removeUnlocked(id4) {
-            try {
-              (0, import_node_fs56.unlinkSync)(this.path(id4));
-            } catch {
-            }
-          }
-          /** Open (unexpired) proposals for one session — used to avoid stacking identical cards. */
-          findOpen(match) {
-            return this.list().find(match);
-          }
-          async resolve(id4, decision, apply) {
-            const value = this.read(id4);
-            if (!value) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
-            if (value.record.kind === "host_handoff" && decision === "apply") {
-              let accepted;
-              try {
-                const early = withProjectApprovalWrite(this.configDir, value.record.meshId, () => {
-                  const current5 = this.read(id4);
-                  if (!current5) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
-                  if (current5.expired) return { success: false, code: "staged_expired", error: "Control proposal expired (1 hour); ask again." };
-                  (0, import_node_fs56.renameSync)(this.path(id4), `${this.path(id4)}.consumed`);
-                  syncDir2(this.dir);
-                  accepted = current5.record;
-                  return void 0;
-                });
-                if (early) return early;
-                const applied = await apply(accepted);
-                if (applied.success === true) return { success: true, result: "applied", applied };
-                return { success: false, code: "staged_apply_failed", error: String(applied.error ?? applied.code ?? "apply failed"), applied };
-              } catch (e) {
-                return { success: false, code: "staged_apply_failed", error: e.message };
-              }
-            }
-            try {
-              return await withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.resolveUnlocked(id4, decision, apply));
-            } catch (e) {
-              return { success: false, code: "staged_apply_failed", error: e.message };
-            }
-          }
-          async resolveUnlocked(id4, decision, apply) {
-            if (decision !== "apply" && decision !== "discard") return { success: false, code: "invalid_args", error: "decision must be apply or discard" };
-            const read3 = this.read(id4);
-            if (!read3) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
-            if (read3.expired) {
-              this.removeUnlocked(id4);
-              return { success: false, code: "staged_expired", error: "Control proposal expired (1 hour); ask again." };
-            }
-            if (decision === "discard") {
-              this.removeUnlocked(id4);
-              return { success: true, result: "discarded" };
-            }
-            this.removeUnlocked(id4);
-            let applied;
-            try {
-              applied = await apply(read3.record);
-            } catch (e) {
-              applied = { success: false, error: e?.message ?? String(e) };
-            }
-            if (applied.success !== true) {
-              this.restore(read3.record);
-              return { success: false, code: "staged_apply_failed", error: String(applied.error ?? applied.code ?? "apply failed"), applied };
-            }
-            return { success: true, result: "applied", applied };
-          }
-          restore(record8) {
-            try {
-              (0, import_node_fs56.mkdirSync)(this.dir, { recursive: true, mode: 448 });
-              (0, import_node_fs56.writeFileSync)(this.path(record8.id), JSON.stringify(record8, null, 2), { mode: 384 });
-            } catch {
-            }
-          }
-        };
-        shared2 = null;
-      }
-    });
-    function controlStatusFields(meshId2) {
-      const out = {};
-      try {
-        const journal2 = new SqliteHandoffJournal(MeshRuntimeStore.getInstance().db);
-        const rec8 = journal2.findActive(meshId2, "source") ?? journal2.findActive(meshId2, "target");
-        if (rec8) out.hostHandoff = { phase: rec8.phase, handoffId: rec8.handoffId, since: rec8.updatedAt, role: rec8.role };
-      } catch {
-      }
-      try {
-        const card = getStagedControlStore().findOpen((r) => r.meshId === meshId2 && r.trigger === "quota_exhausted");
-        if (card) out.failover = { state: "proposed", since: card.createdAt };
-      } catch {
-      }
-      return out;
-    }
-    var init_control_status = __esm2({
-      "src/assistant/control-status.ts"() {
-        "use strict";
-        init_mesh_runtime_store();
-        init_journal();
-        init_staged_control();
       }
     });
     function collectReleaseDigest(meshId2) {
@@ -154094,77 +153245,225 @@ ${grant.exp}`).digest("hex");
         TITLE_MAX3 = 60;
       }
     });
-    function rec4(v) {
-      return v && typeof v === "object" && !Array.isArray(v) ? v : null;
-    }
-    function text9(v, max) {
-      return typeof v === "string" ? v.trim().slice(0, max) : "";
-    }
-    function num2(v) {
-      return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.floor(v) : 0;
-    }
-    function sanitizeRow(raw) {
+    function sessionEvidence(raw) {
       const r = rec4(raw);
-      if (!r) return null;
-      const itemId = text9(r.itemId, 100);
-      const question = text9(r.question, 300);
-      if (!itemId || !question) return null;
-      const options = (Array.isArray(r.options) ? r.options : []).slice(0, 5).flatMap((o) => {
-        const x = rec4(o);
-        const id4 = text9(x?.id, 8);
-        const label2 = text9(x?.label, 60);
-        return id4 && label2 ? [{ id: id4, label: label2, ...x?.recommended === true ? { recommended: true } : {} }] : [];
-      });
-      const recommended = text9(r.recommended, 8);
-      const dueAt = text9(r.dueAt, 40);
-      const dueIn = text9(r.dueIn, 40);
-      const remindedAt = text9(r.remindedAt, 40);
-      const source2 = r.source === "worker" || r.source === "daemon" ? r.source : "coordinator";
+      if (!text9(r.ownerDaemonId)) return void 0;
       return {
-        itemId,
-        question,
-        options,
-        ...recommended ? { recommended } : {},
-        allowFreeText: r.allowFreeText !== false,
-        urgency: r.urgency === "blocking" ? "blocking" : "normal",
-        ...dueAt ? { dueAt } : {},
-        ...dueIn ? { dueIn } : {},
-        onDue: r.onDue === "apply_recommended" ? "apply_recommended" : "remind",
-        source: source2,
-        missionId: text9(r.missionId, 100),
-        ...r.carryOver === true ? { carryOver: true } : {},
-        ...remindedAt ? { remindedAt } : {}
+        taskId: text9(r.taskId) || null,
+        attemptId: text9(r.attemptId) || null,
+        ownerDaemonId: text9(r.ownerDaemonId),
+        source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
+        freshness: choice(r.freshness, freshnesses, "unknown"),
+        observedAt: num2(r.observedAt),
+        lastActivityAt: num2(r.lastActivityAt),
+        lastActivitySource: choice(r.lastActivitySource, ["session_record", "last_message", "unknown"], "unknown"),
+        sessionError: "unknown",
+        observedStatus: sessionStatus(r.observedStatus)
       };
     }
-    function sanitizeRecent(raw) {
-      const r = rec4(raw);
-      const itemId = text9(r?.itemId, 100);
-      if (!r || !itemId) return null;
-      return {
-        itemId,
-        question: text9(r.question, 300),
-        answer: text9(r.answer, 200),
-        by: r.by === "owner" ? "owner" : r.by === "standing_policy" ? "standing_policy" : "auto_recommended",
-        at: text9(r.at, 40)
-      };
+    function sessionCoverage(raw) {
+      return list(raw).filter((r) => text9(r.nodeId)).map((r) => ({
+        nodeId: text9(r.nodeId),
+        ownerDaemonId: text9(r.ownerDaemonId) || null,
+        source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
+        freshness: choice(r.freshness, freshnesses, "unknown"),
+        observedAt: num2(r.observedAt),
+        coverage: choice(r.coverage, ["observed", "partial", "not_observed", "unknown"], "unknown"),
+        handshakePending: r.handshakePending === true
+      }));
     }
-    function sanitizeDecisionFields(raw) {
-      const counts2 = rec4(raw.openDecisions);
-      const rows = (Array.isArray(raw.ownerDecisions) ? raw.ownerDecisions : []).slice(0, ROWS_MAX).map(sanitizeRow).filter((x) => x !== null);
-      const auto = (Array.isArray(raw.autoApplied) ? raw.autoApplied : []).slice(0, ROWS_MAX).map(sanitizeRecent).filter((x) => x !== null);
-      if (!counts2 && rows.length === 0 && auto.length === 0) return {};
-      const count3 = Math.max(num2(counts2?.count), rows.length);
-      return {
-        openDecisions: { count: count3, blocking: Math.min(count3, num2(counts2?.blocking)) },
-        ownerDecisions: rows,
-        ...auto.length ? { autoApplied: auto } : {}
-      };
+    function nodeProviderQuota(raw) {
+      const out = [];
+      const seen2 = /* @__PURE__ */ new Map();
+      for (const r of list(raw).filter((r2) => text9(r2.nodeId))) {
+        const row2 = {
+          nodeId: text9(r.nodeId),
+          ownerDaemonId: text9(r.ownerDaemonId) || null,
+          provider: sessionProvider(r.provider),
+          scope: "node_provider",
+          status: choice(r.status, ["ok", "error", "unavailable", "unknown"], "unknown"),
+          failureKind: choice(r.failureKind, quotaFailures, "unknown"),
+          updatedAt: num2(r.updatedAt)
+        };
+        const count3 = Math.max(1, Math.floor(num2(r.nodeCount) ?? 1));
+        const key7 = row2.ownerDaemonId ? JSON.stringify([canonicalDaemonId2(row2.ownerDaemonId), row2.provider, row2.status, row2.failureKind, row2.updatedAt]) : null;
+        const prior = key7 ? seen2.get(key7) : void 0;
+        if (prior) {
+          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
+          continue;
+        }
+        if (count3 > 1) row2.nodeCount = count3;
+        out.push(row2);
+        if (key7) seen2.set(key7, row2);
+      }
+      return out;
     }
-    var ROWS_MAX;
-    var init_decision_views = __esm2({
-      "src/assistant/decision-views.ts"() {
+    function activity(v) {
+      if (typeof v === "number") return num2(v);
+      const t = typeof v === "string" ? Date.parse(v) : NaN;
+      return Number.isFinite(t) && t >= 0 ? t : null;
+    }
+    function projectSessionView(view2, opts) {
+      const now = opts.now ?? Date.now();
+      const reportedMembers = list(rec4(rec4(view2.membership).mesh).nodes);
+      const members = reportedMembers.length ? reportedMembers : list(opts.members);
+      const nodes = list(rec4(view2.status).nodes);
+      const activeWork = rec4(rec4(view2.activeWork).activeWork);
+      const bindingsObserved = rec4(view2.activeWork).success === true && Array.isArray(activeWork.activeWork) && (!view2.meshId || view2.meshId === opts.meshId);
+      const tasks = bindingsObserved ? list(activeWork.activeWork) : [];
+      const bindingsPartial = (num2(rec4(activeWork.summary).totalActiveCount) ?? 0) > tasks.length;
+      const sessions = [];
+      const coverage = [];
+      const quota = [];
+      for (const member of members) {
+        const nodeId = text9(member.id) || text9(member.nodeId);
+        if (!nodeId) continue;
+        const node = nodes.find((n) => (text9(n.nodeId) || text9(n.id)) === nodeId) ?? {};
+        const route = rec4(rec4(view2.routes)[nodeId]);
+        const owner = text9(route.ownerDaemonId) || text9(node.daemonId) || text9(member.daemonId) || (route.route === "local" ? opts.selfDaemonId : "");
+        const ownershipConsistent = [node.daemonId, member.daemonId, route.ownerDaemonId].map(text9).filter(Boolean).every((id4) => daemonIdsEquivalent5(id4, owner));
+        const local = ownershipConsistent && !!owner && daemonIdsEquivalent5(owner, opts.selfDaemonId);
+        const held = rec4(node.heldRuntime);
+        const ownerMatches = ownershipConsistent && !!owner && !!text9(held.daemonId) && daemonIdsEquivalent5(owner, text9(held.daemonId));
+        const source2 = local ? "local" : ownerMatches ? choice(held.source, ["member_push", "coordinator_probe", "none"], "none") : "none";
+        const observedAt = local && opts.localStates ? now : ownerMatches ? num2(held.observedAt) : null;
+        const offline = !local && (route.route === "unreachable" || ["disconnected", "closed", "offline", "unreachable"].includes(text9(rec4(node.connection).state)));
+        const freshness2 = offline ? "unreachable" : local ? opts.localStates ? "fresh" : "unknown" : !ownerMatches || source2 === "none" || observedAt === null ? "not_observed" : held.handshakePending === true ? "stale" : choice(held.freshness, freshnesses, "unknown");
+        coverage.push({
+          nodeId,
+          ownerDaemonId: owner || null,
+          source: source2,
+          freshness: freshness2,
+          observedAt,
+          coverage: source2 === "none" ? "not_observed" : !bindingsObserved ? "unknown" : held.sessionsTruncated === true || bindingsPartial ? "partial" : freshness2 === "fresh" ? "observed" : "unknown",
+          handshakePending: held.handshakePending === true
+        });
+        if (local || ownerMatches) for (const [key7, value] of Object.entries(rec4(rec4(node.nodeFacts).quota))) {
+          const q2 = rec4(value);
+          quota.push({
+            nodeId,
+            ownerDaemonId: owner,
+            provider: q2.provider ?? key7,
+            status: q2.status,
+            failureKind: rec4(q2.metadata).failureKind,
+            updatedAt: q2.updatedAt
+          });
+        }
+        for (const task of tasks.filter((t) => text9(t.nodeId) === nodeId && text9(t.taskId) && text9(t.sessionId))) {
+          const sid = text9(task.sessionId);
+          if (!owner || !ownershipConsistent || text9(task.ownerDaemonId) && !daemonIdsEquivalent5(owner, text9(task.ownerDaemonId))) continue;
+          const localState = local ? (opts.localStates ?? []).map(rec4).find((s2) => sessionIdsEquivalent(text9(s2.instanceId), sid) && text9(rec4(s2.settings).meshNodeFor) === opts.meshId && daemonIdsEquivalent5(text9(rec4(s2.settings).meshNodeId), nodeId) && rec4(s2.settings).assistant !== true) : void 0;
+          const remoteState = !local && ownerMatches ? list(held.sessions).find((s2) => sessionIdsEquivalent(text9(s2.id), sid) && text9(rec4(s2.settings).meshNodeFor) === opts.meshId && daemonIdsEquivalent5(text9(rec4(s2.settings).meshNodeId), nodeId)) : void 0;
+          const detail = list(node.activeSessionDetails).find((s2) => sessionIdsEquivalent(text9(s2.sessionId), sid));
+          const state2 = localState ? detail ?? localState : remoteState ? detail ?? remoteState : void 0;
+          const attemptId = text9(task.attemptId) || null;
+          const stateAttempts = [
+            state2?.attemptId,
+            rec4(state2?.turn).attemptId,
+            rec4(remoteState?.turn).attemptId,
+            rec4(localState?.turn).attemptId,
+            rec4(remoteState?.settings).meshActiveAttemptId,
+            rec4(localState?.settings).meshActiveAttemptId
+          ].map(text9).filter(Boolean);
+          const attemptMatches = !!attemptId && stateAttempts.length > 0 && stateAttempts.every((id4) => id4 === attemptId);
+          const effectiveFreshness = !attemptMatches ? "unknown" : freshness2;
+          const activityValue = local ? state2?.lastActivityAt ?? state2?.lastMessageAt : remoteState?.lastMessageAt ?? state2?.lastActivityAt;
+          const lastActivityAt = state2 && attemptMatches ? activity(activityValue) : null;
+          const lastActivitySource = lastActivityAt === null ? "unknown" : local ? state2?.lastActivityAt !== void 0 ? "session_record" : "last_message" : remoteState?.lastMessageAt !== void 0 ? "last_message" : "session_record";
+          const observedStatus = state2 && attemptMatches ? sessionStatus(rec4(state2.activeChat).status ?? state2.chatStatus ?? state2.status ?? state2.state) : "unknown";
+          const evidence = {
+            taskId: text9(task.taskId),
+            attemptId,
+            ownerDaemonId: owner,
+            source: source2,
+            freshness: state2 ? effectiveFreshness : freshness2 === "fresh" ? "not_observed" : freshness2,
+            observedAt,
+            lastActivityAt,
+            lastActivitySource,
+            sessionError: "unknown",
+            observedStatus
+          };
+          const row2 = {
+            sessionId: sid,
+            provider: sessionProvider(state2?.providerType ?? state2?.type ?? task.providerType),
+            status: state2 && attemptMatches && freshness2 === "fresh" ? observedStatus : "unknown",
+            meshId: opts.meshId,
+            nodeId,
+            ageMs: null,
+            messageCount: localState && Array.isArray(rec4(localState.activeChat).messages) ? rec4(localState.activeChat).messages.length : 0,
+            workspace: null,
+            isCoordinator: false,
+            assistant: false,
+            spawnedForTaskId: text9(task.taskId),
+            launchedBy: null,
+            evidence
+          };
+          const prior = sessions.findIndex((s2) => canonicalDaemonId2(s2.evidence.ownerDaemonId) === canonicalDaemonId2(owner) && sessionIdsEquivalent(s2.sessionId, sid));
+          if (prior < 0) sessions.push(row2);
+          else if (JSON.stringify(sessions[prior].evidence) !== JSON.stringify(evidence)) {
+            sessions[prior].status = "unknown";
+            sessions[prior].evidence.freshness = "unknown";
+          }
+        }
+      }
+      for (const raw of opts.localStates ?? []) {
+        const state2 = rec4(raw), settings2 = rec4(state2.settings);
+        const sid = text9(state2.instanceId);
+        if (settings2.meshCoordinatorFor !== opts.meshId || settings2.assistant === true || !opts.coordinatorSessionIds?.some((id4) => sessionIdsEquivalent(id4, sid))) continue;
+        const observedStatus = sessionStatus(state2.status);
+        sessions.push({
+          sessionId: sid,
+          provider: sessionProvider(state2.type),
+          status: observedStatus,
+          meshId: opts.meshId,
+          nodeId: text9(settings2.meshNodeId) || null,
+          ageMs: null,
+          messageCount: Array.isArray(rec4(state2.activeChat).messages) ? rec4(state2.activeChat).messages.length : 0,
+          workspace: null,
+          isCoordinator: true,
+          assistant: false,
+          spawnedForTaskId: null,
+          launchedBy: null,
+          evidence: {
+            taskId: null,
+            attemptId: null,
+            ownerDaemonId: opts.selfDaemonId,
+            source: "local",
+            freshness: "fresh",
+            observedAt: now,
+            lastActivityAt: activity(state2.lastActivityAt),
+            lastActivitySource: activity(state2.lastActivityAt) === null ? "unknown" : "session_record",
+            sessionError: "unknown",
+            observedStatus
+          }
+        });
+      }
+      return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: coverage, nodeProviderQuota: nodeProviderQuota(quota) };
+    }
+    var rec4;
+    var list;
+    var text9;
+    var num2;
+    var choice;
+    var sessionProvider;
+    var statuses;
+    var sessionStatus;
+    var freshnesses;
+    var quotaFailures;
+    var init_project_session_view = __esm2({
+      "src/assistant/project-session-view.ts"() {
         "use strict";
-        ROWS_MAX = 10;
+        init_dist();
+        rec4 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : {};
+        list = (v) => Array.isArray(v) ? v.map(rec4) : [];
+        text9 = (v) => typeof v === "string" ? v.trim() : "";
+        num2 = (v) => typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : null;
+        choice = (v, values, fallback) => values.includes(v) ? v : fallback;
+        sessionProvider = (v) => /^[a-z][a-z0-9_-]{0,63}$/.test(text9(v)) ? text9(v) : "unknown";
+        statuses = ["idle", "generating", "working", "running", "waiting_approval", "waiting_choice", "awaiting_approval", "starting", "initializing", "finalizing", "stopping", "stopped", "exited", "terminated", "completed", "failed", "error", "disconnected", "unknown"];
+        sessionStatus = (v) => choice(v, statuses, "unknown");
+        freshnesses = ["fresh", "stale", "unreachable", "not_observed", "unknown"];
+        quotaFailures = ["missing-credentials", "expired-token", "unauthorized", "quota-exhausted", "rate-limited", "network", "server", "parse", "cli-unavailable", "unsupported", "setup-required", "no-data", "unknown"];
       }
     });
     var project_views_exports = {};
@@ -154788,6 +154087,778 @@ ${grant.exp}`).digest("hex");
         PROJECT_READ_DEFAULT_TAIL = 10;
         PROJECT_READ_MAX_TAIL = 50;
         PROJECT_READ_MESSAGE_MAX_CHARS = 4e3;
+      }
+    });
+    function mintRequestId(clientId, sentAt) {
+      return `req_${Math.floor(sentAt).toString(36).padStart(6, "0")}_${clientId}`;
+    }
+    function parseRequestId(raw) {
+      const m = typeof raw === "string" ? REQUEST_ID_RE.exec(raw) : null;
+      if (!m) return null;
+      const sentAt = parseInt(m[1], 36);
+      return Number.isFinite(sentAt) && sentAt > 0 ? { clientId: m[2], sentAt } : null;
+    }
+    function missionDashboardPath(meshId2, missionId) {
+      const p = new URLSearchParams({ mesh: meshId2, tab: "overview", mission: missionId });
+      return `/mesh?${p.toString()}`;
+    }
+    async function lookupRequest(ports, input) {
+      const { meshId: meshId2, sessionId, requestId, parsed } = input;
+      const wireId = `assistant:${meshId2}:${parsed.clientId}`;
+      let status = "unknown";
+      let receiptState = null;
+      let chatStatus = "";
+      let replies = [];
+      let seen2 = false;
+      if (sessionId) {
+        const out = await ports.execute("outgoing_receipts", { targetSessionId: sessionId, messageIds: [wireId] }).catch(() => null);
+        const receipt = Array.isArray(out?.receipts) ? out.receipts.find((r) => r?.messageId === wireId) : void 0;
+        receiptState = typeof receipt?.state === "string" ? receipt.state : null;
+        const chat = await ports.execute("read_chat", { targetSessionId: sessionId, limit: SCAN_LIMIT }).catch(() => null);
+        if (chat?.success) {
+          chatStatus = typeof chat.status === "string" ? chat.status : "";
+          const msgs = (Array.isArray(chat.messages) ? chat.messages : []).filter(isVisible);
+          const mine = msgs.findIndex((m) => (m.role ?? "").toString().toLowerCase() === "user" && (timeOf(m) ?? 0) >= parsed.sentAt - 1e3);
+          if (mine >= 0) {
+            seen2 = true;
+            replies = msgs.slice(mine + 1).filter((m) => (m.role ?? "").toString().toLowerCase() !== "user").map((m) => {
+              const t = timeOf(m);
+              const text11 = messageText(m);
+              return { text: text11.length > MAX_REPLY_CHARS ? `${text11.slice(0, MAX_REPLY_CHARS)}\u2026` : text11, ...t ? { at: new Date(t).toISOString() } : {} };
+            });
+          }
+        }
+      }
+      if (receiptState === "failed") status = "failed";
+      else if (receiptState === "uncertain") status = "uncertain";
+      else if (receiptState === "accepted" && !seen2) status = "queued";
+      else if (receiptState === "submitted" || seen2) {
+        status = replies.length > 0 && chatStatus === "idle" ? "answered" : chatStatus && chatStatus !== "idle" ? "coordinator_working" : "delivered";
+      }
+      const missions = MeshRuntimeStore.getInstance().getMissions(meshId2).filter((m) => Date.parse(m.updatedAt) >= parsed.sentAt || Date.parse(m.createdAt) >= parsed.sentAt).slice(0, MAX_MISSIONS).map((m) => ({
+        id: m.id,
+        title: m.title,
+        status: m.status,
+        change: Date.parse(m.createdAt) >= parsed.sentAt ? "created" : "updated",
+        updatedAt: m.updatedAt,
+        path: missionDashboardPath(meshId2, m.id)
+      }));
+      return {
+        requestId,
+        status,
+        sentAt: new Date(parsed.sentAt).toISOString(),
+        ...receiptState ? { delivery: receiptState } : {},
+        reply: { messages: status === "answered" || replies.length > 0 ? replies : [], scope: "coordinator messages since the request was sent" },
+        missions,
+        missionsNote: "Missions of this project created or updated since the request was sent (they may not all stem from it)."
+      };
+    }
+    var REQUEST_ID_RE;
+    var SCAN_LIMIT;
+    var MAX_MISSIONS;
+    var MAX_REPLY_CHARS;
+    var timeOf;
+    var init_request_lookup = __esm2({
+      "src/assistant/request-lookup.ts"() {
+        "use strict";
+        init_project_views();
+        init_mesh_runtime_store();
+        REQUEST_ID_RE = /^req_([0-9a-z]{6,12})_([A-Za-z0-9_.:-]{1,128})$/;
+        SCAN_LIMIT = 120;
+        MAX_MISSIONS = 10;
+        MAX_REPLY_CHARS = 4e3;
+        timeOf = (m) => {
+          const t = m?.timestamp ?? m?.receivedAt ?? m?.createdAt;
+          if (typeof t === "number") return t;
+          const parsed = typeof t === "string" ? Date.parse(t) : NaN;
+          return Number.isFinite(parsed) ? parsed : null;
+        };
+      }
+    });
+    function formatProjectAttachDisabledHint(info) {
+      const roleLabel = info.role === "source" ? "source" : info.role === "target" ? "target" : "selected";
+      const name = str13(info.machineName).trim();
+      const id4 = str13(info.daemonId).trim();
+      const machineDesc = name && id4 && name !== id4 ? `${name} (${id4})` : name || id4 || "this machine";
+      const stagePart = str13(info.stage).trim() ? ` at stage "${str13(info.stage).trim()}"` : "";
+      return `Remote project attachment is disabled on the ${roleLabel} machine ${machineDesc}${stagePart} (\`allowRemoteProjectAttach\` is off). Turn on "Remote project attach" for ${machineDesc} in Dashboard \u2192 Settings, or set \`"allowRemoteProjectAttach": true\` in its daemon \`config.json\` (no restart required). Both source and target machines must have \`allowRemoteProjectAttach\` enabled.`;
+    }
+    function selected(ctx, args) {
+      if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args?.targetDaemonId)) || !daemonIdsEquivalent5(args.targetDaemonId, ctx.deps.statusInstanceId)) throw new AttachFailure("WRONG_MACHINE", "target_access", "Address the exact owner-selected canonical daemon.");
+    }
+    function validGrant(grant, selfId, hostId, meshId2, identity5, secret) {
+      if (!grant || typeof grant !== "object" || typeof secret !== "string" || !secret.trim()) return false;
+      if (!daemonIdsEquivalent5(str13(grant.target), selfId) || !daemonIdsEquivalent5(str13(grant.host), hostId) || grant.meshId !== meshId2 || grant.identity !== identity5) return false;
+      const now = Date.now();
+      if (typeof grant.exp !== "number" || !Number.isFinite(grant.exp) || grant.exp <= now || grant.exp > now + 6e5 || !/^[0-9a-f]{64}$/.test(str13(grant.sig))) return false;
+      const key7 = (0, import_node_crypto65.createHash)("sha256").update(secret).digest("hex");
+      const expected = (0, import_node_crypto65.createHmac)("sha256", key7).update(`${grant.target}
+${grant.host}
+${grant.meshId}
+${grant.identity}
+${grant.exp}`).digest("hex");
+      return (0, import_node_crypto65.timingSafeEqual)(Buffer.from(grant.sig, "hex"), Buffer.from(expected, "hex"));
+    }
+    function authorizeHost(ctx, args, identity5) {
+      const hostId = str13(args?.hostDaemonId);
+      if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(hostId) || daemonIdsEquivalent5(hostId, ctx.deps.statusInstanceId)) throw new AttachFailure("HOST_NOT_AUTHORIZED", "target_access", "Authorize the project host on the selected daemon before attaching.");
+      const old = readMeshHostRecord(args.meshId);
+      if (old && !daemonIdsEquivalent5(old.hostDaemonId, hostId)) throw new AttachFailure("PROJECT_HOST_CONFLICT", "registration", "Preserve existing membership; resolve the project host conflict locally.");
+      const cfg = loadConfig();
+      if (args?.grant !== void 0) {
+        if (!validGrant(args.grant, str13(ctx.deps.statusInstanceId), hostId, args.meshId, identity5, cfg.machineSecret)) throw new AttachFailure("HOST_NOT_AUTHORIZED", "target_access", "Authorize the project host on the selected daemon before attaching.");
+        return old;
+      }
+      const allowed = (cfg.allowedRemoteProjectHosts ?? []).some((h) => daemonIdsEquivalent5(h, hostId)) || Boolean(old && daemonIdsEquivalent5(old.hostDaemonId, hostId));
+      if (!allowed) throw new AttachFailure("HOST_NOT_AUTHORIZED", "target_access", "Authorize the project host on the selected daemon before attaching.");
+      return old;
+    }
+    async function prepare(ctx, args) {
+      const mesh = getMesh(str13(args?.meshId));
+      if (!mesh) throw new AttachFailure("PROJECT_NOT_FOUND", "registration", "Use a project registered on the authenticated source daemon.");
+      const host2 = resolveMeshHostStatus(mesh, { localDaemonId: ctx.deps.statusInstanceId });
+      if (!host2.canOwnCoordinator || !daemonIdsEquivalent5(host2.hostDaemonId, ctx.deps.statusInstanceId)) throw new AttachFailure("PROJECT_HOST_REQUIRED", "registration", "Request attachment through the registered project host.");
+      const remote = githubRemote(mesh.repoRemoteUrl);
+      if (!remote || remote.identity !== str13(mesh.repoIdentity).toLowerCase()) throw new AttachFailure("LOCAL_ONLY_PROJECT", "registration", "Register a verified GitHub-backed project first; local-only projects cannot attach across machines.");
+      const self = mesh.nodes.find((n) => daemonIdsEquivalent5(n.daemonId, ctx.deps.statusInstanceId));
+      if (!self) throw new AttachFailure("SOURCE_CHECKOUT_REQUIRED", "registration", "The project host needs its registered source checkout for remote identity verification.");
+      const origin = githubRemote(await git9(self.workspace, ["remote", "get-url", "origin"]));
+      if (origin?.identity !== remote.identity) throw new AttachFailure("REMOTE_IDENTITY_MISMATCH", "registration", "Registered project identity must match the source checkout origin.");
+      return { mesh, remote, self, hostSynthesized: host2.hostSynthesized === true };
+    }
+    var import_node_crypto65;
+    var str13;
+    var fail9;
+    var attachRemoteProject;
+    var remoteProjectHandlers;
+    var remoteProjectSpecs;
+    var init_remote_project_attach = __esm2({
+      "src/commands/high-family/remote-project-attach.ts"() {
+        "use strict";
+        import_node_crypto65 = require("crypto");
+        init_dist();
+        init_config();
+        init_mesh_config();
+        init_mesh_config_host_pairing();
+        init_mesh_host_memory();
+        init_mesh_host_ownership();
+        init_remote_project_checkout();
+        str13 = (v) => typeof v === "string" ? v : "";
+        fail9 = (code, stage, action2, subcode) => ({ success: false, code, ...subcode ? { subcode } : {}, stage, action: action2, attached: false });
+        attachRemoteProject = async (ctx, args) => {
+          if (!/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args?.targetDaemonId))) return fail9("INVALID_TARGET", "target_access", "Pass the exact owner-selected canonical daemon_mach_* identity.");
+          try {
+            await prepare(ctx, args);
+          } catch (e) {
+            return refusal(e);
+          }
+          if (!ctx.deps.attachRemoteProject) return fail9("CAPABILITY_NOT_AVAILABLE", "authentication", "This runtime has no authenticated remote attachment bridge. Activate the reviewed cloud preview capability.");
+          const res = await ctx.deps.attachRemoteProject(args.meshId, args.targetDaemonId);
+          if (res && res.code === "PROJECT_ATTACH_DISABLED") {
+            const role = res.role === "source" || res.role === "target" ? res.role : res.stage === "prepare" || res.stage === "register" ? "source" : "target";
+            const stage = str13(res.stage).trim() || (role === "source" ? "prepare" : "checkout");
+            const daemonId = str13(res.daemonId).trim() || (role === "source" ? str13(ctx.deps.statusInstanceId) : str13(args.targetDaemonId));
+            const machineName = str13(res.machineName).trim() || (role === "source" ? loadConfig().machineNickname?.trim() || daemonId : daemonId);
+            const hint = formatProjectAttachDisabledHint({ stage, role, daemonId, machineName });
+            return {
+              ...res,
+              success: false,
+              attached: false,
+              code: "PROJECT_ATTACH_DISABLED",
+              stage,
+              role,
+              daemonId,
+              machineName,
+              setting: "allowRemoteProjectAttach",
+              error: str13(res.error).includes("allowRemoteProjectAttach") ? res.error : hint,
+              action: str13(res.action).includes("allowRemoteProjectAttach") ? res.action : hint,
+              hint: str13(res.hint).includes("allowRemoteProjectAttach") ? res.hint : hint
+            };
+          }
+          return res;
+        };
+        remoteProjectHandlers = {
+          attach_remote_project: attachRemoteProject,
+          remote_project_attach_settings: async (ctx, args) => {
+            const hasToggleArg = args?.enabled !== void 0 || args?.allowRemoteProjectAttach !== void 0;
+            const action2 = args?.action === void 0 ? hasToggleArg ? "set" : "get" : str13(args.action);
+            if (action2 === "get") {
+              const cfg = loadConfig();
+              const enabled2 = cfg.allowRemoteProjectAttach === true;
+              return { success: true, enabled: enabled2, allowRemoteProjectAttach: enabled2, daemonId: str13(ctx.deps.statusInstanceId) };
+            }
+            if (action2 !== "set") return { success: false, code: "INVALID_ARGUMENTS", error: "Expected action get or set." };
+            const rawEnabled = args?.enabled !== void 0 ? args.enabled : args?.allowRemoteProjectAttach;
+            if (typeof rawEnabled !== "boolean") return { success: false, code: "INVALID_ARGUMENTS", error: "Expected boolean enabled." };
+            const updated = updateConfig({ allowRemoteProjectAttach: rawEnabled });
+            const enabled = updated.allowRemoteProjectAttach === true;
+            return { success: true, enabled, allowRemoteProjectAttach: enabled, daemonId: str13(ctx.deps.statusInstanceId) };
+          },
+          remote_project_prepare: async (ctx, args) => {
+            try {
+              const { mesh, remote } = await prepare(ctx, args);
+              return { success: true, meshId: mesh.id, ...remote, hostDaemonId: ctx.deps.statusInstanceId };
+            } catch (e) {
+              return refusal(e);
+            }
+          },
+          remote_project_checkout: async (ctx, args) => {
+            try {
+              selected(ctx, args);
+              const remote = githubRemote(args?.url);
+              if (!remote || remote.identity !== args?.identity || !/^mesh_[a-zA-Z0-9_-]+$/.test(str13(args?.meshId))) throw new AttachFailure("REMOTE_IDENTITY_MISMATCH", "repository_access", "Only canonical verified GitHub projects are supported.");
+              authorizeHost(ctx, args, remote.identity);
+              const checkout = await checkoutRemote(args.meshId, remote);
+              return { success: true, ...checkout, meshId: args.meshId, identity: remote.identity, targetDaemonId: ctx.deps.statusInstanceId, stage: "checkout", attached: false };
+            } catch (e) {
+              return refusal(e);
+            }
+          },
+          remote_project_register: async (ctx, args) => {
+            try {
+              const { mesh, remote, self, hostSynthesized } = await prepare(ctx, args);
+              if (args.identity !== remote.identity || !/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args.targetDaemonId)) || !str13(args.workspace)) return fail9("ATTACH_SCOPE_MISMATCH", "registration", "Repeat the authenticated attachment flow with the exact project and target.");
+              const existing = mesh.nodes.find((n) => daemonIdsEquivalent5(n.daemonId, args.targetDaemonId) && n.workspace === args.workspace);
+              if (existing) return { success: true, nodeId: existing.id, attached: true };
+              if (hostSynthesized) {
+                const pin3 = setMeshHostPin(mesh.id, { hostDaemonId: ctx.deps.statusInstanceId, hostNodeId: self.id });
+                if (!pin3 || !pin3.applied && pin3.reason !== "already_pinned_same") return fail9("REGISTRATION_FAILED", "registration", "Checkout was preserved. Establish this project host before retrying.", "HOST_PIN_FAILED");
+              }
+              const result = await ctx.execute("add_mesh_node", { meshId: mesh.id, workspace: args.workspace, repoRoot: args.workspace, daemonId: args.targetDaemonId }, "internal", { inProcess: true });
+              return result.success ? { success: true, nodeId: result.node?.id, attached: true } : fail9("REGISTRATION_FAILED", "registration", "Checkout was preserved. Retry after resolving host registration access.", "NODE_ADD_FAILED");
+            } catch (e) {
+              return refusal(e);
+            }
+          },
+          remote_project_accept: async (ctx, args) => {
+            try {
+              selected(ctx, args);
+              const remote = githubRemote(args.url);
+              if (!remote || remote.identity !== args.identity || !/^mesh_[a-zA-Z0-9_-]+$/.test(str13(args.meshId)) || !/^daemon_mach_[a-zA-Z0-9]+$/.test(str13(args.hostDaemonId))) throw new AttachFailure("ATTACH_SCOPE_MISMATCH", "registration", "Use the authenticated project attachment flow.");
+              const workspace = await managedCheckoutPath(args.meshId, remote.identity);
+              if (workspace !== args.workspace) throw new AttachFailure("PATH_CONFLICT", "registration", "Attachment must use its verified managed checkout.");
+              const old = authorizeHost(ctx, args, remote.identity);
+              await verifyCheckout(workspace, remote.identity);
+              if (!old && !writeMeshHostRecord(args.meshId, args.hostDaemonId, "pairing", void 0, { pairingVerified: true })) return fail9("REGISTRATION_FAILED", "registration", "Checkout is preserved; restore writable daemon configuration before retrying.", "HOST_RECORD_WRITE_FAILED");
+              const resources = await pythonResourcePreflight();
+              return { success: true, attached: true, ready: resources.ready, resources, workspace, targetDaemonId: ctx.deps.statusInstanceId, stage: resources.ready ? "ready" : "resource_preflight" };
+            } catch (e) {
+              return refusal(e);
+            }
+          }
+        };
+        remoteProjectSpecs = {
+          attach_remote_project: { sources: ["ipc", "standalone"] },
+          remote_project_attach_settings: { sources: ["p2p", "ws", "standalone"] },
+          remote_project_prepare: { sources: ["project_attach"] },
+          remote_project_checkout: { sources: ["project_attach"] },
+          remote_project_register: { sources: ["project_attach"] },
+          remote_project_accept: { sources: ["project_attach"] }
+        };
+      }
+    });
+    function describeDueIn(dueAt, nowMs2 = Date.now()) {
+      const t = dueAt ? Date.parse(dueAt) : NaN;
+      if (!Number.isFinite(t)) return void 0;
+      const mins = Math.round((t - nowMs2) / 6e4);
+      const abs = Math.abs(mins);
+      const span = abs < 60 ? `${abs}m` : abs < 48 * 60 ? `${Math.floor(abs / 60)}h ${abs % 60}m` : `${Math.round(abs / 1440)}d`;
+      return mins < 0 ? `overdue by ${span}` : `in ${span}`;
+    }
+    function compactDecision(e) {
+      const dueIn = describeDueIn(e.dueAt);
+      return {
+        itemId: e.itemId,
+        question: e.question,
+        options: e.options.map((o) => ({ id: o.id, label: o.label, ...o.id === e.recommended ? { recommended: true } : {} })),
+        ...e.recommended ? { recommended: e.recommended } : {},
+        allowFreeText: e.allowFreeText,
+        urgency: e.urgency,
+        ...e.dueAt ? { dueAt: e.dueAt } : {},
+        ...dueIn ? { dueIn } : {},
+        onDue: e.onDue,
+        source: e.source,
+        missionId: e.missionId,
+        ...e.carryOver ? { carryOver: true } : {},
+        ...e.remindedAt ? { remindedAt: e.remindedAt } : {}
+      };
+    }
+    function readableAnswer(meshId2, r) {
+      const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId2, r.itemId);
+      return item?.decision ? describeDecisionAnswer(item.decision) : r.answer.optionId ?? r.answer.text ?? "";
+    }
+    function listDecisionsForMesh(meshId2, opts = {}) {
+      const all = buildOwnerDecisions(meshId2);
+      const out = {
+        openDecisions: { count: all.length, blocking: all.filter((d) => d.urgency === "blocking").length },
+        ownerDecisions: all.slice(0, DECISION_ROWS_MAX).map(compactDecision)
+      };
+      if (opts.includeAutoApplied) {
+        const since2 = (opts.nowMs ?? Date.now()) - RECENT_WINDOW_MS2;
+        const auto = listRecentlyAnswered(meshId2, since2).filter((r) => r.autoApplied).slice(0, RECENT_ROWS_MAX);
+        if (auto.length) {
+          out.autoApplied = auto.map((r) => ({
+            itemId: r.itemId,
+            question: r.question,
+            answer: readableAnswer(meshId2, r),
+            by: r.answer.by,
+            at: r.answer.at
+          }));
+        }
+      }
+      return out;
+    }
+    function decisionStatusFields(meshId2) {
+      try {
+        const l = listDecisionsForMesh(meshId2);
+        return l.openDecisions.count > 0 ? { openDecisions: l.openDecisions, ownerDecisions: l.ownerDecisions } : {};
+      } catch (e) {
+        LOG.warn("AssistantDecisions", `decision listing failed for ${meshId2}: ${e?.message ?? e}`);
+        return {};
+      }
+    }
+    function openDecisionCountsField(meshId2) {
+      try {
+        const all = buildOwnerDecisions(meshId2);
+        return all.length ? { openDecisions: { count: all.length, blocking: all.filter((d) => d.urgency === "blocking").length } } : {};
+      } catch {
+        return {};
+      }
+    }
+    function parseDecisionAnswers(args) {
+      const raw = Array.isArray(args.answers) ? args.answers : [args];
+      if (raw.length === 0) return "answers must not be empty";
+      if (raw.length > DECISION_ANSWERS_MAX) return `at most ${DECISION_ANSWERS_MAX} answers per call`;
+      const out = [];
+      const seen2 = /* @__PURE__ */ new Set();
+      for (const r of raw) {
+        if (!r || typeof r !== "object" || Array.isArray(r)) return "each answer must be an object";
+        const a = r;
+        const itemId = typeof a.itemId === "string" ? a.itemId.trim() : "";
+        if (!itemId) return "each answer needs an itemId";
+        if (seen2.has(itemId)) return `itemId '${itemId}' appears twice`;
+        seen2.add(itemId);
+        const interpretedFrom = typeof a.interpretedFrom === "string" ? a.interpretedFrom.trim() : "";
+        if (!interpretedFrom) return `interpretedFrom is required (the owner's own words) \u2014 missing for '${itemId}'`;
+        out.push({
+          itemId,
+          interpretedFrom,
+          ...typeof a.optionId === "string" && a.optionId.trim() ? { optionId: a.optionId.trim() } : {},
+          ...typeof a.text === "string" && a.text.trim() ? { text: a.text.trim() } : {},
+          ...a.undo === true ? { undo: true } : {}
+        });
+      }
+      return out;
+    }
+    function oneLine2(s2, max = 100) {
+      const t = s2.replace(/\s+/g, " ").trim();
+      return t.length > max ? `${t.slice(0, max - 1)}\u2026` : t;
+    }
+    async function applyDecisionAnswers(ctx, meshId2, answers) {
+      const recorded = [];
+      for (const a of answers) {
+        const r = answerMissionDecision({
+          meshId: meshId2,
+          itemId: a.itemId,
+          interpretedFrom: a.interpretedFrom,
+          ...a.optionId ? { optionId: a.optionId } : {},
+          ...a.text ? { text: a.text } : {},
+          ...a.undo ? { undo: true } : {}
+        }, { by: "owner", via: "assistant" });
+        if (!r.ok) {
+          recorded.push({
+            itemId: a.itemId,
+            ok: false,
+            code: r.code,
+            line: `\u2717 [${a.itemId}] ${r.code}: ${oneLine2(r.error, 160)}`,
+            ...r.validOptions ? { validOptions: r.validOptions } : {}
+          });
+          continue;
+        }
+        let delivery = r.delivery?.state;
+        if (r.delivery) {
+          try {
+            const attempt = await deliverDecisionAnswer(meshId2, a.itemId, createCoordinatorDecisionSender(() => projectPortsFor(ctx)));
+            if (attempt === "sent" || attempt === "duplicate") delivery = "sent";
+            else if (attempt === "queued") delivery = "queued";
+          } catch (e) {
+            LOG.warn("AssistantDecisions", `immediate delivery of ${a.itemId} failed, left pending: ${e?.message ?? e}`);
+          }
+        }
+        const q2 = oneLine2(r.question, 80);
+        let line;
+        if (r.action === "undone") line = `\u21BA [${a.itemId}] "${q2}" \u2014 answer withdrawn, the question is open again`;
+        else {
+          const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId2, a.itemId);
+          const what = item?.decision ? oneLine2(describeDecisionAnswer(item.decision), 100) : oneLine2(r.answer?.optionId ?? r.answer?.text ?? "", 100);
+          const verb = r.action === "unchanged" ? "already recorded" : r.action === "changed" ? "changed to" : "recorded";
+          line = `\u2713 [${a.itemId}] "${q2}" \u2192 ${what} (${verb})  [undo]`;
+        }
+        recorded.push({ itemId: a.itemId, ok: true, action: r.action, line, ...delivery ? { delivery } : {} });
+      }
+      return { allOk: recorded.every((x) => x.ok), answers: recorded, lines: recorded.map((x) => x.line) };
+    }
+    function registerDecisionRequest(meshId2, args) {
+      const question = typeof args.question === "string" ? args.question.trim() : "";
+      if (!question) return { success: false, code: "invalid_args", error: "question is required" };
+      const missionId = typeof args.missionId === "string" ? args.missionId.trim() : "";
+      if (missionId && !getMeshMission(meshId2, missionId)) {
+        return { success: false, code: "mission_not_found", error: `no mission '${missionId}' on this mesh \u2014 omit missionId to use the carry-over mission` };
+      }
+      const options = Array.isArray(args.options) ? args.options : [];
+      const item = { kind: "decision", question, options };
+      for (const k of ["context", "recommended", "urgency", "dueAt", "onDue", "allowFreeText", "approvalClass"]) {
+        if (args[k] !== void 0) item[k] = args[k];
+      }
+      const { result } = upsertStructuredMission(meshId2, missionId ? { id: missionId, itemsAdd: [item] } : { toCarryOver: true, itemsAdd: [item] }, { actor: "daemon" });
+      const r = result.itemResults[0];
+      if (!r || r.error) return { success: false, code: "decision_rejected", error: r?.error ?? "the decision was not recorded" };
+      return {
+        success: true,
+        itemId: r.id,
+        missionId: result.missionId,
+        state: r.state,
+        ...r.deduped ? { deduped: true } : {},
+        ...r.answer ? { answer: r.answer } : {},
+        // The standing approval policy answered at creation: the caller proceeds in the same turn.
+        ...r.autoAnswered ? { autoAnswered: true } : {},
+        ...r.standingPolicySkipped ? { standingPolicySkipped: r.standingPolicySkipped } : {},
+        ...result.warnings.length ? { warnings: result.warnings } : {}
+      };
+    }
+    var DECISION_ROWS_MAX;
+    var DECISION_ANSWERS_MAX;
+    var RECENT_WINDOW_MS2;
+    var RECENT_ROWS_MAX;
+    var init_assistant_decisions_core = __esm2({
+      "src/commands/high-family/assistant-decisions-core.ts"() {
+        "use strict";
+        init_mesh_mission_decisions();
+        init_mesh_mission_decision_delivery();
+        init_mesh_mission_structured();
+        init_mesh_missions();
+        init_mesh_runtime_store();
+        init_logger();
+        init_assistant_store();
+        DECISION_ROWS_MAX = 10;
+        DECISION_ANSWERS_MAX = 10;
+        RECENT_WINDOW_MS2 = 24 * 60 * 60 * 1e3;
+        RECENT_ROWS_MAX = 10;
+      }
+    });
+    function isTerminalPhase(role, phase) {
+      return TERMINAL4[role].has(phase);
+    }
+    function extOf(r) {
+      const ext = Object.fromEntries(EXT_KEYS.filter((k) => r[k] !== void 0).map((k) => [k, r[k]]));
+      return Object.keys(ext).length ? JSON.stringify(ext) : null;
+    }
+    function fromRow2(r) {
+      return {
+        ...r.ext_json ? JSON.parse(r.ext_json) : {},
+        ...r.launch_plan_json ? { launchPlan: JSON.parse(r.launch_plan_json) } : {},
+        handoffId: r.handoff_id,
+        role: r.role,
+        meshId: r.mesh_id,
+        peerDaemonId: r.peer_daemon_id,
+        phase: r.phase,
+        epoch: r.epoch,
+        ...r.manifest_digest ? { manifestDigest: r.manifest_digest } : {},
+        ...r.row_counts_json ? { rowCounts: JSON.parse(r.row_counts_json) } : {},
+        ...r.target_node_id ? { targetNodeId: r.target_node_id } : {},
+        createdAt: r.created_at,
+        updatedAt: r.updated_at,
+        ...r.abort_reason ? { abortReason: r.abort_reason } : {},
+        ...r.commit_intent_at !== null ? { commitIntentAt: r.commit_intent_at } : {},
+        ...r.probe_count !== null ? { probeCount: r.probe_count } : {},
+        ...r.last_probe_at !== null ? { lastProbeAt: r.last_probe_at } : {},
+        ...r.target_public_key ? { targetPublicKey: r.target_public_key } : {}
+      };
+    }
+    var TERMINAL4;
+    var EXT_KEYS;
+    var SqliteHandoffJournal;
+    var init_journal = __esm2({
+      "src/mesh/host-handoff/journal.ts"() {
+        "use strict";
+        TERMINAL4 = {
+          source: /* @__PURE__ */ new Set(["committed", "aborted"]),
+          target: /* @__PURE__ */ new Set(["active", "discarded"])
+        };
+        EXT_KEYS = ["coordinatorReadyAt", "launchAttempts", "lastLaunchAt", "memberAcks", "lastAdvertiseAt", "restore"];
+        SqliteHandoffJournal = class {
+          constructor(db3) {
+            this.db = db3;
+          }
+          get(id4, role) {
+            const r = this.db.prepare("SELECT * FROM mesh_host_handoff WHERE handoff_id = ? AND role = ?").get(id4, role);
+            return r ? fromRow2(r) : null;
+          }
+          findActive(meshId2, role) {
+            const rows = this.db.prepare("SELECT * FROM mesh_host_handoff WHERE mesh_id = ? AND role = ? ORDER BY updated_at DESC").all(meshId2, role);
+            const hit = rows.find((r) => !isTerminalPhase(role, r.phase));
+            return hit ? fromRow2(hit) : null;
+          }
+          put(r) {
+            this.db.prepare(`INSERT INTO mesh_host_handoff (handoff_id, role, mesh_id, peer_daemon_id, phase, epoch, manifest_digest, row_counts_json, target_node_id, created_at, updated_at, abort_reason, commit_intent_at, probe_count, last_probe_at, target_public_key, launch_plan_json, ext_json)
+            VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ON CONFLICT(handoff_id, role) DO UPDATE SET mesh_id=excluded.mesh_id, peer_daemon_id=excluded.peer_daemon_id, phase=excluded.phase, epoch=excluded.epoch,
+              manifest_digest=excluded.manifest_digest, row_counts_json=excluded.row_counts_json, target_node_id=excluded.target_node_id, updated_at=excluded.updated_at,
+              abort_reason=excluded.abort_reason, commit_intent_at=excluded.commit_intent_at, probe_count=excluded.probe_count, last_probe_at=excluded.last_probe_at, target_public_key=excluded.target_public_key, launch_plan_json=excluded.launch_plan_json, ext_json=excluded.ext_json`).run(
+              r.handoffId,
+              r.role,
+              r.meshId,
+              r.peerDaemonId,
+              r.phase,
+              r.epoch,
+              r.manifestDigest ?? null,
+              r.rowCounts ? JSON.stringify(r.rowCounts) : null,
+              r.targetNodeId ?? null,
+              r.createdAt,
+              r.updatedAt,
+              r.abortReason ?? null,
+              r.commitIntentAt ?? null,
+              r.probeCount ?? null,
+              r.lastProbeAt ?? null,
+              r.targetPublicKey ?? null,
+              r.launchPlan ? JSON.stringify(r.launchPlan) : null,
+              extOf(r)
+            );
+          }
+          update(id4, role, patch) {
+            const cur = this.get(id4, role);
+            if (!cur) throw new Error(`handoff ${id4} (${role}) not journalled`);
+            const next = { ...cur, ...patch };
+            this.put(next);
+            return next;
+          }
+          list(meshId2) {
+            const rows = meshId2 ? this.db.prepare("SELECT * FROM mesh_host_handoff WHERE mesh_id = ? ORDER BY created_at").all(meshId2) : this.db.prepare("SELECT * FROM mesh_host_handoff ORDER BY created_at").all();
+            return rows.map(fromRow2);
+          }
+          putManifest(id4, m) {
+            this.db.prepare("INSERT INTO mesh_host_handoff_manifest (handoff_id, manifest_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET manifest_json = excluded.manifest_json").run(id4, JSON.stringify(m));
+          }
+          getManifest(id4) {
+            const r = this.db.prepare("SELECT manifest_json FROM mesh_host_handoff_manifest WHERE handoff_id = ?").get(id4);
+            return r ? JSON.parse(r.manifest_json) : null;
+          }
+          putCertificate(id4, certificate) {
+            this.db.prepare("INSERT INTO mesh_host_handoff_certificate (handoff_id, certificate_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET certificate_json = excluded.certificate_json").run(id4, JSON.stringify(certificate));
+          }
+          getCertificate(id4) {
+            const r = this.db.prepare("SELECT certificate_json FROM mesh_host_handoff_certificate WHERE handoff_id = ?").get(id4);
+            return r ? JSON.parse(r.certificate_json) : null;
+          }
+          putChunk(id4, seq2, sha2564, data) {
+            this.db.prepare("INSERT INTO mesh_host_handoff_stage (handoff_id, seq, sha256, data) VALUES (?,?,?,?) ON CONFLICT(handoff_id, seq) DO UPDATE SET sha256 = excluded.sha256, data = excluded.data").run(id4, seq2, sha2564, data);
+          }
+          getChunks(id4) {
+            return this.db.prepare("SELECT seq, sha256, data FROM mesh_host_handoff_stage WHERE handoff_id = ? ORDER BY seq").all(id4);
+          }
+          clearStage(id4) {
+            this.db.prepare("DELETE FROM mesh_host_handoff_stage WHERE handoff_id = ?").run(id4);
+            this.db.prepare("DELETE FROM mesh_host_handoff_manifest WHERE handoff_id = ?").run(id4);
+          }
+        };
+      }
+    });
+    function syncDir2(dir) {
+      if (process.platform === "win32") return;
+      const fd = (0, import_node_fs56.openSync)(dir, "r");
+      try {
+        (0, import_node_fs56.fsyncSync)(fd);
+      } finally {
+        (0, import_node_fs56.closeSync)(fd);
+      }
+    }
+    function getStagedControlStore() {
+      return shared2 ?? (shared2 = new StagedControlStore());
+    }
+    var import_node_crypto66;
+    var import_node_fs56;
+    var import_node_path47;
+    var STAGED_CONTROL_TTL_MS;
+    var ID_RE5;
+    var StagedControlStore;
+    var shared2;
+    var init_staged_control = __esm2({
+      "src/assistant/staged-control.ts"() {
+        "use strict";
+        import_node_crypto66 = require("crypto");
+        import_node_fs56 = require("fs");
+        import_node_path47 = require("path");
+        init_project_write_cut();
+        init_config();
+        STAGED_CONTROL_TTL_MS = 60 * 6e4;
+        ID_RE5 = /^ctl-[a-f0-9]{24}$/;
+        StagedControlStore = class {
+          dir;
+          configDir;
+          now;
+          constructor(opts = {}) {
+            this.configDir = opts.configDir ?? getConfigDir2();
+            this.dir = (0, import_node_path47.join)(this.configDir, "assistant", "staged-control");
+            this.now = opts.now ?? Date.now;
+          }
+          projectReference(record8) {
+            return record8.kind === "session_control" && record8.role === "assistant" ? void 0 : record8.meshId;
+          }
+          path(id4) {
+            return (0, import_node_path47.join)(this.dir, `${id4}.json`);
+          }
+          write(proposal) {
+            return withProjectApprovalWrite(this.configDir, this.projectReference(proposal), () => this.writeUnlocked(proposal));
+          }
+          writeUnlocked(proposal) {
+            const at = this.now();
+            const id4 = `ctl-${(0, import_node_crypto66.randomBytes)(12).toString("hex")}`;
+            const record8 = { version: 1, id: id4, createdAt: at, expiresAt: at + STAGED_CONTROL_TTL_MS, ...proposal };
+            (0, import_node_fs56.mkdirSync)(this.dir, { recursive: true, mode: 448 });
+            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto66.randomBytes)(6).toString("hex")}`;
+            const fd = (0, import_node_fs56.openSync)(tmp, "wx", 384);
+            try {
+              (0, import_node_fs56.writeFileSync)(fd, JSON.stringify(record8, null, 2));
+              (0, import_node_fs56.fsyncSync)(fd);
+            } finally {
+              (0, import_node_fs56.closeSync)(fd);
+            }
+            (0, import_node_fs56.renameSync)(tmp, this.path(id4));
+            syncDir2(this.dir);
+            return record8;
+          }
+          /** `null` when absent or unreadable; an expired record is returned with `expired: true`. */
+          read(id4) {
+            if (!ID_RE5.test(id4)) return null;
+            try {
+              const value = JSON.parse((0, import_node_fs56.readFileSync)(this.path(id4), "utf8"));
+              if (!value || value.version !== 1 || value.id !== id4 || value.kind !== "session_control" && value.kind !== "host_handoff") return null;
+              return { record: value, expired: this.now() >= value.expiresAt };
+            } catch {
+              return null;
+            }
+          }
+          /** Live (unexpired) proposals, oldest first; expired ones are removed. */
+          list() {
+            if (!(0, import_node_fs56.existsSync)(this.dir)) return [];
+            const out = [];
+            for (const name of (0, import_node_fs56.readdirSync)(this.dir)) {
+              if (!name.startsWith("ctl-") || !name.endsWith(".json")) continue;
+              const id4 = name.slice(0, -5);
+              const read3 = this.read(id4);
+              if (!read3) continue;
+              if (read3.expired) {
+                try {
+                  this.remove(id4);
+                } catch {
+                }
+                continue;
+              }
+              out.push(read3.record);
+            }
+            return out.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+          }
+          remove(id4) {
+            const value = this.read(id4);
+            if (!value) return;
+            withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.removeUnlocked(id4));
+          }
+          removeUnlocked(id4) {
+            try {
+              (0, import_node_fs56.unlinkSync)(this.path(id4));
+            } catch {
+            }
+          }
+          /** Open (unexpired) proposals for one session — used to avoid stacking identical cards. */
+          findOpen(match) {
+            return this.list().find(match);
+          }
+          async resolve(id4, decision, apply) {
+            const value = this.read(id4);
+            if (!value) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
+            if (value.record.kind === "host_handoff" && decision === "apply") {
+              let accepted;
+              try {
+                const early = withProjectApprovalWrite(this.configDir, value.record.meshId, () => {
+                  const current5 = this.read(id4);
+                  if (!current5) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
+                  if (current5.expired) return { success: false, code: "staged_expired", error: "Control proposal expired (1 hour); ask again." };
+                  (0, import_node_fs56.renameSync)(this.path(id4), `${this.path(id4)}.consumed`);
+                  syncDir2(this.dir);
+                  accepted = current5.record;
+                  return void 0;
+                });
+                if (early) return early;
+                const applied = await apply(accepted);
+                if (applied.success === true) return { success: true, result: "applied", applied };
+                return { success: false, code: "staged_apply_failed", error: String(applied.error ?? applied.code ?? "apply failed"), applied };
+              } catch (e) {
+                return { success: false, code: "staged_apply_failed", error: e.message };
+              }
+            }
+            try {
+              return await withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.resolveUnlocked(id4, decision, apply));
+            } catch (e) {
+              return { success: false, code: "staged_apply_failed", error: e.message };
+            }
+          }
+          async resolveUnlocked(id4, decision, apply) {
+            if (decision !== "apply" && decision !== "discard") return { success: false, code: "invalid_args", error: "decision must be apply or discard" };
+            const read3 = this.read(id4);
+            if (!read3) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
+            if (read3.expired) {
+              this.removeUnlocked(id4);
+              return { success: false, code: "staged_expired", error: "Control proposal expired (1 hour); ask again." };
+            }
+            if (decision === "discard") {
+              this.removeUnlocked(id4);
+              return { success: true, result: "discarded" };
+            }
+            this.removeUnlocked(id4);
+            let applied;
+            try {
+              applied = await apply(read3.record);
+            } catch (e) {
+              applied = { success: false, error: e?.message ?? String(e) };
+            }
+            if (applied.success !== true) {
+              this.restore(read3.record);
+              return { success: false, code: "staged_apply_failed", error: String(applied.error ?? applied.code ?? "apply failed"), applied };
+            }
+            return { success: true, result: "applied", applied };
+          }
+          restore(record8) {
+            try {
+              (0, import_node_fs56.mkdirSync)(this.dir, { recursive: true, mode: 448 });
+              (0, import_node_fs56.writeFileSync)(this.path(record8.id), JSON.stringify(record8, null, 2), { mode: 384 });
+            } catch {
+            }
+          }
+        };
+        shared2 = null;
+      }
+    });
+    function controlStatusFields(meshId2) {
+      const out = {};
+      try {
+        const journal2 = new SqliteHandoffJournal(MeshRuntimeStore.getInstance().db);
+        const rec8 = journal2.findActive(meshId2, "source") ?? journal2.findActive(meshId2, "target");
+        if (rec8) out.hostHandoff = { phase: rec8.phase, handoffId: rec8.handoffId, since: rec8.updatedAt, role: rec8.role };
+      } catch {
+      }
+      try {
+        const card = getStagedControlStore().findOpen((r) => r.meshId === meshId2 && r.trigger === "quota_exhausted");
+        if (card) out.failover = { state: "proposed", since: card.createdAt };
+      } catch {
+      }
+      return out;
+    }
+    var init_control_status = __esm2({
+      "src/assistant/control-status.ts"() {
+        "use strict";
+        init_mesh_runtime_store();
+        init_journal();
+        init_staged_control();
       }
     });
     function pageAttemptReport(body, cursor, source2, completeness = "final_native") {
@@ -157793,6 +157864,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
     var init_assistant = __esm2({
       "src/commands/high-family/assistant.ts"() {
         "use strict";
+        init_request_lookup();
         init_remote_project_attach();
         init_project_session_view();
         init_assistant_decisions_core();
@@ -158019,6 +158091,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
           const meshId2 = p.mesh.id;
           const where = { project: p.slug, meshId: meshId2 };
           const clientId = str17(args.messageId) || (0, import_crypto46.randomUUID)();
+          const requestId = mintRequestId(clientId, Date.now());
           if (uploads.length > 0 && !str17(args.messageId)) return fail10("invalid_args", "messageId is required when sending attachments (it makes a retry safe)", where);
           const attached = composed.attached.length > 0 ? { attachedSkills: composed.attached } : {};
           const svc = getAssistantServices();
@@ -158110,7 +158183,7 @@ ${committed.block}`;
           ports.relay.openThread?.(meshId2);
           if (composed.attached.length > 0) ports.relay.recordSkillAttaches?.(meshId2, composed.attached.length);
           const { ok: _ok, cursor: _cursor, ...result } = sent;
-          return wrap2(p.slug, meshId2, { ...result, ...attached, ...uploads.length > 0 ? { attachments: uploads.length } : {}, ...sendNote() });
+          return wrap2(p.slug, meshId2, { ...result, requestId, ...attached, ...uploads.length > 0 ? { attachments: uploads.length } : {}, ...sendNote() });
         });
         projectRead = assistantVerb(ASSISTANT_VERB2.projectRead, async (ports, args) => {
           const p = await resolveProject2(ports, args.project);
@@ -158118,6 +158191,14 @@ ${committed.block}`;
           const meshId2 = p.mesh.id;
           const tail = readTailArg(args.tail);
           const caller = readAssistantSessionId(args);
+          if (args.request_id !== void 0) {
+            const parsed = parseRequestId(args.request_id);
+            if (!parsed) return fail10("invalid_args", "request_id is not a requestId returned by project_send");
+            if (p.remote) return fail10("request_lookup_unsupported_remote", "request lookup is only available for projects hosted on this machine", { project: p.slug, meshId: meshId2 });
+            const live = pickCoordinator(ports.coordinators(meshId2));
+            const sessionId = live?.sessionId ?? ports.lastCoordinatorSessionId(meshId2);
+            return wrap2(p.slug, meshId2, await lookupRequest(ports, { meshId: meshId2, sessionId, requestId: String(args.request_id), parsed }));
+          }
           const acknowledge = (result) => {
             if (caller && caller === ports.relay.assistantSessionId?.()) ports.relay.recordProjectRead?.(result, caller);
           };
@@ -219187,9 +219268,11 @@ ${lines.join("\n")}
     init_mesh_runtime_store();
     init_terminal_watch();
     init_terminal_watch_runtime();
+    init_command_args();
     var watch2 = async (ctx, args) => {
       const gate = assistantToolGate(ASSISTANT_VERB2.watch, args);
       if (gate) return gate;
+      if (isExternalAgentIngress(args)) return { success: false, code: "remote_watch_unsupported", error: "project_watch delivers to the local assistant session; track a request with project_read request_id (status, reply, missions)." };
       const recipient = readAssistantSessionId(args);
       const bound2 = getAssistantRegistry().reload()?.sessionId;
       if (!recipient || recipient !== bound2) return { success: false, code: "assistant_session_required" };
@@ -254598,7 +254681,8 @@ var PROJECT_READ_TOOL = {
       attemptId: { type: "string", description: "Exact relay attempt reference; recovers existing evidence before regeneration." },
       reportId: { type: "string", description: "Relay report SHA256 identity, or identity returned by a previous attempt page." },
       coordinatorSessionId: { type: "string", description: "Exact session from the previous read." },
-      offset: { type: "integer", minimum: 0, description: "Previous nextOffset; returns at most 4000 characters." }
+      offset: { type: "integer", minimum: 0, description: "Previous nextOffset; returns at most 4000 characters." },
+      request_id: { type: "string", description: "requestId from project_send: returns that request's status (queued/delivered/coordinator_working/answered/failed), reply, and the missions created or updated since, with dashboard paths." }
     },
     required: ["project"]
   }

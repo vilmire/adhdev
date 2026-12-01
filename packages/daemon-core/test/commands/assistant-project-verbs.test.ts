@@ -238,7 +238,7 @@ describe('assistant_project_send', () => {
         const r: any = await run(ASSISTANT_VERB.projectSend, { project: 'adhdev', message, supplement: 'Keep it short.', skills: ['release-steps'], messageId: 'turn7-1' });
         expect(r).toEqual({
             success: true, project: 'adhdev', meshId: 'mesh_a',
-            result: { status: 'queued', launched: true, coordinatorSessionId: 'coord-1', messageId: 'assistant:mesh_a:turn7-1', attachedSkills: ['release-steps'] },
+            result: { status: 'queued', launched: true, coordinatorSessionId: 'coord-1', messageId: 'assistant:mesh_a:turn7-1', requestId: expect.stringMatching(/^req_[0-9a-z]+_turn7-1$/), attachedSkills: ['release-steps'] },
         });
         expect(calls('launch_mesh_coordinator')).toEqual([{ meshId: 'mesh_a', extraSystemPrompt: ASSISTANT_COORDINATOR_EXTRA_PROMPT, managedByAssistant: true }]);
         expect(calls('set_conversation_prefs')).toEqual([{ sessionId: 'coord-1', hidden: true }]);

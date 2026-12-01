@@ -167,6 +167,7 @@ const PROJECT_READ_TOOL: AssistantToolSchema = {
       reportId: { type: 'string', description: 'Relay report SHA256 identity, or identity returned by a previous attempt page.' },
       coordinatorSessionId: { type: 'string', description: 'Exact session from the previous read.' },
       offset: { type: 'integer', minimum: 0, description: 'Previous nextOffset; returns at most 4000 characters.' },
+      request_id: { type: 'string', description: 'requestId from project_send: returns that request\'s status (queued/delivered/coordinator_working/answered/failed), reply, and the missions created or updated since, with dashboard paths.' },
     },
     required: ['project'],
   },

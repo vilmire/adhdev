@@ -6,10 +6,14 @@ import { getAssistantRegistry } from '../../assistant/assistant-registry.js';
 import { MeshRuntimeStore } from '../../mesh/mesh-runtime-store.js';
 import { terminalRetryIdentity, TerminalWatchStore } from '../../assistant/terminal-watch.js';
 import { pendingTerminalEvents } from '../../assistant/terminal-watch-runtime.js';
+import { isExternalAgentIngress } from '../command-args.js';
 import type { HighFamilyHandler } from './types.js';
 
 const watch: HighFamilyHandler = async (ctx, args) => {
     const gate = assistantToolGate(ASSISTANT_VERB.watch, args); if (gate) return gate;
+    // A watch delivers and acknowledges terminal notices to the bound assistant SESSION; a remote caller has none
+    // (and pending reads would let it consume that session's receipts). It tracks work with project_read request_id.
+    if (isExternalAgentIngress(args)) return { success: false, code: 'remote_watch_unsupported', error: 'project_watch delivers to the local assistant session; track a request with project_read request_id (status, reply, missions).' };
     const recipient = readAssistantSessionId(args);
     const bound = getAssistantRegistry().reload()?.sessionId;
     if (!recipient || recipient !== bound) return { success: false, code: 'assistant_session_required' };
