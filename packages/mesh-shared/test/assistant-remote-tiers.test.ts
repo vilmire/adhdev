@@ -42,7 +42,7 @@ describe('tier table parity (default deny)', () => {
 
     it('classification matches design 4.1', () => {
         const byTier = (tier: string) => ASSISTANT_TOOLS.filter((t) => remoteTierOf(t) === tier).sort();
-        expect(byTier('owner')).toEqual(['assistant_action', 'decision_answer', 'file_transfer', 'launch_defaults_set', 'project_add', 'project_attach_remote', 'session_control', 'skill_manage'].sort());
+        expect(byTier('owner')).toEqual(['assistant_action', 'decision_answer', 'file_transfer', 'launch_defaults_set', 'project_add', 'project_attach_remote', 'project_move_host', 'session_control', 'skill_manage'].sort());
         expect(byTier('work')).toEqual(['decision_request', 'discover_repos', 'memory', 'project_note', 'project_send', 'project_watch', 'schedule'].sort());
         expect(byTier('read')).toEqual(['approval_policy', 'artifact_list', 'artifact_read', 'driver_describe', 'driver_list', 'environment', 'launch_defaults', 'memory_search', 'project_read', 'project_status', 'projects', 'skill_view', 'workspace_check'].sort());
     });
@@ -115,7 +115,7 @@ describe('tool definitions', () => {
             }
             if (remoteTierOf(t) === 'owner') expect(a.readOnlyHint, t).toBe(false);
         }
-        for (const t of ['assistant_action', 'decision_answer', 'session_control', 'file_transfer', 'project_attach_remote', 'approval_policy', 'skill_manage', 'launch_defaults_set', 'project_add'] as const) {
+        for (const t of ['assistant_action', 'decision_answer', 'session_control', 'file_transfer', 'project_move_host', 'project_attach_remote', 'approval_policy', 'skill_manage', 'launch_defaults_set', 'project_add'] as const) {
             expect(ASSISTANT_REMOTE_ANNOTATIONS[t].destructiveHint, t).toBe(true);
         }
         // every write tool is non-read-only

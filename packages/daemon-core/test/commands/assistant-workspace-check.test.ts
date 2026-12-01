@@ -38,7 +38,7 @@ beforeEach(() => {
         isHostedHere: (m: LocalMeshEntry) => m.id === 'mesh_a',
         aliases: () => ({}),
         execute: async (cmd: string) => (cmd === 'git_status' ? { success: true, status: GIT } : { success: true, remoteUrl: 'https://github.com/o/batrp.git' }),
-        remoteHost: () => ({ label: 'air', hostDaemonId: OTHER, hostMeshId: 'mesh_b', reachable: true }),
+        remoteHost: () => ({ label: 'laptop', hostDaemonId: OTHER, hostMeshId: 'mesh_b', reachable: true }),
         callHost,
         dispatchToDaemon: dispatch,
         relay: {},

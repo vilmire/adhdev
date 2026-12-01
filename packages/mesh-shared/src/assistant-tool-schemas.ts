@@ -501,6 +501,27 @@ const SESSION_CONTROL_TOOL: AssistantToolSchema = {
   },
 };
 
+const PROJECT_MOVE_HOST_TOOL: AssistantToolSchema = {
+  name: 'project_move_host',
+  description:
+    'Move a project\'s host machine (the one that runs its coordinator and holds its state) to another machine of that project, on the owner\'s words. '
+    + '`prepare` {targetDaemonId} does everything short of the move: picks the target\'s workspace (several: `candidates`, pass `targetNodeId`), turns host moves on for both machines, '
+    + 'pairs them and returns the preflight checklist; fix what it names and prepare again. `start` needs a passing prepare for the same target and only proposes: '
+    + 'the owner approves the card (`proposed` + `stagedId`), nothing moves before. `status` reads the move; `abort` stops one that has not activated. '
+    + 'Run it for projects this machine hosts. Replies: `ok` + `checks` (prepare), result done | proposed | refused plus `code`.',
+  inputSchema: {
+    type: 'object',
+    properties: {
+      ...PROJECT_PROP,
+      op: enumOf(['prepare', 'start', 'status', 'abort'] as const),
+      targetDaemonId: { type: 'string', description: 'prepare / start: exact canonical daemon id of the machine that becomes the host (from `projects` / `environment`).' },
+      targetNodeId: { type: 'string', description: 'Optional: the target machine\'s workspace node when it has several in this project.' },
+      handoffId: { type: 'string', description: 'abort: optional, defaults to the project\'s running move.' },
+    },
+    required: ['project', 'op'],
+  },
+};
+
 const APPROVAL_POLICY_TOOL: AssistantToolSchema = {
   name: 'approval_policy',
   description:
@@ -615,6 +636,7 @@ export const ALL_ASSISTANT_TOOL_SCHEMAS: readonly AssistantToolSchema[] = [
   DECISION_REQUEST_TOOL,
   SESSION_CONTROL_TOOL,
   FILE_TRANSFER_TOOL,
+  PROJECT_MOVE_HOST_TOOL,
   APPROVAL_POLICY_TOOL,
   SCHEDULE_TOOL,
   STAGED_TOOL,
@@ -707,6 +729,7 @@ export const ASSISTANT_REMOTE_ANNOTATIONS: Readonly<Record<AssistantTool, Assist
   decision_request: { ...ADD_OPEN, idempotentHint: true },
   session_control: DESTRUCTIVE,
   file_transfer: DESTRUCTIVE,
+  project_move_host: DESTRUCTIVE,
   approval_policy: { ...DESTRUCTIVE, idempotentHint: true },
   schedule: DESTRUCTIVE,
   staged: DESTRUCTIVE,

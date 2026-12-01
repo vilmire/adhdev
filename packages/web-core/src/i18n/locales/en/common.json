@@ -1465,6 +1465,10 @@
                 "not_host": "This machine is not the host",
                 "target_is_self": "Choose another machine",
                 "target_not_member": "The machine is not part of this project",
+                "target_node_ambiguous": "The machine has several workspaces in this project: choose one",
+                "target_node_unknown": "That workspace is not part of this project",
+                "target_prepare_unsupported": "That machine runs an older ADHDev and could not be set up remotely: update it, or turn on host moves and pair it from its own dashboard",
+                "target_prepare_failed": "The machine could not be set up for host moves",
                 "handoff_in_progress": "A move is already in progress",
                 "target_offline": "The machine is offline",
                 "peer_capability_unconfirmed": "The machine's ADHDev is too old or has host moves off",
@@ -4615,6 +4619,10 @@
                     "file_transfer": {
                         "label": "Transfer files",
                         "description": "Send project files between your machines."
+                    },
+                    "project_move_host": {
+                        "label": "Move a project host",
+                        "description": "Move where a project runs to another of your machines (you approve the final step)."
                     },
                     "project_add": {
                         "label": "Add projects",

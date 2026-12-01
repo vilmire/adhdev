@@ -66,7 +66,7 @@ describe('host-handoff owner guidance', () => {
             const h = file.mesh.handoff
             for (const key of ['enable', 'enableTarget', 'targetDisabled', 'pair', 'pairExplain', 'restored', 'restoreFailed']) expect(h[key], `${locale} ${key}`).toBeTruthy()
             for (const id of ['host_key_pinned', 'fleet_members', 'state_preservation', 'launch_selection']) expect(h.check[id], `${locale} ${id}`).toBeTruthy()
-            for (const code of ['host_key_unpinned', 'host_key_mismatch', 'member_protocol_unsupported', 'snapshot_conflict', 'state_preservation_unverified']) expect(h.code[code], `${locale} ${code}`).toBeTruthy()
+            for (const code of ['target_node_ambiguous', 'target_node_unknown', 'target_prepare_unsupported', 'target_prepare_failed', 'host_key_unpinned', 'host_key_mismatch', 'member_protocol_unsupported', 'snapshot_conflict', 'state_preservation_unverified']) expect(h.code[code], `${locale} ${code}`).toBeTruthy()
         }
     })
 })
@@ -103,12 +103,12 @@ describe('MeshHostHandoffDialog', () => {
     const flush = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve() }) }
     const q = (sel: string) => document.body.querySelector(sel) as HTMLElement | null
 
-    it('says the feature is off when the daemon reports it disabled, and offers no start', async () => {
+    it('says the feature is off when the daemon reports it disabled, and Move stays disabled until a check passes', async () => {
         const send = vi.fn(async () => ({ success: true, enabled: false }))
         act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m" hostDaemonId="daemon_host" daemons={daemons} sendCommand={send} />))
         await flush()
         expect(q('[data-handoff-disabled]')).not.toBeNull()
-        expect(q('[data-handoff-action="start"]')).toBeNull()
+        expect((q('[data-handoff-action="start"]') as HTMLButtonElement).disabled).toBe(true)
         expect(send).toHaveBeenCalledWith('daemon_host', 'mesh_host_handoff', { op: 'status', meshId: 'm' })
     })
 
@@ -152,7 +152,7 @@ describe('MeshHostHandoffDialog', () => {
         const send = vi.fn(async (_d: string, _c: string, payload: Record<string, unknown>) => {
             calls.push(payload)
             if (payload.op === 'status') return { success: true, enabled: true, source: calls.some(c => c.op === 'start') ? { handoffId: 'h1', phase: 'awaiting_ack' } : null }
-            if (payload.op === 'preflight') return { success: true, ok: true, checks: [{ id: 'is_host', ok: true }, { id: 'target_online', ok: true }] }
+            if (payload.op === 'prepare') return { success: true, ok: true, checks: [{ id: 'is_host', ok: true }, { id: 'target_online', ok: true }], steps: [{ step: 'target_prepared', ok: true }] }
             if (payload.op === 'start') return { success: true, handoffId: 'h1', phase: 'freezing' }
             return { success: true }
         })
@@ -175,12 +175,59 @@ describe('MeshHostHandoffDialog', () => {
         expect((q('[data-handoff-action="abort"]') as HTMLButtonElement).disabled).toBe(false)
     })
 
+    it('Check runs the single host-side prepare (no manual enable / pair step) and the owner then only presses Move', async () => {
+        const calls: Array<[string, string, Record<string, unknown>]> = []
+        const send = vi.fn(async (d: string, c: string, payload: Record<string, unknown>) => {
+            calls.push([d, c, payload])
+            if (payload.op === 'status') return { success: true, enabled: calls.some(x => x[2].op === 'prepare'), source: null }
+            if (payload.op === 'prepare') return { success: true, ok: true, checks: [{ id: 'peer_capability', ok: true }, { id: 'host_key_pinned', ok: true }], targetNodeId: 'n-b', steps: [{ step: 'host_enabled', ok: true }, { step: 'target_prepared', ok: true }] }
+            return { success: true, handoffId: 'h1', phase: 'freezing' }
+        })
+        act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m" hostDaemonId="daemon_host" daemons={daemons}
+            projectNodes={[{ id: 'n-b', daemonId: 'daemon_b', workspace: '/b' }]} sendCommand={send as never} />))
+        await flush()
+        // host moves are off on the host: the picker is still offered, because prepare turns them on
+        expect(q('[data-handoff-disabled]')).not.toBeNull()
+        await act(async () => { const select = q('[data-handoff-target]') as HTMLSelectElement; select.value = 'daemon_b'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+        await act(async () => { (q('[data-handoff-action="preflight"]') as HTMLButtonElement).click() })
+        await flush()
+        expect(calls.filter(c => c[2].op === 'prepare')).toEqual([['daemon_host', 'mesh_host_handoff', { op: 'prepare', meshId: 'm', targetDaemonId: 'daemon_b', targetNodeId: 'n-b' }]])
+        expect(calls.some(c => c[2].op === 'set_enabled' || c[2].op === 'pair_host' || c[1] === 'create_mesh_host_pairing_token')).toBe(false)
+        expect(q('[data-handoff-action="enable-target"]')).toBeNull()
+        expect(q('[data-handoff-action="pair-target"]')).toBeNull()
+        expect((q('[data-handoff-action="start"]') as HTMLButtonElement).disabled).toBe(false)
+    })
+
+    it('falls back to the plain preflight on a daemon that does not know prepare, and shows a prepare refusal as its code', async () => {
+        const calls: string[] = []
+        let mode: 'old' | 'unsupported' = 'old'
+        const send = vi.fn(async (_d: string, _c: string, payload: Record<string, unknown>) => {
+            calls.push(String(payload.op))
+            if (payload.op === 'status') return { success: true, enabled: true, source: null }
+            if (payload.op === 'prepare') return mode === 'old' ? { success: false, code: 'invalid_args', error: 'op must be preflight, start' } : { success: false, ok: false, code: 'target_prepare_unsupported', checks: [{ id: 'peer_capability', ok: false, code: 'peer_capability_unconfirmed', detail: 'peer_capability_unconfirmed' }] }
+            return { success: true, ok: true, checks: [{ id: 'is_host', ok: true }] }
+        })
+        act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m" hostDaemonId="daemon_host" daemons={daemons} sendCommand={send as never} />))
+        await flush()
+        await act(async () => { const select = q('[data-handoff-target]') as HTMLSelectElement; select.value = 'daemon_b'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+        await act(async () => { (q('[data-handoff-action="preflight"]') as HTMLButtonElement).click() })
+        await flush()
+        expect(calls.filter(o => o !== 'status')).toEqual(['prepare', 'preflight'])
+        expect((q('[data-handoff-action="start"]') as HTMLButtonElement).disabled).toBe(false)
+        mode = 'unsupported'
+        await act(async () => { (q('[data-handoff-action="preflight"]') as HTMLButtonElement).click() })
+        await flush()
+        expect(q('[data-handoff-error]')?.getAttribute('data-handoff-error')).toBe('target_prepare_unsupported')
+        expect((q('[data-handoff-action="start"]') as HTMLButtonElement).disabled).toBe(true)
+        expect(q('[data-handoff-action="enable-target"]')).not.toBeNull()
+    })
+
     it('binds a selected workspace and displays actual observed host/session plus source stop proof', async () => {
         const calls: Array<Record<string, unknown>> = []
         const send = vi.fn(async (_d: string, _c: string, payload: Record<string, unknown>) => {
             calls.push(payload)
             if (payload.op === 'status') return { success: true, enabled: true, source: null }
-            if (payload.op === 'preflight') return { success: false, ok: false, checks: [{ id: 'target_launchable', ok: false }] }
+            if (payload.op === 'prepare') return { success: false, ok: false, checks: [{ id: 'target_launchable', ok: false }] }
             return { success: false }
         })
         act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m" hostDaemonId="daemon_host" daemons={daemons}
@@ -191,7 +238,7 @@ describe('MeshHostHandoffDialog', () => {
         await act(async () => { const select = q('[data-handoff-target-node]') as HTMLSelectElement; select.value = 'chosen-node'; select.dispatchEvent(new Event('change', { bubbles: true })) })
         await act(async () => { (q('[data-handoff-action="preflight"]') as HTMLButtonElement).click() })
         await flush()
-        expect(calls.find(p => p.op === 'preflight')).toMatchObject({ meshId: 'm', targetDaemonId: 'daemon_b', targetNodeId: 'chosen-node' })
+        expect(calls.find(p => p.op === 'prepare')).toMatchObject({ meshId: 'm', targetDaemonId: 'daemon_b', targetNodeId: 'chosen-node' })
         const status = { success: true, enabled: true, source: { handoffId: 'h', phase: 'committed' }, evidence: { sourceStopped: true, sourceDaemonId: 'daemon_host', sourceStopProof: { sessionIds: ['old-session'] }, target: { actualHostDaemonId: 'daemon_b', observation: { sessionId: 'actual-session', runtimeVerified: true, ready: true } } } }
         expect(parseHandoffStatus(status).evidence).toMatchObject({ sourceStopped: true, sourceSessionIds: ['old-session'], targetHost: 'daemon_b', targetSession: 'actual-session', targetVerified: true })
         act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m2" hostDaemonId="daemon_host" daemons={daemons} sendCommand={async () => status} />))
@@ -205,7 +252,7 @@ describe('MeshHostHandoffDialog', () => {
         const nested = JSON.stringify([{ id: 'provider_auth_canary', ok: false, detail: 'canary_contract_unsupported: native_cap_placeholder' }])
         const send = vi.fn(async (_d: string, _c: string, payload: Record<string, unknown>) => {
             if (payload.op === 'status') return { success: true, enabled: true, source: null }
-            if (payload.op === 'preflight') return { success: false, ok: false, checks: [{ id: 'target_launchable', ok: false, code: 'target_not_launchable', detail: nested }] }
+            if (payload.op === 'prepare') return { success: false, ok: false, checks: [{ id: 'target_launchable', ok: false, code: 'target_not_launchable', detail: nested }] }
             if (payload.op === 'start') return { success: true, handoffId: 'should-not-start', phase: 'freezing' }
             return { success: true }
         })

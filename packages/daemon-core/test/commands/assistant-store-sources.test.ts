@@ -42,6 +42,7 @@ const EXPECTED_SOURCES: Record<string, string[]> = {
     assistant_decision_request: ['external_agent', 'ipc', 'standalone'],
     assistant_session_control: ['external_agent', 'ipc', 'standalone'],
     assistant_file_transfer: ['external_agent', 'ipc', 'standalone'],
+    assistant_project_move_host: ['external_agent', 'ipc', 'standalone'],
     assistant_schedule: ['external_agent', 'ipc', 'standalone'],
     assistant_approval_policy: ['external_agent', 'ipc', 'standalone'],
     // never-remote tools (owner-words design 2026-11-30 P2e): no external_agent

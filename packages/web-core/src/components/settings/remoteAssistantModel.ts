@@ -16,6 +16,7 @@ export const REMOTE_OWNER_TOOLS = [
     'decision_answer',
     'session_control',
     'file_transfer',
+    'project_move_host',
     'project_add',
     'project_attach_remote',
     'launch_defaults_set',

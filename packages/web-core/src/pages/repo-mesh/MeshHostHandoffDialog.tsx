@@ -96,9 +96,16 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
         if (!target) return
         setBusy(true); setError(null)
         try {
-            const pf = parsePreflight(await untilAnswered({ op: 'preflight', ...targetPayload }))
+            // `prepare` picks the target's workspace, turns host moves on for both machines, pairs them and runs the
+            // preflight, so the owner only picks a machine. A daemon built before it answers `invalid_args`: use the manual path.
+            let raw = await untilAnswered({ op: 'prepare', ...targetPayload })
+            const answer = unwrapHandoffAnswer(raw)
+            if (answer?.success === false && answer.code === 'invalid_args') raw = await untilAnswered({ op: 'preflight', ...targetPayload })
+            else void refresh()
+            const pf = parsePreflight(raw)
             setChecks(pf.checks); setPreflightOk(pf.ok)
             if (pf.error) setError(pf.error)
+            else if (answer?.success === false && typeof answer.code === 'string' && answer.code !== 'invalid_args') setError(answer.code)
         } catch (e: any) { setError(e?.message || 'failed') } finally { setBusy(false) }
     }
     const start = async () => {
@@ -154,7 +161,7 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
                     <span data-handoff-disabled>{t('mesh.handoff.disabled')}</span>
                     <button className="btn btn-secondary btn-sm ml-2" disabled={busy} onClick={() => void enableOn(sourceDaemon)} data-handoff-action="enable-source">{t('mesh.handoff.enable')}</button>
                 </AlertBanner>}
-                {enabled && !active && (
+                {enabled !== null && !active && (
                     <>
                         <AlertBanner variant="info">{t('mesh.handoff.explain')}</AlertBanner>
                         <label className="flex flex-col gap-1">

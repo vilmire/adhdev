@@ -129,6 +129,7 @@ const PROBE_COMMANDS = new Set<string>([
 export const HOST_HANDOFF_RPC_TIMEOUT_MS = readTimeoutEnv('MESH_RPC_HOST_HANDOFF_TIMEOUT_MS', 110_000);
 const HOST_HANDOFF_COMMANDS = new Set<string>([
   'mesh_host_handoff_capability',
+  'mesh_host_handoff_prepare_target',
   'mesh_host_handoff_chunk',
   'mesh_host_handoff_activate',
 ]);

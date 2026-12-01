@@ -110,6 +110,7 @@
     "decision_request",
     "session_control",
     "file_transfer",
+    "project_move_host",
     "approval_policy",
     "schedule",
     "staged",

@@ -90,6 +90,7 @@ export const ASSISTANT_REMOTE_TIERS: Readonly<Partial<Record<AssistantTool, Tier
     decision_answer: { tier: 'owner' },
     session_control: { tier: 'owner' },
     file_transfer: { tier: 'owner' },
+    project_move_host: { tier: 'owner' },
     skill_manage: { tier: 'owner' },
     launch_defaults_set: { tier: 'owner' },
     project_add: { tier: 'owner' },

@@ -1468,6 +1468,10 @@
                 "not_host": "Esta máquina no es el host",
                 "target_is_self": "Elige otra máquina",
                 "target_not_member": "La máquina no es parte de este proyecto",
+                "target_node_ambiguous": "La máquina tiene varios espacios de trabajo en este proyecto: elige uno",
+                "target_node_unknown": "Ese espacio de trabajo no es parte de este proyecto",
+                "target_prepare_unsupported": "Esa máquina usa un ADHDev antiguo y no se pudo preparar de forma remota: actualízala, o activa los traslados de host y empareja desde su propio panel",
+                "target_prepare_failed": "No se pudo preparar la máquina para el traslado de host",
                 "handoff_in_progress": "Ya hay un traslado en curso",
                 "target_offline": "La máquina está sin conexión",
                 "peer_capability_unconfirmed": "El ADHDev de la máquina es antiguo o tiene el traslado desactivado",
@@ -4618,6 +4622,10 @@
                     "file_transfer": {
                         "label": "Transferir archivos",
                         "description": "Envía archivos de proyecto entre tus máquinas."
+                    },
+                    "project_move_host": {
+                        "label": "Trasladar el host de un proyecto",
+                        "description": "Traslada dónde se ejecuta un proyecto a otra de tus máquinas (tú apruebas el paso final)."
                     },
                     "project_add": {
                         "label": "Añadir proyectos",

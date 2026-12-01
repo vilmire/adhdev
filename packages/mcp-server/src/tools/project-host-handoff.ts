@@ -4,10 +4,10 @@ import type { CommandTransport } from '../transports/mode.js';
  * ingress on every call; mesh/worker/assistant tools never advertise this. */
 export const PROJECT_HOST_HANDOFF_TOOL = {
     name: 'project_host_handoff',
-    description: 'Move the actual project main coordinator host to an owner-selected member machine. Requires an owner-authenticated local management connection. Both machines need set_enabled first, and the target needs pair_host once. Preflight verifies target readiness and bills one short provider probe; status reports durable migration state. This does not change worker routing.',
+    description: 'Move the actual project main coordinator host to an owner-selected member machine. Requires an owner-authenticated local management connection. `prepare` {meshId, targetDaemonId} does the rest of the setup in one call (picks the target workspace, enables host moves on both machines, pairs them) and returns the preflight checklist; set_enabled and pair_host remain for manual use. Preflight verifies target readiness and bills one short provider probe; status reports durable migration state. This does not change worker routing.',
     inputSchema: { type: 'object' as const, additionalProperties: false,
         properties: {
-            op: { type: 'string', enum: ['preflight', 'start', 'status', 'abort', 'retry', 'set_enabled', 'pair_host'] },
+            op: { type: 'string', enum: ['prepare', 'preflight', 'start', 'status', 'abort', 'retry', 'set_enabled', 'pair_host'] },
             meshId: { type: 'string' }, targetDaemonId: { type: 'string' }, targetNodeId: { type: 'string' }, handoffId: { type: 'string' },
             enabled: { type: 'boolean', description: 'set_enabled only: turn host moves on or off on the connected daemon.' },
             token: { type: 'string', description: 'pair_host only, run on the target: the one-time code from create_mesh_host_pairing_token on the host.' },

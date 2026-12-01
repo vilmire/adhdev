@@ -351,13 +351,13 @@ const LEGACY_HIGH_FAMILY_COMMANDS = [
     // Fresh read-only checkout health per machine (high-family/assistant-workspace.ts).
     'assistant_workspace_check',
     // Owner-decision inbox verbs (high-family/assistant-decisions.ts, structured missions §6.3).
-    'assistant_decision_answer', 'assistant_decision_request', 'assistant_session_control', 'assistant_file_transfer', 'assistant_quota_failover', 'assistant_switch_provider',
+    'assistant_decision_answer', 'assistant_decision_request', 'assistant_session_control', 'assistant_file_transfer', 'assistant_project_move_host', 'assistant_quota_failover', 'assistant_switch_provider',
     // Standing approval policy (high-family/approval-policy.ts, design 2026-11-29): owner get/set + the assistant `approval_policy` verb.
     'approval_policy_get', 'approval_policy_set', 'assistant_approval_policy',
     // Scheduled jobs (high-family/schedules.ts, design 2026-11-29): owner commands + the assistant `schedule` tool verb.
     'assistant_schedule', 'assistant_staged', 'assistant_remote_assistant', 'schedules_list', 'schedules_upsert', 'schedules_delete', 'schedules_restore_defaults', 'owner_timezone_report',
     'mesh_host_handoff', 'mesh_host_handoff_ack', 'mesh_host_handoff_activate', 'mesh_host_handoff_capability', 'mesh_host_handoff_certificate', 'mesh_host_handoff_member_probe',
-    'mesh_host_handoff_chunk', 'mesh_host_handoff_discard', 'mesh_host_handoff_status',
+    'mesh_host_handoff_chunk', 'mesh_host_handoff_discard', 'mesh_host_handoff_status', 'mesh_host_handoff_prepare_target',
     // Authenticated remote project attach (high-family/remote-project-attach.ts): the
     // owner entry (assistant verb + mesh tool command), the owner settings verb, and the four server-api steps.
     'assistant_project_attach_remote', 'attach_remote_project', 'remote_project_attach_settings',

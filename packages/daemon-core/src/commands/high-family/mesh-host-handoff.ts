@@ -46,6 +46,9 @@ export function hostHandoffEnabled(): boolean {
 
 const disabled = (): PeerResult => ({ success: false, code: 'host_handoff_disabled', error: 'Host handoff is an experimental feature; turn on experimental.hostHandoff in the daemon config.' });
 
+/** Host -> target, once, during `prepare`: turn host moves on here and pair with the sender (the host). */
+export const PREPARE_TARGET_VERB = 'mesh_host_handoff_prepare_target';
+
 const HANDOFF_PEER_VERBS = [
     HOST_HANDOFF_VERB.capability, HOST_HANDOFF_VERB.chunk, HOST_HANDOFF_VERB.ack, HOST_HANDOFF_VERB.activate,
     HOST_HANDOFF_VERB.status, HOST_HANDOFF_VERB.discard, HOST_HANDOFF_VERB.certificate, HOST_HANDOFF_VERB.memberProbe,
@@ -267,8 +270,109 @@ async function pairTargetWithHost(ctx: HighFamilyContext, args: any): Promise<Pe
     return { success: true, pinned: true };
 }
 
+/** Durable state of a project's latest move, as the owner verb's `status` answers it. */
+export async function hostMoveStatus(ctx: HighFamilyContext, input: { meshId: string; handoffId?: string }) {
+    if (!hostHandoffEnabled()) return { success: true, enabled: false, source: null, target: null };
+    const e = enginesFor(ctx);
+    const { meshId, handoffId } = input;
+    const source = e.source.status({ ...(handoffId ? { handoffId } : {}), meshId });
+    const target = handoffId ? e.journal.get(handoffId, 'target') : e.journal.list(meshId).filter(r => r.role === 'target').sort((a, b) => b.updatedAt - a.updatedAt)[0] ?? null;
+    return { success: true, enabled: true, source, target, ...(source ? { evidence: await e.source.evidence(source.handoffId) } : {}) };
+}
+
+/** Abort the project's active move (the engine refuses once activation was sent). */
+export async function abortHostMove(ctx: HighFamilyContext, input: { meshId: string; handoffId?: string }): Promise<PeerResult> {
+    if (!hostHandoffEnabled()) return disabled();
+    const e = enginesFor(ctx);
+    const handoffId = input.handoffId || e.source.status({ meshId: input.meshId })?.handoffId;
+    if (!handoffId) return { success: false, code: 'invalid_args', error: 'no move is running for this project' };
+    return e.source.abort(handoffId);
+}
+
+/** `prepare` passed for exactly this target; `start` from the assistant needs it. In memory: a restart asks the owner to prepare again. */
+const PREPARED_TTL_MS = 30 * 60_000;
+const preparedMoves = new Map<string, { targetDaemonId: string; targetNodeId: string; at: number }>();
+export function __resetPreparedMovesForTest(): void { preparedMoves.clear(); }
+export function preparedMoveFor(meshId: string, targetDaemonId: string, targetNodeId?: string, now = Date.now()): { targetNodeId: string } | null {
+    const hit = preparedMoves.get(meshId);
+    if (!hit || now - hit.at > PREPARED_TTL_MS) return null;
+    if (!daemonIdsEquivalent(hit.targetDaemonId, targetDaemonId)) return null;
+    if (targetNodeId && hit.targetNodeId !== targetNodeId) return null;
+    return { targetNodeId: hit.targetNodeId };
+}
+
+/** Only these two failures are repaired by enabling and pairing the target; every other failed check is the owner's to read. */
+const TARGET_PREP_CHECKS: ReadonlySet<string> = new Set(['peer_capability', 'host_key_pinned']);
+
+/**
+ * One call that does what the owner used to do by hand: pick the target's node, turn host moves on for this host and
+ * (through the authenticated mesh relay) for the target, pair the target with this host using a fresh single-use code,
+ * then run the normal preflight. The caller has already proven owner authority (owner ingress, or the assistant's
+ * owner-turn / remote owner-tier gate). Nothing here relaxes preflight: the checklist it returns is the engine's own.
+ */
+export async function prepareHostMove(ctx: HighFamilyContext, input: { meshId: string; targetDaemonId: string; targetNodeId?: string }): Promise<PeerResult> {
+    const { meshId, targetDaemonId } = input;
+    const selfDaemonId = str(ctx.deps.statusInstanceId);
+    const steps: Array<{ step: string; ok: boolean; detail?: string }> = [];
+    if (!hostHandoffEnabled()) { setHostHandoffEnabled(true); steps.push({ step: 'host_enabled', ok: true }); }
+    const nodes = (readLiveHandoffMesh(meshId, selfDaemonId)?.nodes ?? []).filter(n => !!n.daemonId && daemonIdsEquivalent(n.daemonId, targetDaemonId));
+    if (!nodes.length) return { success: false, code: 'target_not_member', error: 'The target machine has no workspace in this project. Add one first.', steps };
+    const wanted = str(input.targetNodeId);
+    const picked = wanted ? nodes.find(n => n.id === wanted) : nodes.length === 1 ? nodes[0] : undefined;
+    if (!picked?.id) {
+        return { success: false, code: wanted ? 'target_node_unknown' : 'target_node_ambiguous', error: wanted ? 'targetNodeId is not a workspace of the target machine in this project.' : 'The target has several workspaces in this project: choose one (targetNodeId).',
+            candidates: nodes.map(n => ({ nodeId: n.id, workspace: n.workspace })), steps };
+    }
+    const preflightInput = { meshId, targetDaemonId, targetNodeId: picked.id };
+    const e = enginesFor(ctx);
+    const run = async () => { const pf = await e.source.preflight(preflightInput); return { ok: pf.ok, checks: pf.checks }; };
+    let pf = await run();
+    if (pf.checks.some(c => !c.ok && TARGET_PREP_CHECKS.has(c.id))) {
+        if (!picked.workspace) return { success: false, code: 'host_key_unpinned', error: 'The target node has no workspace on the roster.', steps, ok: false, checks: pf.checks };
+        const host = controlHostOf(ctx);
+        const created = await host.exec('create_mesh_host_pairing_token', { meshId }) as Record<string, unknown> | undefined;
+        const token = typeof created?.token === 'string' ? created.token : '';
+        if (!token) return { success: false, code: str(created?.code) || 'host_key_unpinned', error: str(created?.error) || 'Could not create a pairing code on this host.', steps, ok: false, checks: pf.checks };
+        let answer: PeerResult;
+        try { answer = await liveHost(ctx).dispatch(targetDaemonId, PREPARE_TARGET_VERB, { meshId, token, targetNodeId: picked.id, workspace: picked.workspace }); }
+        catch (err) { answer = { success: false, code: 'target_prepare_unsupported', error: (err as Error)?.message ?? 'the target did not answer' }; }
+        steps.push({ step: 'target_prepared', ok: answer.success === true, ...(answer.success === true ? {} : { detail: str(answer.code) || str(answer.error) }) });
+        if (answer.success !== true) {
+            return { success: false, code: str(answer.code) === 'peer_capability_unconfirmed' || str(answer.code) === 'target_prepare_unsupported' ? 'target_prepare_unsupported' : str(answer.code) || 'target_prepare_failed',
+                error: 'The target machine did not accept being prepared (an older build cannot do this remotely: run the steps on it from the dashboard).', steps, ok: false, checks: pf.checks };
+        }
+        pf = await run();
+    }
+    if (pf.ok && pf.checks.every(c => c.ok)) preparedMoves.set(meshId, { targetDaemonId, targetNodeId: picked.id, at: Date.now() });
+    else preparedMoves.delete(meshId);
+    return { success: true, ok: pf.ok, checks: pf.checks, targetNodeId: picked.id, steps };
+}
+
+/** Peer verb on the TARGET. The sender (host) is the only machine it will pair with; the code is the host's, single use. */
+async function prepareTargetVerb(ctx: HighFamilyContext, args: any): Promise<PeerResult> {
+    const sender = str(args?._meshSenderDaemonId) || (await import('../mesh-sender.js')).readMeshSender(args);
+    if (!sender) return { success: false, code: 'mesh_sender_not_on_roster', error: 'no authenticated sender' };
+    // Never let a peer replace a host this machine already pinned for the project (same rule as
+    // pin_mesh_host_key): only the recorded host may re-pair. A machine with no record pairs only
+    // with the sender, using the sender's own single-use code.
+    const existing = readMeshHostRecord(str(args?.meshId));
+    if (existing && !daemonIdsEquivalent(existing.hostDaemonId, sender)) {
+        return { success: false, code: 'host_record_mismatch', error: 'This machine already has a different host pinned for the project; the owner must re-pair it.' };
+    }
+    const paired = await pairTargetWithHost(ctx, { meshId: args?.meshId, token: args?.token, targetNodeId: args?.targetNodeId, workspace: args?.workspace, hostDaemonId: sender });
+    // Host moves are turned on only once pairing is verified.
+    if (paired.success === true) setHostHandoffEnabled(true);
+    return paired;
+}
+
 const ownerVerb: HighFamilyHandler = async (ctx, args) => {
     if (!isTrustedOwnerIngress(args)) return { success: false, code: 'owner_auth_required', error: 'Host handoff requires verified owner ingress.' };
+    if (str(args?.op) === 'prepare') {
+        const meshId = str(args?.meshId), targetDaemonId = str(args?.targetDaemonId);
+        if (!meshId || !targetDaemonId) return { success: false, code: 'invalid_args', error: 'meshId and targetDaemonId required' };
+        const input = { meshId, targetDaemonId, ...(str(args?.targetNodeId) ? { targetNodeId: str(args.targetNodeId) } : {}) };
+        return ownerJob(JSON.stringify(['prepare', meshId, targetDaemonId, input.targetNodeId ?? '']), () => prepareHostMove(ctx, input));
+    }
     if (!hostHandoffEnabled()) {
         if (str(args?.op) === 'set_enabled') return setHostHandoffEnabled(args?.enabled === true);
         return str(args?.op) === 'status' && !str(args?.meshId) ? { success: true, enabled: false } : disabled() as never;
@@ -299,7 +403,7 @@ const ownerVerb: HighFamilyHandler = async (ctx, args) => {
         if (!handoffId) return { success: false, code: 'invalid_args', error: 'handoffId required' };
         return op === 'abort' ? e.source.abort(handoffId) : e.source.retry(handoffId);
     }
-    return { success: false, code: 'invalid_args', error: 'op must be preflight, start, status, abort, retry, set_enabled or pair_host' };
+    return { success: false, code: 'invalid_args', error: 'op must be prepare, preflight, start, status, abort, retry, set_enabled or pair_host' };
 };
 
 function memberAdoption(ctx: HighFamilyContext, sender: string): MemberAdoptionPort {
@@ -343,11 +447,15 @@ function peerVerb(verb: string): HighFamilyHandler {
 
 export const meshHostHandoffHandlers: Record<string, HighFamilyHandler> = {
     [HOST_HANDOFF_VERB.owner]: ownerVerb,
+    [PREPARE_TARGET_VERB]: prepareTargetVerb as HighFamilyHandler,
     ...Object.fromEntries(HANDOFF_PEER_VERBS.map(v => [v, peerVerb(v)])),
 };
 
 export const meshHostHandoffSpecs = defineCommandSpecs('high', meshHostHandoffHandlers, {
     [HOST_HANDOFF_VERB.owner]: { sources: ['p2p', 'ws', 'standalone'] },
+    // The target may hold no project record yet (that is what pairing creates), so a roster check cannot apply.
+    // Narrowest alternative: mesh relay only, authenticated same-account peer, and the handler pairs ONLY with the sender.
+    [PREPARE_TARGET_VERB]: { sources: ['mesh'], meshSender: 'authenticated_peer' },
     ...Object.fromEntries(HANDOFF_PEER_VERBS.map(v => [v, { sources: ['mesh'] as const, meshSender: 'roster' as const }])),
 });
 

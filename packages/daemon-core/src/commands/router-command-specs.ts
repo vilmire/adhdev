@@ -57,6 +57,7 @@ import { assistantDecisionSpecs } from './high-family/assistant-decisions.js';
 import { assistantGithubSpecs } from './high-family/assistant-github.js';
 import { assistantWorkspaceSpecs } from './high-family/assistant-workspace.js';
 import { assistantFileTransferSpecs } from './high-family/assistant-file-transfer.js';
+import { assistantMoveHostSpecs } from './high-family/assistant-move-host.js';
 import { scheduleSpecs } from './high-family/schedules.js';
 import { assistantSessionControlSpecs } from './high-family/assistant-session-control.js';
 import { meshHostHandoffSpecs } from './high-family/mesh-host-handoff.js';
@@ -141,6 +142,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...assistantGithubSpecs,
         ...assistantWorkspaceSpecs,
         ...assistantFileTransferSpecs,
+        ...assistantMoveHostSpecs,
         ...scheduleSpecs,
         ...assistantSessionControlSpecs,
         ...meshHostHandoffSpecs,

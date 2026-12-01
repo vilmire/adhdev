@@ -1465,6 +1465,10 @@
                 "not_host": "このマシンはホストではありません",
                 "target_is_self": "別のマシンを選んでください",
                 "target_not_member": "このプロジェクトのマシンではありません",
+                "target_node_ambiguous": "このマシンにはこのプロジェクトのワークスペースが複数あります。1つ選んでください",
+                "target_node_unknown": "このプロジェクトのワークスペースではありません",
+                "target_prepare_unsupported": "そのマシンのADHDevが古く、リモートで準備できませんでした。更新するか、そのマシンのダッシュボードでホスト移行をオンにしてペアリングしてください",
+                "target_prepare_failed": "そのマシンをホスト移行用に準備できませんでした",
                 "handoff_in_progress": "すでに移管が進行中です",
                 "target_offline": "マシンがオフラインです",
                 "peer_capability_unconfirmed": "マシンのADHDevが古いか、ホスト移管がオフです",
@@ -4615,6 +4619,10 @@
                     "file_transfer": {
                         "label": "ファイルを転送する",
                         "description": "マシン間でプロジェクトのファイルを送ります。"
+                    },
+                    "project_move_host": {
+                        "label": "プロジェクトのホスト移行",
+                        "description": "プロジェクトのホストを別のマシンへ移します（最後の手順はあなたが承認）。"
                     },
                     "project_add": {
                         "label": "プロジェクトを追加する",

@@ -1465,6 +1465,10 @@
                 "not_host": "此机器不是主机",
                 "target_is_self": "请选择另一台机器",
                 "target_not_member": "该机器不属于此项目",
+                "target_node_ambiguous": "该机器在此项目中有多个工作区，请选择一个",
+                "target_node_unknown": "该工作区不属于此项目",
+                "target_prepare_unsupported": "该机器的 ADHDev 版本较旧，无法远程准备：请更新，或在其自己的仪表盘中开启主机迁移并配对",
+                "target_prepare_failed": "无法为主机迁移准备该机器",
                 "handoff_in_progress": "已有迁移在进行",
                 "target_offline": "该机器离线",
                 "peer_capability_unconfirmed": "该机器的 ADHDev 过旧或未开启主机迁移",
@@ -4615,6 +4619,10 @@
                     "file_transfer": {
                         "label": "传输文件",
                         "description": "在你的机器之间发送项目文件。"
+                    },
+                    "project_move_host": {
+                        "label": "迁移项目主机",
+                        "description": "将项目的主机迁移到你的另一台机器（最后一步由你批准）。"
                     },
                     "project_add": {
                         "label": "添加项目",

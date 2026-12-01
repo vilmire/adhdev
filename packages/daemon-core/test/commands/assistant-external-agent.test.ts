@@ -293,6 +293,21 @@ describe('assistant_remote_call — tiers, scopes, toggles', () => {
     });
 });
 
+describe('project_move_host: owner tier, remote only with the owner scope and the daemon-side toggle', () => {
+    it('is an owner-tier tool; scope and the remote owner-tool toggle both gate it, and the verb runs as external_agent', async () => {
+        expect(remoteTierOf('project_move_host')).toBe('owner');
+        const { ctx, execute } = fakeCtx();
+        const args = { project: 'p', op: 'prepare', targetDaemonId: 'daemon_mach_x' };
+        expect(await call(ctx, 'project_move_host', args, WORK)).toMatchObject({ code: 'scope_denied' });
+        expect(await call(ctx, 'project_move_host', args, OWNER)).toMatchObject({ code: 'owner_tool_disabled' });
+        expect(execute).not.toHaveBeenCalled();
+        enableOwner('project_move_host');
+        expect(await call(ctx, 'project_move_host', args, OWNER)).toMatchObject({ success: true });
+        expect(execute.mock.calls[0]![0]).toBe('assistant_project_move_host');
+        expect(execute.mock.calls[0]![2]).toBe('external_agent');
+    });
+});
+
 describe('assistant_remote_call — rate limits', () => {
     it('per client: 30 calls per minute, then a new minute opens', async () => {
         vi.useFakeTimers({ toFake: ['Date'] });
