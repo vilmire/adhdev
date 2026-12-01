@@ -503,3 +503,14 @@ describe('project_status workspace health (2026-12-01)', () => {
         expect(JSON.stringify(out)).not.toContain('/Users/x');
     });
 });
+
+describe('machinesSummary live mesh link', () => {
+    it('prefers the live mesh link state over a missing or stale node probe', () => {
+        const meshes: any[] = [{ id: 'm', nodes: [
+            { id: 'n1', daemonId: 'daemon_mach_up' }, { id: 'n2', daemonId: 'daemon_mach_down' }, { id: 'n3', daemonId: 'daemon_mach_unknown' },
+        ] }];
+        const link: Record<string, boolean | null> = { daemon_mach_up: true, daemon_mach_down: false, daemon_mach_unknown: null };
+        const out = machinesSummary(meshes, 'daemon_mach_self', undefined, [], (id) => link[id] ?? null);
+        expect(Object.fromEntries(out.map((m) => [m.daemonId, m.online]))).toEqual({ daemon_mach_self: true, daemon_mach_up: true, daemon_mach_down: false, daemon_mach_unknown: null });
+    });
+});

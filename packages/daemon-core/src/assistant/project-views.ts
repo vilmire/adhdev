@@ -128,6 +128,8 @@ export function machinesSummary(
     selfDaemonId: string,
     selfLabel?: string,
     remoteHosts: readonly RemoteHostMachine[] = [],
+    /** Live mesh-link state per daemon (preferred over the node probe stamp when it gives an answer). */
+    onlineOf?: (daemonId: string) => boolean | null,
 ): MachineSummary[] {
     const selfKey = canonicalDaemonId(selfDaemonId) ?? selfDaemonId;
     const facts = new Map<string, { daemonId: string | null; nick: string; os: string; build: string; self: boolean; online?: boolean }>();
@@ -174,7 +176,7 @@ export function machinesSummary(
             daemonId: f.daemonId,
             os: f.os || null,
             build: f.build || null,
-            online: f.self ? true : (f.online ?? null),
+            online: f.self ? true : ((f.daemonId && onlineOf ? onlineOf(f.daemonId) : null) ?? f.online ?? null),
             self: f.self,
         }))
         .sort((a, b) => Number(b.self) - Number(a.self) || a.label.localeCompare(b.label));

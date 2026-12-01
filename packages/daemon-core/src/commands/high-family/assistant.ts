@@ -667,7 +667,7 @@ const projects = assistantVerb(ASSISTANT_VERB.projects, async (ports) => {
             threadOpen: ports.relay.isThreadOpen ? ports.relay.isThreadOpen(entry.meshId) : null,
         });
     }
-    return { success: true, projects: managed, unmanaged, machines: machinesSummary(meshes, ports.selfDaemonId(), undefined, remoteHosts) };
+    return { success: true, projects: managed, unmanaged, machines: machinesSummary(meshes, ports.selfDaemonId(), undefined, remoteHosts, ports.daemonOnline ? (id) => ports.daemonOnline!(id) : undefined) };
 });
 
 /**

@@ -112,6 +112,8 @@ export interface AssistantProjectPorts {
     execute: Execute;
     /** Who hosts a mesh this daemon does not host, and whether it is reachable (remote relay, owner decision 2026-10-08). */
     remoteHost(mesh: LocalMeshEntry): RemoteHostView;
+    /** Live mesh link to another daemon: true connected, false known down, null no evidence. */
+    daemonOnline?(daemonId: string): boolean | null;
     /** Durable followed remote project references from assistant.json (never injected into meshes.json). */
     followedRemoteProjects?(): FollowedRemoteProjectEntry[];
     /** Resolve remote host view + followerAccess claim for a followed remote project. */
@@ -337,6 +339,15 @@ export function createDefaultProjectPorts(ctx: ProjectPortsContext): AssistantPr
                 : { ok: false, code: v.code, error: v.error };
         },
         refreshMemberMeshes: () => refreshMemberMeshDescriptors(svc.listMeshes(), ctx.transport ?? {}),
+        ...(typeof ctx.transport?.peerStatus === 'function' ? {
+            daemonOnline: (daemonId: string) => {
+                let snap: Record<string, unknown> | null = null;
+                try { snap = ctx.transport!.peerStatus!(daemonId); } catch { return null; }
+                const state = typeof snap?.state === 'string' ? snap.state.toLowerCase() : '';
+                if (state === 'connected') return true;
+                return ['disconnected', 'failed', 'closed'].includes(state) ? false : null;
+            },
+        } : {}),
         callHost: (target, op, args) => callRemoteHost(ctx.transport ?? {}, target, op, args),
         ...(typeof ctx.transport?.dispatch === 'function' ? { dispatchToDaemon: (daemonId, command, args) => ctx.transport!.dispatch!(daemonId, command, args) } : {}),
         coordinatorTurns: (sessionId, limit = 5) => {

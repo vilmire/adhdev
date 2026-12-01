@@ -153663,7 +153663,7 @@ ${e?.message || ""}`;
       if (views.some((v) => v.modalParked)) return "waiting";
       return views.some((v) => !v.idle) ? "working" : "idle";
     }
-    function machinesSummary(meshes, selfDaemonId, selfLabel, remoteHosts = []) {
+    function machinesSummary(meshes, selfDaemonId, selfLabel, remoteHosts = [], onlineOf) {
       const selfKey = canonicalDaemonId2(selfDaemonId) ?? selfDaemonId;
       const facts = /* @__PURE__ */ new Map();
       if (selfKey) facts.set(selfKey, { daemonId: selfDaemonId || null, nick: selfLabel ?? "", os: process.platform, build: "", self: true });
@@ -153704,7 +153704,7 @@ ${e?.message || ""}`;
         daemonId: f.daemonId,
         os: f.os || null,
         build: f.build || null,
-        online: f.self ? true : f.online ?? null,
+        online: f.self ? true : (f.daemonId && onlineOf ? onlineOf(f.daemonId) : null) ?? f.online ?? null,
         self: f.self
       })).sort((a, b) => Number(b.self) - Number(a.self) || a.label.localeCompare(b.label));
     }
@@ -158201,7 +158201,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
               threadOpen: ports.relay.isThreadOpen ? ports.relay.isThreadOpen(entry.meshId) : null
             });
           }
-          return { success: true, projects: managed, unmanaged, machines: machinesSummary(meshes, ports.selfDaemonId(), void 0, remoteHosts) };
+          return { success: true, projects: managed, unmanaged, machines: machinesSummary(meshes, ports.selfDaemonId(), void 0, remoteHosts, ports.daemonOnline ? (id4) => ports.daemonOnline(id4) : void 0) };
         });
         projectStatus = assistantVerb(ASSISTANT_VERB2.projectStatus, async (ports, args) => {
           const p = await resolveProject2(ports, args.project);
@@ -159415,6 +159415,19 @@ ${committed.block}`;
           return v.ok ? { ok: true, bindingRevision: v.receipt?.bindingRevision ?? v.binding?.bindingRevision } : { ok: false, code: v.code, error: v.error };
         },
         refreshMemberMeshes: () => refreshMemberMeshDescriptors(svc.listMeshes(), ctx.transport ?? {}),
+        ...typeof ctx.transport?.peerStatus === "function" ? {
+          daemonOnline: (daemonId) => {
+            let snap = null;
+            try {
+              snap = ctx.transport.peerStatus(daemonId);
+            } catch {
+              return null;
+            }
+            const state2 = typeof snap?.state === "string" ? snap.state.toLowerCase() : "";
+            if (state2 === "connected") return true;
+            return ["disconnected", "failed", "closed"].includes(state2) ? false : null;
+          }
+        } : {},
         callHost: (target2, op, args) => callRemoteHost(ctx.transport ?? {}, target2, op, args),
         ...typeof ctx.transport?.dispatch === "function" ? { dispatchToDaemon: (daemonId, command, args) => ctx.transport.dispatch(daemonId, command, args) } : {},
         coordinatorTurns: (sessionId, limit = 5) => {
