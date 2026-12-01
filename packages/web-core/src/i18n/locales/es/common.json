@@ -1643,6 +1643,8 @@
             "badgeWorktree": "worktree",
             "badgeWorktreeTitle": "Nodo worktree local",
             "badgeWorktreeBranchTitle": "Rama worktree {{branch}}",
+            "reviewChanges": "Revisar cambios",
+            "reviewChangesTitle": "Revisar el diff de este worktree frente a la rama por defecto",
             "badgeBootstrapTitle": "Bootstrap del worktree en curso",
             "badgeConnectionTitle": "Estado de conexión del par",
             "badgeSessions_one": "{{count}} sesión",
@@ -5195,6 +5197,7 @@
             "truncatedNote": "Lista de archivos truncada: ejecuta <code>git status</code> localmente para ver la salida completa."
         },
         "statusDialog": {
+            "vsBase": "Cambios frente a {{base}}",
             "working": "Procesando…",
             "includeUntracked": "Incluir archivos sin seguimiento",
             "messageRequired": "Mensaje (obligatorio)",

@@ -437,6 +437,7 @@ export async function handleGitCommand(
         workspace,
         path: pathResult.path,
         staged: optionalBoolean(args?.staged),
+        base: optionalString(args?.base),
       }));
       return 'success' in diff ? diff : { success: true, diff };
     }

@@ -12,6 +12,8 @@ import ModalPortal from '../ui/ModalPortal'
 export interface GitStatusDialogProps {
     daemonId: string
     workspace: string
+    /** Review mode: show what the checked-out branch adds over this ref (e.g. the mesh default branch). */
+    baseRef?: string
     onClose: () => void
 }
 
@@ -40,13 +42,14 @@ function buildPRSummary(branch: string | null, diffSummary: GitDiffSummary): str
     return parts.join('\n')
 }
 
-export default function GitStatusDialog({ daemonId, workspace, onClose }: GitStatusDialogProps) {
+export default function GitStatusDialog({ daemonId, workspace, baseRef, onClose }: GitStatusDialogProps) {
     const { t } = useTranslation('common')
     const { sendCommand } = useTransport()
     const { status, diffSummary, loading, error, refresh } = useWorkspaceGitStatus({
         daemonId,
         workspace,
         includeDiffSummary: true,
+        baseRef,
     })
     const [selectedFile, setSelectedFile] = useState<FileDiffState | null>(null)
     const [pendingAction, setPendingAction] = useState<ActionKind>(null)
@@ -65,6 +68,7 @@ export default function GitStatusDialog({ daemonId, workspace, onClose }: GitSta
                 workspace,
                 path: file.path,
                 staged: file.staged,
+                ...(baseRef ? { base: baseRef } : {}),
             })
             const diffResult = readGitDiffFileCommandResponse(res)
             if (diffResult.error || !diffResult.diff) {
@@ -83,7 +87,7 @@ export default function GitStatusDialog({ daemonId, workspace, onClose }: GitSta
             const msg = err instanceof Error ? err.message : 'Failed to load diff'
             setSelectedFile({ path: file.path, diff: '', binary: false, truncated: false, loading: false, error: msg })
         }
-    }, [daemonId, sendCommand, selectedFile, workspace])
+    }, [baseRef, daemonId, sendCommand, selectedFile, workspace])
 
     const openAction = useCallback((kind: ActionKind) => {
         setActionMessage('')
@@ -188,6 +192,7 @@ export default function GitStatusDialog({ daemonId, workspace, onClose }: GitSta
                             {status?.branch ?? t('git.statusDialog.title')}
                         </p>
                         <p className="truncate text-xs text-text-secondary">{workspace}</p>
+                        {baseRef && <p className="truncate text-3xs text-accent-primary">{t('git.statusDialog.vsBase', { base: baseRef })}</p>}
                         {githubUrl && (
                             <a
                                 href={`${githubUrl}/tree/${status?.branch || 'main'}`}

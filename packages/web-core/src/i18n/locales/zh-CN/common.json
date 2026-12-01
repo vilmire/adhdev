@@ -1640,6 +1640,8 @@
             "badgeWorktree": "工作树",
             "badgeWorktreeTitle": "本地 worktree 节点",
             "badgeWorktreeBranchTitle": "worktree 分支 {{branch}}",
+            "reviewChanges": "查看更改",
+            "reviewChangesTitle": "查看此 worktree 相对默认分支的 diff",
             "badgeBootstrapTitle": "worktree 引导进行中",
             "badgeConnectionTitle": "网格节点连接状态",
             "badgeSessions_one": "{{count}} 个会话",
@@ -5192,6 +5194,7 @@
             "truncatedNote": "文件列表已截断 — 在本地运行 <code>git status</code> 查看完整输出。"
         },
         "statusDialog": {
+            "vsBase": "相对 {{base}} 的更改",
             "working": "处理中…",
             "includeUntracked": "包含未跟踪的文件",
             "messageRequired": "消息（必填）",

@@ -1640,6 +1640,8 @@
             "badgeWorktree": "ワークツリー",
             "badgeWorktreeTitle": "ローカル worktree ノード",
             "badgeWorktreeBranchTitle": "worktree ブランチ {{branch}}",
+            "reviewChanges": "変更をレビュー",
+            "reviewChangesTitle": "このworktreeの既定ブランチとのdiffをレビュー",
             "badgeBootstrapTitle": "worktree ブートストラップ進行中",
             "badgeConnectionTitle": "メッシュピア接続状態",
             "badgeSessions_one": "セッション {{count}} 件",
@@ -5192,6 +5194,7 @@
             "truncatedNote": "ファイル一覧は省略されています — 完全な出力はローカルで <code>git status</code> を実行してください。"
         },
         "statusDialog": {
+            "vsBase": "{{base}} との差分",
             "working": "処理中…",
             "includeUntracked": "未追跡のファイルを含める",
             "messageRequired": "メッセージ（必須）",

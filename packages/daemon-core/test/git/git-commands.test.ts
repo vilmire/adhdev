@@ -107,6 +107,15 @@ describe('git command skeleton', () => {
     expect(getStatus).not.toHaveBeenCalled();
   });
 
+  it('forwards the base ref for git_diff_file so review mode can diff against the default branch', async () => {
+    const getDiffFile = vi.fn(async () => ({
+      workspace, repoRoot: workspace, isGitRepo: true, path: 'src/index.ts', staged: false,
+      diff: '@@', truncated: false, binary: false, lastCheckedAt: 1,
+    }));
+    await handleGitCommand('git_diff_file', { workspace, path: 'src/index.ts', base: 'main' }, { getDiffFile });
+    expect(getDiffFile).toHaveBeenCalledWith({ workspace, path: 'src/index.ts', staged: undefined, base: 'main' });
+  });
+
   it('routes read-only commands to injected services and returns Batch 0 result shapes', async () => {
     const services: GitCommandServices = {
       getStatus: vi.fn(async () => status()),

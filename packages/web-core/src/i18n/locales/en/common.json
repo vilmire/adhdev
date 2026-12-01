@@ -1640,6 +1640,8 @@
             "badgeWorktree": "worktree",
             "badgeWorktreeTitle": "Local worktree node",
             "badgeWorktreeBranchTitle": "Worktree branch {{branch}}",
+            "reviewChanges": "Review changes",
+            "reviewChangesTitle": "Review this worktree's diff against the default branch",
             "badgeBootstrapTitle": "Worktree bootstrap is still in progress",
             "badgeConnectionTitle": "Mesh peer connection state",
             "badgeSessions_one": "{{count}} session",
@@ -5192,6 +5194,7 @@
             "truncatedNote": "File list truncated — run <code>git status</code> locally for full output."
         },
         "statusDialog": {
+            "vsBase": "Changes vs {{base}}",
             "working": "Working…",
             "includeUntracked": "Include untracked files",
             "messageRequired": "Message (required)",

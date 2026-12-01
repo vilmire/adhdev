@@ -8,6 +8,12 @@ export interface UseWorkspaceGitStatusOptions {
     workspace?: string | null
     enabled?: boolean
     includeDiffSummary?: boolean
+    /**
+     * Review mode: summarize `<baseRef>...HEAD` (what this branch adds over the
+     * base) instead of the working tree. The live workspace.git subscription
+     * has no base parameter, so base mode fetches on open and on refresh only.
+     */
+    baseRef?: string | null
     intervalMs?: number
 }
 
@@ -120,6 +126,7 @@ export function useWorkspaceGitStatus({
     workspace,
     enabled = true,
     includeDiffSummary = false,
+    baseRef,
     intervalMs = DEFAULT_WORKSPACE_GIT_REFRESH_MS,
 }: UseWorkspaceGitStatusOptions): UseWorkspaceGitStatusResult {
     const { sendCommand, sendData } = useTransport()
@@ -156,7 +163,7 @@ export function useWorkspaceGitStatus({
             }
 
             const diffResult = readGitDiffSummaryCommandResponse(
-                await sendCommand(daemonId, 'git_diff_summary', { workspace: workspacePath }),
+                await sendCommand(daemonId, 'git_diff_summary', baseRef ? { workspace: workspacePath, base: baseRef } : { workspace: workspacePath }),
             )
             if (requestSeqRef.current !== requestSeq) return
             if (diffResult.error) {
@@ -171,7 +178,7 @@ export function useWorkspaceGitStatus({
         } finally {
             if (requestSeqRef.current === requestSeq) setLoading(false)
         }
-    }, [active, daemonId, includeDiffSummary, sendCommand, workspacePath])
+    }, [active, baseRef, daemonId, includeDiffSummary, sendCommand, workspacePath])
 
     const request = useMemo(() => {
         if (!workspacePath) return null
@@ -188,7 +195,7 @@ export function useWorkspaceGitStatus({
             return
         }
 
-        const unsubscribe = sendData
+        const unsubscribe = sendData && !baseRef
             ? subscriptionManager.subscribe(
                 { sendData },
                 daemonId,
@@ -210,7 +217,7 @@ export function useWorkspaceGitStatus({
             requestSeqRef.current += 1
             unsubscribe?.()
         }
-    }, [active, daemonId, refresh, request, sendData, workspacePath])
+    }, [active, baseRef, daemonId, refresh, request, sendData, workspacePath])
 
     return { status, diffSummary, loading, error, refresh }
 }

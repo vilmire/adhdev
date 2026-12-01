@@ -1640,6 +1640,8 @@
             "badgeWorktree": "워크트리",
             "badgeWorktreeTitle": "로컬 워크트리 노드",
             "badgeWorktreeBranchTitle": "워크트리 브랜치 {{branch}}",
+            "reviewChanges": "변경 검토",
+            "reviewChangesTitle": "이 워크트리의 기본 브랜치 대비 diff 검토",
             "badgeBootstrapTitle": "워크트리 부트스트랩 진행 중",
             "badgeConnectionTitle": "메시 피어 연결 상태",
             "badgeSessions_one": "세션 {{count}}개",
@@ -5192,6 +5194,7 @@
             "truncatedNote": "파일 목록이 잘렸습니다 — 전체 출력은 로컬에서 <code>git status</code>를 실행하세요."
         },
         "statusDialog": {
+            "vsBase": "{{base}} 대비 변경",
             "working": "처리 중…",
             "includeUntracked": "추적 안 된 파일 포함",
             "messageRequired": "메시지 (필수)",

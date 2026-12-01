@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
     RepoMeshNodeSchedulingStatus,
@@ -8,6 +8,7 @@ import type {
 } from '@adhdev/daemon-core'
 import { MeshGraphThemeContext } from './meshSurfaceTheme'
 import { Badge } from './meshSurfacePrimitives'
+import GitStatusDialog from '../../git/GitStatusDialog'
 import { InfoTip, Tooltip } from '../../ui/InfoTip'
 import {
     SCHEDULING_STRATEGY_LABELS,
@@ -272,7 +273,7 @@ function MeshMachinesSection({ status, previewVersion }: { status: RepoMeshStatu
                         {nodes.length > 0 && (
                             <div className={`ml-3 flex flex-col gap-1.5 border-l pl-3 ${meshTheme.isDark ? 'border-white/10' : 'border-slate-200'}`}>
                                 {nodes.map(node => (
-                                    <MeshNodeRuntimeRow key={node.nodeId} node={node} previewVersion={previewVersion} machineVersions={machineVersions} />
+                                    <MeshNodeRuntimeRow key={node.nodeId} node={node} previewVersion={previewVersion} machineVersions={machineVersions} defaultBranch={status.defaultBranch} />
                                 ))}
                             </div>
                         )}
@@ -397,8 +398,9 @@ export function MeshNodeRuntimeChips({ node, previewVersion, machineVersions, hi
     )
 }
 
-function MeshNodeRuntimeRow({ node, previewVersion, machineVersions }: { node: RepoMeshNodeStatus; previewVersion?: string; machineVersions?: Record<string, string> }) {
+function MeshNodeRuntimeRow({ node, previewVersion, machineVersions, defaultBranch }: { node: RepoMeshNodeStatus; previewVersion?: string; machineVersions?: Record<string, string>; defaultBranch?: string }) {
     const { t } = useTranslation('common')
+    const [reviewOpen, setReviewOpen] = useState(false)
     const meshTheme = useContext(MeshGraphThemeContext)
     const head = shortCommit(node.git?.headCommit)
     const isWorktree = node.isLocalWorktree === true
@@ -418,7 +420,25 @@ function MeshNodeRuntimeRow({ node, previewVersion, machineVersions }: { node: R
                 {/* Diagnostics keeps the exact build visible (it is what an
                     operator compares here); the node panel hides it. */}
                 {buildLabel && <Badge label={buildLabel} tone="default" title={t('mesh.statusTab.daemonBuildHint')} />}
+                {isWorktree && node.daemonId && (
+                    <button
+                        type="button"
+                        className="btn btn-secondary btn-sm ml-auto"
+                        title={t('mesh.status.reviewChangesTitle')}
+                        onClick={() => setReviewOpen(true)}
+                    >
+                        {t('mesh.status.reviewChanges')}
+                    </button>
+                )}
             </div>
+            {reviewOpen && node.daemonId && (
+                <GitStatusDialog
+                    daemonId={node.daemonId}
+                    workspace={node.workspace}
+                    baseRef={defaultBranch || 'main'}
+                    onClose={() => setReviewOpen(false)}
+                />
+            )}
             <MeshNodeRuntimeChips node={node} previewVersion={previewVersion} machineVersions={machineVersions} />
             <div className={`mt-1.5 text-2xs ${meshTheme.textSecondary}`}>
                 {summarizeNodeDrift(node, t)}

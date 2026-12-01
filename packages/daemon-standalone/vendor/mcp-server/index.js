@@ -179874,7 +179874,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           const diff = await runService(() => services2.getDiffFile({
             workspace,
             path: pathResult.path,
-            staged: optionalBoolean(args?.staged)
+            staged: optionalBoolean(args?.staged),
+            base: optionalString(args?.base)
           }));
           return "success" in diff ? diff : { success: true, diff };
         }
