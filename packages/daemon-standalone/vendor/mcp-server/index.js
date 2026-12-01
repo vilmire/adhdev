@@ -153280,15 +153280,31 @@ ${e?.message || ""}`;
       };
     }
     function sessionCoverage(raw) {
-      return list(raw).filter((r) => text9(r.nodeId)).map((r) => ({
-        nodeId: text9(r.nodeId),
-        ownerDaemonId: text9(r.ownerDaemonId) || null,
-        source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
-        freshness: choice(r.freshness, freshnesses, "unknown"),
-        observedAt: num2(r.observedAt),
-        coverage: choice(r.coverage, ["observed", "partial", "not_observed", "unknown"], "unknown"),
-        handshakePending: r.handshakePending === true
-      }));
+      const out = [];
+      const seen2 = /* @__PURE__ */ new Map();
+      for (const r of list(raw).filter((r2) => text9(r2.nodeId))) {
+        const row2 = {
+          nodeId: text9(r.nodeId),
+          ownerDaemonId: text9(r.ownerDaemonId) || null,
+          source: choice(r.source, ["local", "member_push", "coordinator_probe", "none"], "none"),
+          freshness: choice(r.freshness, freshnesses, "unknown"),
+          observedAt: num2(r.observedAt),
+          coverage: choice(r.coverage, ["observed", "partial", "not_observed", "unknown"], "unknown"),
+          handshakePending: r.handshakePending === true
+        };
+        const count3 = Math.max(1, Math.floor(num2(r.nodeCount) ?? 1));
+        const key7 = row2.ownerDaemonId ? JSON.stringify([canonicalDaemonId2(row2.ownerDaemonId), row2.source, row2.freshness, row2.coverage, row2.handshakePending]) : null;
+        const prior = key7 ? seen2.get(key7) : void 0;
+        if (prior) {
+          prior.nodeCount = (prior.nodeCount ?? 1) + count3;
+          if (row2.observedAt !== null && (prior.observedAt === null || row2.observedAt > prior.observedAt)) prior.observedAt = row2.observedAt;
+          continue;
+        }
+        if (count3 > 1) row2.nodeCount = count3;
+        out.push(row2);
+        if (key7) seen2.set(key7, row2);
+      }
+      return out;
     }
     function nodeProviderQuota(raw) {
       const out = [];
@@ -153456,7 +153472,7 @@ ${e?.message || ""}`;
           }
         });
       }
-      return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: coverage, nodeProviderQuota: nodeProviderQuota(quota) };
+      return { sessions: sessions.sort((a, b) => a.sessionId.localeCompare(b.sessionId)), sessionCoverage: sessionCoverage(coverage), nodeProviderQuota: nodeProviderQuota(quota) };
     }
     var rec4;
     var list;
