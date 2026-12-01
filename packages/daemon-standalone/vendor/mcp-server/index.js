@@ -163412,14 +163412,22 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         }
         steps.push({ step: "target_prepared", ok: answer2.success === true, ...answer2.success === true ? {} : { detail: str19(answer2.code) || str19(answer2.error) } });
         if (answer2.success !== true) {
-          return {
-            success: false,
-            code: str19(answer2.code) === "peer_capability_unconfirmed" || str19(answer2.code) === "target_prepare_unsupported" ? "target_prepare_unsupported" : str19(answer2.code) || "target_prepare_failed",
-            error: "The target machine did not accept being prepared (an older build cannot do this remotely: run the steps on it from the dashboard).",
-            steps,
-            ok: false,
-            checks: pf.checks
-          };
+          const code = str19(answer2.code);
+          const unsupported = code === "peer_capability_unconfirmed" || code === "target_prepare_unsupported";
+          if (unsupported || code === "owner_pairing_required" || code === "target_handoff_disabled") {
+            const enableTarget = unsupported ? true : answer2.enableTarget === true || code === "target_handoff_disabled";
+            const pairTarget = unsupported ? true : answer2.pairTarget === true || code === "owner_pairing_required";
+            return {
+              success: false,
+              ok: false,
+              code: unsupported ? "target_prepare_unsupported" : code,
+              error: "The owner must enable host moves and pair the target from the dashboard; a peer request cannot do this.",
+              needsOwner: { enableTarget, pairTarget, targetDaemonId, targetNodeId: picked.id, workspace: picked.workspace },
+              steps,
+              checks: pf.checks
+            };
+          }
+          return { success: false, code: code || "target_prepare_failed", error: "The target machine did not accept being prepared.", steps, ok: false, checks: pf.checks };
         }
         pf = await run4();
       }
@@ -163434,9 +163442,10 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       if (existing && !daemonIdsEquivalent5(existing.hostDaemonId, sender)) {
         return { success: false, code: "host_record_mismatch", error: "This machine already has a different host pinned for the project; the owner must re-pair it." };
       }
-      const paired = await pairTargetWithHost(ctx, { meshId: args?.meshId, token: args?.token, targetNodeId: args?.targetNodeId, workspace: args?.workspace, hostDaemonId: sender });
-      if (paired.success === true) setHostHandoffEnabled(true);
-      return paired;
+      const pairTarget = !existing, enableTarget = !hostHandoffEnabled();
+      if (pairTarget) return { success: false, code: "owner_pairing_required", error: "The owner must approve pairing this machine with the host.", pairTarget, enableTarget };
+      if (enableTarget) return { success: false, code: "target_handoff_disabled", error: "Host moves are off on this machine; the owner must turn them on.", pairTarget, enableTarget };
+      return pairTargetWithHost(ctx, { meshId: args?.meshId, token: args?.token, targetNodeId: args?.targetNodeId, workspace: args?.workspace, hostDaemonId: sender });
     }
     function memberAdoption(ctx, sender) {
       return {
@@ -219292,6 +219301,9 @@ ${lines.join("\n")}
       if (!targetDaemonId) return fail10("invalid_args", "targetDaemonId is required");
       if (op === "prepare") {
         const out = await prepareHostMove(ctx, { meshId: meshId2, targetDaemonId, ...targetNodeId ? { targetNodeId } : {} });
+        if (out.needsOwner) {
+          return done({ ...out, result: "needs_owner", note: 'The target is not paired with this host (or has host moves off). Tell the owner plainly: open Move host for this project in the dashboard, pick the target, and press "Enable and pair". Then run prepare again; start stays refused until a prepare passes.' });
+        }
         return done(out);
       }
       const prepared = preparedMoveFor(meshId2, targetDaemonId, targetNodeId || void 0);

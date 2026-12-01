@@ -175,6 +175,48 @@ describe('MeshHostHandoffDialog', () => {
         expect((q('[data-handoff-action="abort"]') as HTMLButtonElement).disabled).toBe(false)
     })
 
+    it('needsOwner: one confirm runs enable (target), pairing code (host), pair_host (target) in order, then prepares again, never showing the code', async () => {
+        const calls: Array<[string, string, Record<string, unknown>]> = []
+        let prepares = 0
+        const need = { enableTarget: true, pairTarget: true, targetDaemonId: 'daemon_b', targetNodeId: 'n-b', workspace: '/b' }
+        const send = vi.fn(async (d: string, c: string, payload: Record<string, unknown>) => {
+            calls.push([d, c, payload])
+            if (payload.op === 'status') return { success: true, enabled: true, source: null }
+            if (payload.op === 'prepare') {
+                prepares++
+                if (prepares === 1) throw Object.assign(new Error('Command failed'), { result: { success: false, ok: false, code: 'owner_pairing_required', needsOwner: need, checks: [{ id: 'peer_capability', ok: false }] } })
+                return { success: true, ok: true, checks: [{ id: 'peer_capability', ok: true }], targetNodeId: 'n-b' }
+            }
+            if (c === 'create_mesh_host_pairing_token') return { success: true, token: 'secret-code-123' }
+            if (payload.op === 'set_enabled') return { success: true, enabled: true }
+            if (payload.op === 'pair_host') return { success: true, pinned: true }
+            return { success: true }
+        })
+        act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m" hostDaemonId="daemon_host" daemons={daemons}
+            projectNodes={[{ id: 'n-b', daemonId: 'daemon_b', workspace: '/b' }]} sendCommand={send as never} />))
+        await flush()
+        await act(async () => { const select = q('[data-handoff-target]') as HTMLSelectElement; select.value = 'daemon_b'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+        await act(async () => { (q('[data-handoff-action="preflight"]') as HTMLButtonElement).click() })
+        await flush()
+        expect(q('[data-handoff-needs-owner]')).not.toBeNull()
+        expect((q('[data-handoff-action="start"]') as HTMLButtonElement).disabled).toBe(true)
+        expect(calls.some(c => c[2].op === 'set_enabled' || c[2].op === 'pair_host')).toBe(false)
+        await act(async () => { (q('[data-handoff-action="enable-and-pair"]') as HTMLButtonElement).click() })
+        await flush(); await flush()
+        const owner = calls.filter(c => c[2].op === 'set_enabled' || c[2].op === 'pair_host' || c[1] === 'create_mesh_host_pairing_token' || c[2].op === 'prepare')
+        expect(owner.map(c => [c[0], c[1], c[2].op ?? null])).toEqual([
+            ['daemon_host', 'mesh_host_handoff', 'prepare'],
+            ['daemon_b', 'mesh_host_handoff', 'set_enabled'],
+            ['daemon_host', 'create_mesh_host_pairing_token', null],
+            ['daemon_b', 'mesh_host_handoff', 'pair_host'],
+            ['daemon_host', 'mesh_host_handoff', 'prepare'],
+        ])
+        expect(owner[3]![2]).toEqual({ op: 'pair_host', meshId: 'm', token: 'secret-code-123', hostDaemonId: 'daemon_host', targetNodeId: 'n-b', workspace: '/b' })
+        expect(document.body.textContent).not.toContain('secret-code-123')
+        expect(q('[data-handoff-needs-owner]')).toBeNull()
+        expect((q('[data-handoff-action="start"]') as HTMLButtonElement).disabled).toBe(false)
+    })
+
     it('Check runs the single host-side prepare (no manual enable / pair step) and the owner then only presses Move', async () => {
         const calls: Array<[string, string, Record<string, unknown>]> = []
         const send = vi.fn(async (d: string, c: string, payload: Record<string, unknown>) => {

@@ -106,6 +106,14 @@ describe('prepare then start', () => {
         expect(await run(authed({ op: 'prepare', targetDaemonId: TARGET }))).toMatchObject({ success: true, ok: true, project: 'blog', meshId: mesh.id });
         expect(prepareHostMove.mock.calls[0]![1]).toEqual({ meshId: mesh.id, targetDaemonId: TARGET });
     });
+    it('prepare that needs the owner says so plainly and start stays refused', async () => {
+        ownerSpoke();
+        prepareHostMove.mockResolvedValue({ success: false, ok: false, code: 'owner_pairing_required', needsOwner: { enableTarget: true, pairTarget: true, targetDaemonId: TARGET, targetNodeId: 'n-t', workspace: '/t' }, steps: [] });
+        const r: any = await run(authed({ op: 'prepare', targetDaemonId: TARGET }));
+        expect(r).toMatchObject({ success: false, result: 'needs_owner', needsOwner: { pairTarget: true } });
+        expect(r.note).toContain('Enable and pair');
+        expect(await run(authed({ op: 'start', targetDaemonId: TARGET }))).toMatchObject({ success: false, code: 'prepare_required' });
+    });
     it('start without a passing prepare for the same target is refused and stages nothing', async () => {
         ownerSpoke();
         expect(await run(authed({ op: 'start', targetDaemonId: TARGET }))).toMatchObject({ success: false, code: 'prepare_required' });

@@ -158,3 +158,11 @@ export function canAbortHandoff(phase: string): boolean {
     return !isHandoffTerminal(phase) && phase !== 'activating' && phase !== 'uncertain'
 }
 export const canRetryHandoff = (phase: string): boolean => phase === 'frozen' || phase === 'acked' || phase === 'awaiting_ack' || phase === 'uncertain' || phase === 'activating'
+
+/** What `prepare` says only the owner may do: turn host moves on at the target and/or pair it with the host. */
+export interface NeedsOwnerView { enableTarget: boolean; pairTarget: boolean; targetDaemonId: string; targetNodeId: string; workspace: string }
+export function parseNeedsOwner(raw: unknown): NeedsOwnerView | null {
+    const r = rec(unwrapHandoffAnswer(raw)?.needsOwner)
+    if (!r || typeof r.targetDaemonId !== 'string' || typeof r.targetNodeId !== 'string' || typeof r.workspace !== 'string' || !r.targetDaemonId || !r.targetNodeId || !r.workspace) return null
+    return { enableTarget: r.enableTarget === true, pairTarget: r.pairTarget === true, targetDaemonId: r.targetDaemonId, targetNodeId: r.targetNodeId, workspace: r.workspace }
+}

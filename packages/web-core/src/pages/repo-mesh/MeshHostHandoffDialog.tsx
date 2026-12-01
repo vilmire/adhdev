@@ -12,7 +12,7 @@ import type { RepoMeshDaemonEntry } from '../../context/RepoMeshContext'
 import { daemonIdsEquivalent } from '@adhdev/mesh-shared'
 import {
     HANDOFF_STEPS, HOST_HANDOFF_COMMAND, canAbortHandoff, handoffAnswerFromError, canRetryHandoff, isHandoffTerminal, parseHandoffStatus, parsePreflight, parseStartResult, phaseToStep,
-    unwrapHandoffAnswer, canaryProbeRefusal, canaryProbeSucceeded, isHandoffPending, needsTargetEnable, needsTargetPairing, type HandoffRecordView, type HandoffEvidenceView, type PreflightCheckView,
+    unwrapHandoffAnswer, canaryProbeRefusal, canaryProbeSucceeded, isHandoffPending, needsTargetEnable, needsTargetPairing, parseNeedsOwner, type NeedsOwnerView, type HandoffRecordView, type HandoffEvidenceView, type PreflightCheckView,
 } from './host-handoff'
 
 type SendCommand = (daemonId: string, command: string, payload?: any) => Promise<any>
@@ -42,6 +42,7 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
     const [preflightOk, setPreflightOk] = useState(false)
     const [evidence, setEvidence] = useState<HandoffEvidenceView | undefined>()
     const [record, setRecord] = useState<HandoffRecordView | null>(null)
+    const [needsOwner, setNeedsOwner] = useState<NeedsOwnerView | null>(null)
     const [busy, setBusy] = useState(false)
     const [error, setError] = useState<string | null>(null)
     // Cloud P2P rejects `success:false`; a preflight refusal is an answer to show, not a transport failure.
@@ -94,7 +95,7 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
 
     const runPreflight = async () => {
         if (!target) return
-        setBusy(true); setError(null)
+        setBusy(true); setError(null); setNeedsOwner(null)
         try {
             // `prepare` picks the target's workspace, turns host moves on for both machines, pairs them and runs the
             // preflight, so the owner only picks a machine. A daemon built before it answers `invalid_args`: use the manual path.
@@ -104,6 +105,8 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
             else void refresh()
             const pf = parsePreflight(raw)
             setChecks(pf.checks); setPreflightOk(pf.ok)
+            const owner = parseNeedsOwner(raw)
+            if (owner) { setNeedsOwner(owner); return }
             if (pf.error) setError(pf.error)
             else if (answer?.success === false && typeof answer.code === 'string' && answer.code !== 'invalid_args') setError(answer.code)
         } catch (e: any) { setError(e?.message || 'failed') } finally { setBusy(false) }
@@ -139,6 +142,30 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
             setChecks(null); setPreflightOk(false)
         } catch (e: any) { setError(e?.message || 'failed') } finally { setBusy(false) }
     }
+    /**
+     * First-time pairing is the owner's, on both machines, through this dashboard's own connections (a peer request
+     * from the host never pairs or enables). In order: turn host moves on at the target, take a one-time code from the
+     * host, hand it to the target, then prepare again. The code is never displayed.
+     */
+    const confirmOwnerPairing = async () => {
+        const need = needsOwner
+        if (!need) return
+        setBusy(true); setError(null)
+        try {
+            if (need.enableTarget) {
+                const res = unwrapHandoffAnswer(await sendRef.current(need.targetDaemonId, HOST_HANDOFF_COMMAND, { op: 'set_enabled', enabled: true }))
+                if (res?.enabled !== true) { setError(String(res?.code || 'peer_capability_unconfirmed')); return }
+            }
+            if (need.pairTarget) {
+                const code = unwrapHandoffAnswer(await sendRef.current(sourceDaemon, 'create_mesh_host_pairing_token', { meshId }))
+                if (typeof code?.token !== 'string') { setError(String(code?.code || 'host_key_unpinned')); return }
+                const joined = unwrapHandoffAnswer(await sendRef.current(need.targetDaemonId, HOST_HANDOFF_COMMAND, { op: 'pair_host', meshId, token: code.token, hostDaemonId: sourceDaemon, targetNodeId: need.targetNodeId, workspace: need.workspace }))
+                if (joined?.success !== true) { setError(String(joined?.code || 'host_key_unpinned')); return }
+            }
+            setNeedsOwner(null)
+        } catch (e: any) { setError(String(handoffAnswerFromError(e)?.code || e?.message || 'failed')); return } finally { setBusy(false) }
+        await runPreflight()
+    }
     const act = async (op: 'abort' | 'retry') => {
         if (!record) return
         setBusy(true); setError(null)
@@ -169,7 +196,7 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
                             <select className="w-full px-3 py-2 rounded-lg bg-bg-secondary border border-border-subtle text-sm text-text-primary" value={target}
                                 disabled={busy} onChange={e => {
                                     const selected = e.target.value
-                                    setTarget(selected); setChecks(null); setPreflightOk(false)
+                                    setTarget(selected); setChecks(null); setPreflightOk(false); setNeedsOwner(null)
                                     const nodes = projectNodes.filter(n => !!(n.daemonId || n.daemon_id) && daemonIdsEquivalent(n.daemonId || n.daemon_id!, selected))
                                     setTargetNode(nodes.length === 1 ? nodes[0]?.id || '' : '')
                                 }} data-handoff-target>
@@ -186,7 +213,13 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
                             <button className="btn btn-secondary btn-sm" disabled={!target || busy || (targetNodes.length > 1 && !targetNode)} onClick={() => void runPreflight()} data-handoff-action="preflight">{t('mesh.handoff.preflight')}</button>
                             <button className="btn btn-primary btn-sm" disabled={!preflightOk || busy} onClick={() => void start()} data-handoff-action="start">{t('mesh.handoff.start')}</button>
                         </div>
-                        {checks && needsTargetEnable(checks) && (
+                        {needsOwner && (
+                            <AlertBanner variant="warning">
+                                <span data-handoff-needs-owner>{t('mesh.handoff.needsOwner')}</span>
+                                <button className="btn btn-primary btn-sm ml-2" disabled={busy} onClick={() => void confirmOwnerPairing()} data-handoff-action="enable-and-pair">{t('mesh.handoff.enableAndPair', { target: label(candidates.find(d => daemonIdsEquivalent(d.id, needsOwner.targetDaemonId)) ?? { id: needsOwner.targetDaemonId } as RepoMeshDaemonEntry) })}</button>
+                            </AlertBanner>
+                        )}
+                        {!needsOwner && checks && needsTargetEnable(checks) && (
                             <AlertBanner variant="warning">
                                 <span>{t('mesh.handoff.targetDisabled')}</span>
                                 <button className="btn btn-secondary btn-sm ml-2" disabled={busy} onClick={() => void enableOn(target)} data-handoff-action="enable-target">{t('mesh.handoff.enableTarget')}</button>

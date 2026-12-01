@@ -47,6 +47,10 @@ const moveHost = assistantVerb(ASSISTANT_VERB.projectMoveHost, async (ports, arg
     if (!targetDaemonId) return fail('invalid_args', 'targetDaemonId is required');
     if (op === 'prepare') {
         const out = await prepareHostMove(ctx, { meshId, targetDaemonId, ...(targetNodeId ? { targetNodeId } : {}) });
+        if ((out as { needsOwner?: unknown }).needsOwner) {
+            // First-time pairing is the owner's on both machines; nothing here (or on the host) can do it for them.
+            return done({ ...out, result: 'needs_owner', note: 'The target is not paired with this host (or has host moves off). Tell the owner plainly: open Move host for this project in the dashboard, pick the target, and press "Enable and pair". Then run prepare again; start stays refused until a prepare passes.' } as Record<string, unknown>);
+        }
         return done(out as Record<string, unknown>);
     }
     const prepared = preparedMoveFor(meshId, targetDaemonId, targetNodeId || undefined);

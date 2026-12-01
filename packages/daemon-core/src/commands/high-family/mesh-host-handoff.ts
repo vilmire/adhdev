@@ -46,7 +46,7 @@ export function hostHandoffEnabled(): boolean {
 
 const disabled = (): PeerResult => ({ success: false, code: 'host_handoff_disabled', error: 'Host handoff is an experimental feature; turn on experimental.hostHandoff in the daemon config.' });
 
-/** Host -> target, once, during `prepare`: turn host moves on here and pair with the sender (the host). */
+/** Host -> target, during `prepare`: re-pair with the sender when the owner already paired and enabled this machine; otherwise refuse (owner_pairing_required / target_handoff_disabled). */
 export const PREPARE_TARGET_VERB = 'mesh_host_handoff_prepare_target';
 
 const HANDOFF_PEER_VERBS = [
@@ -338,8 +338,17 @@ export async function prepareHostMove(ctx: HighFamilyContext, input: { meshId: s
         catch (err) { answer = { success: false, code: 'target_prepare_unsupported', error: (err as Error)?.message ?? 'the target did not answer' }; }
         steps.push({ step: 'target_prepared', ok: answer.success === true, ...(answer.success === true ? {} : { detail: str(answer.code) || str(answer.error) }) });
         if (answer.success !== true) {
-            return { success: false, code: str(answer.code) === 'peer_capability_unconfirmed' || str(answer.code) === 'target_prepare_unsupported' ? 'target_prepare_unsupported' : str(answer.code) || 'target_prepare_failed',
-                error: 'The target machine did not accept being prepared (an older build cannot do this remotely: run the steps on it from the dashboard).', steps, ok: false, checks: pf.checks };
+            const code = str(answer.code);
+            // First-time pairing and the target's experimental flag are the owner's to grant: a relayed peer request never does either.
+            const unsupported = code === 'peer_capability_unconfirmed' || code === 'target_prepare_unsupported';
+            if (unsupported || code === 'owner_pairing_required' || code === 'target_handoff_disabled') {
+                const enableTarget = unsupported ? true : answer.enableTarget === true || code === 'target_handoff_disabled';
+                const pairTarget = unsupported ? true : answer.pairTarget === true || code === 'owner_pairing_required';
+                return { success: false, ok: false, code: unsupported ? 'target_prepare_unsupported' : code,
+                    error: 'The owner must enable host moves and pair the target from the dashboard; a peer request cannot do this.',
+                    needsOwner: { enableTarget, pairTarget, targetDaemonId, targetNodeId: picked.id, workspace: picked.workspace }, steps, checks: pf.checks };
+            }
+            return { success: false, code: code || 'target_prepare_failed', error: 'The target machine did not accept being prepared.', steps, ok: false, checks: pf.checks };
         }
         pf = await run();
     }
@@ -359,10 +368,12 @@ async function prepareTargetVerb(ctx: HighFamilyContext, args: any): Promise<Pee
     if (existing && !daemonIdsEquivalent(existing.hostDaemonId, sender)) {
         return { success: false, code: 'host_record_mismatch', error: 'This machine already has a different host pinned for the project; the owner must re-pair it.' };
     }
-    const paired = await pairTargetWithHost(ctx, { meshId: args?.meshId, token: args?.token, targetNodeId: args?.targetNodeId, workspace: args?.workspace, hostDaemonId: sender });
-    // Host moves are turned on only once pairing is verified.
-    if (paired.success === true) setHostHandoffEnabled(true);
-    return paired;
+    // Trust on first use is refused: with no record, or host moves off here, only the owner (dashboard, own ingress)
+    // may enable and pair. A peer request never writes a first record and never flips the flag.
+    const pairTarget = !existing, enableTarget = !hostHandoffEnabled();
+    if (pairTarget) return { success: false, code: 'owner_pairing_required', error: 'The owner must approve pairing this machine with the host.', pairTarget, enableTarget };
+    if (enableTarget) return { success: false, code: 'target_handoff_disabled', error: 'Host moves are off on this machine; the owner must turn them on.', pairTarget, enableTarget };
+    return pairTargetWithHost(ctx, { meshId: args?.meshId, token: args?.token, targetNodeId: args?.targetNodeId, workspace: args?.workspace, hostDaemonId: sender });
 }
 
 const ownerVerb: HighFamilyHandler = async (ctx, args) => {

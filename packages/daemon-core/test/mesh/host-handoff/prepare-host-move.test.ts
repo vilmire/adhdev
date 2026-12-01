@@ -81,8 +81,20 @@ describe('prepareHostMove: one host-side call replaces the five manual steps', (
         expect(await prepareHostMove(ctxWith(dispatch, execute), { meshId: 'm', targetDaemonId: TARGET })).toMatchObject({ success: false, code: 'target_not_member' });
         world.nodes = [{ id: 'n-t', daemonId: TARGET, workspace: '/t' }];
         preflight.mockResolvedValue({ ok: false, checks: BAD_PAIR });
-        expect(await prepareHostMove(ctxWith(dispatch, execute), { meshId: 'm', targetDaemonId: TARGET })).toMatchObject({ success: false, code: 'target_prepare_unsupported' });
+        expect(await prepareHostMove(ctxWith(dispatch, execute), { meshId: 'm', targetDaemonId: TARGET })).toMatchObject({ success: false, code: 'target_prepare_unsupported', needsOwner: { enableTarget: true, pairTarget: true, targetNodeId: 'n-t', workspace: '/t' } });
         expect(preparedMoveFor('m', TARGET)).toBeNull();
+    });
+    it('a target that answers owner_pairing_required / target_handoff_disabled yields needsOwner with no token', async () => {
+        world.nodes = [{ id: 'n-t', daemonId: TARGET, workspace: '/t' }];
+        preflight.mockResolvedValue({ ok: false, checks: BAD_PAIR });
+        const execute = vi.fn(async () => ({ success: true, token: 'one-time-code' }));
+        for (const [code, enableTarget, pairTarget] of [['owner_pairing_required', true, true], ['target_handoff_disabled', true, false]] as const) {
+            const dispatch = vi.fn(async () => ({ success: false, code, enableTarget, pairTarget }));
+            const out = await prepareHostMove(ctxWith(dispatch, execute), { meshId: 'm', targetDaemonId: TARGET }) as any;
+            expect(out).toMatchObject({ success: false, ok: false, code, needsOwner: { enableTarget, pairTarget, targetDaemonId: TARGET, targetNodeId: 'n-t', workspace: '/t' } });
+            expect(JSON.stringify(out)).not.toContain('one-time-code');
+            expect(preparedMoveFor('m', TARGET)).toBeNull();
+        }
     });
     it('the prepared marker names one target and expires', async () => {
         world.nodes = [{ id: 'n-t', daemonId: TARGET, workspace: '/t' }];
@@ -107,6 +119,7 @@ describe('mesh_host_handoff op prepare and the target peer verb', () => {
         expect(flag.on).toBe(true);
     });
     it('the target verb is mesh-only, accepts an authenticated peer (target has no roster yet) and pairs only with the sender', async () => {
+        hostRecords.m = { hostDaemonId: HOST }; flag.on = true;
         const spec = getDaemonCommandRegistry().get(PREPARE_TARGET_VERB);
         expect(spec?.sources).toEqual(['mesh']);
         expect(spec?.meshSender).toBe('authenticated_peer');
@@ -117,12 +130,29 @@ describe('mesh_host_handoff op prepare and the target peer verb', () => {
         const out = await verb(ctx, { meshId: 'm', token: 't', targetNodeId: 'n-t', workspace: '/t', hostDaemonId: 'daemon_evil', _meshSenderDaemonId: HOST });
         expect(out).toMatchObject({ success: false, code: 'mesh_host_join_rejected' });
         expect(dispatch).toHaveBeenCalledWith(HOST, 'apply_mesh_host_join', { meshId: 'm', token: 't', memberNode: { id: 'n-t', workspace: '/t', daemonId: TARGET, role: 'member' } });
-        // A refused pairing leaves host moves off on the target.
-        expect(flag.on).toBe(false);
+        // A refused pairing does not change the flag either.
+        expect(flag.on).toBe(true);
         expect(await verb(ctx, { meshId: 'm', token: 't', targetNodeId: 'n-t', workspace: '/t' })).toMatchObject({ success: false });
     });
 
-    it('never lets a peer replace a host the target already pinned, and turns host moves on only after a verified pairing', async () => {
+    it('with no host record the target refuses owner_pairing_required: no pairing call, no record, flag untouched', async () => {
+        const verb = meshHostHandoffHandlers[PREPARE_TARGET_VERB]!;
+        const dispatch = vi.fn();
+        const ctx = { deps: { statusInstanceId: TARGET, dispatchMeshCommand: dispatch } } as never;
+        expect(await verb(ctx, { meshId: 'm', token: 't', targetNodeId: 'n-t', workspace: '/t', _meshSenderDaemonId: HOST })).toMatchObject({ success: false, code: 'owner_pairing_required', pairTarget: true, enableTarget: true });
+        expect(dispatch).not.toHaveBeenCalled();
+        expect(flag.on).toBe(false);
+    });
+    it('a matching record but host moves off here refuses target_handoff_disabled and never enables', async () => {
+        const verb = meshHostHandoffHandlers[PREPARE_TARGET_VERB]!;
+        const dispatch = vi.fn();
+        const ctx = { deps: { statusInstanceId: TARGET, dispatchMeshCommand: dispatch } } as never;
+        hostRecords.m = { hostDaemonId: HOST };
+        expect(await verb(ctx, { meshId: 'm', token: 't', targetNodeId: 'n-t', workspace: '/t', _meshSenderDaemonId: HOST })).toMatchObject({ success: false, code: 'target_handoff_disabled', enableTarget: true, pairTarget: false });
+        expect(dispatch).not.toHaveBeenCalled();
+        expect(flag.on).toBe(false);
+    });
+    it('never lets a peer replace a host the target already pinned, and re-pairs only the recorded host', async () => {
         const verb = meshHostHandoffHandlers[PREPARE_TARGET_VERB]!;
         const dispatch = vi.fn(async () => ({ success: true, originGrantPublicKey: 'k', peerSecret: '' }));
         const ctx = { deps: { statusInstanceId: TARGET, dispatchMeshCommand: dispatch } } as never;
@@ -130,8 +160,8 @@ describe('mesh_host_handoff op prepare and the target peer verb', () => {
         expect(await verb(ctx, { meshId: 'm', token: 't', targetNodeId: 'n-t', workspace: '/t', _meshSenderDaemonId: HOST })).toMatchObject({ success: false, code: 'host_record_mismatch' });
         expect(dispatch).not.toHaveBeenCalled();
         expect(flag.on).toBe(false);
-        hostRecords.m = { hostDaemonId: HOST };
+        hostRecords.m = { hostDaemonId: HOST }; flag.on = true;
         expect(await verb(ctx, { meshId: 'm', token: 't', targetNodeId: 'n-t', workspace: '/t', _meshSenderDaemonId: HOST })).toMatchObject({ success: true, pinned: true });
-        expect(flag.on).toBe(true);
+        expect(dispatch).toHaveBeenCalledTimes(1);
     });
 });
