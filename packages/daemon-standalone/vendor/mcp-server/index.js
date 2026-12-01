@@ -50335,20 +50335,37 @@ ${error.message || ""}`;
       const raw = typeof process.env.ADHDEV_MCP_SESSION_CREDENTIAL === "string" ? process.env.ADHDEV_MCP_SESSION_CREDENTIAL.trim() : "";
       return raw.length >= 8 ? raw : "";
     }
+    function stripAscendingRuns(lower) {
+      let out = "";
+      let i = 0;
+      while (i < lower.length) {
+        let j = i;
+        while (j + 1 < lower.length && ASCENDING.indexOf(lower[j + 1]) === ASCENDING.indexOf(lower[j]) + 1 && ASCENDING.includes(lower[j])) j++;
+        if (j - i + 1 < 6) out += lower.slice(i, j + 1);
+        i = j + 1;
+      }
+      return out;
+    }
     function isPlaceholderCredential(match) {
       if (NEVER_PLACEHOLDER_RE.test(match)) return false;
       let v = match;
       const kv = /[:=]/.exec(v);
       if (kv && !/^Authorization/i.test(v)) v = v.slice(kv.index + 1);
       v = v.trim().replace(/^["'`]+|["'`]+$/g, "").replace(/^(?:Authorization\s*:\s*)?Bearer\s+/i, "");
-      if (PLACEHOLDER_MARKER_RE.test(v)) return true;
+      if (DOCUMENTED_EXAMPLES.has(v)) return true;
       const prefix = GENERATED_TOKEN_PREFIX_RE.exec(v);
-      if (!prefix) return false;
-      const body = v.slice(prefix[0].length).replace(/[^A-Za-z0-9]/g, "").toLowerCase();
-      if (body.length === 0) return true;
-      if (new Set(body).size <= 4) return true;
-      for (let i = 0; i + 6 <= body.length; i++) if (ASCENDING.includes(body.slice(i, i + 6))) return true;
-      return false;
+      const body = prefix ? v.slice(prefix[0].length) : v;
+      const alnum = (x) => x.replace(/[^A-Za-z0-9]/g, "").toLowerCase();
+      const full = alnum(body);
+      if (prefix && full.length > 0 && new Set(full).size <= 4) return true;
+      const unmarked = body.replace(PLACEHOLDER_MARKER_RE, "");
+      let rest = alnum(unmarked);
+      const markerStripped = unmarked !== body;
+      const beforeRuns = rest.length;
+      if (prefix) rest = stripAscendingRuns(rest);
+      const stripped = markerStripped || rest.length < beforeRuns;
+      if (prefix && full.length === 0) return true;
+      return stripped && rest.length < MIN_CREDENTIAL_REMAINDER;
     }
     function globalCopy(re) {
       let g3 = globalCopies.get(re);
@@ -50836,6 +50853,8 @@ ${error.message || ""}`;
     var PLACEHOLDER_MARKER_RE;
     var NEVER_PLACEHOLDER_RE;
     var ASCENDING;
+    var DOCUMENTED_EXAMPLES;
+    var MIN_CREDENTIAL_REMAINDER;
     var globalCopies;
     var init_credential_redactor = __esm2({
       "src/logging/credential-redactor.ts"() {
@@ -50904,9 +50923,11 @@ ${error.message || ""}`;
         MAX_CANDIDATE_RUNS_PER_SUBLAYER = 128;
         MAX_NON_DECODABLE_CACHE_ENTRIES = 4096;
         GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
-        PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{4,}|<[^>]+>|\$\{|\{\{)/i;
+        PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{4,}|\*{4,}|<[^>]*>|\$\{|\{\{|\}\}|\})/gi;
         NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
         ASCENDING = "0123456789abcdefghijklmnopqrstuvwxyz";
+        DOCUMENTED_EXAMPLES = /* @__PURE__ */ new Set(["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"]);
+        MIN_CREDENTIAL_REMAINDER = 8;
         globalCopies = /* @__PURE__ */ new WeakMap();
       }
     });

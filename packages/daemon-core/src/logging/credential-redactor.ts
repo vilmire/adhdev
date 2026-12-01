@@ -108,18 +108,35 @@ function getLiveSessionCredential(): string {
 
 /** Generated-token prefixes: their bodies are random, so low variety / ascending runs prove a fixture. */
 const GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
-const PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{4,}|<[^>]+>|\$\{|\{\{)/i;
+const PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{4,}|\*{4,}|<[^>]*>|\$\{|\{\{|\}\}|\})/gi;
 /** The live ADHDev session credential family is never exempt — even "mcp_sess_…" is a leak signal. */
 const NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
 const ASCENDING = '0123456789abcdefghijklmnopqrstuvwxyz';
+/** Vendor-documented example credentials, exempt by exact value only. */
+const DOCUMENTED_EXAMPLES = new Set(['AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY']);
+/** What is left after the placeholder parts are removed must be shorter than any real credential body. */
+const MIN_CREDENTIAL_REMAINDER = 8;
+
+function stripAscendingRuns(lower: string): string {
+    let out = '';
+    let i = 0;
+    while (i < lower.length) {
+        let j = i;
+        while (j + 1 < lower.length && ASCENDING.indexOf(lower[j + 1]!) === ASCENDING.indexOf(lower[j]!) + 1 && ASCENDING.includes(lower[j]!)) j++;
+        if (j - i + 1 < 6) out += lower.slice(i, j + 1);
+        i = j + 1;
+    }
+    return out;
+}
 
 /**
- * A token-shaped match that is obviously not a real credential.
- * - Any match: a documented placeholder marker (`your_api_key`, `<token>`, `${TOKEN}`, `xxxxxx`, `example`).
- * - A GENERATED token (ghp_/sk-/adk_/AKIA/eyJ…, whose body is random by construction): a body with almost no
- *   variety (`ghp_aaaa…`) or built on an ascending run (`adk_test1234567890`).
- * Human-chosen values (`password=…`, `Bearer …`) get only the marker rule: a weak real password is still real.
- * The ADHDev session credential family and private keys are never exempt.
+ * A token-shaped match that is obviously not a real credential. The WHOLE value must be placeholder:
+ * placeholder parts (markers such as `your_api_key`, `<token>`, `${…}`, `xxxx`, `example`; for generated
+ * tokens also ascending runs like `123456`/`abcdef`) are removed first, and the match is exempt only when
+ * what remains is shorter than any real credential — so `ghp_<real body>example` or `<real>123456` still block.
+ * A generated token (ghp_/sk-/adk_/AKIA/eyJ…) whose entire body has almost no variety (`ghp_aaaa…`) is also
+ * exempt. Human-chosen values (`password=…`, `Bearer …`) are exempt only through markers. The ADHDev
+ * session credential family and private keys are never exempt.
  */
 export function isPlaceholderCredential(match: string): boolean {
     if (NEVER_PLACEHOLDER_RE.test(match)) return false;
@@ -127,14 +144,20 @@ export function isPlaceholderCredential(match: string): boolean {
     const kv = /[:=]/.exec(v);
     if (kv && !/^Authorization/i.test(v)) v = v.slice(kv.index + 1);
     v = v.trim().replace(/^["'`]+|["'`]+$/g, '').replace(/^(?:Authorization\s*:\s*)?Bearer\s+/i, '');
-    if (PLACEHOLDER_MARKER_RE.test(v)) return true;
+    if (DOCUMENTED_EXAMPLES.has(v)) return true;
     const prefix = GENERATED_TOKEN_PREFIX_RE.exec(v);
-    if (!prefix) return false;
-    const body = v.slice(prefix[0].length).replace(/[^A-Za-z0-9]/g, '').toLowerCase();
-    if (body.length === 0) return true;
-    if (new Set(body).size <= 4) return true;
-    for (let i = 0; i + 6 <= body.length; i++) if (ASCENDING.includes(body.slice(i, i + 6))) return true;
-    return false;
+    const body = prefix ? v.slice(prefix[0].length) : v;
+    const alnum = (x: string) => x.replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+    const full = alnum(body);
+    if (prefix && full.length > 0 && new Set(full).size <= 4) return true;
+    const unmarked = body.replace(PLACEHOLDER_MARKER_RE, '');
+    let rest = alnum(unmarked);
+    const markerStripped = unmarked !== body;
+    const beforeRuns = rest.length;
+    if (prefix) rest = stripAscendingRuns(rest);
+    const stripped = markerStripped || rest.length < beforeRuns;
+    if (prefix && full.length === 0) return true;
+    return stripped && rest.length < MIN_CREDENTIAL_REMAINDER;
 }
 
 const globalCopies = new WeakMap<RegExp, RegExp>();

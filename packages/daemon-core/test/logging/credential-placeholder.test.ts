@@ -27,6 +27,14 @@ describe('real-looking credentials still block', () => {
         'mcp_sess_aaaaaaaaaaaa',
         'ADHDEV_MCP_SESSION_CREDENTIAL',
         '-----BEGIN OPENSSH PRIVATE KEY-----',
+        // a real body with a marker / ascending run appended or prepended is still real
+        'ghp_R8mK3vQ9tP2xL7wN4bZ1hJ6cF0gD5sYeAexample',
+        'ghp_exampleR8mK3vQ9tP2xL7wN4bZ1hJ6cF0gD5sYeA',
+        'sk-ant-api03-Q7vK2mP9xR4tL8wN3bZ6hJ1cF5gD0sYe123456',
+        'adk_Zq8vR2mK7pX4tL9wabcdef',
+        'api_key = "Zq8vR2mK7pX4tL9w-placeholder"',
+        'Bearer Zq8vR2mK7pX4tL9w<x>',
+        'AKIAQ3M7XK2P9EXAMPLE',
     ])('%s', (text) => {
         expect(containsEncodedOrRawSecret(text)).toBe(true);
     });
