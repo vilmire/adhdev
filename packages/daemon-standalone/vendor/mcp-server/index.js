@@ -75815,6 +75815,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                 const workspace = this.ports.workspaceOf(parent);
                 let result;
                 if (!workspace) result = { status: "unavailable", log: "no workspace resolvable for the stage parent" };
+                else if (this.ports.git.workspacePresent && !this.ports.git.workspacePresent(workspace)) result = { status: "unavailable", log: `workspace ${workspace} is not on this machine (remote node); self-check cannot run here` };
                 else if (!await this.ports.git.isClean(workspace)) result = { status: "failed", log: "uncommitted changes: commit all work before reporting" };
                 else {
                   try {
@@ -84333,6 +84334,13 @@ ${report}`;
           async isClean(workspace) {
             try {
               return (await git7(workspace, ["status", "--porcelain"])).trim() === "";
+            } catch {
+              return false;
+            }
+          },
+          workspacePresent(workspace) {
+            try {
+              return fs29.existsSync(workspace);
             } catch {
               return false;
             }

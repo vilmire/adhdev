@@ -139,6 +139,7 @@ export const defaultStageGit: StageGitPort = {
         } catch { return null; }
     },
     async isClean(workspace) { try { return (await git(workspace, ['status', '--porcelain'])).trim() === ''; } catch { return false; } },
+    workspacePresent(workspace) { try { return fs.existsSync(workspace); } catch { return false; } },
 };
 
 /** Mapping of the shared profile runner's summary onto the stage self-check result (docs: review-in-task §4.2). */

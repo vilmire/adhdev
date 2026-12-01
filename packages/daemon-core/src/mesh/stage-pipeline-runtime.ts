@@ -761,6 +761,9 @@ export class StagePipelineRuntime {
                 const workspace = this.ports.workspaceOf(parent);
                 let result: { status: import('./stage-pipeline.js').SelfCheckStatus; log: string };
                 if (!workspace) result = { status: 'unavailable', log: 'no workspace resolvable for the stage parent' };
+                // A worker on another machine's node: its checkout is not on this disk. Opening the path here fails and
+                // used to read as "uncommitted changes", blocking a clean remote worker (2026-12-01). Not checkable here.
+                else if (this.ports.git.workspacePresent && !this.ports.git.workspacePresent(workspace)) result = { status: 'unavailable', log: `workspace ${workspace} is not on this machine (remote node); self-check cannot run here` };
                 else if (!(await this.ports.git.isClean(workspace))) result = { status: 'failed', log: 'uncommitted changes: commit all work before reporting' };
                 else {
                     try { result = await this.ports.selfCheck.run({ meshId, taskId: id, workspace, baseSha: st.baseSha, profile: 'fast' }); }

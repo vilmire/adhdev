@@ -44,6 +44,11 @@ export interface StageGitPort {
     fingerprint(workspace: string, limits?: { budgetMs?: number; maxEntries?: number; concurrency?: number; legacy?: boolean }): Promise<string | null>;
     /** True when the working tree has no uncommitted changes. */
     isClean(workspace: string): Promise<boolean>;
+    /**
+     * False when the workspace path does not exist on THIS machine — the stage parent ran on another
+     * machine's node. Optional (legacy/test ports): absent means "assume present".
+     */
+    workspacePresent?(workspace: string): boolean;
 }
 
 export interface StageArtifactInput {

@@ -403,6 +403,19 @@ describe('stage pipeline runtime', () => {
         expect(h.log.revisions).toHaveLength(0);
     });
 
+    it('a stage parent whose workspace is on another machine is not reported as uncommitted changes (2026-12-01)', async () => {
+        const h = harness();
+        let selfCheckRan = false;
+        h.ports.git.isClean = async () => false; // opening a path that is not on this disk fails
+        h.ports.git.workspacePresent = () => false;
+        h.ports.selfCheck.run = async () => { selfCheckRan = true; return { status: 'passed', log: 'ok' }; };
+        await h.implDone('a1');
+        expect(h.log.revisions).toHaveLength(0); // no "commit all work" bounce
+        expect(selfCheckRan).toBe(false);
+        expect(h.parent().stageState!.selfCheck).toBe('unavailable');
+        expect(h.parent().stageState!.blockedReason).toBeUndefined();
+    });
+
     it('self-check failure bounces twice then blocks; bounces do not use review rounds', async () => {
         const fail: SelfCheckResult = { status: 'failed', log: 'lint broke' };
         const h = harness({ selfChecks: [fail, fail, fail] });
