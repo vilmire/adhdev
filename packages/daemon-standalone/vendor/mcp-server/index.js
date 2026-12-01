@@ -52781,6 +52781,18 @@ ${error.message || ""}`;
         pin2 = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
       }
     });
+    function isOwnerAssistantIngress(ingress) {
+      return ingress === ASSISTANT_LOCAL_INGRESS || ingress === ASSISTANT_REMOTE_OWNER_INGRESS;
+    }
+    var ASSISTANT_LOCAL_INGRESS;
+    var ASSISTANT_REMOTE_OWNER_INGRESS;
+    var init_decision_answer_ingress = __esm2({
+      "src/mesh/decision-answer-ingress.ts"() {
+        "use strict";
+        ASSISTANT_LOCAL_INGRESS = "assistant_local";
+        ASSISTANT_REMOTE_OWNER_INGRESS = "assistant_remote_owner";
+      }
+    });
     function maxRounds(plan, state2) {
       return plan.maxRevisions + (state2.extraRevisions ?? 0);
     }
@@ -52984,13 +52996,18 @@ ${error.message || ""}`;
         STAGE_COORDINATOR_GRANTS_MAX = 1;
       }
     });
+    function isOwnerOriginAnswer(answer2) {
+      if (answer2.by !== "owner") return false;
+      if (OWNER_VIAS.has(answer2.via)) return true;
+      return answer2.via === "assistant" && isOwnerAssistantIngress(answer2.ingress);
+    }
     function ownerRoundGrantRefusal(store5, parent, decisionId2) {
       const item = store5.missionItems().getItem(parent.meshId, decisionId2);
       const answer2 = item?.decision?.answer;
-      const refusal2 = (why) => `stage_owner_authorization_required: decision ${decisionId2} ${why}. It must be a decision item answered by the owner (dashboard, CLI or push) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option, after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
+      const refusal2 = (why) => `stage_owner_authorization_required: decision ${decisionId2} ${why}. It must be a decision item answered by the owner (dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option, after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
       if (!item || item.kind !== "decision") return refusal2("is not a decision item on this mesh");
       if (item.state !== "answered" || !answer2) return refusal2("has not been answered yet");
-      if (answer2.by !== "owner" || !OWNER_VIAS.has(answer2.via)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
+      if (!isOwnerOriginAnswer(answer2)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
       if (parent.missionId && item.missionId !== parent.missionId) return refusal2("belongs to another mission");
       if (!item.refs?.some((ref2) => ref2.kind === "task" && ref2.value === parent.id)) return refusal2("does not name this task");
       const isGrant = (label2) => label2.trim() === STAGE_ROUND_GRANT_OPTION_LABEL;
@@ -53044,6 +53061,7 @@ ${error.message || ""}`;
     var init_stage_round_cap_guard = __esm2({
       "src/mesh/stage-round-cap-guard.ts"() {
         "use strict";
+        init_decision_answer_ingress();
         init_mesh_runtime_store();
         init_stage_pipeline();
         init_stage_state();
@@ -154454,7 +154472,7 @@ ${grant.exp}`).digest("hex");
       const t = s2.replace(/\s+/g, " ").trim();
       return t.length > max ? `${t.slice(0, max - 1)}\u2026` : t;
     }
-    async function applyDecisionAnswers(ctx, meshId2, answers) {
+    async function applyDecisionAnswers(ctx, meshId2, answers, ingress) {
       const recorded = [];
       for (const a of answers) {
         const r = answerMissionDecision({
@@ -154464,7 +154482,7 @@ ${grant.exp}`).digest("hex");
           ...a.optionId ? { optionId: a.optionId } : {},
           ...a.text ? { text: a.text } : {},
           ...a.undo ? { undo: true } : {}
-        }, { by: "owner", via: "assistant" });
+        }, { by: "owner", via: "assistant", ...ingress ? { ingress } : {} });
         if (!r.ok) {
           recorded.push({
             itemId: a.itemId,
@@ -157258,6 +157276,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         init_owner_turn_authority();
         init_assistant_store();
         init_assistant();
+        init_decision_answer_ingress();
         init_assistant_decisions_core();
         decisionAnswer = assistantVerb(ASSISTANT_VERB2.decisionAnswer, async (ports, args, ctx) => {
           const denied = authorizeAssistantDecisionCaller(args, { requireOwnerUtterance: true });
@@ -157275,7 +157294,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
             if (!out.ok) return remoteFailure({ project: p.slug, meshId: meshId2 }, p.remote, out, ports, p.followedRemote);
             body = { ...remoteBody(out), host: p.remote.label, via: "relay" };
           } else {
-            const done = await applyDecisionAnswers(ctx, meshId2, answers);
+            const done = await applyDecisionAnswers(ctx, meshId2, answers, isExternalAgentIngress(args) ? ASSISTANT_REMOTE_OWNER_INGRESS : ASSISTANT_LOCAL_INGRESS);
             body = { ...done, host: "this machine" };
           }
           const lines = Array.isArray(body.lines) ? body.lines : [];

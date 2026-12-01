@@ -28,6 +28,7 @@ import { getMeshMission } from '../../mesh/mesh-missions.js';
 import { MeshRuntimeStore } from '../../mesh/mesh-runtime-store.js';
 import { LOG } from '../../logging/logger.js';
 import type { CompactDecision, CompactRecentAnswer, DecisionListing } from '../../assistant/decision-views.js';
+import { ASSISTANT_LOCAL_INGRESS, ASSISTANT_REMOTE_OWNER_INGRESS } from '../../mesh/decision-answer-ingress.js';
 import { projectPortsFor } from './assistant-store.js';
 import type { HighFamilyContext } from './types.js';
 
@@ -153,6 +154,13 @@ export function parseDecisionAnswers(args: Record<string, unknown>): DecisionAns
     return out;
 }
 
+/**
+ * Daemon-stamped provenance of an assistant answer (never read from tool input): the owner's own words in the
+ * local assistant chat, or a remote assistant relay that `assistant_remote_call` admitted with owner scope and the
+ * `decision_answer` owner tool enabled. Stage actions that need owner authority accept exactly these two.
+ */
+export type AssistantAnswerIngress = typeof ASSISTANT_LOCAL_INGRESS | typeof ASSISTANT_REMOTE_OWNER_INGRESS;
+
 export interface RecordedDecisionAnswer {
     itemId: string;
     ok: boolean;
@@ -178,6 +186,7 @@ export async function applyDecisionAnswers(
     ctx: HighFamilyContext,
     meshId: string,
     answers: readonly DecisionAnswerInput[],
+    ingress?: AssistantAnswerIngress,
 ): Promise<{ allOk: boolean; answers: RecordedDecisionAnswer[]; lines: string[] }> {
     const recorded: RecordedDecisionAnswer[] = [];
     for (const a of answers) {
@@ -186,7 +195,7 @@ export async function applyDecisionAnswers(
             ...(a.optionId ? { optionId: a.optionId } : {}),
             ...(a.text ? { text: a.text } : {}),
             ...(a.undo ? { undo: true } : {}),
-        }, { by: 'owner', via: 'assistant' });
+        }, { by: 'owner', via: 'assistant', ...(ingress ? { ingress } : {}) });
         if (!r.ok) {
             recorded.push({
                 itemId: a.itemId, ok: false, code: r.code,

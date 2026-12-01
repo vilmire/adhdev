@@ -5,13 +5,21 @@
 // could use to run more rounds than the cap — a separate fix/review task that names a blocked stage
 // task, or a plain requeue of it (which would re-run the worker with the review already released).
 
+import { isOwnerAssistantIngress } from './decision-answer-ingress.js';
 import { MeshRuntimeStore } from './mesh-runtime-store.js';
 import { stageRoundCapStatus } from './stage-pipeline.js';
 import { isStageParent } from './stage-state.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
 
-/** Owner answers that count as the owner's own decision (assistant relays and auto-answers do not). */
+/** Owner answers that count as the owner's own decision (auto-answers do not). */
 const OWNER_VIAS = new Set(['dashboard', 'cli', 'push']);
+
+/** `via: 'assistant'` counts only with a daemon-stamped ingress: local owner chat, or a remote assistant with owner scope + tool enabled. */
+function isOwnerOriginAnswer(answer: { by: string; via: string; ingress?: string }): boolean {
+    if (answer.by !== 'owner') return false;
+    if (OWNER_VIAS.has(answer.via)) return true;
+    return answer.via === 'assistant' && isOwnerAssistantIngress(answer.ingress);
+}
 
 /**
  * The option label that means "authorize one more round". The owner must have picked an option with
@@ -24,10 +32,10 @@ export function ownerRoundGrantRefusal(store: MeshRuntimeStore, parent: MeshWork
     const item = store.missionItems().getItem(parent.meshId, decisionId);
     const answer = item?.decision?.answer;
     const refusal = (why: string) => `stage_owner_authorization_required: decision ${decisionId} ${why}. It must be a decision item answered by the owner `
-        + `(dashboard, CLI or push) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option, after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
+        + `(dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option, after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
     if (!item || item.kind !== 'decision') return refusal('is not a decision item on this mesh');
     if (item.state !== 'answered' || !answer) return refusal('has not been answered yet');
-    if (answer.by !== 'owner' || !OWNER_VIAS.has(answer.via)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);
+    if (!isOwnerOriginAnswer(answer)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);
     if (parent.missionId && item.missionId !== parent.missionId) return refusal('belongs to another mission');
     if (!item.refs?.some(ref => ref.kind === 'task' && ref.value === parent.id)) return refusal('does not name this task');
     // Exact label, exactly one such option: a prefix match would accept "Grant one more round? No — abandon".

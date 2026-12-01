@@ -35,6 +35,9 @@ import { buildOwnerDecisions, answerMissionDecision } from '../../src/mesh/mesh-
 import { isCarryOverMissionRecord } from '@adhdev/mesh-shared';
 import { getMeshMission } from '../../src/mesh/mesh-missions.js';
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js';
+import { ownerRoundGrantRefusal } from '../../src/mesh/stage-round-cap-guard.js';
+import { classifyDecisionCaller } from '../../src/commands/high-family/mission-decisions.js';
+import { stampRouterCommandIngress, COMMAND_SOURCE_ARG } from '../../src/commands/command-args.js';
 import { __resetMcpSessionCredentialsForTest, mintMcpSessionCredential } from '../../src/commands/mcp-command-ingress.js';
 import { createAssistantServices, getAssistantServices, setAssistantServicesForTests } from '../../src/assistant/assistant-services.js';
 import { setAssistantProjectPortsForTests, type AssistantProjectPorts } from '../../src/assistant/assistant-project-ports.js';
@@ -135,6 +138,50 @@ describe('contract', () => {
         expect(followerOpPermitted('decision_list', ['send'])).toBe(false);
         expect(followerOpPermitted('terminal', ['status'])).toBe(false);
         expect(followerOpPermitted('inventory', ['status', 'send'])).toBe(false);
+    });
+});
+
+describe('assistant answers as owner authority for stage round grants', () => {
+    const parent = () => ({ id: 'task-1', meshId, missionId: undefined } as any);
+    let grantN = 0;
+    const askGrant = () => ask(`One more review round? #${++grantN}`, {
+        options: [{ label: 'Grant one more round' }, { label: 'Abandon it' }], recommended: undefined,
+        refs: [{ kind: 'task', value: 'task-1' }],
+    });
+    const answerVia = async (args: Record<string, unknown>, itemId: string) =>
+        run(ASSISTANT_VERB.decisionAnswer, { project: meshId, itemId, optionId: 'a', interpretedFrom: 'yes, one more', ...args });
+
+    it('accepts the local assistant chat (owner words)', async () => {
+        const { itemId } = askGrant();
+        ownerSpoke();
+        expect(await answerVia(authed(), itemId)).toMatchObject({ success: true });
+        expect(item(itemId).decision!.answer).toMatchObject({ by: 'owner', via: 'assistant', ingress: 'assistant_local' });
+        expect(ownerRoundGrantRefusal(store(), parent(), itemId)).toBeNull();
+    });
+
+    it('accepts a remote assistant relay admitted by assistant_remote_call (owner scope + tool enabled)', async () => {
+        const { itemId } = askGrant();
+        const remote = stampRouterCommandIngress({ project: meshId, itemId, optionId: 'a', interpretedFrom: 'yes, one more' }, { source: 'external_agent', inProcess: false });
+        expect(await run(ASSISTANT_VERB.decisionAnswer, remote)).toMatchObject({ success: true });
+        expect(item(itemId).decision!.answer).toMatchObject({ via: 'assistant', ingress: 'assistant_remote_owner' });
+        expect(ownerRoundGrantRefusal(store(), parent(), itemId)).toBeNull();
+    });
+
+    it('tool input cannot set ingress; an ipc/mesh agent cannot produce an assistant answer', async () => {
+        const { itemId } = askGrant();
+        ownerSpoke();
+        expect(await answerVia(authed({ ingress: 'assistant_remote_owner' }), itemId)).toMatchObject({ success: true });
+        expect(item(itemId).decision!.answer!.ingress).toBe('assistant_local'); // stamped by the daemon, input ignored
+        // agent-origin callers: mission_decision_answer classification refuses via 'assistant' / never stamps ingress
+        for (const source of ['ipc', 'mesh']) {
+            const args = { [COMMAND_SOURCE_ARG]: source, via: 'assistant', ingress: 'assistant_local' };
+            const c = classifyDecisionCaller(args);
+            expect(c.ok).toBe(false);
+        }
+        // a bare assistant-via answer without the daemon stamp (the pre-fix records / any other writer) stays refused
+        const bare = askGrant();
+        answerMissionDecision({ meshId, itemId: bare.itemId, optionId: 'a', interpretedFrom: 'x' }, { by: 'owner', via: 'assistant' });
+        expect(ownerRoundGrantRefusal(store(), parent(), bare.itemId)).toMatch(/via assistant, not by the owner/);
     });
 });
 

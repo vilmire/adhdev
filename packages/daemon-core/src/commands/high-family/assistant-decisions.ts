@@ -33,6 +33,7 @@ import { getAssistantServices } from '../../assistant/assistant-services.js';
 import { ownerTurnAuthority } from '../../assistant/owner-turn-authority.js';
 import { ASSISTANT_TOOL_SOURCES, readAssistantSessionId } from './assistant-store.js';
 import { assistantVerb, callRemote, fail, remoteBody, remoteFailure, resolveProject } from './assistant.js';
+import { ASSISTANT_LOCAL_INGRESS, ASSISTANT_REMOTE_OWNER_INGRESS } from '../../mesh/decision-answer-ingress.js';
 import { applyDecisionAnswers, parseDecisionAnswers, registerDecisionRequest } from './assistant-decisions-core.js';
 
 function str(v: unknown): string {
@@ -112,7 +113,7 @@ const decisionAnswer = assistantVerb(ASSISTANT_VERB.decisionAnswer, async (ports
         if (!out.ok) return remoteFailure({ project: p.slug, meshId }, p.remote, out, ports, p.followedRemote);
         body = { ...remoteBody(out), host: p.remote.label, via: 'relay' };
     } else {
-        const done = await applyDecisionAnswers(ctx, meshId, answers);
+        const done = await applyDecisionAnswers(ctx, meshId, answers, isExternalAgentIngress(args) ? ASSISTANT_REMOTE_OWNER_INGRESS : ASSISTANT_LOCAL_INGRESS);
         body = { ...done, host: 'this machine' };
     }
     const lines = Array.isArray(body.lines) ? body.lines : [];
