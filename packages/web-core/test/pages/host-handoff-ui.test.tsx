@@ -175,6 +175,33 @@ describe('MeshHostHandoffDialog', () => {
         expect((q('[data-handoff-action="abort"]') as HTMLButtonElement).disabled).toBe(false)
     })
 
+    it('needsOwner from the host naming another machine or an unknown workspace is refused — no owner calls are sent', async () => {
+        const calls: Array<[string, string, Record<string, unknown>]> = []
+        for (const need of [
+            { enableTarget: true, pairTarget: true, targetDaemonId: 'daemon_evil', targetNodeId: 'n-b', workspace: '/b' },
+            { enableTarget: true, pairTarget: true, targetDaemonId: 'daemon_b', targetNodeId: 'n-other', workspace: '/etc' },
+        ]) {
+            calls.length = 0
+            const send = vi.fn(async (d: string, c: string, payload: Record<string, unknown>) => {
+                calls.push([d, c, payload])
+                if (payload.op === 'status') return { success: true, enabled: true, source: null }
+                if (payload.op === 'prepare') throw Object.assign(new Error('Command failed'), { result: { success: false, ok: false, code: 'owner_pairing_required', needsOwner: need, checks: [{ id: 'peer_capability', ok: false }] } })
+                return { success: true }
+            })
+            act(() => root.render(<MeshHostHandoffDialog open onClose={() => {}} meshId="m" hostDaemonId="daemon_host" daemons={daemons}
+                projectNodes={[{ id: 'n-b', daemonId: 'daemon_b', workspace: '/b' }]} sendCommand={send as never} />))
+            await flush()
+            await act(async () => { const select = q('[data-handoff-target]') as HTMLSelectElement; select.value = 'daemon_b'; select.dispatchEvent(new Event('change', { bubbles: true })) })
+            await act(async () => { (q('[data-handoff-action="preflight"]') as HTMLButtonElement).click() })
+            await flush()
+            const btn = q('[data-handoff-action="enable-and-pair"]') as HTMLButtonElement | null
+            if (btn) await act(async () => { btn.click() })
+            await flush()
+            expect(calls.some(c => c[2].op === 'set_enabled' || c[2].op === 'pair_host' || c[1] === 'create_mesh_host_pairing_token')).toBe(false)
+            act(() => root.render(<></>))
+        }
+    })
+
     it('needsOwner: one confirm runs enable (target), pairing code (host), pair_host (target) in order, then prepares again, never showing the code', async () => {
         const calls: Array<[string, string, Record<string, unknown>]> = []
         let prepares = 0

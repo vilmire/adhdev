@@ -150,16 +150,22 @@ export function MeshHostHandoffDialog({ open, onClose, meshId, hostDaemonId, dae
     const confirmOwnerPairing = async () => {
         const need = needsOwner
         if (!need) return
+        // Act only on the machine the owner picked here, and only on a workspace this dashboard
+        // itself knows for that machine — never on a target or path the host answer supplied.
+        if (!daemonIdsEquivalent(need.targetDaemonId, target)) { setError('target_mismatch'); return }
+        const node = targetNodes.find(n => n.id === need.targetNodeId)
+        const workspace = node?.workspace
+        if (!node || !workspace) { setError('target_node_unknown'); return }
         setBusy(true); setError(null)
         try {
             if (need.enableTarget) {
-                const res = unwrapHandoffAnswer(await sendRef.current(need.targetDaemonId, HOST_HANDOFF_COMMAND, { op: 'set_enabled', enabled: true }))
+                const res = unwrapHandoffAnswer(await sendRef.current(target, HOST_HANDOFF_COMMAND, { op: 'set_enabled', enabled: true }))
                 if (res?.enabled !== true) { setError(String(res?.code || 'peer_capability_unconfirmed')); return }
             }
             if (need.pairTarget) {
                 const code = unwrapHandoffAnswer(await sendRef.current(sourceDaemon, 'create_mesh_host_pairing_token', { meshId }))
                 if (typeof code?.token !== 'string') { setError(String(code?.code || 'host_key_unpinned')); return }
-                const joined = unwrapHandoffAnswer(await sendRef.current(need.targetDaemonId, HOST_HANDOFF_COMMAND, { op: 'pair_host', meshId, token: code.token, hostDaemonId: sourceDaemon, targetNodeId: need.targetNodeId, workspace: need.workspace }))
+                const joined = unwrapHandoffAnswer(await sendRef.current(target, HOST_HANDOFF_COMMAND, { op: 'pair_host', meshId, token: code.token, hostDaemonId: sourceDaemon, targetNodeId: node.id, workspace }))
                 if (joined?.success !== true) { setError(String(joined?.code || 'host_key_unpinned')); return }
             }
             setNeedsOwner(null)
