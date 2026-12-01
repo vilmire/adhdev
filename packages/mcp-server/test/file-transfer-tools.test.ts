@@ -28,7 +28,7 @@ test('request resolves a node id to its machine and workspace and calls only pro
   assert.equal(out.success, true);
   assert.equal(calls.length, 1);
   assert.equal(calls[0].type, 'project_transfer_agent');
-  assert.deepEqual(calls[0].args, { action: 'request', fromWorkspace: 'src', selected: ['a'], toDaemonId: 'daemon_mach_b', toWorkspace: '/srv/b', finalName: 'in' });
+  assert.deepEqual(calls[0].args, { action: 'request', fromWorkspace: 'src', selected: ['a'], toDaemonId: 'daemon_mach_b', toWorkspace: 'mesh-node:mesh-1:node-b', finalName: 'in' });
 });
 
 test('request can name another machine as the source (node id or daemon id) and status routes by machine', async () => {

@@ -43,6 +43,15 @@ describe('unregistered mesh node folders as transfer workspaces', () => {
     expect(matchScopedWorkspace(scope, 'mesh-node:mesh-1:n-un')?.path).toBe(unreg);
   });
 
+  it('a node id (mesh-node:<mesh>:<node>) resolves a REGISTERED node workspace to its real id; a path still does not', () => {
+    const scope = meshScopeFromEntry(mesh, X)!;
+    const regNode = (mesh.nodes as any[]).find((n) => n.workspace === reg);
+    expect(regNode).toBeTruthy();
+    expect(matchScopedWorkspace(scope, `mesh-node:mesh-1:${regNode.id}`)?.id).toBe('ws-reg');
+    expect(matchScopedWorkspace(scope, reg)).toBeNull();
+    expect(matchScopedWorkspace(scope, `mesh-node:mesh-1:${regNode.id}x`)).toBeNull();
+  });
+
   it('resolver returns the path on this machine, null elsewhere, null for a missing folder', () => {
     expect(resolveTransferWorkspaceById('mesh-node:mesh-1:n-un', X)?.path).toBe(unreg);
     expect(resolveTransferWorkspaceById('mesh-node:mesh-1:n-un', Y)).toBeNull();

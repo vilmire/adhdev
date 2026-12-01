@@ -21,7 +21,9 @@ export async function meshFileTransfer(ctx: MeshContext, args: {
             if (nodeId) {
                 const node = await findNodeWithRefresh(ctx, nodeId);
                 toDaemonId = toDaemonId || str(node.daemonId);
-                toWorkspace = toWorkspace || str(node.workspace);
+                // The target machine only accepts a workspace id/label, never a path: name the node's workspace
+                // by its node id (`mesh-node:<mesh>:<node>`), which the target resolves against its own scope.
+                toWorkspace = toWorkspace || (str(node.id) ? `mesh-node:${ctx.mesh.id}:${str(node.id)}` : str(node.workspace));
             }
             let fromDaemonId = str(args.from_daemon_id);
             let fromWorkspace = str(args.from_workspace);

@@ -71,6 +71,15 @@ export function meshScopeFromEntry(mesh: unknown, machineDaemonId: string, viaDa
     const p = path.resolve(expandPath(w.path));
     if (nodeFolders.has(p)) { out.push({ id: w.id, path: p, label: w.label }); matched.add(p); }
   }
+  // A registered workspace keeps its own id, but a sender that only knows the NODE id (file_transfer
+  // `to_node_id`) names it as `mesh-node:<mesh>:<node>`; remember that alias so the exact node id resolves.
+  const meshIdForAlias = typeof m?.id === 'string' ? m.id : '';
+  if (meshIdForAlias) {
+    for (const w of out) {
+      const n = nodeFolders.get(w.path);
+      if (n && typeof n.id === 'string' && n.id) w.nodeAliasId = meshNodeWorkspaceId(meshIdForAlias, n.id);
+    }
+  }
   // Node folders that are not registered workspaces (e.g. daemon-managed remote-project checkouts) get a
   // stable synthetic id so they can still be a transfer source/target.
   const meshId = typeof m?.id === 'string' ? m.id : '';
@@ -105,6 +114,9 @@ export function matchScopedWorkspace(scope: MeshScope, query: string): Workspace
   if (!q) return null;
   const byId = scope.workspaces.find((w) => w.id === q);
   if (byId) return byId;
+  // Exact node-id alias only (never a path).
+  const byNode = scope.workspaces.find((w) => w.nodeAliasId === q);
+  if (byNode) return byNode;
   const byLabel = scope.workspaces.filter((w) => w.label === q);
   return byLabel.length === 1 ? byLabel[0]! : null;
 }

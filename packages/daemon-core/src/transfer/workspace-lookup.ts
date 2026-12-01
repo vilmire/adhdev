@@ -4,7 +4,7 @@ import { loadConfig } from '../config/config.js';
 import { expandPath } from '../config/workspaces.js';
 import { resolveMeshNodeWorkspaceById } from './workspace-resolve.js';
 
-export interface WorkspaceMatch { id: string; path: string; label?: string }
+export interface WorkspaceMatch { id: string; path: string; label?: string; nodeAliasId?: string }
 
 export type WorkspaceLookup = (query: string, selfDaemonId?: string) => WorkspaceMatch | null;
 

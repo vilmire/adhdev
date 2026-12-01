@@ -206440,6 +206440,13 @@ ${marker2}`,
           matched.add(p);
         }
       }
+      const meshIdForAlias = typeof m?.id === "string" ? m.id : "";
+      if (meshIdForAlias) {
+        for (const w of out) {
+          const n = nodeFolders.get(w.path);
+          if (n && typeof n.id === "string" && n.id) w.nodeAliasId = meshNodeWorkspaceId(meshIdForAlias, n.id);
+        }
+      }
       const meshId2 = typeof m?.id === "string" ? m.id : "";
       if (meshId2) {
         for (const [p, n] of nodeFolders) {
@@ -206471,6 +206478,8 @@ ${marker2}`,
       if (!q2) return null;
       const byId = scope2.workspaces.find((w) => w.id === q2);
       if (byId) return byId;
+      const byNode = scope2.workspaces.find((w) => w.nodeAliasId === q2);
+      if (byNode) return byNode;
       const byLabel = scope2.workspaces.filter((w) => w.label === q2);
       return byLabel.length === 1 ? byLabel[0] : null;
     }
@@ -263507,7 +263516,7 @@ async function meshFileTransfer(ctx, args = {}) {
       if (nodeId) {
         const node = await findNodeWithRefresh(ctx, nodeId);
         toDaemonId = toDaemonId || str3(node.daemonId);
-        toWorkspace = toWorkspace || str3(node.workspace);
+        toWorkspace = toWorkspace || (str3(node.id) ? `mesh-node:${ctx.mesh.id}:${str3(node.id)}` : str3(node.workspace));
       }
       let fromDaemonId = str3(args.from_daemon_id);
       let fromWorkspace = str3(args.from_workspace);
