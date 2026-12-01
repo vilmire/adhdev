@@ -88,6 +88,24 @@ export async function resolveDefaultRef(runGit: GitRunner, repoRoot: string): Pr
     return undefined;
 }
 
+/**
+ * May `refs/heads/<branch>` be force-deleted? Only when its CURRENT tip is the commit we archived/proved
+ * (`coveredSha`) or is already contained in the default ref. A branch that moved after the worktree's HEAD was
+ * read (or that never matched it) would otherwise lose commits no bundle holds.
+ */
+export async function branchTipCoveredForDelete(
+    runGit: GitRunner, repoRoot: string, branch: string, coveredSha: string | undefined, defaultRef: string | undefined,
+): Promise<{ ok: true } | { ok: false; reason: string }> {
+    let tip = '';
+    try { tip = (await runGit(['rev-parse', '--verify', `refs/heads/${branch}^{commit}`], repoRoot)).trim(); } catch { return { ok: true }; }
+    if (!tip) return { ok: false, reason: 'branch_tip_unresolved_preserved' };
+    if (coveredSha && tip === coveredSha.trim()) return { ok: true };
+    if (defaultRef) {
+        try { await runGit(['merge-base', '--is-ancestor', tip, defaultRef], repoRoot); return { ok: true }; } catch { /* not contained */ }
+    }
+    return { ok: false, reason: 'branch_tip_not_archived_preserved' };
+}
+
 export interface ArchiveBundleRecord {
     kind: 'worktree' | 'submodule';
     /** Submodule path relative to the worktree (kind === 'submodule'). */

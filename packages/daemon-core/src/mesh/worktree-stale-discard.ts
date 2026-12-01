@@ -37,6 +37,7 @@ import {
 } from './mesh-worktree-retention.js';
 import { resolveWorktreeNodeRetentionLeaseMs } from './mesh-retention-config.js';
 import {
+    branchTipCoveredForDelete,
     createVerifiedWorktreeArchive,
     defaultGitRunner,
     DISCARD_STALE_MIN_AGE_DAYS,
@@ -226,7 +227,12 @@ export async function runStaleNodeDiscard(
         let branchRefDeleted = cleanup.branchRefDeleted === true;
         let branchRefReason: string | undefined = typeof cleanup.branchRefReason === 'string' ? cleanup.branchRefReason : undefined;
         const branchRepo = (typeof cleanup.repoRoot === 'string' && cleanup.repoRoot) || repoRoot;
-        if (!branchRefDeleted && branch && branchRepo) {
+        const covered = !branchRefDeleted && branch && branchRepo
+            ? await branchTipCoveredForDelete(runGit, branchRepo, branch, archive.headSha, archive.defaultRef)
+            : { ok: true as const };
+        if (covered.ok === false) {
+            branchRefReason = covered.reason;
+        } else if (!branchRefDeleted && branch && branchRepo) {
             const del = opts.deleteBranch
                 ? await opts.deleteBranch(branchRepo, branch)
                 : await (await import('../git/git-worktree.js')).deleteBranchRef(branchRepo, branch, { safeDeleteOnly: false });

@@ -30,13 +30,12 @@ export const STAGE_ROUND_GRANT_OPTION_LABEL = 'Grant one more round';
 export const STAGE_ROUND_GRANT_OPTION_LABEL_KO = '한 라운드 더 허용';
 
 /**
- * Exact grant label, or the English label followed only by a parenthesized translation
- * ("Grant one more round (한 라운드 더 허용)"). Never a prefix match: "Grant one more round? No — abandon" is not a grant.
+ * Exact allow-list only. No prefix and no free-text suffix: a coordinator-supplied
+ * "Grant one more round (… but abandon)" must never read as a grant.
  */
+const STAGE_ROUND_GRANT_LABELS: ReadonlySet<string> = new Set([STAGE_ROUND_GRANT_OPTION_LABEL, STAGE_ROUND_GRANT_OPTION_LABEL_KO]);
 export function isStageRoundGrantLabel(label: string): boolean {
-    const l = label.trim();
-    if (l === STAGE_ROUND_GRANT_OPTION_LABEL || l === STAGE_ROUND_GRANT_OPTION_LABEL_KO) return true;
-    return l.startsWith(`${STAGE_ROUND_GRANT_OPTION_LABEL} (`) && l.endsWith(')') && !/[()]/.test(l.slice(STAGE_ROUND_GRANT_OPTION_LABEL.length + 2, -1));
+    return STAGE_ROUND_GRANT_LABELS.has(label.trim());
 }
 
 /** Null when `decisionId` is an owner-answered decision item that names this stage task. */
@@ -44,7 +43,7 @@ export function ownerRoundGrantRefusal(store: MeshRuntimeStore, parent: MeshWork
     const item = store.missionItems().getItem(parent.meshId, decisionId);
     const answer = item?.decision?.answer;
     const refusal = (why: string) => `stage_owner_authorization_required: decision ${decisionId} ${why}. It must be a decision item answered by the owner `
-        + `(dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option (or "${STAGE_ROUND_GRANT_OPTION_LABEL_KO}", or "${STAGE_ROUND_GRANT_OPTION_LABEL} (<translation>)"), after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
+        + `(dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option (or exactly "${STAGE_ROUND_GRANT_OPTION_LABEL_KO}"), after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
     if (!item || item.kind !== 'decision') return refusal('is not a decision item on this mesh');
     if (item.state !== 'answered' || !answer) return refusal('has not been answered yet');
     if (!isOwnerOriginAnswer(answer)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);

@@ -19,6 +19,7 @@ import { getSessionHostSurfaceKind } from '../session-host/runtime-surface.js';
 import { meshRecord } from './mesh-record.js';
 import { checkWorktreeChangesPatchEquivalentInRef } from './mesh-refine-patch-equivalence.js';
 import {
+    branchTipCoveredForDelete,
     createVerifiedWorktreeArchive,
     defaultGitRunner,
     DISCARD_STALE_MIN_AGE_DAYS,
@@ -282,8 +283,14 @@ export async function runUnregisteredWorktreeCleanup(
 
     let branchRefDeleted: boolean | undefined;
     let branchRefReason: string | undefined;
-    if (entry.branch) {
-        // Containment was proven (ancestor / patch-equivalence), or the archive exists.
+    // Containment was proven (ancestor / patch-equivalence) for the worktree HEAD, or the archive holds it.
+    // Delete the branch ref only if its current tip is that same commit (or already in the default ref).
+    const covered = entry.branch
+        ? await branchTipCoveredForDelete(runGit, repoRoot, entry.branch, entry.head, await resolveDefaultRef(runGit, repoRoot))
+        : { ok: true as const };
+    if (covered.ok === false) {
+        branchRefDeleted = false; branchRefReason = covered.reason;
+    } else if (entry.branch) {
         const del = opts.deleteBranch
             ? await opts.deleteBranch(repoRoot, entry.branch, false)
             : await (await import('../git/git-worktree.js')).deleteBranchRef(repoRoot, entry.branch, { safeDeleteOnly: false });

@@ -89,10 +89,11 @@ describe('owner round grant verification', () => {
         expect(ownerRoundGrantRefusal(fake(answered({ refs: [{ kind: 'task', value: 'other' }] })), parent, 'd1')).toMatch(/does not name this task/);
         expect(ownerRoundGrantRefusal(fake(answered({ missionId: 'mi2' })), parent, 'd1')).toMatch(/another mission/);
     });
-    it('grant label: exact English, exact Korean, or English + parenthesized translation; never a prefix', () => {
+    it('grant label: exact English or exact Korean only; never a prefix or a free-text suffix', () => {
         expect(isStageRoundGrantLabel('Grant one more round')).toBe(true);
         expect(isStageRoundGrantLabel('한 라운드 더 허용')).toBe(true);
-        expect(isStageRoundGrantLabel('Grant one more round (한 라운드 더 허용)')).toBe(true);
+        expect(isStageRoundGrantLabel('Grant one more round (한 라운드 더 허용)')).toBe(false);
+        expect(isStageRoundGrantLabel('Grant one more round (but abandon)')).toBe(false);
         expect(isStageRoundGrantLabel('Grant one more round? No, abandon')).toBe(false);
         expect(isStageRoundGrantLabel('Grant one more round (no) (abandon)')).toBe(false);
         expect(isStageRoundGrantLabel('Grant one more round — abandon (x)')).toBe(false);
