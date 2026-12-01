@@ -15,6 +15,7 @@ import {
     normalizeChatMessages, filterUserFacingChatMessages, hasTrailingToolActivityAfterFinalAssistant,
 } from '../providers/chat-message-normalization.js';
 import { LOG } from '../logging/logger.js';
+import { nativeRolloutSessionIdFor, nativeTurnStateFor } from '../shared/native-turn-registry.js';
 import { nativeHistoryObservedModel } from '../providers/native-history/observed-model.js';
 import type { CommandHelpers, CommandResult } from './handler.js';
 import {
@@ -379,6 +380,7 @@ export async function readChatFromCliAdapter(
     const native = await readCliNativeHistoryForReadChat(h, args, adapter, req, snapshot);
     const selection = await selectCliReadChatMessages(h, args, adapter, req, snapshot, native);
     reconcileNativeFinalAssistantStatus(selection, snapshot);
+    reconcileNativeTaskCompleteStatus(selection, snapshot, effectiveReadSessionId(h, args?.targetSessionId));
     LOG.debug('Command', `[read_chat] cli-like parsed provider=${adapter.cliType} target=${String(args?.targetSessionId || '')} adapterStatus=${String(snapshot.adapterStatus.status || '')} parsedStatus=${String(snapshot.parsedRecord.status || '')} parsedMsgCount=${snapshot.parsedRecord.messages.length} returnedMsgCount=${snapshot.returnedMessages.length}`);
     return buildCliReadChatResult(h, args, adapter, req, snapshot, native, selection);
 }
@@ -486,8 +488,20 @@ async function readCliNativeHistoryForReadChat(
         snap.returnedMessages.length,
         HOT_TAIL_MIN_LIMIT,
     );
+    // A live codex session whose provider id is not bound yet: the adapter's native
+    // turn hold already resolved the OWNER-CONFIRMED rollout (instance claim, same
+    // resolver chat_history uses). Treat its uuid as the parsed provider id so this
+    // read goes exact-session instead of discarding native history (the screen then
+    // freezes at the last parse and status sticks on generating). Never a recency pick.
+    const ownerConfirmedRolloutId = supportsNative
+        && adapter.cliType === 'codex-cli'
+        && !snap.providerSessionId
+        && !getExplicitHistorySessionId(args)
+        ? nativeRolloutSessionIdFor(effectiveReadSessionId(h, args?.targetSessionId))
+        : undefined;
+    const parsedProviderSessionId = snap.providerSessionId || ownerConfirmedRolloutId;
     const nativeHistorySessionId = supportsNative
-        ? resolveCliNativeHistorySessionId(args, historySessionId, snap.providerSessionId)
+        ? resolveCliNativeHistorySessionId(args, historySessionId, parsedProviderSessionId)
         : undefined;
     const targetSessionId = typeof args?.targetSessionId === 'string' ? args.targetSessionId.trim() : '';
     const skipLiveNativeHistoryWithoutProviderSession = shouldSkipLiveCliNativeHistoryWithoutProviderSession({
@@ -495,7 +509,7 @@ async function readCliNativeHistoryForReadChat(
         providerType: snap.providerType,
         readChatArgs: args,
         nativeHistorySessionId,
-        parsedProviderSessionId: snap.providerSessionId,
+        parsedProviderSessionId,
     });
     const nativeHistoryReadSessionId = skipLiveNativeHistoryWithoutProviderSession
         ? undefined
@@ -503,7 +517,7 @@ async function readCliNativeHistoryForReadChat(
     const exactNativeHistoryScope = Boolean(
         (typeof args?.historySessionId === 'string' && args.historySessionId.trim() && args.historySessionId.trim() !== targetSessionId)
         || (typeof args?.providerSessionId === 'string' && args.providerSessionId.trim() && args.providerSessionId.trim() !== targetSessionId)
-        || snap.providerSessionId
+        || parsedProviderSessionId
         || (nativeHistoryReadSessionId && nativeHistoryReadSessionId !== targetSessionId)
         || ((h.currentSession as any)?.sessionId === args?.targetSessionId && typeof (h.currentSession as any)?.providerSessionId === 'string' && (h.currentSession as any).providerSessionId.trim())
     );
@@ -948,6 +962,37 @@ function reconcileNativeFinalAssistantStatus(selection: CliReadChatSelection, sn
             },
         };
     }
+}
+
+/**
+ * The codex rollout's own `task_complete`/`turn_aborted` (owner-confirmed, read
+ * by the adapter's native turn hold) is the authority that the turn is over. A
+ * screen frozen on `generating` (FSM only re-evaluates on PTY output/timers)
+ * must not outlive it, even when the screen source was selected. Guarded so a
+ * freshly submitted prompt is never flipped: the visible tail must not end on a
+ * user message, a modal, or trailing tool activity.
+ */
+export function reconcileNativeTaskCompleteStatus(
+    selection: Pick<CliReadChatSelection, 'status' | 'messages' | 'messageSource'>,
+    snap: Pick<CliAdapterSnapshot, 'providerType' | 'activeModal' | 'returnedMessages'>,
+    sessionId: string,
+): void {
+    if (!isGeneratingLikeStatus(selection.status)) return;
+    if (snap.providerType !== 'codex-cli') return;
+    if (hasNonEmptyModalButtons(snap.activeModal)) return;
+    if (nativeTurnStateFor(sessionId) !== 'closed') return;
+    const visible = filterUserFacingChatMessages(selection.messages as ChatMessage[]);
+    const lastRole = String((visible[visible.length - 1] as ChatMessage | undefined)?.role || '').trim().toLowerCase();
+    if (lastRole === 'user') return;
+    if (hasTrailingToolActivityAfterFinalAssistant(selection.messages as any)) return;
+    if (hasTrailingToolActivityAfterFinalAssistant(snap.returnedMessages as any)) return;
+    const from = selection.status;
+    selection.status = 'idle';
+    selection.messages = finalizeStreamingMessagesWhenIdle(selection.messages, selection.status);
+    selection.messageSource = {
+        ...selection.messageSource,
+        statusReconciled: { from, to: 'idle', reason: 'native_task_complete' },
+    };
 }
 
 /** Stage 5 — assemble the read_chat command result for the adapter path. */

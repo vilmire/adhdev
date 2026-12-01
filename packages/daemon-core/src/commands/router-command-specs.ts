@@ -34,6 +34,7 @@ import { transcriptReplicaSpecs } from './low-family/transcript-replica.js';
 import { cliAgentSpecs } from './med-family/cli-agent.js';
 import { ideSpecs } from './med-family/ide.js';
 import { meshCrudSpecs } from './med-family/mesh-crud.js';
+import { meshPolicySpecs } from './med-family/mesh-policy.js';
 import { meshHostPairingSpecs } from './med-family/mesh-host-pairing.js';
 import { meshQueueSpecs } from './med-family/mesh-queue.js';
 import { fastForwardSpecs } from './med-family/fast-forward.js';
@@ -119,6 +120,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...cliAgentSpecs,
         ...ideSpecs,
         ...meshCrudSpecs,
+        ...meshPolicySpecs,
         ...meshHostPairingSpecs,
         ...meshQueueSpecs,
         ...fastForwardSpecs,

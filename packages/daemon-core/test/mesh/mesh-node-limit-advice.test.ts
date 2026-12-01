@@ -121,7 +121,7 @@ describe('meshNodeLimitFailure — the command result', () => {
       limitIsOverride: true,
       defaultLimit: DEFAULT_MESH_MAX_NODES,
       maxAllowed: MESH_MAX_NODES_MAX,
-      raiseWith: { command: 'update_mesh', args: { meshId: 'mesh_advice', policy: { maxNodes: '<N>' } } },
+      raiseWith: { tool: 'mesh_policy', args: { action: 'set', policy: { maxNodes: '<N>' }, dry_run: true } },
       // The hand-edit route names the file this instance reads, structured as well as in the text.
       configPath: getMeshConfigPath(),
     })
@@ -225,7 +225,7 @@ describe('add_mesh_node — the refusal reaches the caller; other errors are unt
     const result: any = await meshNodeLifecycleHandlers.add_mesh_node(makeCtx(), { meshId: mesh.id, workspace: '/work/second' })
     expect(result).toMatchObject({ success: false, code: MESH_NODE_LIMIT_CODE, meshId: mesh.id, nodeLimit: { count: 1, limit: 1 } })
     expect(result.error).toContain('already holds 1 of its 1 allowed nodes')
-    expect(result.error).toContain('update_mesh')
+    expect(result.error).toContain('mesh_policy')
     expect(getMesh(mesh.id)!.nodes).toHaveLength(1)
   })
 

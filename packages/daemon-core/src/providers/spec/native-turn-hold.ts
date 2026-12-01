@@ -22,6 +22,7 @@
  *  - Read errors / missing markers fail open (no hold).
  */
 import * as fs from 'node:fs';
+import * as path from 'node:path';
 import { LOG } from '../../logging/logger.js';
 import { readTailJsonlLines } from './background-task-detector.js';
 import { resolveJsonlSourcePathDetailed } from './native-history-executor.js';
@@ -71,14 +72,21 @@ export function createCodexNativeTurnHold(opts: {
     let timer: ReturnType<typeof setTimeout> | null = null;
     let lastLogged = '';
 
-    const read = (now: number): { state: NativeTurnState; reason: string } => {
+    /** Owner-confirmed rollout path only (cached while the file exists). */
+    const resolveOwnedPath = (): string | null => {
         const src = opts.getConfig()?.source;
-        if (!src || src.kind !== 'jsonl') return { state: 'unknown', reason: 'no_jsonl_source' };
+        if (!src || src.kind !== 'jsonl') return null;
         if (!cachedPath || !fs.existsSync(cachedPath)) {
             const res = resolveJsonlSourcePathDetailed(src, opts.getInput());
             cachedPath = res.path && res.outcome?.ownerConfirmed === true ? res.path : null;
-            if (!cachedPath) return { state: 'unknown', reason: 'rollout_unmapped' };
         }
+        return cachedPath;
+    };
+
+    const read = (now: number): { state: NativeTurnState; reason: string } => {
+        const src = opts.getConfig()?.source;
+        if (!src || src.kind !== 'jsonl') return { state: 'unknown', reason: 'no_jsonl_source' };
+        if (!resolveOwnedPath() || !cachedPath) return { state: 'unknown', reason: 'rollout_unmapped' };
         let mtime = 0;
         try { mtime = fs.statSync(cachedPath).mtimeMs; } catch { cachedPath = null; return { state: 'unknown', reason: 'rollout_unreadable' }; }
         const marker = codexTurnStateFromRecords(readTailJsonlLines(cachedPath, TAIL_BYTES));
@@ -102,7 +110,13 @@ export function createCodexNativeTurnHold(opts: {
         return r.state;
     };
     if (opts.sessionId) {
-        registerNativeTurnPeek(opts.sessionId, () => peek());
+        registerNativeTurnPeek(opts.sessionId, () => peek(), () => {
+            try {
+                const p = resolveOwnedPath();
+                const ids = p ? path.basename(p).match(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi) : null;
+                return ids ? ids[ids.length - 1] : undefined;
+            } catch { return undefined; }
+        });
     }
     return {
         holds: (now) => peek(now) === 'open',

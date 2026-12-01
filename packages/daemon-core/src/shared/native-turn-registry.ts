@@ -7,12 +7,28 @@
  */
 export type NativeTurnState = 'open' | 'closed' | 'unknown';
 const peeks = new Map<string, () => NativeTurnState>();
+const rolloutIds = new Map<string, () => string | undefined>();
 
-export function registerNativeTurnPeek(sessionId: string, peek: () => NativeTurnState): void {
+export function registerNativeTurnPeek(sessionId: string, peek: () => NativeTurnState, rolloutSessionId?: () => string | undefined): void {
     peeks.set(sessionId, peek);
-    if (peeks.size > 200) peeks.delete(peeks.keys().next().value!);
+    if (rolloutSessionId) rolloutIds.set(sessionId, rolloutSessionId);
+    if (peeks.size > 200) {
+        const oldest = peeks.keys().next().value!;
+        peeks.delete(oldest);
+        rolloutIds.delete(oldest);
+    }
 }
-export function unregisterNativeTurnPeek(sessionId: string): void { peeks.delete(sessionId); }
+export function unregisterNativeTurnPeek(sessionId: string): void { peeks.delete(sessionId); rolloutIds.delete(sessionId); }
+
+/**
+ * Provider-native session id of the OWNER-CONFIRMED transcript the adapter's
+ * turn hold resolved for this session (same instance-claim resolution the chat
+ * reader uses). undefined = unmapped/ambiguous; never throws.
+ */
+export function nativeRolloutSessionIdFor(sessionId: string | undefined): string | undefined {
+    if (!sessionId) return undefined;
+    try { return rolloutIds.get(sessionId)?.() || undefined; } catch { return undefined; }
+}
 
 /** Fresh native evidence for a session; never throws. */
 export function nativeTurnStateFor(sessionId: string | undefined): NativeTurnState {

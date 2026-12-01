@@ -73,6 +73,13 @@
  *    the original intent (new work → immediate nudge) while a coordinator's routine
  *    mission bookkeeping (status/goal updates, closing missions) no longer restarts the
  *    spam clock.
+ *
+ *    UNATTENDED-ITEM-TRIAGE (2026-12-02 audit): a coordinator sat idle with 6 active missions
+ *    while 7 recorded defects (open `remaining` items) had no follow-up task — the old text
+ *    forbade enqueueing, so recorded defects never moved. The reminder now names the open
+ *    `remaining`/`live_check` items with no live linked task and no activity for
+ *    UNATTENDED_ITEM_MIN_AGE_MS, and asks for a per-item triage. The stored hash also folds
+ *    in those item ids (`i:<id>`), so a NEWLY unattended item re-fires like a new mission.
  */
 
 import { isStagePipelineParked } from './stage-state.js';
@@ -83,7 +90,8 @@ import type { RepoMeshPolicy } from '../repo-mesh-types.js';
 import { MeshRuntimeStore } from './mesh-runtime-store.js';
 import { isCarryOverMissionRecord } from '@adhdev/mesh-shared';
 import { getMeshMissions, type MeshMissionRecord } from './mesh-missions.js';
-import { getQueue, getActiveDirectDispatches } from './mesh-work-queue.js';
+import { getQueue, getActiveDirectDispatches, getQueueEntryById } from './mesh-work-queue.js';
+import type { MissionItemRecord } from './mesh-mission-items-store.js';
 import { readActiveWorkRecords, readRefineJobRecords } from './mesh-local-records.js';
 import { buildMeshActiveWork } from './mesh-active-work.js';
 import type { MeshActiveWorkLedgerSnapshot } from './mesh-active-work.js';
@@ -207,9 +215,57 @@ export function cloneRequiresIdleReminderReason(
     return !hasReason && !hasTaskId;
 }
 
+/** An open item is "unattended" once it has had no activity for this long. */
+export const UNATTENDED_ITEM_MIN_AGE_MS = 24 * 60 * 60 * 1000; // 24 hours
+/** How many unattended items to name individually before folding the rest into "and N more". */
+const ITEM_LIST_CAP = 12;
+const ITEM_TEXT_CAP = 140;
+
+export interface UnattendedItem {
+    item: MissionItemRecord;
+    missionTitle: string;
+}
+
+/**
+ * Open `remaining`/`live_check` items of `missions` that nothing is working on: no `task` ref
+ * resolving to a live (non-terminal) task, no activity for `minAgeMs`, and not waiting on an
+ * open decision item of the same mission that references them (by id in refs or text).
+ * Pure over its inputs so it is independently testable.
+ */
+export function selectUnattendedItems(
+    missions: MeshMissionRecord[],
+    listItems: (missionId: string) => MissionItemRecord[],
+    isTaskLive: (taskId: string) => boolean,
+    now: number,
+    minAgeMs: number = UNATTENDED_ITEM_MIN_AGE_MS,
+): UnattendedItem[] {
+    const out: UnattendedItem[] = [];
+    for (const m of missions) {
+        const open = listItems(m.id).filter(i => i.state === 'open');
+        const decisions = open.filter(i => i.kind === 'decision');
+        for (const item of open) {
+            if (item.kind !== 'remaining' && item.kind !== 'live_check') continue;
+            const updated = Date.parse(item.updatedAt);
+            if (Number.isFinite(updated) && now - updated < minAgeMs) continue;
+            if (item.refs.some(r => r.kind === 'task' && isTaskLive(r.value))) continue;
+            const waiting = decisions.some(d =>
+                d.refs.some(r => r.value === item.id) || d.text.includes(item.id)
+                || (d.decision?.question ?? '').includes(item.id));
+            if (waiting) continue;
+            out.push({ item, missionTitle: m.title });
+        }
+    }
+    return out;
+}
+
 /** Stable hash of the active-mission id set (sorted, joined) for debounce comparison. */
 export function missionSetHash(missions: MeshMissionRecord[]): string {
     return missions.map(m => m.id).sort().join(',');
+}
+
+/** Debounce fingerprint: mission ids plus `i:`-prefixed unattended item ids (parsed by the same growth check). */
+export function reminderSetHash(missions: MeshMissionRecord[], items: UnattendedItem[] = []): string {
+    return [...missions.map(m => m.id), ...items.map(u => `i:${u.item.id}`)].sort().join(',');
 }
 
 /** Parse a missionSetHash back into its id set. Inverse of missionSetHash's join(','). */
@@ -255,20 +311,52 @@ export function shouldFireIdleReminder(
  * (`title (id)`), NEVER the full goal (goals can be thousands of chars). When there are
  * more than MISSION_LIST_CAP missions, name the first N and fold the remainder.
  */
-export function buildIdleReminderMessage(missions: MeshMissionRecord[]): string {
+export function buildIdleReminderMessage(missions: MeshMissionRecord[], unattended: UnattendedItem[] = [], now: number = Date.now()): string {
     const shown = missions.slice(0, MISSION_LIST_CAP);
     const lines = shown.map(m => `- ${m.title} (${m.id})`);
     const overflow = missions.length - shown.length;
     if (overflow > 0) lines.push(`- …and ${overflow} more`);
-    return (
-        `[System] Coordinator idle with ${missions.length} active mission(s):\n`
-        + `${lines.join('\n')}\n`
-        + `Check each mission's state and report. Do not leave a finished mission in 'active' — `
-        + `close it with mesh_mission_upsert(mission_id, status: "completed" | "abandoned"). `
-        + `Do NOT clone nodes, launch sessions, or enqueue tasks in response to this reminder `
-        + `unless the mission's own plan already calls for that specific next step. `
-        + `This is a one-time reminder.`
-    );
+    let text = `[System] Coordinator idle with ${missions.length} active mission(s):\n${lines.join('\n')}\n`;
+    if (unattended.length > 0) {
+        const itemLines = unattended.slice(0, ITEM_LIST_CAP).map(({ item, missionTitle }) => {
+            const t = item.text.replace(/\s+/g, ' ').trim();
+            const body = t.length > ITEM_TEXT_CAP ? `${t.slice(0, ITEM_TEXT_CAP - 1)}…` : t;
+            const ageDays = Math.floor((now - Date.parse(item.updatedAt)) / 86_400_000);
+            const age = Number.isFinite(ageDays) && ageDays >= 1 ? `, idle ${ageDays}d` : '';
+            return `- [${item.kind}] ${body} (item ${item.id}, mission ${missionTitle}${age})`;
+        });
+        if (unattended.length > ITEM_LIST_CAP) itemLines.push(`- …and ${unattended.length - ITEM_LIST_CAP} more`);
+        text += `Unattended open items (no live task, no recent activity):\n${itemLines.join('\n')}\n`
+            + `Triage EACH listed item now and pick exactly one: `
+            + `(a) enqueue a follow-up task if it is in the mission's scope and nothing blocks it; `
+            + `(b) raise a decision item for the owner if it needs them; `
+            + `(c) close it (items_update state done/dropped) with a one-line reason; `
+            + `(d) record the concrete blocker (error code / missing tool) on the item. `;
+    }
+    text += `Do not leave a finished mission in 'active' — close it with mesh_mission_upsert(mission_id, status: "completed" | "abandoned"). `;
+    if (unattended.length === 0) {
+        text += `Check each mission's state and report. Do NOT clone nodes, launch sessions, or enqueue tasks in response to this reminder `
+            + `unless the mission's own plan already calls for that specific next step. `;
+    } else {
+        text += `Beyond the listed items, do not clone nodes or launch sessions on your own initiative. `;
+    }
+    return text + `This is a one-time reminder.`;
+}
+
+/** Store-backed item selection; best-effort — a read failure degrades to the mission-only reminder. */
+function collectUnattendedItems(meshId: string, missions: MeshMissionRecord[], now: number): UnattendedItem[] {
+    try {
+        const items = MeshRuntimeStore.getInstance().missionItems();
+        return selectUnattendedItems(
+            missions,
+            (missionId) => items.listItems(meshId, missionId, { states: ['open'] }),
+            (taskId) => {
+                const e = getQueueEntryById(meshId, taskId);
+                return !!e && (e.status === 'pending' || e.status === 'assigned');
+            },
+            now,
+        );
+    } catch { return []; }
 }
 
 /**
@@ -378,7 +466,8 @@ export async function maybeInjectIdleActiveMissionReminder(
 
         // Debounce — same mission set within the window is nudged at most once.
         const store = MeshRuntimeStore.getInstance();
-        const hash = missionSetHash(activeMissions);
+        const unattended = collectUnattendedItems(meshId, activeMissions, now);
+        const hash = reminderSetHash(activeMissions, unattended);
         const last = store.getIdleReminderState(meshId);
         if (!shouldFireIdleReminder(last, hash, now)) return false;
         // The reminder says "one-time". Within one process the funnel's messageId dedupe makes a
@@ -387,7 +476,7 @@ export async function maybeInjectIdleActiveMissionReminder(
         // EARLIER process therefore suppresses the reminder unless the set GREW.
         if (last?.priorProcess && !missionSetGrew(last.missionSetHash, hash)) return false;
 
-        const message = buildIdleReminderMessage(activeMissions);
+        const message = buildIdleReminderMessage(activeMissions, unattended, now);
         // D2: one message per (mesh, mission set) — a re-fired edge for the same set is
         // the funnel's `duplicate`, never a second bubble. Always queued behind a turn.
         const outcome = await coordinator.input.submit({

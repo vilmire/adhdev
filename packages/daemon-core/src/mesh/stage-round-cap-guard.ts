@@ -15,7 +15,7 @@ import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
 const OWNER_VIAS = new Set(['dashboard', 'cli', 'push']);
 
 /** `via: 'assistant'` counts only with a daemon-stamped ingress: local owner chat, or a remote assistant with owner scope + tool enabled. */
-function isOwnerOriginAnswer(answer: { by: string; via: string; ingress?: string }): boolean {
+export function isOwnerOriginAnswer(answer: { by: string; via: string; ingress?: string }): boolean {
     if (answer.by !== 'owner') return false;
     if (OWNER_VIAS.has(answer.via)) return true;
     return answer.via === 'assistant' && isOwnerAssistantIngress(answer.ingress);

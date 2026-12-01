@@ -297,7 +297,7 @@ const TURN_LEDGER_IPC_COMMANDS = [
 const LEGACY_MED_FAMILY_COMMANDS = [
     'launch_cli', 'stop_cli', 'set_cli_view_mode', 'record_provider_pty', 'set_conversation_prefs',
     'agent_command', 'list_saved_sessions', 'restart_session', 'stop_ide', 'restart_ide', 'launch_ide',
-    'detect_provider', 'detect_ides', 'list_meshes', 'get_mesh', 'create_mesh', 'set_mesh_host', 'update_mesh',
+    'detect_provider', 'detect_ides', 'list_meshes', 'get_mesh', 'create_mesh', 'set_mesh_host', 'update_mesh', 'mesh_policy',
     'export_mesh_json_config', 'write_mesh_json_config', 'read_mesh_json_config', 'set_mesh_provider_defaults',
     'delete_mesh',
     'difficulty_brains_get', 'difficulty_brains_set', 'mesh_quota_routing_get', 'mesh_quota_routing_set',

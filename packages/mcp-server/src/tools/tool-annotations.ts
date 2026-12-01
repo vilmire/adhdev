@@ -301,6 +301,8 @@ export const TOOL_ANNOTATIONS: Record<string, ToolBehaviorAnnotations> = {
   mesh_config: DESTRUCTIVE_LOCAL,
   // action=set replaces one node's slot list; action=propose probes the node's
   // installed CLIs (open-world read), so the merged tool is open-world.
+  // set is dry-run by default and only applies with an owner-approved decision id; get is read-only.
+  mesh_policy: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
   mesh_node_slots: { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
 
   // ── Mesh: notes / missions / ledger ──────────────────────────────────

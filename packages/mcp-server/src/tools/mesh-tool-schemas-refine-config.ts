@@ -177,6 +177,30 @@ export const MESH_NODE_SLOTS_TOOL = {
     },
 };
 
+export const MESH_POLICY_TOOL = {
+    name: 'mesh_policy',
+    description: 'Read or change a small allow-list of this project\'s operational policy keys: maxNodes (node limit, 1-64, default 32) and maxParallelTasks (write-task cap, 1-64). Use when a node-limit refusal (mesh_node_limit_reached) or a too-low parallel cap blocks work. Anything else (host, coordinator, name, security keys) is owner-only and rejected. `action`:\n'
+        + '• get — read-only: effective value, default, bounds and whether it is an override, per key.\n'
+        + '• set — `policy` is a patch {key: integer | null}; null resets a key to its default. Dry-run by default (dry_run:true): returns the before/after `changes` and an `ownerDecision` template. You can never apply a change on your own: raise `ownerDecision` with mesh_mission_upsert items_add, wait until the OWNER answers "Apply policy change", then call set again with dry_run:false and owner_decision_id = that item id. The approval is bound to exactly that change (before -> after), valid 24h, single use.',
+    inputSchema: {
+        type: 'object' as const,
+        properties: {
+            action: { type: 'string', enum: ['get', 'set'], description: 'get or set (required).' },
+            policy: {
+                type: 'object',
+                description: 'set (required): {maxNodes?: integer 1-64 | null, maxParallelTasks?: integer 1-64 | null}. Unknown keys are rejected.',
+                properties: {
+                    maxNodes: { type: ['integer', 'null'], description: 'Most nodes (base + worktree); null = default 32.' },
+                    maxParallelTasks: { type: ['integer', 'null'], description: 'Global write-task parallel cap; null = default.' },
+                },
+            },
+            dry_run: { type: 'boolean', description: 'set: default true (show the diff + ownerDecision, change nothing). false applies, and needs owner_decision_id.' },
+            owner_decision_id: { type: 'string', description: 'set with dry_run:false: id of the decision item the owner answered "Apply policy change".' },
+        },
+        required: ['action'],
+    },
+};
+
 /**
  * E-T0 (design §7.1) — deposit an urgent memo into a delegated worker's
  * mailbox. Delivered on the worker's NEXT MCP tool response (report_completion,

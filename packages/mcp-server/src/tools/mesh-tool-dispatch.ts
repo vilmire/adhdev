@@ -33,6 +33,7 @@
  */
 import { meshReattachSourceParent } from './mesh-tools-crud.js';
 import { meshHostPairing } from './mesh-tools-host-pairing.js';
+import { meshPolicy } from './mesh-tools-policy.js';
 import { callDriverTool } from './driver-tools.js';
 import {
     callCoordinatorArtifactList,
@@ -136,6 +137,7 @@ export const MESH_TOOL_DISPATCH: Readonly<Record<CanonicalMeshToolName, MeshTool
     mesh_file_transfer: (ctx, a) => meshFileTransfer(ctx, a),
     mesh_review_inbox: (ctx, a) => meshReviewInbox(ctx, a as any),
     mesh_node_slots: (ctx, a) => meshNodeSlots(ctx, a),
+    mesh_policy: (ctx, a) => meshPolicy(ctx, a),
 };
 
 /**

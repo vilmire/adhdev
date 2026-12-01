@@ -172,8 +172,8 @@ describe('the refusal says what is full, how to raise it and what to clean up', 
         expect(text).toContain('policy.maxNodes');
         expect(text).toContain(`default ${DEFAULT_MESH_MAX_NODES}`);
         expect(text).toContain(`max ${MESH_MAX_NODES_MAX}`);
-        expect(text).toContain('update_mesh');
-        expect(text).toContain(`"meshId":"${mesh.id}"`);
+        expect(text).toContain('mesh_policy');
+        expect(text).not.toContain('update_mesh');
         expect(text).toContain('"policy":{"maxNodes":<N>}');
         expect(text).toContain('meshes.json');
         expect(text).toContain('null resets it');
@@ -236,7 +236,7 @@ describe('the refusal says what is full, how to raise it and what to clean up', 
         const text = formatMeshNodeLimitMessage(buildMeshNodeLimitDetails({ id: 'mesh_max', name: 'Maxed', nodes, policy: { maxNodes: MESH_MAX_NODES_MAX } }));
         expect(text).toContain(`already holds ${MESH_MAX_NODES_MAX} of its ${MESH_MAX_NODES_MAX} allowed nodes`);
         expect(text).toContain(`policy.maxNodes is already at its maximum (${MESH_MAX_NODES_MAX})`);
-        expect(text).not.toContain('update_mesh');
+        expect(text).not.toContain('mesh_policy');
         expect(text).toContain('To free slots, finish worktree nodes');
     });
 

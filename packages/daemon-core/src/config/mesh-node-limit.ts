@@ -93,7 +93,7 @@ export function formatMeshNodeLimitMessage(details: MeshNodeLimitDetails): strin
         raisable
             ? `To raise the limit, set policy.maxNodes (${details.limitIsOverride ? 'set on this mesh' : `default ${DEFAULT_MESH_MAX_NODES}`}, `
                 + `max ${MESH_MAX_NODES_MAX}): edit this mesh's "policy" block in ${details.configPath ?? 'meshes.json'} (no restart needed) `
-                + `or send update_mesh {"meshId":"${details.meshId}","policy":{"maxNodes":<N>}}; null resets it to the default.`
+                + `or call the mesh_policy tool {"action":"set","policy":{"maxNodes":<N>}} (dry run first; the owner approves the change in a decision, then retry with dry_run:false and owner_decision_id); null resets it to the default.`
             : `policy.maxNodes is already at its maximum (${MESH_MAX_NODES_MAX}), so the limit cannot be raised further.`,
     ];
     const instead = raisable ? 'To free slots instead' : 'To free slots';

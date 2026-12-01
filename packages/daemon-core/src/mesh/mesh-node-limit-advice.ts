@@ -101,7 +101,7 @@ export function meshNodeLimitFailure(details: MeshNodeLimitDetails, evidence: No
             limitIsOverride: judged.limitIsOverride,
             defaultLimit: DEFAULT_MESH_MAX_NODES,
             maxAllowed: MESH_MAX_NODES_MAX,
-            raiseWith: { command: 'update_mesh', args: { meshId: judged.meshId, policy: { maxNodes: '<N>' } } },
+            raiseWith: { tool: 'mesh_policy', args: { action: 'set', policy: { maxNodes: '<N>' }, dry_run: true }, note: 'Owner-gated: the dry run returns an ownerDecision to raise with mesh_mission_upsert; apply with dry_run:false + owner_decision_id once the owner approves.' },
             // The same change by hand: this mesh's policy block in this instance's meshes.json.
             ...(judged.configPath ? { configPath: judged.configPath } : {}),
             worktrees: judged.worktrees,

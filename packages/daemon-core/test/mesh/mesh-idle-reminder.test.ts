@@ -22,6 +22,9 @@ import {
     maybeInjectIdleActiveMissionReminder,
     shouldFireIdleReminder,
     buildIdleReminderMessage,
+    selectUnattendedItems,
+    reminderSetHash,
+    UNATTENDED_ITEM_MIN_AGE_MS,
     missionSetHash,
     localNonCoordinatorSessionBusy,
     cloneRequiresIdleReminderReason,
@@ -36,6 +39,7 @@ import { __clearLocalRecordsForTests, readLocalRecordsByKind } from '../../src/m
 import { seedLocalRecord } from '../helpers/local-records.js';
 import { buildMeshActiveWorkLedgerSnapshot } from '../../src/mesh/mesh-active-work.js';
 import type { MeshMissionRecord } from '../../src/mesh/mesh-missions.js';
+import type { MissionItemRecord } from '../../src/mesh/mesh-mission-items-store.js';
 
 // Minimal coordinator target stub (D2/C-W8: the reminder submits through the one
 // send funnel). Recorded in the old `send_message` shape so the text assertions
@@ -690,6 +694,81 @@ describe('mesh idle-active-mission reminder', () => {
  * CLONE_AFTER_IDLE_REMINDER_GUARD_MS doc for why a reason-required window keyed
  * off the reminder's own emittedAt was chosen over a mission/task-count gate.
  */
+function item(id: string, over: Partial<MissionItemRecord> = {}): MissionItemRecord {
+    return {
+        id, missionId: 'm1', meshId: 'x', kind: 'remaining', state: 'open', text: `defect ${id}`, refs: [],
+        createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.000Z', ...over,
+    };
+}
+
+describe('unattended item triage', () => {
+    const NOW = Date.parse('2026-01-01T00:00:00.000Z') + UNATTENDED_ITEM_MIN_AGE_MS + 1000;
+    const m1 = mission('m1', 'Mission One');
+    const pick = (items: MissionItemRecord[], live: string[] = [], now = NOW) =>
+        selectUnattendedItems([m1], () => items, (t) => live.includes(t), now).map(u => u.item.id);
+
+    it('selects stale open remaining/live_check items without a linked task', () => {
+        expect(pick([item('a'), item('b', { kind: 'live_check' }), item('c', { kind: 'evidence' })])).toEqual(['a', 'b']);
+    });
+    it('skips items with a live linked task but keeps ones whose task is terminal/unknown', () => {
+        const withTask = (id: string, t: string) => item(id, { refs: [{ kind: 'task', value: t }] });
+        expect(pick([withTask('a', 't-live'), withTask('b', 't-done')], ['t-live'])).toEqual(['b']);
+    });
+    it('skips fresh items (activity within the threshold)', () => {
+        expect(pick([item('a')], [], NOW - UNATTENDED_ITEM_MIN_AGE_MS)).toEqual([]);
+    });
+    it('skips closed items and items waiting on an open decision that references them', () => {
+        const dec = item('d1', { kind: 'decision', text: 'Which way?', refs: [{ kind: 'artifact', value: 'mi_a' }] });
+        expect(pick([item('mi_a'), item('mi_b', { state: 'done' }), item('mi_c'), dec])).toEqual(['mi_c']);
+    });
+    it('message lists items, caps at 12 with "and N more", and carries the triage instruction', () => {
+        const unattended = Array.from({ length: 15 }, (_, i) => ({ item: item(`i${i}`), missionTitle: 'Mission One' }));
+        const msg = buildIdleReminderMessage([m1], unattended, NOW);
+        expect(msg).toContain('Unattended open items');
+        expect(msg).toContain('item i0');
+        expect(msg).not.toContain('item i12');
+        expect(msg).toContain('…and 3 more');
+        expect(msg).toContain('Triage EACH listed item');
+        expect(msg).not.toMatch(/Do NOT clone nodes, launch sessions,? (?:or )?enqueue tasks/);
+        expect(msg).toContain('Do not leave a finished mission');
+    });
+    it('reminderSetHash folds item ids in so a new unattended item grows the set', () => {
+        const base = reminderSetHash([m1], [{ item: item('a'), missionTitle: 't' }]);
+        const grown = reminderSetHash([m1], [{ item: item('a'), missionTitle: 't' }, { item: item('b'), missionTitle: 't' }]);
+        expect(base).toBe('i:a,m1');
+        expect(shouldFireIdleReminder({ emittedAt: 1000, missionSetHash: base }, grown, 1001)).toBe(true);
+        expect(shouldFireIdleReminder({ emittedAt: 1000, missionSetHash: grown }, base, 1001)).toBe(false);
+    });
+
+    describe('end to end', () => {
+        let meshId = `idle-items-${randomUUID().slice(0, 8)}`;
+        beforeEach(() => { meshId = `idle-items-${randomUUID().slice(0, 8)}`; });
+        afterEach(() => {
+            try { const st = MeshRuntimeStore.getInstance(); st.clearMissionsForMesh(meshId); st.clearIdleReminderState(meshId); } catch { /* fresh */ }
+            __clearLocalRecordsForTests(meshId);
+            MeshRuntimeStore.resetForTests();
+        });
+        const addItem = (missionId: string, id: string) => MeshRuntimeStore.getInstance().missionItems().insertItem({
+            id, missionId, meshId, kind: 'remaining', state: 'open', text: `fix ${id}`, refs: [],
+        });
+
+        it('lists a stale unattended item in the injected text and re-fires when another appears', async () => {
+            const mis = upsertMeshMission(meshId, { title: 'Defects', goal: 'g' });
+            addItem(mis.id, 'mi_aaa');
+            const coord = makeCoordinator();
+            const later = Date.now() + UNATTENDED_ITEM_MIN_AGE_MS + 60_000;
+            expect(await maybeInjectIdleActiveMissionReminder(meshId, coord.instance, undefined, later)).toBe(true);
+            expect(coord.calls[0].payload.input.text).toContain('item mi_aaa');
+            // Same set inside the window: debounced.
+            expect(await maybeInjectIdleActiveMissionReminder(meshId, coord.instance, undefined, later + 1000)).toBe(false);
+            // New unattended item grows the set: bypasses the window.
+            addItem(mis.id, 'mi_bbb');
+            expect(await maybeInjectIdleActiveMissionReminder(meshId, coord.instance, undefined, later + 2000)).toBe(true);
+            expect(coord.calls[1].payload.input.text).toContain('item mi_bbb');
+        });
+    });
+});
+
 describe('cloneRequiresIdleReminderReason', () => {
     it('never requires a reason when no reminder has fired for this mesh', () => {
         expect(cloneRequiresIdleReminderReason(null, 1_000, {})).toBe(false);

@@ -82,6 +82,7 @@ export const CANONICAL_MESH_TOOL_NAMES = [
     'mesh_file_transfer',
     'mesh_review_inbox',
     'mesh_node_slots',
+    'mesh_policy',
     'driver_list',
     'driver_describe',
     'artifact_list',
