@@ -57,7 +57,8 @@ function rig() {
   cleanup.push(() => store.close())
   vi.spyOn(MeshRuntimeStore, 'getInstance').mockImplementation(() => store)
 
-  const ledger = createMeshRuntimeTurnLedger({ selfDaemonId: OWNER_DAEMON, publisher: fakePublisher() })
+  const publisher = fakePublisher()
+  const ledger = createMeshRuntimeTurnLedger({ selfDaemonId: OWNER_DAEMON, publisher })
   setActiveTurnLedger(ledger)
   __setHandoffNoteSinkForTests(() => {})
   __setWorkerProgressNoticeSinkForTests(() => {})
@@ -91,7 +92,7 @@ function rig() {
     { deps: { statusInstanceId: OWNER_DAEMON, statusVersion: '1.0.82-bridge', instanceManager: { getInstance: () => undefined } } } as any,
     args,
   )
-  return { store, token, bind, prepare, ledger }
+  return { store, token, bind, prepare, ledger, publisher }
 }
 
 describe('worker_bridge_prepare is reachable by a worker credential and gates on proven identity', () => {
@@ -156,6 +157,58 @@ describe('worker_bridge_prepare is reachable by a worker credential and gates on
     const r = rig()
     expect(await r.prepare({ token: r.token, deliveryId: 'bad-clock', reportedAtMs: at() }))
       .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+  })
+
+  it('a refused prepare for a proven live attempt does not leave it open forever: correction hold, then one explicit failure', async () => {
+    const r = rig()
+    let clock = Date.now() + 200_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const written = clock - 90_000 // after dispatch, but older than the 60 s prepare window
+    // The worker's terminal report is quarantined worker-side after this refusal; the daemon must still learn of it.
+    expect(await r.prepare({ token: r.token, deliveryId: 'quarantined-1', reportedAtMs: written }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    const attempt = r.ledger.getAttempt(ATTEMPT)!
+    expect(attempt.terminal).toBeNull()
+    expect(attempt.data.reportCorrection).toMatchObject({ generation: 0 })
+    // A repeated refusal for the same delivery neither renews the window nor multiplies the evidence.
+    const until = attempt.data.reportCorrection!.until
+    await r.prepare({ token: r.token, deliveryId: 'quarantined-1', reportedAtMs: written })
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection!.until).toBe(until)
+    const notifies = () => r.store.db.prepare("SELECT payload_json FROM turn_events WHERE kind='notify'").all() as any[]
+    expect(notifies()).toHaveLength(0) // no false 'running'/progress notice while the hold is open
+    clock = until + 1
+    expect(r.ledger.sweepExpiredHolds(clock).map(x => x.rule)).toContain('R13c')
+    expect(r.ledger.getAttempt(ATTEMPT)!.terminal).toMatchObject({ outcome: 'failed', reason: 'report_correction_expired' })
+    expect(r.store.findQueueEntryById(MESH, TASK)?.status).toBe('failed')
+    // Exactly one terminal notice reaches the coordinator; a second sweep adds none.
+    expect(notifies()).toHaveLength(1)
+    r.ledger.sweepExpiredHolds(clock + 60_000)
+    expect(notifies()).toHaveLength(1)
+  })
+
+  it('final output without report_completion: one candidate notice with the next action, no auto-success, no re-execution', async () => {
+    const r = rig() // rig already ends the turn with reportExpected (await_report hold)
+    const hold = r.ledger.store.activeHolds(ATTEMPT).find(h => h.reason === 'await_report')!
+    expect(hold).toBeTruthy()
+    let clock = hold.until! + 1
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const notifies = () => r.store.db.prepare("SELECT payload_json FROM turn_events WHERE kind='notify'").all().map((x: any) => JSON.parse(x.payload_json).notify)
+    r.ledger.observe({ eventId: 'b1-alive', at: clock, source: 'coordinator_probe', observedBy: OWNER_DAEMON, sessionId: SESSION,
+      attemptRef: { attemptId: ATTEMPT, generation: 0 }, kind: 'liveness', result: 'alive', probeStartedAtMs: clock })
+    r.ledger.sweepExpiredHolds(clock)
+    const a = r.ledger.getAttempt(ATTEMPT)!
+    expect(a.terminal).toBeNull() // an idle/alive probe is not a task verdict
+    expect(a.generation).toBe(0) // not re-dispatched
+    expect(notifies().filter(n => n === 'candidate')).toHaveLength(1)
+    clock += 1_000
+    r.ledger.sweepExpiredHolds(clock)
+    expect(notifies().filter(n => n === 'candidate')).toHaveLength(1) // never a second page for the same attempt
+  })
+
+  it('a refusal that cannot be attributed to a live attempt (no credential) opens nothing', async () => {
+    const r = rig()
+    await r.prepare({ deliveryId: 'anon', reportedAtMs: Date.now() })
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toBeUndefined()
   })
 
   it('cannot read or overwrite another credential\'s prepared delivery', async () => {

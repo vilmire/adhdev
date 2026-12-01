@@ -518,7 +518,23 @@ export const workerReportHandlers: Record<string, LowFamilyHandler> = {
         if (proven && !readBridgePolicy(db, proven.meshId)) return { success: true, protocol: 0, legacy: true };
         if (!proven || !proven.taskId || !proven.attemptId || !proven.sessionId || !proven.nodeId
             || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > Date.now() + 60_000 || Date.now() - args.reportedAtMs > 60_000
-            || (local && workerIdentityPostdates(local, args.reportedAtMs))) return { success: false, error: 'worker_protocol_provenance_required' };
+            || (local && workerIdentityPostdates(local, args.reportedAtMs))) {
+            // The worker's own outbox quarantines a report whose provenance was refused here
+            // (`worker_delivery_quarantined`), so the daemon would otherwise never hear about
+            // the rejected terminal report and the attempt would sit open forever. When the
+            // credential DID prove a live attempt, file the refusal against it: the ledger
+            // opens its one fixed correction hold (a corrected report inside the window is
+            // accepted normally; expiry fails the attempt explicitly and the coordinator gets
+            // the single terminal notice). Content-free; never marks the task successful.
+            if (local) {
+                try {
+                    const { recordRefusedWorkerReportForIdentity } = await import('../../mesh/worker-report.js');
+                    recordRefusedWorkerReportForIdentity(local, { fields: ['(root)'], summaryLength: null },
+                        { deliveryId: typeof args?.deliveryId === 'string' ? args.deliveryId : undefined, reportedAtMs: args?.reportedAtMs });
+                } catch { /* best effort: the refusal answer below is unchanged */ }
+            }
+            return { success: false, error: 'worker_protocol_provenance_required' };
+        }
         const generation = remote?.generation ?? db.prepare('SELECT generation FROM turn_attempts WHERE attempt_id=?').get(proven.attemptId) as { generation: number } | number | undefined;
         const exactGeneration = typeof generation === 'number' ? generation : generation?.generation;
         try {

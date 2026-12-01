@@ -477,7 +477,17 @@ async function resolveCallerAuthority(
                 },
             };
         }
-        if (tokenAttemptId && identity.attemptId && tokenAttemptId !== identity.attemptId) {
+        // resolveWorkerIdentity follows a STAGE task's session from the credential's attempt N to
+        // its current open attempt N+1 (same task, same session; worker MCP cannot be re-launched
+        // after a revise). That follow is the one sanctioned token/identity attempt difference:
+        // honouring it here is what keeps `artifact_read` working after a revise instead of
+        // refusing `stale_attempt` against the superseded attempt. Any other difference stays stale.
+        const followedStageRevision = Boolean(
+            directToken && tokenAttemptId && identity.attemptId && tokenAttemptId !== identity.attemptId
+                && trimString(directToken.taskId) === identity.taskId
+                && trimString(directToken.sessionId) === workerSessionId,
+        );
+        if (tokenAttemptId && identity.attemptId && tokenAttemptId !== identity.attemptId && !followedStageRevision) {
             return {
                 ok: false,
                 result: {
@@ -487,13 +497,17 @@ async function resolveCallerAuthority(
                 },
             };
         }
+        // An explicit attemptId equal to the superseded credential attempt is the same sanctioned follow.
+        const fenceAttemptId = followedStageRevision && (!explicitAttemptId || explicitAttemptId === tokenAttemptId)
+            ? identity.attemptId!
+            : explicitAttemptId || tokenAttemptId;
 
         const fenceRes = verifyLocalWorkerQueueAndLedgerFence({
             meshStore,
             identity,
             workerSessionId,
             explicitTaskId,
-            explicitAttemptId: explicitAttemptId || tokenAttemptId,
+            explicitAttemptId: fenceAttemptId,
             rawBind,
         });
         if (!fenceRes.ok) {

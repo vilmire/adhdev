@@ -135318,7 +135318,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             }
           };
         }
-        if (tokenAttemptId && identity5.attemptId && tokenAttemptId !== identity5.attemptId) {
+        const followedStageRevision = Boolean(
+          directToken && tokenAttemptId && identity5.attemptId && tokenAttemptId !== identity5.attemptId && trimString4(directToken.taskId) === identity5.taskId && trimString4(directToken.sessionId) === workerSessionId
+        );
+        if (tokenAttemptId && identity5.attemptId && tokenAttemptId !== identity5.attemptId && !followedStageRevision) {
           return {
             ok: false,
             result: {
@@ -135328,12 +135331,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             }
           };
         }
+        const fenceAttemptId = followedStageRevision && (!explicitAttemptId || explicitAttemptId === tokenAttemptId) ? identity5.attemptId : explicitAttemptId || tokenAttemptId;
         const fenceRes = verifyLocalWorkerQueueAndLedgerFence({
           meshStore,
           identity: identity5,
           workerSessionId,
           explicitTaskId: explicitTaskId2,
-          explicitAttemptId: explicitAttemptId || tokenAttemptId,
+          explicitAttemptId: fenceAttemptId,
           rawBind
         });
         if (!fenceRes.ok) {
@@ -136361,7 +136365,20 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const proven = local ?? remote;
             const db3 = MeshRuntimeStore.getInstance().db;
             if (proven && !readBridgePolicy(db3, proven.meshId)) return { success: true, protocol: 0, legacy: true };
-            if (!proven || !proven.taskId || !proven.attemptId || !proven.sessionId || !proven.nodeId || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > Date.now() + 6e4 || Date.now() - args.reportedAtMs > 6e4 || local && workerIdentityPostdates2(local, args.reportedAtMs)) return { success: false, error: "worker_protocol_provenance_required" };
+            if (!proven || !proven.taskId || !proven.attemptId || !proven.sessionId || !proven.nodeId || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > Date.now() + 6e4 || Date.now() - args.reportedAtMs > 6e4 || local && workerIdentityPostdates2(local, args.reportedAtMs)) {
+              if (local) {
+                try {
+                  const { recordRefusedWorkerReportForIdentity: recordRefusedWorkerReportForIdentity2 } = await Promise.resolve().then(() => (init_worker_report(), worker_report_exports));
+                  recordRefusedWorkerReportForIdentity2(
+                    local,
+                    { fields: ["(root)"], summaryLength: null },
+                    { deliveryId: typeof args?.deliveryId === "string" ? args.deliveryId : void 0, reportedAtMs: args?.reportedAtMs }
+                  );
+                } catch {
+                }
+              }
+              return { success: false, error: "worker_protocol_provenance_required" };
+            }
             const generation = remote?.generation ?? db3.prepare("SELECT generation FROM turn_attempts WHERE attempt_id=?").get(proven.attemptId);
             const exactGeneration = typeof generation === "number" ? generation : generation?.generation;
             try {
@@ -176135,7 +176152,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     var init_notice_consume_watch = __esm2({
       "src/mesh/turn-ledger/notice-consume-watch.ts"() {
         "use strict";
-        CONSUME_WATCHED_NOTIFY = /* @__PURE__ */ new Set(["approval", "choice", "blocked", "failed", "late_completion"]);
+        CONSUME_WATCHED_NOTIFY = /* @__PURE__ */ new Set(["approval", "choice", "blocked", "failed", "late_completion", "completed", "candidate", "no_progress"]);
         LATCH_EXPIRY_PLUS_SLACK_MS = 65e3;
       }
     });

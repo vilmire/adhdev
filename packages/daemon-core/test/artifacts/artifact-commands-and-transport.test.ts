@@ -1525,6 +1525,38 @@ describe('Task B — Daemon Artifact Commands & Keyed-Chat Attachment Transport'
             expect(res.success).toBe(false);
         });
 
+        it('stage revise: the credential minted for superseded attempt 1 keeps working on attempt 2 (artifact_register/list)', async () => {
+            sessionRegistry.register({
+                sessionId: 'worker', parentSessionId: null, providerType: 'codex-cli', transport: 'pty', workspace: workspaceA,
+            });
+            fs.writeFileSync(path.join(workspaceA, 'private.md'), 'WORKER-CONTENT', 'utf8');
+            const router = new DaemonCommandRouter(deps);
+            const now = new Date().toISOString();
+            meshStore.insertQueueEntry({
+                id: 'task', meshId: 'mesh', message: 'fixture', status: 'assigned', assignedSessionId: 'worker',
+                workspace: workspaceA, createdAt: now, updatedAt: now,
+                stageState: { phase: 'self_checking', round: 1, reviewTaskIds: [], artifacts: { diff: [], selfCheck: [], verdict: [] } },
+            } as any);
+            seedMeshAttempt({ meshId: 'mesh', taskId: 'task', sessionId: 'worker', attemptId: 'attempt-1', attemptNo: 0, stage: 'completed' });
+            const token1 = mintWorkerTaskToken({ meshId: 'mesh', taskId: 'task', sessionId: 'worker', attemptId: 'attempt-1' });
+            seedMeshAttempt({ meshId: 'mesh', taskId: 'task', sessionId: 'worker', attemptId: 'attempt-2', attemptNo: 1, stage: 'generating' });
+            expect(meshStore.turnStore().findLatestAttemptForTask('mesh', 'task')?.attemptId).toBe('attempt-2');
+
+            // Before the fix every one of these answered `stale_attempt` against the superseded attempt 1.
+            for (const extra of [{}, { attemptId: 'attempt-1' }]) {
+                const reg = await router.execute('artifact_register', { token: token1.token, path: 'private.md', ...extra }, 'ipc');
+                expect(reg.code, JSON.stringify(reg)).not.toBe('stale_attempt');
+                expect(reg.success, JSON.stringify(reg)).toBe(true);
+            }
+            const list = await router.execute('artifact_list', { token: token1.token }, 'ipc');
+            expect(list.code).not.toBe('stale_attempt');
+            expect(list.success, JSON.stringify(list)).toBe(true);
+            // An attempt id that was never this task's credential stays refused.
+            const forged = await router.execute('artifact_register', { token: token1.token, path: 'private.md', attemptId: 'attempt-9' }, 'ipc');
+            expect(forged.success).toBe(false);
+            expect(forged.code).toBe('stale_attempt');
+        });
+
         it('F3 delta: rejects a terminal real attempt for all aliases with stale_attempt', async () => {
             sessionRegistry.register({
                 sessionId: 'worker',

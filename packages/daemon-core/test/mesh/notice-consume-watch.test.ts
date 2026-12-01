@@ -44,6 +44,17 @@ describe('notice consume watch — unconfirmed approval notices are redelivered 
         h.w.watch({ ...input, messageId: 'notify:m1:w:9', notify: 'progress' });
         expect(h.timers).toHaveLength(0);
     });
+    it.each(['completed', 'candidate', 'no_progress'] as const)('also redelivers an unconfirmed %s notice once (recorded outcome, event never consumed)', async (notify) => {
+        const h = harness('submitted');
+        const msg = { ...input, messageId: `notify:m2:${notify}`, claimEventIds: [`delivered:m2:${notify}`], notify };
+        h.w.watch(msg);
+        expect(h.timers).toHaveLength(1);
+        expect(await h.w.check(msg)).toBe('released');
+        expect(h.release).toHaveBeenCalledWith(`delivered:m2:${notify}`);
+        // a second watch for the same message never retries again
+        h.w.watch(msg);
+        expect(h.timers).toHaveLength(1);
+    });
 });
 
 describe('notice consume watch — a turn after the write counts as consumed', () => {

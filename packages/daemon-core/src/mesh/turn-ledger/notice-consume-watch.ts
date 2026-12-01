@@ -10,8 +10,13 @@
 import type { NotifyKind } from '@adhdev/mesh-shared';
 import type { ConsumeView } from '../../sessions/input-consume-ack.js';
 
-/** Notices whose loss strands a worker or a decision — worth a verify-and-retry. */
-export const CONSUME_WATCHED_NOTIFY: ReadonlySet<NotifyKind> = new Set<NotifyKind>(['approval', 'choice', 'blocked', 'failed', 'late_completion']);
+/**
+ * Notices whose loss strands a worker, a decision or the coordinator itself — worth a verify-and-retry.
+ * `completed` / `candidate` / `no_progress` are the coordinator's only wake for a finished or silent worker:
+ * the ledger already holds the outcome, so a notice typed but never taken left the coordinator waiting forever
+ * on a task that was long done (completion recorded, event never consumed).
+ */
+export const CONSUME_WATCHED_NOTIFY: ReadonlySet<NotifyKind> = new Set<NotifyKind>(['approval', 'choice', 'blocked', 'failed', 'late_completion', 'completed', 'candidate', 'no_progress']);
 
 /** The driver's in-flight latch self-expires at 60 s (providers/spec/submit-policy SEND_IN_FLIGHT_MAX_MS; not imported: mesh must not value-import providers) + slack. */
 const LATCH_EXPIRY_PLUS_SLACK_MS = 65_000;
