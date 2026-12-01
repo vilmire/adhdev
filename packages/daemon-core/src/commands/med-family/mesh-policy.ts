@@ -43,9 +43,10 @@ export const meshPolicyHandlers: Record<string, MedFamilyHandler> = {
             const store = MeshRuntimeStore.getInstance();
             const refused = meshPolicyOwnerRefusal(store, meshId, plan.changes, decisionId);
             if (refused) return { success: false, code: 'mesh_policy_owner_authorization_required', error: refused, applied: false, ...base };
+            // Spend the approval before applying (same synchronous turn as the gate: no interleaving).
+            consumeMeshPolicyDecision(store, meshId, decisionId);
             const updated = updateMesh(meshId, { policy: plan.patch } as any);
             if (!updated) return { success: false, error: 'Mesh not found' };
-            consumeMeshPolicyDecision(store, meshId, decisionId);
             ctx.inlineMeshCache.set(meshId, updated);
             ctx.invalidateAggregateMeshStatus(meshId);
             return { success: true, result: 'applied', dryRun: false, applied: true, ...base, policy: meshPolicyView(updated.policy) };

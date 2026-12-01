@@ -216645,6 +216645,7 @@ ${marker2}`,
       const item = store5.missionItems().getItem(meshId2, decisionId2);
       const answer2 = item?.decision?.answer;
       if (!item || item.kind !== "decision" || !item.decision) return refusal2("is not a decision item on this mesh");
+      if (typeof item.dedupeKey === "string" && item.dedupeKey.startsWith(MESH_POLICY_CONSUMED_PREFIX)) return refusal2("was already used to apply a policy change (single use)");
       if (item.state !== "answered" || !answer2) return refusal2("has not been answered yet");
       if (!isOwnerOriginAnswer(answer2)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
       if (item.decision.question !== meshPolicyDecisionQuestion(changes)) return refusal2("asks about a different change (or the current values moved since it was asked)");
@@ -216654,8 +216655,9 @@ ${marker2}`,
       if (!Number.isFinite(at) || nowMs2 - at > MESH_POLICY_APPROVAL_MAX_AGE_MS) return refusal2("was answered more than 24h ago");
       return null;
     }
+    var MESH_POLICY_CONSUMED_PREFIX = "mesh_policy_applied:";
     function consumeMeshPolicyDecision(store5, meshId2, decisionId2) {
-      store5.missionItems().updateItem(meshId2, decisionId2, { dedupeKey: `mesh_policy_applied:${decisionId2}` });
+      store5.missionItems().updateItem(meshId2, decisionId2, { dedupeKey: `${MESH_POLICY_CONSUMED_PREFIX}${decisionId2}` });
     }
     init_command_registry();
     var meshPolicyHandlers = {
@@ -216701,9 +216703,9 @@ ${marker2}`,
           const store5 = MeshRuntimeStore.getInstance();
           const refused4 = meshPolicyOwnerRefusal(store5, meshId2, plan.changes, decisionId2);
           if (refused4) return { success: false, code: "mesh_policy_owner_authorization_required", error: refused4, applied: false, ...base };
+          consumeMeshPolicyDecision(store5, meshId2, decisionId2);
           const updated = updateMesh2(meshId2, { policy: plan.patch });
           if (!updated) return { success: false, error: "Mesh not found" };
-          consumeMeshPolicyDecision(store5, meshId2, decisionId2);
           ctx.inlineMeshCache.set(meshId2, updated);
           ctx.invalidateAggregateMeshStatus(meshId2);
           return { success: true, result: "applied", dryRun: false, applied: true, ...base, policy: meshPolicyView(updated.policy) };

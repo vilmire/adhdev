@@ -80,6 +80,8 @@ describe('meshPolicyOwnerRefusal — the owner gate', () => {
     expect(meshPolicyOwnerRefusal(fakeStore(decision()), 'm', changes, 'd1', NOW + MESH_POLICY_APPROVAL_MAX_AGE_MS + 1_000_000)).toMatch(/24h/)
     const dup = decision(); dup.decision.options.push({ id: 'c', label: 'Apply policy change' })
     expect(refuse(dup)).toMatch(/not answered with/)
+    // a consumed approval is never accepted again (replay)
+    expect(refuse(decision({ dedupeKey: 'mesh_policy_applied:d1' }))).toMatch(/already used/)
   })
 
   it('consume re-keys the item so it cannot be found by dedupe again', () => {

@@ -119,6 +119,7 @@ export function meshPolicyOwnerRefusal(
     const item = store.missionItems().getItem(meshId, decisionId);
     const answer = item?.decision?.answer;
     if (!item || item.kind !== 'decision' || !item.decision) return refusal('is not a decision item on this mesh');
+    if (typeof item.dedupeKey === 'string' && item.dedupeKey.startsWith(MESH_POLICY_CONSUMED_PREFIX)) return refusal('was already used to apply a policy change (single use)');
     if (item.state !== 'answered' || !answer) return refusal('has not been answered yet');
     if (!isOwnerOriginAnswer(answer)) return refusal(`was answered by ${answer.by} via ${answer.via}, not by the owner`);
     if (item.decision.question !== meshPolicyDecisionQuestion(changes)) return refusal('asks about a different change (or the current values moved since it was asked)');
@@ -129,7 +130,13 @@ export function meshPolicyOwnerRefusal(
     return null;
 }
 
-/** Single-use: re-key the item so neither a replay nor a re-ask of the same question finds it again. */
+export const MESH_POLICY_CONSUMED_PREFIX = 'mesh_policy_applied:';
+
+/**
+ * Single-use: mark the item consumed (the gate above refuses marked items) and re-key it so a re-ask of the
+ * same question creates a fresh item. Callers consume BEFORE applying, synchronously after the gate, so two
+ * concurrent calls cannot both spend one approval; a failed apply leaves it spent (fail closed — ask again).
+ */
 export function consumeMeshPolicyDecision(store: MeshRuntimeStore, meshId: string, decisionId: string): void {
-    store.missionItems().updateItem(meshId, decisionId, { dedupeKey: `mesh_policy_applied:${decisionId}` });
+    store.missionItems().updateItem(meshId, decisionId, { dedupeKey: `${MESH_POLICY_CONSUMED_PREFIX}${decisionId}` });
 }
