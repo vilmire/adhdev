@@ -223285,13 +223285,36 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
               });
               const nodePath2 = await import("path");
               const nodeFs3 = await import("fs/promises");
-              const root = nodePath2.resolve(workspace);
+              const realRoot = await nodeFs3.realpath(workspace);
               for (const entry of String(stdout).split("\0")) {
                 const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
                 if (!m) continue;
-                const sub = nodePath2.resolve(root, m[1]);
-                if (sub === root || !sub.startsWith(root + nodePath2.sep)) continue;
-                await nodeFs3.rm(sub, { recursive: true, force: true });
+                const rel = nodePath2.normalize(m[1]);
+                if (nodePath2.isAbsolute(rel) || rel.split(nodePath2.sep).includes("..")) continue;
+                let cur = realRoot;
+                let safe = true;
+                for (const part of rel.split(nodePath2.sep).filter(Boolean)) {
+                  cur = nodePath2.join(cur, part);
+                  try {
+                    const st = await nodeFs3.lstat(cur);
+                    if (st.isSymbolicLink() || !st.isDirectory()) {
+                      safe = false;
+                      break;
+                    }
+                  } catch {
+                    safe = false;
+                    break;
+                  }
+                }
+                if (!safe) continue;
+                let realSub;
+                try {
+                  realSub = await nodeFs3.realpath(cur);
+                } catch {
+                  continue;
+                }
+                if (realSub !== cur || !realSub.startsWith(realRoot + nodePath2.sep)) continue;
+                await nodeFs3.rm(realSub, { recursive: true, force: true });
               }
             }
             await execFileAsync11("git", ["worktree", "remove", "--force", workspace], {

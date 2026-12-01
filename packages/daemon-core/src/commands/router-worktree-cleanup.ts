@@ -729,22 +729,36 @@ export async function cleanupLocalWorktreeNode(self: DaemonCommandRouter, args: 
                     // git refuses to remove a worktree whose submodules are populated. Do NOT run
                     // `git submodule deinit`: it deletes the `[submodule ...]` sections from the SHARED
                     // `.git/config`, which breaks every sibling worktree. Instead delete only THIS
-                    // worktree's submodule checkouts (they live under the worktree dir; their git dirs
-                    // under `.git/worktrees/<name>/modules` go with the worktree admin dir), leaving
-                    // the shared config untouched, then force-remove the worktree below.
+                    // worktree's submodule checkouts (their git dirs under `.git/worktrees/<name>/modules`
+                    // go with the worktree admin dir), leaving the shared config untouched, then
+                    // force-remove the worktree below. A submodule path that is, or passes through, a
+                    // symlink (or is not a real directory inside the worktree) is skipped, never followed.
                     if (isSubmoduleGuard) {
                         const { stdout } = await execFileAsync('git', ['-C', workspace, 'ls-files', '--stage', '-z'], {
                             encoding: 'utf8', timeout: GIT_TIMEOUT_CLEANUP, maxBuffer: GIT_MAX_BUFFER_CLEANUP, windowsHide: true, env: gitChildEnv(),
                         });
                         const nodePath = await import('node:path');
                         const nodeFs = await import('node:fs/promises');
-                        const root = nodePath.resolve(workspace);
+                        const realRoot = await nodeFs.realpath(workspace);
                         for (const entry of String(stdout).split('\0')) {
                             const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
                             if (!m) continue;
-                            const sub = nodePath.resolve(root, m[1]!);
-                            if (sub === root || !sub.startsWith(root + nodePath.sep)) continue;
-                            await nodeFs.rm(sub, { recursive: true, force: true });
+                            const rel = nodePath.normalize(m[1]!);
+                            if (nodePath.isAbsolute(rel) || rel.split(nodePath.sep).includes('..')) continue;
+                            let cur = realRoot;
+                            let safe = true;
+                            for (const part of rel.split(nodePath.sep).filter(Boolean)) {
+                                cur = nodePath.join(cur, part);
+                                try {
+                                    const st = await nodeFs.lstat(cur);
+                                    if (st.isSymbolicLink() || !st.isDirectory()) { safe = false; break; }
+                                } catch { safe = false; break; }
+                            }
+                            if (!safe) continue;
+                            let realSub: string;
+                            try { realSub = await nodeFs.realpath(cur); } catch { continue; }
+                            if (realSub !== cur || !realSub.startsWith(realRoot + nodePath.sep)) continue;
+                            await nodeFs.rm(realSub, { recursive: true, force: true });
                         }
                     }
                     await execFileAsync('git', ['worktree', 'remove', '--force', workspace], {
