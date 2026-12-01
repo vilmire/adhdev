@@ -223276,13 +223276,23 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           const fallbackReason = isSubmoduleGuard ? "working_trees_containing_submodules" : "worktree_remove_failed";
           try {
             if (isSubmoduleGuard) {
-              await execFileAsync11("git", ["-C", workspace, "submodule", "deinit", "--all", "-f"], {
+              const { stdout } = await execFileAsync11("git", ["-C", workspace, "ls-files", "--stage", "-z"], {
                 encoding: "utf8",
                 timeout: GIT_TIMEOUT_CLEANUP,
                 maxBuffer: GIT_MAX_BUFFER_CLEANUP,
                 windowsHide: true,
                 env: gitChildEnv()
               });
+              const nodePath2 = await import("path");
+              const nodeFs3 = await import("fs/promises");
+              const root = nodePath2.resolve(workspace);
+              for (const entry of String(stdout).split("\0")) {
+                const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
+                if (!m) continue;
+                const sub = nodePath2.resolve(root, m[1]);
+                if (sub === root || !sub.startsWith(root + nodePath2.sep)) continue;
+                await nodeFs3.rm(sub, { recursive: true, force: true });
+              }
             }
             await execFileAsync11("git", ["worktree", "remove", "--force", workspace], {
               cwd: repoRoot,

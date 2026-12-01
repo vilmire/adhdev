@@ -83,6 +83,7 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/commands/worktree-cleanup-ghost-convergence.test.ts',
   'test/commands/worktree-cleanup-legacy-path-hint.test.ts',
   'test/commands/worktree-cleanup-patch-equivalence.test.ts',
+  'test/commands/worktree-cleanup-submodule-shared-config.test.ts',
   'test/git/git-checkpoint-integration.test.ts',
   'test/git/git-diff.test.ts',
   'test/git/git-executor.test.ts',

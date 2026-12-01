@@ -726,12 +726,26 @@ export async function cleanupLocalWorktreeNode(self: DaemonCommandRouter, args: 
                     ? 'working_trees_containing_submodules' as const
                     : 'worktree_remove_failed' as const;
                 try {
-                    // `submodule deinit` is only meaningful for the submodule guard;
-                    // for any other failure go straight to a forced worktree remove.
+                    // git refuses to remove a worktree whose submodules are populated. Do NOT run
+                    // `git submodule deinit`: it deletes the `[submodule ...]` sections from the SHARED
+                    // `.git/config`, which breaks every sibling worktree. Instead delete only THIS
+                    // worktree's submodule checkouts (they live under the worktree dir; their git dirs
+                    // under `.git/worktrees/<name>/modules` go with the worktree admin dir), leaving
+                    // the shared config untouched, then force-remove the worktree below.
                     if (isSubmoduleGuard) {
-                        await execFileAsync('git', ['-C', workspace, 'submodule', 'deinit', '--all', '-f'], {
+                        const { stdout } = await execFileAsync('git', ['-C', workspace, 'ls-files', '--stage', '-z'], {
                             encoding: 'utf8', timeout: GIT_TIMEOUT_CLEANUP, maxBuffer: GIT_MAX_BUFFER_CLEANUP, windowsHide: true, env: gitChildEnv(),
                         });
+                        const nodePath = await import('node:path');
+                        const nodeFs = await import('node:fs/promises');
+                        const root = nodePath.resolve(workspace);
+                        for (const entry of String(stdout).split('\0')) {
+                            const m = /^160000 [0-9a-f]+ \d\t(.+)$/.exec(entry);
+                            if (!m) continue;
+                            const sub = nodePath.resolve(root, m[1]!);
+                            if (sub === root || !sub.startsWith(root + nodePath.sep)) continue;
+                            await nodeFs.rm(sub, { recursive: true, force: true });
+                        }
                     }
                     await execFileAsync('git', ['worktree', 'remove', '--force', workspace], {
                         cwd: repoRoot, encoding: 'utf8', timeout: GIT_TIMEOUT_CLEANUP, maxBuffer: GIT_MAX_BUFFER_CLEANUP, windowsHide: true, env: gitChildEnv(),
