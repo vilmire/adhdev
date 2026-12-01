@@ -219317,7 +219317,7 @@ ${lines.join("\n")}
       const prepared = preparedMoveFor(meshId2, targetDaemonId, targetNodeId || void 0);
       if (!prepared) return fail10("prepare_required", "Run prepare for this exact target first and fix everything it reports: start only follows a passing prepare.", { project: p.slug });
       const store5 = getStagedControlStore();
-      const open = store5.findOpen((r) => r.kind === "host_handoff" && r.meshId === meshId2 && r.targetDaemonId === targetDaemonId);
+      const open = store5.findOpen((r) => r.kind === "host_handoff" && r.meshId === meshId2 && daemonIdsEquivalent5(r.targetDaemonId, targetDaemonId));
       const record8 = open ?? store5.write({
         kind: "host_handoff",
         project: p.slug,

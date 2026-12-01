@@ -9,7 +9,7 @@
  * calls the same orchestration the dashboard uses; `start` only STAGES the existing `host_handoff` card, which
  * the owner approves in the dashboard, and only after a passing `prepare` for the same target.
  */
-import { ASSISTANT_VERB } from '@adhdev/mesh-shared';
+import { ASSISTANT_VERB, daemonIdsEquivalent } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
 import type { CommandRouterResult } from '../router.js';
 import { ASSISTANT_TOOL_SOURCES } from './assistant-store.js';
@@ -56,7 +56,7 @@ const moveHost = assistantVerb(ASSISTANT_VERB.projectMoveHost, async (ports, arg
     const prepared = preparedMoveFor(meshId, targetDaemonId, targetNodeId || undefined);
     if (!prepared) return fail('prepare_required', 'Run prepare for this exact target first and fix everything it reports: start only follows a passing prepare.', { project: p.slug });
     const store = getStagedControlStore();
-    const open = store.findOpen(r => r.kind === 'host_handoff' && r.meshId === meshId && r.targetDaemonId === targetDaemonId);
+    const open = store.findOpen(r => r.kind === 'host_handoff' && r.meshId === meshId && daemonIdsEquivalent(r.targetDaemonId, targetDaemonId));
     const record = open ?? store.write({ kind: 'host_handoff', project: p.slug, meshId, trigger: 'owner_request', targetDaemonId, targetNodeId: prepared.targetNodeId,
         ...(str(args.interpretedFrom) ? { interpretedFrom: str(args.interpretedFrom).slice(0, 500) } : {}) });
     return done({ success: true, result: 'proposed', stagedId: record.id, note: 'The owner approves this card in the dashboard; nothing moves before.' });
