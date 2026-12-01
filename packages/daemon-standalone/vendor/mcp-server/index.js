@@ -140640,79 +140640,6 @@ ${detail.join("\n")}` : stripped;
         TERMINAL_ESCAPE_RE = /\x1b\[M[\s\S]{3}|\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]|\x1b[\]P_^X][\s\S]*?(?:\x07|\x1b\\)|\x1bO[\s\S]|\x1b[\s\S]/gu;
       }
     });
-    var DISPATCH_ACCEPTANCE_LOG_MAX;
-    var ACCEPTANCE_POSSIBLE;
-    var DispatchAcceptanceLog;
-    var init_dispatch_acceptance_log = __esm2({
-      "src/providers/spec/dispatch-acceptance-log.ts"() {
-        "use strict";
-        DISPATCH_ACCEPTANCE_LOG_MAX = 1024;
-        ACCEPTANCE_POSSIBLE = /* @__PURE__ */ new Set(["accepted", "indeterminate", "activity", "foreign_input", "reset"]);
-        DispatchAcceptanceLog = class {
-          constructor(now = Date.now) {
-            this.now = now;
-          }
-          entries = [];
-          lastSeq = 0;
-          /** seq of the newest evicted entry; history at or before it is gone. */
-          evictedThrough = 0;
-          /** Append one event in engine order; returns its seq. */
-          record(event, messageId, nonce) {
-            const seq2 = Math.max(this.now(), this.lastSeq + 1);
-            this.lastSeq = seq2;
-            this.entries.push({
-              seq: seq2,
-              event,
-              ...typeof messageId === "string" && messageId ? { messageId } : {},
-              ...typeof nonce === "number" && Number.isFinite(nonce) ? { nonce } : {}
-            });
-            while (this.entries.length > DISPATCH_ACCEPTANCE_LOG_MAX) {
-              this.evictedThrough = this.entries.shift().seq;
-            }
-            return seq2;
-          }
-          /** Read-only view (tests / diagnostics). */
-          snapshot() {
-            return [...this.entries];
-          }
-          /**
-           * The watermark for one exact dispatch, or null when its write is not in the log.
-           * `nonce` (optional) must match the nonce recorded on that write when given.
-           */
-          watermark(messageId, nonce) {
-            if (typeof messageId !== "string" || !messageId) return null;
-            let writeIndex = -1;
-            for (let i = this.entries.length - 1; i >= 0; i -= 1) {
-              const entry = this.entries[i];
-              if (entry.event === "written" && entry.messageId === messageId) {
-                writeIndex = i;
-                break;
-              }
-            }
-            if (writeIndex < 0) return null;
-            const write = this.entries[writeIndex];
-            if (nonce !== void 0 && write.nonce !== nonce) return null;
-            let unacceptedAt = null;
-            let contradicted = write.seq <= this.evictedThrough;
-            for (let i = writeIndex + 1; i < this.entries.length; i += 1) {
-              const entry = this.entries[i];
-              if (ACCEPTANCE_POSSIBLE.has(entry.event)) {
-                contradicted = true;
-                break;
-              }
-              if (entry.event === "unaccepted" && entry.messageId === messageId) unacceptedAt = entry.seq;
-            }
-            const confirmed = !contradicted && unacceptedAt !== null;
-            return {
-              messageId,
-              ...write.nonce !== void 0 ? { nonce: write.nonce } : {},
-              watermarkSeq: confirmed ? unacceptedAt : this.lastSeq,
-              unacceptedConfirmed: confirmed
-            };
-          }
-        };
-      }
-    });
     function escapeRe(s2) {
       return s2.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     }
@@ -140798,6 +140725,79 @@ ${detail.join("\n")}` : stripped;
         LEAD_RE = /^ *(?:[│┃] *)?[>❯›»] ?/;
         RIGHT_CHROME_RE = /^ *(?:[│┃] *)?$/;
         BLANK_RE = /^ *$/;
+      }
+    });
+    var DISPATCH_ACCEPTANCE_LOG_MAX;
+    var ACCEPTANCE_POSSIBLE;
+    var DispatchAcceptanceLog;
+    var init_dispatch_acceptance_log = __esm2({
+      "src/providers/spec/dispatch-acceptance-log.ts"() {
+        "use strict";
+        DISPATCH_ACCEPTANCE_LOG_MAX = 1024;
+        ACCEPTANCE_POSSIBLE = /* @__PURE__ */ new Set(["accepted", "indeterminate", "activity", "foreign_input", "reset"]);
+        DispatchAcceptanceLog = class {
+          constructor(now = Date.now) {
+            this.now = now;
+          }
+          entries = [];
+          lastSeq = 0;
+          /** seq of the newest evicted entry; history at or before it is gone. */
+          evictedThrough = 0;
+          /** Append one event in engine order; returns its seq. */
+          record(event, messageId, nonce) {
+            const seq2 = Math.max(this.now(), this.lastSeq + 1);
+            this.lastSeq = seq2;
+            this.entries.push({
+              seq: seq2,
+              event,
+              ...typeof messageId === "string" && messageId ? { messageId } : {},
+              ...typeof nonce === "number" && Number.isFinite(nonce) ? { nonce } : {}
+            });
+            while (this.entries.length > DISPATCH_ACCEPTANCE_LOG_MAX) {
+              this.evictedThrough = this.entries.shift().seq;
+            }
+            return seq2;
+          }
+          /** Read-only view (tests / diagnostics). */
+          snapshot() {
+            return [...this.entries];
+          }
+          /**
+           * The watermark for one exact dispatch, or null when its write is not in the log.
+           * `nonce` (optional) must match the nonce recorded on that write when given.
+           */
+          watermark(messageId, nonce) {
+            if (typeof messageId !== "string" || !messageId) return null;
+            let writeIndex = -1;
+            for (let i = this.entries.length - 1; i >= 0; i -= 1) {
+              const entry = this.entries[i];
+              if (entry.event === "written" && entry.messageId === messageId) {
+                writeIndex = i;
+                break;
+              }
+            }
+            if (writeIndex < 0) return null;
+            const write = this.entries[writeIndex];
+            if (nonce !== void 0 && write.nonce !== nonce) return null;
+            let unacceptedAt = null;
+            let contradicted = write.seq <= this.evictedThrough;
+            for (let i = writeIndex + 1; i < this.entries.length; i += 1) {
+              const entry = this.entries[i];
+              if (ACCEPTANCE_POSSIBLE.has(entry.event)) {
+                contradicted = true;
+                break;
+              }
+              if (entry.event === "unaccepted" && entry.messageId === messageId) unacceptedAt = entry.seq;
+            }
+            const confirmed = !contradicted && unacceptedAt !== null;
+            return {
+              messageId,
+              ...write.nonce !== void 0 ? { nonce: write.nonce } : {},
+              watermarkSeq: confirmed ? unacceptedAt : this.lastSeq,
+              unacceptedConfirmed: confirmed
+            };
+          }
+        };
       }
     });
     function bounded(map2, key7, value) {
@@ -141522,6 +141522,7 @@ ${detail.join("\n")}` : stripped;
         init_submit_policy();
         init_win32_input_mode();
         init_submit_policy();
+        init_composer_evidence();
         init_submit_verdict();
         LATCH_WATCHDOG_SLACK_MS = 50;
         UNCONFIRMED_SUBMIT_DRAIN_DELAY_MS = 350;
@@ -142139,6 +142140,15 @@ ${detail.join("\n")}` : stripped;
             };
             writeNext();
           }
+          /** The input row holds only a collapsed-paste chip: the pasted body was never submitted, whatever the FSM says. */
+          pasteChipStillInComposer() {
+            try {
+              const read3 = readComposer(this.host.adapter, this.host.spec.send_message?.drawn_cursor_composer);
+              return read3.kind === "chip" && PASTE_PLACEHOLDER_RE.test(read3.text);
+            } catch {
+              return false;
+            }
+          }
           /**
            * win32 submit. Two phases:
            *
@@ -142193,7 +142203,7 @@ ${detail.join("\n")}` : stripped;
                     }, UNCONFIRMED_VERDICT_GAP_MS);
                     return;
                   }
-                  if (this.host.currentStatus() === "idle") {
+                  if (this.host.currentStatus() === "idle" || this.pasteChipStillInComposer()) {
                     this.submitUnconfirmed = true;
                     LOG.error(
                       "FsmDriver",
@@ -142212,7 +142222,7 @@ ${detail.join("\n")}` : stripped;
                 }
                 const gapMs = bodyConfirmed ? WIN32_SUBMIT_RESEND_GAP_MS : resolveResendBackoffMs(attempt, WIN32_SUBMIT_RESEND_GAP_MS);
                 this.win32SubmitTimer = setTimeout(() => {
-                  if (this.host.currentStatus() !== "idle") {
+                  if (this.host.currentStatus() !== "idle" && !this.pasteChipStillInComposer()) {
                     this.win32SubmitTimer = null;
                     if (this.verdicts.isObserved(send)) this.verdicts.noteConfirmed(send);
                     if (attempt > 0) {
@@ -177336,8 +177346,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           for (const msg of messages) {
             const ts2 = readChatMessageTimestampMs(msg);
             if (typeof ts2 !== "number" || !Number.isFinite(ts2)) continue;
-            if (newestActivityAt === void 0 || ts2 > newestActivityAt) newestActivityAt = ts2;
             if (msg?.role === "user" || msg?.role === "system") continue;
+            if (newestActivityAt === void 0 || ts2 > newestActivityAt) newestActivityAt = ts2;
             if (typeof turnStartedAtMs === "number" && ts2 < turnStartedAtMs) continue;
             if (newestAgentActivityAt === void 0 || ts2 > newestAgentActivityAt) newestAgentActivityAt = ts2;
           }

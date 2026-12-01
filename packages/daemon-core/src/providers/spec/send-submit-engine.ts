@@ -77,6 +77,7 @@ const UNCONFIRMED_SUBMIT_DRAIN_DELAY_MS = 350;
 
 /** A CLI's collapsed-paste chip in the composer (Claude Code / Codex). */
 export const PASTE_PLACEHOLDER_RE = /\[Pasted\s*(?:text|Content)[^\]\n]*\]/i;
+import { readComposer } from './composer-evidence.js';
 import type { SendDisposition } from './submit-policy.js';
 import type { DispatchAcknowledgementWatermark } from '../../boot/stages/mesh-runtime.js';
 import { SubmitVerdictMachine, UNCONFIRMED_VERDICT_GAP_MS, PASTE_GATE_MAX_WAIT_MS, type ConsumptionProbe, type CurrentSend, type SubmitState, type SubmitVerdictObserver } from './submit-verdict.js';
@@ -1040,6 +1041,14 @@ export class SendSubmitEngine {
         writeNext();
     }
 
+    /** The input row holds only a collapsed-paste chip: the pasted body was never submitted, whatever the FSM says. */
+    private pasteChipStillInComposer(): boolean {
+        try {
+            const read = readComposer(this.host.adapter, this.host.spec.send_message?.drawn_cursor_composer);
+            return read.kind === 'chip' && PASTE_PLACEHOLDER_RE.test(read.text);
+        } catch { return false; }
+    }
+
     /**
      * win32 submit. Two phases:
      *
@@ -1141,7 +1150,7 @@ export class SendSubmitEngine {
                 // assistant output: work that looks in-flight but will never progress.
                 // Say so loudly; a silent give-up is what made the live defect cost an
                 // owner-side manual Enter to notice.
-                if (this.host.currentStatus() === 'idle') {
+                if (this.host.currentStatus() === 'idle' || this.pasteChipStillInComposer()) {
                     this.submitUnconfirmed = true;
                     LOG.error(
                         'FsmDriver',
@@ -1171,8 +1180,11 @@ export class SendSubmitEngine {
                 ? WIN32_SUBMIT_RESEND_GAP_MS
                 : resolveResendBackoffMs(attempt, WIN32_SUBMIT_RESEND_GAP_MS);
             this.win32SubmitTimer = setTimeout(() => {
-                // Left the idle composer → it submitted; stop resending.
-                if (this.host.currentStatus() !== 'idle') {
+                // Left the idle composer → it submitted; stop resending. A busy FSM is NOT
+                // proof while our paste chip still sits in the input row (cursor-cli live
+                // 2026-11-30: the task stayed as `[Pasted text #1 +148 lines]` while the FSM
+                // read busy): keep pressing the submit key within the same bounded budget.
+                if (this.host.currentStatus() !== 'idle' && !this.pasteChipStillInComposer()) {
                     this.win32SubmitTimer = null;
                     if (this.verdicts.isObserved(send)) this.verdicts.noteConfirmed(send);
                     if (attempt > 0) {

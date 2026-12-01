@@ -43,6 +43,16 @@ describe('analyzeProbeTranscript', () => {
         expect(out.finalAssistantAt).toBeUndefined();
     });
 
+    it('a refreshed user-bubble timestamp is not progress: newestActivityAt ignores user/system bubbles', () => {
+        const out = analyzeProbeTranscript({
+            status: 'generating',
+            messages: [msg('assistant', T + 1_000, 'starting'), msg('user', T + 900_000, '[Pasted text #1 +148 lines]', { updatedAt: T + 900_000 })],
+        }, { turnStartedAtMs: T });
+        expect(out.newestActivityAt).toBe(T + 1_000);
+        const only = analyzeProbeTranscript({ status: 'generating', messages: [msg('user', T + 900_000, 'x'), msg('system', T + 950_000, 'y')] }, { turnStartedAtMs: T });
+        expect(only.newestActivityAt).toBeUndefined();
+    });
+
     it('a worker-result JSON summary is self-attributing; a parked modal with buttons is reported', () => {
         const out = analyzeProbeTranscript({
             status: 'idle',

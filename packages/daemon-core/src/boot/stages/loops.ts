@@ -148,8 +148,11 @@ export const analyzeProbeTranscript: TranscriptAnalyzer = (payload, ctx) => {
     for (const msg of messages) {
         const ts = readChatMessageTimestampMs(msg);
         if (typeof ts !== 'number' || !Number.isFinite(ts)) continue;
-        if (newestActivityAt === undefined || ts > newestActivityAt) newestActivityAt = ts;
+        // The user's own input (the dispatched prompt, a refreshed `updatedAt` on its bubble) is
+        // not the worker's progress: counting it let an unsubmitted pasted prompt keep a quiet
+        // worker "active" forever (cursor-cli live 2026-11-30).
         if (msg?.role === 'user' || msg?.role === 'system') continue;
+        if (newestActivityAt === undefined || ts > newestActivityAt) newestActivityAt = ts;
         if (typeof turnStartedAtMs === 'number' && ts < turnStartedAtMs) continue;
         if (newestAgentActivityAt === undefined || ts > newestAgentActivityAt) newestAgentActivityAt = ts;
     }
