@@ -12,6 +12,7 @@ import { formatTime } from '../ChatMessageList/chatMessageHelpers'
 import { CopyButton } from '../ui/TechnicalDetails'
 import { ArtifactContentRenderer } from './ArtifactContentRenderers'
 import ArtifactFullscreenViewer from './ArtifactFullscreenViewer'
+import { ArtifactInlineImagePreview } from './ArtifactInlineImagePreview'
 import { toArtifactViewerItem, type ArtifactViewerItem } from './artifact-viewer-item'
 import { getArtifactErrorCopy, getArtifactKindLabel, trArtifact } from './artifact-i18n'
 
@@ -203,6 +204,15 @@ export function AttachmentBubble({
                         </button>
                     </div>
                 </div>
+
+                {!isOpen && (
+                    <ArtifactInlineImagePreview
+                        attachment={attachment}
+                        fetchContent={() => fetchArtifactContent({ open: false })}
+                        onOpen={() => { void handleExpand() }}
+                        label={expandLabel}
+                    />
+                )}
 
                 {!isOpen && previewText && (
                     <pre
