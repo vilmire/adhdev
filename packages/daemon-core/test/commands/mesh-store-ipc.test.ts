@@ -299,6 +299,9 @@ describe('authenticated existing local node identity recovery', () => {
         git(anchor, '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.test', 'commit', '-m', 'Fixture');
         execFileSync('git', ['clone', '--no-hardlinks', anchor, target], { stdio: 'pipe' });
         for (const cwd of [anchor, target]) git(cwd, 'remote', ...(cwd === anchor ? ['add', 'origin'] : ['set-url', 'origin']), 'https://example.test/repo.git');
+        // Owner proof refuses group/other-writable checkouts. Hosts with umask 002 (Ubuntu's default)
+        // create the fixture group-writable, so normalise it like a real private checkout.
+        execFileSync('chmod', ['-R', 'go-w', root], { stdio: 'pipe' });
         const node = { id: 'existing', workspace: fs.realpathSync(target), policy: { readOnly: false }, capabilities: ['keep'] };
         const mesh = { id: meshId, repoIdentity: 'example.test/repo', meshHost: { role: 'host', hostDaemonId: 'daemon_mach_local' },
             nodes: [{ id: 'anchor', workspace: fs.realpathSync(anchor), daemonId: 'daemon_mach_local', machineId: 'mach_local', policy: {} }, node] };

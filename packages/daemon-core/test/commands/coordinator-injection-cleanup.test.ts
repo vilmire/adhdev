@@ -1467,7 +1467,10 @@ describe('antigravity-cli coordinator per-turn context_file lifecycle & >24KB sp
       // The snapshot resolves packages like the live daemon-core does: from the oss
       // repo's own node_modules (an OSS-only clone has no host monorepo above it),
       // falling back to an enclosing workspace's when oss is a submodule without one.
-      const nodeModules = [join(ossRepoRoot, 'node_modules'), join(ossRepoRoot, '..', 'node_modules')].find(dir => fs.existsSync(dir))
+      // Pick the one that actually holds the workspace packages: in a monorepo install the oss
+      // node_modules can exist with @adhdev/* hoisted to the parent's (seen on a Linux worker).
+      const nodeModules = [join(ossRepoRoot, 'node_modules'), join(ossRepoRoot, '..', 'node_modules')]
+        .find(dir => fs.existsSync(join(dir, '@adhdev', 'session-host-core')))
       expect(nodeModules).toBeTruthy()
       fs.symlinkSync(nodeModules!, join(parentSnapshotRoot, 'node_modules'))
 
