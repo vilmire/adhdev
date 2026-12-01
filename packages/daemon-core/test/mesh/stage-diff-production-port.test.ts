@@ -81,7 +81,7 @@ it('production artifact port stamps origin, verifies every native SQL grant, and
 });
 
 it('production registration refuses secret-shaped bytes without masking the retained text chunk or committing a manifest', async () => {
-    const ports = createProductionStagePorts({ statusInstanceId: 'host-test' }), bytes = Buffer.from('sk-live-1234567890abcdefghijklmnop\n');
+    const ports = createProductionStagePorts({ statusInstanceId: 'host-test' }), bytes = Buffer.from('sk-live-Q7vK2mP9xR4tL8wN3bZ6hJ1c\n');
     await expect(writeStageDiffManifest({ artifacts: ports.artifacts, scope: scope(), sources: sources(bytes), operationKey: 'diff-secret' })).rejects.toMatchObject({ code: 'secret_file_refused' });
     const recovery = join(state.config, 'stage-artifacts', 'parent', '.recovery');
     const file = join(recovery, fs.readdirSync(recovery).find(n => n.startsWith('diff-secret-staging-0.'))!);

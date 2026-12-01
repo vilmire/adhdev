@@ -106,10 +106,59 @@ function getLiveSessionCredential(): string {
     return raw.length >= 8 ? raw : '';
 }
 
+/** Generated-token prefixes: their bodies are random, so low variety / ascending runs prove a fixture. */
+const GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
+const PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{4,}|<[^>]+>|\$\{|\{\{)/i;
+/** The live ADHDev session credential family is never exempt — even "mcp_sess_…" is a leak signal. */
+const NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
+const ASCENDING = '0123456789abcdefghijklmnopqrstuvwxyz';
+
+/**
+ * A token-shaped match that is obviously not a real credential.
+ * - Any match: a documented placeholder marker (`your_api_key`, `<token>`, `${TOKEN}`, `xxxxxx`, `example`).
+ * - A GENERATED token (ghp_/sk-/adk_/AKIA/eyJ…, whose body is random by construction): a body with almost no
+ *   variety (`ghp_aaaa…`) or built on an ascending run (`adk_test1234567890`).
+ * Human-chosen values (`password=…`, `Bearer …`) get only the marker rule: a weak real password is still real.
+ * The ADHDev session credential family and private keys are never exempt.
+ */
+export function isPlaceholderCredential(match: string): boolean {
+    if (NEVER_PLACEHOLDER_RE.test(match)) return false;
+    let v = match;
+    const kv = /[:=]/.exec(v);
+    if (kv && !/^Authorization/i.test(v)) v = v.slice(kv.index + 1);
+    v = v.trim().replace(/^["'`]+|["'`]+$/g, '').replace(/^(?:Authorization\s*:\s*)?Bearer\s+/i, '');
+    if (PLACEHOLDER_MARKER_RE.test(v)) return true;
+    const prefix = GENERATED_TOKEN_PREFIX_RE.exec(v);
+    if (!prefix) return false;
+    const body = v.slice(prefix[0].length).replace(/[^A-Za-z0-9]/g, '').toLowerCase();
+    if (body.length === 0) return true;
+    if (new Set(body).size <= 4) return true;
+    for (let i = 0; i + 6 <= body.length; i++) if (ASCENDING.includes(body.slice(i, i + 6))) return true;
+    return false;
+}
+
+const globalCopies = new WeakMap<RegExp, RegExp>();
+function globalCopy(re: RegExp): RegExp {
+    let g = globalCopies.get(re);
+    if (!g) { g = new RegExp(re.source, re.flags.includes('g') ? re.flags : `${re.flags}g`); globalCopies.set(re, g); }
+    return g;
+}
+
 function matchesAnyPattern(text: string, patterns: readonly RegExp[], liveCred: string): boolean {
     if (liveCred && text.includes(liveCred)) return true;
     for (const pattern of patterns) {
-        if (pattern.test(text)) return true;
+        if (!pattern.test(text)) continue;
+        // Every match a placeholder → not a credential. One real-looking match is enough to block.
+        const g = globalCopy(pattern);
+        g.lastIndex = 0;
+        let m: RegExpExecArray | null;
+        let any = false;
+        while ((m = g.exec(text)) !== null) {
+            any = true;
+            if (!isPlaceholderCredential(m[0])) return true;
+            if (m[0].length === 0) g.lastIndex++;
+        }
+        if (!any) return true;
     }
     return false;
 }

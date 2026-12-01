@@ -26,7 +26,7 @@ import * as crypto from 'node:crypto';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { ARTIFACT_SECRET_CONTENT_PATTERNS as SECRET_CONTENT_PATTERNS } from '../logging/artifact-content-patterns.js';
-import { containsEncodedOrRawSecret } from '../logging/credential-redactor.js';
+import { containsEncodedOrRawSecret, inspectCredentialContent } from '../logging/credential-redactor.js';
 import {
     ARTIFACT_EXTENSION_MAP,
     ARTIFACT_KINDS,
@@ -100,16 +100,34 @@ export function redactSecretLines(text: string): { text: string; redactedLines: 
     return { text: out.join('\n'), redactedLines };
 }
 
+/**
+ * Say WHERE the refusal came from (line number only — never the matched text) and what to do about it,
+ * so a producer can fix a fixture instead of guessing. Exhaustion is named as such: it is not a finding.
+ */
+function describeSecretRefusal(text: string, exhausted: boolean): string {
+    const lines = text.split('\n');
+    const hits: number[] = [];
+    for (let i = 0; i < lines.length && hits.length < 5; i++) {
+        if (lines[i] && containsEncodedOrRawSecret(lines[i]!, SECRET_CONTENT_PATTERNS)) hits.push(i + 1);
+    }
+    const fix = 'Remove the credential; for a test fixture use an obvious placeholder (your_api_key, <token>, ghp_xxxxxxxxxxxx) — placeholders are not refused.';
+    if (hits.length) {
+        return `Artifact content matches a secret or token pattern on line${hits.length > 1 ? 's' : ''} ${hits.join(', ')} and is refused (secret_file_refused). ${fix}`;
+    }
+    if (exhausted) {
+        return 'Artifact content could not be fully scanned for secrets (too much encoded/base64-like content within the scan budget) and is refused (secret_file_refused). Register it in smaller pieces or as plain text.';
+    }
+    return `Artifact content matches a secret or token pattern spanning several lines (split or encoded) and is refused (secret_file_refused). ${fix}`;
+}
+
 export function assertNotSecretContent(buffer: Buffer, _kind: ArtifactKind): void {
     if (buffer.byteLength === 0) {
         return;
     }
     const text = buffer.toString('utf8');
-    if (containsEncodedOrRawSecret(text, SECRET_CONTENT_PATTERNS)) {
-        throw new ArtifactGuardError(
-            'secret_file_refused',
-            'Artifact content matches a secret or token pattern and is refused (secret_file_refused)',
-        );
+    const result = inspectCredentialContent(text, SECRET_CONTENT_PATTERNS);
+    if (result.blocked) {
+        throw new ArtifactGuardError('secret_file_refused', describeSecretRefusal(text, result.exhausted));
     }
 }
 

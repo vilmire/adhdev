@@ -85,6 +85,7 @@ import * as stateProjection from './cli-provider-state-projection.js';
 import * as providerEvents from './cli-provider-events.js';
 import * as completionFlush from './completion/completion-flush.js';
 import * as meshAssignment from './cli-provider-mesh-assignment.js';
+import { createSilentTurnState, noteSilentTurnInput, runSilentTurnTick, type SilentTurnVerdict } from './completion/silent-turn-watch.js';
 import {
     checkMeshWorkerStall, completingTurnTaskId, getTerminalScreenSnapshot, injectKeys,
     isAutonomousMeshSession, isMeshWorkerSession, meshTraceCtx,
@@ -170,6 +171,8 @@ export class CliProviderInstance implements ProviderInstance {
     // opened AND closed within the settle window; the epoch can. See
     // flushCompletedDebounceIfFinalized.
     busyEpoch: number = 0;
+    /** SILENT-TURN-WATCH state (judgment: completion/silent-turn-watch.ts; actor: sessions/silent-turn-recovery.ts). */
+    readonly silentTurn = createSilentTurnState();
     // Wall-clock when the CURRENT mesh task was injected/attached (attachMeshAssignment):
     // the fallback turn-start anchor for turn-scoped transcript reads. 0 = no task
     // injected since boot.
@@ -599,6 +602,8 @@ export class CliProviderInstance implements ProviderInstance {
 
     recordAcknowledgedUserInput(input: InputEnvelope | string, sourceMessageId?: string, receipt?: OutgoingReceipt): void {
         runtimeMessages.recordAcknowledgedUserInput(this, input, sourceMessageId, receipt);
+        // The one place the sent text is known: remember it so a silent turn can be resent once.
+        if (this.silentTurn) noteSilentTurnInput(this.silentTurn, input, sourceMessageId, Date.now());
     }
     antigravityClaimOwner(): string { return antigravityClaimOwner(this); }
 
@@ -835,6 +840,8 @@ export class CliProviderInstance implements ProviderInstance {
 
     /** MESH-STALL-WATCH — see checkMeshWorkerStall (cli-provider-mesh-session.ts). */
     checkMeshWorkerStall(now: number = Date.now()): void { checkMeshWorkerStall(this, now); }
+    /** SILENT-TURN-WATCH — see completion/silent-turn-watch.ts. */
+    checkSilentTurn(now: number = Date.now()): SilentTurnVerdict | null { return runSilentTurnTick(this, now); }
     probeNativeTranscriptSignals(): { snapshot: SignalSnapshot | null; messages: unknown[] | null; pending?: boolean } | null { return probeNativeTranscriptSignals(this); }
 
     /**

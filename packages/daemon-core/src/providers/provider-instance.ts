@@ -262,6 +262,13 @@ export interface ProviderInstance {
      */
     checkMeshWorkerStall?(now?: number): void;
 
+    /**
+     * SILENT-TURN-WATCH: judge whether a non-worker CLI session's working turn
+     * has gone silent. Returns a verdict for the manager's handler to act on
+     * (interrupt + one resend, or a notice), null when nothing is due.
+     */
+    checkSilentTurn?(now?: number): import('./completion/silent-turn-watch.js').SilentTurnVerdict | null;
+
  /** Return current status */
     getState(): ProviderState;
 

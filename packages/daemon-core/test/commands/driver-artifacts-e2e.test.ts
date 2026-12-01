@@ -157,7 +157,7 @@ describe('large results', () => {
     });
     it('the artifact store can refuse content (secret pattern): artifactError, not a failed call', async () => {
         const token = startWorker(1);
-        const res = await invoke(token, 'logs', { chars: 100_000, suffix: '\nAPI_KEY="sk-abcdefghijklmnopqrstuvwxyz0123456789"\n' });
+        const res = await invoke(token, 'logs', { chars: 100_000, suffix: '\nAPI_KEY="sk-Q7vK2mP9xR4tL8wN3bZ6hJ1cF5gD0sYe"\n' });
         expect(res).toMatchObject({ success: true, artifactError: { code: 'secret_file_refused' }, output: { truncated: true } });
         expect(res.artifacts).toBeUndefined();
         expect(store.listBySession('session-1')).toEqual([]);

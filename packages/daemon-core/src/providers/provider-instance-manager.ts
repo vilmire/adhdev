@@ -14,6 +14,7 @@ import { LOG } from '../logging/logger.js';
 import type { SessionLifecycleBus } from '../sessions/lifecycle-bus.js';
 import type { SessionEventPort } from '../sessions/session-port.js';
 import type { TurnEvidencePort } from './turn-evidence-port.js';
+import type { SilentTurnHandler, SilentTurnTarget } from '../sessions/silent-turn-recovery.js';
 
 function projectHotChatSessionStatesFromProviderState(state: ProviderState): HotChatSessionState[] {
     const project = (item: ProviderState): HotChatSessionState => ({
@@ -52,6 +53,7 @@ export function liveWorkingStatus(state: ProviderState): string {
 export class ProviderInstanceManager {
     private instances = new Map<string, ProviderInstance>();
     private tickTimer: NodeJS.Timeout | null = null;
+    private silentTurnHandler: SilentTurnHandler | null = null;
     private tickInterval = 5_000; // default 5seconds
     private bus: SessionLifecycleBus | null = null;
     private sessionEventPort: SessionEventPort | null = null;
@@ -199,6 +201,11 @@ export class ProviderInstanceManager {
  /**
  * Start tick — periodically call all Instance.onTick() call
  */
+    /** SILENT-TURN-WATCH: the daemon-level actor for verdicts from `instance.checkSilentTurn` (set at S5 command-plane boot). */
+    setSilentTurnHandler(handler: SilentTurnHandler | null): void {
+        this.silentTurnHandler = handler;
+    }
+
     startTicking(intervalMs?: number): void {
         if (this.tickTimer) return;
         this.tickInterval = intervalMs || this.tickInterval;
@@ -215,6 +222,16 @@ export class ProviderInstanceManager {
                     instance.checkMeshWorkerStall?.(now);
                 } catch (e) {
                     LOG.warn('InstanceMgr', `[InstanceManager] Mesh stall check failed for ${id}: ${(e as Error).message}`);
+                }
+                try {
+                    const verdict = instance.checkSilentTurn?.(now);
+                    if (verdict && this.silentTurnHandler) {
+                        void this.silentTurnHandler(instance as unknown as SilentTurnTarget, verdict).catch((e: Error) => {
+                            LOG.warn('InstanceMgr', `[InstanceManager] Silent-turn recovery failed for ${id}: ${e?.message ?? e}`);
+                        });
+                    }
+                } catch (e) {
+                    LOG.warn('InstanceMgr', `[InstanceManager] Silent-turn check failed for ${id}: ${(e as Error).message}`);
                 }
                 try {
                     await instance.onTick();

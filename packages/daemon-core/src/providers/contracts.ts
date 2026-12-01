@@ -642,6 +642,12 @@ export interface ProviderModule {
   resume?: ProviderResumeCapability;
  /** Session ID probe config — auto-discovers provider session ID from local SQLite DB */
   sessionProbe?: ProviderSessionProbe;
+  /**
+   * Opt-out of the silent-turn watchdog (interrupt + one resend after a long
+   * working-but-silent turn). Default on; set false for a provider that
+   * legitimately thinks without any screen or transcript activity for minutes.
+   */
+  silentTurnRecovery?: boolean;
   /** Approval button priority hints used when auto-approve must pick a positive action */
   approvalPositiveHints?: string[];
   /**

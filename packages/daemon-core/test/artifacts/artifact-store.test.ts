@@ -952,19 +952,19 @@ describe('Task A — Artifact Store & File Guard', () => {
             const secretPayloads: Array<{ file: string; content: string }> = [
                 {
                     file: 'notes/anthropic.md',
-                    content: 'Leaked key: sk-ant-api03-abcdefghijklmnopqrstuvwxyz0123456789\n',
+                    content: 'Leaked key: sk-ant-api03-Q7vK2mP9xR4tL8wN3bZ6hJ1cF5gD0sYe\n',
                 },
                 {
                     file: 'notes/github.txt',
-                    content: 'Token: ghp_0123456789abcdefghijklmnopqrstuvwxyz\n',
+                    content: 'Token: ghp_R8mK3vQ9tP2xL7wN4bZ1hJ6cF0gD5sYeA\n',
                 },
                 {
                     file: 'notes/aws.txt',
-                    content: 'aws_access_key_id = AKIAIOSFODNN7EXAMPLE\n',
+                    content: 'aws_access_key_id = AKIAQ3M7XK2P9V4TL8WN\n',
                 },
                 {
                     file: 'notes/worker-token.txt',
-                    content: 'ADHDEV_WORKER_TASK_TOKEN=wtt_secretWorkerToken123456\n',
+                    content: 'ADHDEV_WORKER_TASK_TOKEN=wtt_secretWorkerTok9f3K7qZ\n',
                 },
                 {
                     file: 'notes/private-key.txt',

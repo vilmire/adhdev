@@ -16,6 +16,7 @@ import { setupIdeInstance } from '../../cdp/setup.js';
 import type { DaemonCdpManager } from '../../cdp/manager.js';
 import { createDefaultGitCommandServices } from '../../git/git-commands.js';
 import { getCachedProviderVersions } from '../../detection/cli-detector.js';
+import { createSilentTurnRecovery } from '../../sessions/silent-turn-recovery.js';
 import { buildLocalSeqscribeStats } from '../../seqscribe/local-stats.js';
 import { meshNoticeRuntime } from '../../mesh/turn-ledger/deliver.js';
 import { MeshRuntimeStore } from '../../mesh/mesh-runtime-store.js';
@@ -83,6 +84,12 @@ export function bootCommandPlane(s4: SeqscribeNodeStage): CommandPlaneStage {
         // A value from S3 — no late setter.
         agentStreamManager: s4.agentStreamManager,
     });
+
+    // SILENT-TURN-WATCH: the actor for verdicts the 5 s instance tick raises (interrupt + one resend through the one input funnel).
+    s4.instanceManager.setSilentTurnHandler?.(createSilentTurnRecovery({
+        input: s4.cliManager.input,
+        log: (level, msg) => (level === 'warn' ? LOG.warn : LOG.info)('SilentTurn', msg),
+    }));
 
     const router = new DaemonCommandRouter({
         commandHandler,

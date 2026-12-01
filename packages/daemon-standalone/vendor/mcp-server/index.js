@@ -25869,9 +25869,9 @@ ${renderWorkerProtocolFooter2(input)}`;
         const date = civilDatePlus(start.year, start.month, start.day, k);
         if (!dayMatches(spec.days, date.weekday)) continue;
         for (const slot of spec.times) {
-          const minutes = parseScheduleTime(slot);
-          if (minutes === null) continue;
-          const nominalAt = zonedWallTimeToUtc(timeZone, date.year, date.month, date.day, Math.floor(minutes / 60), minutes % 60);
+          const minutes2 = parseScheduleTime(slot);
+          if (minutes2 === null) continue;
+          const nominalAt = zonedWallTimeToUtc(timeZone, date.year, date.month, date.day, Math.floor(minutes2 / 60), minutes2 % 60);
           let at = nominalAt;
           if (quiet) {
             const local = zonedParts(nominalAt, timeZone);
@@ -41527,13 +41527,13 @@ child.on('exit', () => process.exit(0));
       }
       const age = deps.now() - snapshot.capturedAt;
       if (age > STALE_AFTER_MS) {
-        const minutes = Math.round(age / 6e4);
+        const minutes2 = Math.round(age / 6e4);
         return {
           provider: "claude-cli",
           session,
           weekly,
           updatedAt: snapshot.capturedAt,
-          error: `Claude quota reading is stale (${minutes} min old) \u2014 open a Claude Code session to refresh; ${FILE_AXIS_REREAD_NOTE} \u2014 ${quotaReadNowClause()}`,
+          error: `Claude quota reading is stale (${minutes2} min old) \u2014 open a Claude Code session to refresh; ${FILE_AXIS_REREAD_NOTE} \u2014 ${quotaReadNowClause()}`,
           status: "error",
           // 'no-data' (not 'unsupported'): the channel works, the reading
           // just aged out — same ordinary wait-for-a-session state as the
@@ -41643,8 +41643,8 @@ child.on('exit', () => process.exit(0));
     function mapRolloutWindow(raw, fallbackMinutes) {
       if (typeof raw !== "object" || raw === null) return null;
       const record8 = raw;
-      const minutes = toNumber(record8.window_minutes) ?? fallbackMinutes;
-      return windowFromPercent(toNumber(record8.used_percent), minutes, toEpochResetMs(record8.resets_at));
+      const minutes2 = toNumber(record8.window_minutes) ?? fallbackMinutes;
+      return windowFromPercent(toNumber(record8.used_percent), minutes2, toEpochResetMs(record8.resets_at));
     }
     function parseRolloutLine(line) {
       const trimmed3 = line.trim();
@@ -41921,8 +41921,8 @@ child.on('exit', () => process.exit(0));
         return null;
       }
       const record8 = raw;
-      const minutes = toNumber(record8.windowDurationMins) ?? fallbackMinutes;
-      return windowFromPercent(toNumber(record8.usedPercent), minutes, toEpochResetMs(record8.resetsAt));
+      const minutes2 = toNumber(record8.windowDurationMins) ?? fallbackMinutes;
+      return windowFromPercent(toNumber(record8.usedPercent), minutes2, toEpochResetMs(record8.resetsAt));
     }
     function withAccountEmail(quota, accountResult) {
       const root = typeof accountResult === "object" && accountResult !== null ? accountResult : {};
@@ -43012,7 +43012,7 @@ child.on('exit', () => process.exit(0));
       if (unit.includes("DAY")) return duration * 60 * 24;
       return duration;
     }
-    function mapDetail(detail, minutes) {
+    function mapDetail(detail, minutes2) {
       if (typeof detail !== "object" || detail === null) {
         return null;
       }
@@ -43026,7 +43026,7 @@ child.on('exit', () => process.exit(0));
         }
       }
       const resetsAt = toIsoResetMs(record8.resetTime) ?? toIsoResetMs(record8.resetAt);
-      return windowFromUsage(used2, limit, minutes, resetsAt);
+      return windowFromUsage(used2, limit, minutes2, resetsAt);
     }
     function mapUsageResponse2(data) {
       const record8 = typeof data === "object" && data !== null ? data : {};
@@ -43038,12 +43038,12 @@ child.on('exit', () => process.exit(0));
           continue;
         }
         const limitRecord = entry;
-        const minutes = windowMinutes2(limitRecord.window) ?? SESSION_WINDOW_MINUTES;
-        const mapped = mapDetail(limitRecord.detail, minutes);
+        const minutes2 = windowMinutes2(limitRecord.window) ?? SESSION_WINDOW_MINUTES;
+        const mapped = mapDetail(limitRecord.detail, minutes2);
         if (!mapped) {
           continue;
         }
-        const better = session === null || Math.abs(minutes - SESSION_WINDOW_MINUTES) < Math.abs(session.windowMinutes - SESSION_WINDOW_MINUTES);
+        const better = session === null || Math.abs(minutes2 - SESSION_WINDOW_MINUTES) < Math.abs(session.windowMinutes - SESSION_WINDOW_MINUTES);
         if (better) {
           session = mapped;
         }
@@ -43586,9 +43586,9 @@ child.on('exit', () => process.exit(0));
     }
     function formatDuration(seconds) {
       if (seconds < 60) return `${seconds}s`;
-      const minutes = Math.floor(seconds / 60);
+      const minutes2 = Math.floor(seconds / 60);
       const rest = seconds % 60;
-      return rest === 0 ? `${minutes}m` : `${minutes}m ${rest}s`;
+      return rest === 0 ? `${minutes2}m` : `${minutes2}m ${rest}s`;
     }
     var bootRefreshInFlight;
     var QUOTA_EVENT_REFRESH_DEBOUNCE_MS;
@@ -48530,8 +48530,8 @@ ${error.message || ""}`;
         const window = reading[axis2];
         if (!window) continue;
         const reset = window.resetsAt;
-        const minutes = window.windowMinutes;
-        if (typeof reset !== "number" || !Number.isFinite(reset) || typeof minutes !== "number" || !Number.isFinite(minutes) || minutes <= 0 || capturedAt >= reset || capturedAt < reset - minutes * 6e4) return false;
+        const minutes2 = window.windowMinutes;
+        if (typeof reset !== "number" || !Number.isFinite(reset) || typeof minutes2 !== "number" || !Number.isFinite(minutes2) || minutes2 <= 0 || capturedAt >= reset || capturedAt < reset - minutes2 * 6e4) return false;
       }
       return true;
     }
@@ -50335,10 +50335,43 @@ ${error.message || ""}`;
       const raw = typeof process.env.ADHDEV_MCP_SESSION_CREDENTIAL === "string" ? process.env.ADHDEV_MCP_SESSION_CREDENTIAL.trim() : "";
       return raw.length >= 8 ? raw : "";
     }
+    function isPlaceholderCredential(match) {
+      if (NEVER_PLACEHOLDER_RE.test(match)) return false;
+      let v = match;
+      const kv = /[:=]/.exec(v);
+      if (kv && !/^Authorization/i.test(v)) v = v.slice(kv.index + 1);
+      v = v.trim().replace(/^["'`]+|["'`]+$/g, "").replace(/^(?:Authorization\s*:\s*)?Bearer\s+/i, "");
+      if (PLACEHOLDER_MARKER_RE.test(v)) return true;
+      const prefix = GENERATED_TOKEN_PREFIX_RE.exec(v);
+      if (!prefix) return false;
+      const body = v.slice(prefix[0].length).replace(/[^A-Za-z0-9]/g, "").toLowerCase();
+      if (body.length === 0) return true;
+      if (new Set(body).size <= 4) return true;
+      for (let i = 0; i + 6 <= body.length; i++) if (ASCENDING.includes(body.slice(i, i + 6))) return true;
+      return false;
+    }
+    function globalCopy(re) {
+      let g3 = globalCopies.get(re);
+      if (!g3) {
+        g3 = new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`);
+        globalCopies.set(re, g3);
+      }
+      return g3;
+    }
     function matchesAnyPattern(text13, patterns, liveCred) {
       if (liveCred && text13.includes(liveCred)) return true;
       for (const pattern of patterns) {
-        if (pattern.test(text13)) return true;
+        if (!pattern.test(text13)) continue;
+        const g3 = globalCopy(pattern);
+        g3.lastIndex = 0;
+        let m;
+        let any = false;
+        while ((m = g3.exec(text13)) !== null) {
+          any = true;
+          if (!isPlaceholderCredential(m[0])) return true;
+          if (m[0].length === 0) g3.lastIndex++;
+        }
+        if (!any) return true;
       }
       return false;
     }
@@ -50799,6 +50832,11 @@ ${error.message || ""}`;
     var MAX_DECODE_OPS_PER_WINDOW;
     var MAX_CANDIDATE_RUNS_PER_SUBLAYER;
     var MAX_NON_DECODABLE_CACHE_ENTRIES;
+    var GENERATED_TOKEN_PREFIX_RE;
+    var PLACEHOLDER_MARKER_RE;
+    var NEVER_PLACEHOLDER_RE;
+    var ASCENDING;
+    var globalCopies;
     var init_credential_redactor = __esm2({
       "src/logging/credential-redactor.ts"() {
         "use strict";
@@ -50865,6 +50903,11 @@ ${error.message || ""}`;
         MAX_DECODE_OPS_PER_WINDOW = 2048;
         MAX_CANDIDATE_RUNS_PER_SUBLAYER = 128;
         MAX_NON_DECODABLE_CACHE_ENTRIES = 4096;
+        GENERATED_TOKEN_PREFIX_RE = /^(?:sk-(?:ant-|proj-|live-|test-)?|gh[pousr]_|github_pat_|xox[baprs]-|AKIA|ASIA|AIza|(?:adk|adm|adp|shr|wtk|wtt|wsb)_|eyJ)/;
+        PLACEHOLDER_MARKER_RE = /(example|placeholder|dummy|fake|redacted|changeme|notreal|not[_-]?a[_-]?real|your[_-]?(?:api[_-]?)?(?:key|token|secret|password)|x{6,}|\*{4,}|<[^>]+>|\$\{|\{\{)/i;
+        NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
+        ASCENDING = "0123456789abcdefghijklmnopqrstuvwxyz";
+        globalCopies = /* @__PURE__ */ new WeakMap();
       }
     });
     var ARTIFACT_SECRET_CONTENT_PATTERNS;
@@ -59943,8 +59986,8 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
     function notifyCoordinatorOfParkedTaskUnpinned(meshId2, task, boundMs) {
       const taskId = task.id;
       const addressee = readText(task.parked?.targetSessionId);
-      const minutes = Math.round(boundMs / 6e4);
-      const coordinatorMessage = `[System] Task ${taskId} was pinned to a session that never took it for ${minutes} min; unpinned so another worker can take it.`;
+      const minutes2 = Math.round(boundMs / 6e4);
+      const coordinatorMessage = `[System] Task ${taskId} was pinned to a session that never took it for ${minutes2} min; unpinned so another worker can take it.`;
       const nodeLabel = readText(task.targetNodeId) || readText(task.parked?.targetNodeId) || meshId2;
       try {
         const targetCoordinatorDaemonId = readText(getMachineId());
@@ -106673,19 +106716,19 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       if (!m) return null;
       const days = m[1] ? Number.parseInt(m[1], 10) : 0;
       const hours = m[2] ? Number.parseInt(m[2], 10) : 0;
-      const minutes = Number.parseInt(m[3], 10);
+      const minutes2 = Number.parseInt(m[3], 10);
       const seconds = Number.parseInt(m[4], 10);
-      return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1e3;
+      return (((days * 24 + hours) * 60 + minutes2) * 60 + seconds) * 1e3;
     }
     function parsePsCpuTime(token) {
       const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)(?:\.(\d+))?$/.exec(token);
       if (!m) return null;
       const days = m[1] ? Number.parseInt(m[1], 10) : 0;
       const hours = m[2] ? Number.parseInt(m[2], 10) : 0;
-      const minutes = Number.parseInt(m[3], 10);
+      const minutes2 = Number.parseInt(m[3], 10);
       const seconds = Number.parseInt(m[4], 10);
       const fraction = m[5] ? Math.round(Number.parseFloat(`0.${m[5]}`) * 1e3) : 0;
-      return (((days * 24 + hours) * 60 + minutes) * 60 + seconds) * 1e3 + fraction;
+      return (((days * 24 + hours) * 60 + minutes2) * 60 + seconds) * 1e3 + fraction;
     }
     function parsePosixPsOutput(stdout, readAtMs = Date.now()) {
       const out = [];
@@ -126739,6 +126782,7 @@ ${body}`;
         ProviderInstanceManager = class {
           instances = /* @__PURE__ */ new Map();
           tickTimer = null;
+          silentTurnHandler = null;
           tickInterval = 5e3;
           // default 5seconds
           bus = null;
@@ -126864,6 +126908,10 @@ ${body}`;
           /**
           * Start tick — periodically call all Instance.onTick() call
           */
+          /** SILENT-TURN-WATCH: the daemon-level actor for verdicts from `instance.checkSilentTurn` (set at S5 command-plane boot). */
+          setSilentTurnHandler(handler) {
+            this.silentTurnHandler = handler;
+          }
           startTicking(intervalMs) {
             if (this.tickTimer) return;
             this.tickInterval = intervalMs || this.tickInterval;
@@ -126874,6 +126922,16 @@ ${body}`;
                   instance.checkMeshWorkerStall?.(now);
                 } catch (e) {
                   LOG.warn("InstanceMgr", `[InstanceManager] Mesh stall check failed for ${id4}: ${e.message}`);
+                }
+                try {
+                  const verdict = instance.checkSilentTurn?.(now);
+                  if (verdict && this.silentTurnHandler) {
+                    void this.silentTurnHandler(instance, verdict).catch((e) => {
+                      LOG.warn("InstanceMgr", `[InstanceManager] Silent-turn recovery failed for ${id4}: ${e?.message ?? e}`);
+                    });
+                  }
+                } catch (e) {
+                  LOG.warn("InstanceMgr", `[InstanceManager] Silent-turn check failed for ${id4}: ${e.message}`);
                 }
                 try {
                   await instance.onTick();
@@ -127675,16 +127733,29 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       });
       return { text: out.join("\n"), redactedLines };
     }
+    function describeSecretRefusal(text13, exhausted) {
+      const lines = text13.split("\n");
+      const hits = [];
+      for (let i = 0; i < lines.length && hits.length < 5; i++) {
+        if (lines[i] && containsEncodedOrRawSecret(lines[i], ARTIFACT_SECRET_CONTENT_PATTERNS)) hits.push(i + 1);
+      }
+      const fix = "Remove the credential; for a test fixture use an obvious placeholder (your_api_key, <token>, ghp_xxxxxxxxxxxx) \u2014 placeholders are not refused.";
+      if (hits.length) {
+        return `Artifact content matches a secret or token pattern on line${hits.length > 1 ? "s" : ""} ${hits.join(", ")} and is refused (secret_file_refused). ${fix}`;
+      }
+      if (exhausted) {
+        return "Artifact content could not be fully scanned for secrets (too much encoded/base64-like content within the scan budget) and is refused (secret_file_refused). Register it in smaller pieces or as plain text.";
+      }
+      return `Artifact content matches a secret or token pattern spanning several lines (split or encoded) and is refused (secret_file_refused). ${fix}`;
+    }
     function assertNotSecretContent(buffer, _kind) {
       if (buffer.byteLength === 0) {
         return;
       }
       const text13 = buffer.toString("utf8");
-      if (containsEncodedOrRawSecret(text13, ARTIFACT_SECRET_CONTENT_PATTERNS)) {
-        throw new ArtifactGuardError(
-          "secret_file_refused",
-          "Artifact content matches a secret or token pattern and is refused (secret_file_refused)"
-        );
+      const result = inspectCredentialContent(text13, ARTIFACT_SECRET_CONTENT_PATTERNS);
+      if (result.blocked) {
+        throw new ArtifactGuardError("secret_file_refused", describeSecretRefusal(text13, result.exhausted));
       }
     }
     function isUncPath(raw) {
@@ -198277,10 +198348,10 @@ ${marker2}`,
     }
     function formatUpgradeNoticeAge(ageMs2) {
       if (ageMs2 < 0) return "in the future (clock skew?)";
-      const minutes = Math.floor(ageMs2 / 6e4);
-      if (minutes < 1) return "just now";
-      if (minutes < 60) return `${minutes}m ago`;
-      const hours = Math.floor(minutes / 60);
+      const minutes2 = Math.floor(ageMs2 / 6e4);
+      if (minutes2 < 1) return "just now";
+      if (minutes2 < 60) return `${minutes2}m ago`;
+      const hours = Math.floor(minutes2 / 60);
       if (hours < 24) return `${hours}h ago`;
       return `${Math.floor(hours / 24)}d ago`;
     }
@@ -242083,8 +242154,7 @@ ${buttons.join("\n")}`;
       }
     }
     init_cli_provider_mesh_assignment();
-    init_runtime_defaults();
-    init_mesh_task_attachment();
+    init_dist();
     init_mesh_turn_presentation();
     init_mesh_event_trace();
     init_turn_evidence_port();
@@ -242321,6 +242391,133 @@ ${buttons.join("\n")}`;
         });
       }
     }
+    var SILENT_TURN_DEFAULT_NOTIFY_MS = 24e4;
+    var SILENT_TURN_NOTIFY_ENV = "ADHDEV_SILENT_TURN_NOTIFY_MS";
+    var SILENT_TURN_DEFAULT_THRESHOLD_MS = 6e5;
+    var SILENT_TURN_THRESHOLD_ENV = "ADHDEV_SILENT_TURN_MS";
+    var SILENT_TURN_MIN_THRESHOLD_MS = 3e4;
+    function createSilentTurnState() {
+      return { input: null, anchorAt: 0, retried: false, pending: false, noticed: false, warned: false };
+    }
+    function noteSilentTurnInput(state2, input, sourceMessageId, now) {
+      const messageId = typeof sourceMessageId === "string" && sourceMessageId.trim() ? sourceMessageId.trim() : void 0;
+      if (messageId && state2.input?.messageId === messageId && state2.resendMessageId !== messageId) return;
+      if (messageId && state2.resendMessageId === messageId) {
+        state2.input = { ...state2.input ?? { text: null }, messageId, at: now };
+        state2.anchorAt = now;
+        state2.warned = false;
+        state2.pending = false;
+        return;
+      }
+      let text13 = null;
+      if (typeof input === "string") text13 = input.trim() || null;
+      else if (input.parts.length > 0 && input.parts.every((part) => part.type === "text")) text13 = input.textFallback?.trim() || null;
+      state2.input = { ...messageId ? { messageId } : {}, text: text13, at: now };
+      state2.anchorAt = now;
+      state2.warned = false;
+      state2.screenKey = void 0;
+      state2.retried = false;
+      state2.resendMessageId = void 0;
+      state2.pending = false;
+      state2.noticed = false;
+    }
+    function settleSilentTurn(state2, how, now) {
+      state2.pending = false;
+      state2.anchorAt = now;
+      state2.warned = false;
+      if (how === "retried") state2.retried = true;
+      if (how === "noticed") state2.noticed = true;
+    }
+    function resolveSilentTurnNotifyMs(host2, env2 = process.env) {
+      const recover = resolveSilentTurnThresholdMs(host2, env2);
+      if (recover <= 0) return 0;
+      const fromSettings = Number(host2.settings?.silentTurnNotifyMs);
+      const fromEnv = Number(env2[SILENT_TURN_NOTIFY_ENV]);
+      const raw = host2.settings?.silentTurnNotifyMs !== void 0 && Number.isFinite(fromSettings) ? fromSettings : env2[SILENT_TURN_NOTIFY_ENV] !== void 0 && Number.isFinite(fromEnv) ? fromEnv : SILENT_TURN_DEFAULT_NOTIFY_MS;
+      if (raw <= 0) return 0;
+      const notify2 = Math.max(SILENT_TURN_MIN_THRESHOLD_MS, raw);
+      return notify2 < recover ? notify2 : 0;
+    }
+    function resolveSilentTurnThresholdMs(host2, env2 = process.env) {
+      if (host2.provider?.silentTurnRecovery === false || host2.settings?.silentTurnRecovery === false) return 0;
+      const fromSettings = Number(host2.settings?.silentTurnThresholdMs);
+      const fromEnv = Number(env2[SILENT_TURN_THRESHOLD_ENV]);
+      const raw = Number.isFinite(fromSettings) && host2.settings?.silentTurnThresholdMs !== void 0 ? fromSettings : env2[SILENT_TURN_THRESHOLD_ENV] !== void 0 && Number.isFinite(fromEnv) ? fromEnv : SILENT_TURN_DEFAULT_THRESHOLD_MS;
+      if (raw <= 0) return 0;
+      return Math.max(SILENT_TURN_MIN_THRESHOLD_MS, raw);
+    }
+    function runSilentTurnTick(host2, now) {
+      const state2 = host2.silentTurn;
+      if (!state2 || host2.isMeshWorkerSession()) return null;
+      if (!state2.input || state2.pending) return null;
+      const threshold = resolveSilentTurnThresholdMs(host2);
+      if (threshold <= 0) return null;
+      if (typeof host2.adapter.isAlive === "function" && !host2.adapter.isAlive()) return null;
+      let status;
+      try {
+        status = host2.adapter.getStatus({ allowParse: false })?.status;
+      } catch {
+        return null;
+      }
+      if (classifySessionStatus(status) !== "working") {
+        state2.anchorAt = now;
+        state2.warned = false;
+        state2.screenKey = void 0;
+        return null;
+      }
+      let text13;
+      try {
+        text13 = host2.adapter.getTerminalScreenSnapshot?.()?.text;
+      } catch {
+        text13 = void 0;
+      }
+      if (typeof text13 === "string" && text13.trim()) {
+        const key7 = normalizeScreenForFrozenCheck(text13);
+        if (state2.screenKey !== void 0 && key7 !== state2.screenKey) {
+          state2.anchorAt = now;
+          state2.warned = false;
+        }
+        state2.screenKey = key7;
+      }
+      try {
+        const transcript = host2.probeNativeTranscriptSignals();
+        if (transcript?.pending) {
+          state2.anchorAt = now;
+          state2.warned = false;
+        } else if (transcript?.snapshot?.available === true && transcript.snapshot.signals.in_turn_progress === true) {
+          state2.anchorAt = now;
+          state2.warned = false;
+        }
+      } catch {
+      }
+      const silentMs = now - state2.anchorAt;
+      if (silentMs < threshold) {
+        const notifyMs = resolveSilentTurnNotifyMs(host2);
+        if (notifyMs > 0 && silentMs >= notifyMs && !state2.warned && !state2.retried && !state2.noticed) {
+          state2.warned = true;
+          return { kind: "warn", sessionId: host2.instanceId, providerType: host2.type, silentMs, recoverInMs: threshold - silentMs };
+        }
+        return null;
+      }
+      if (state2.noticed) return null;
+      if (!state2.retried) {
+        state2.pending = true;
+        state2.resendMessageId = mintMessageId2(now);
+        return {
+          kind: "recover",
+          sessionId: host2.instanceId,
+          providerType: host2.type,
+          silentMs,
+          ...state2.input.messageId ? { originalMessageId: state2.input.messageId } : {},
+          text: state2.input.text,
+          resendMessageId: state2.resendMessageId
+        };
+      }
+      state2.pending = true;
+      return { kind: "stalled", sessionId: host2.instanceId, providerType: host2.type, silentMs };
+    }
+    init_runtime_defaults();
+    init_mesh_task_attachment();
     function isMeshWorkerSession(host2) {
       return !!(host2.settings.meshNodeFor || host2.settings.meshActiveTaskId || host2.settings.meshNodeId || host2.settings.launchedByCoordinator);
     }
@@ -242868,6 +243065,8 @@ ${buttons.join("\n")}`;
       // opened AND closed within the settle window; the epoch can. See
       // flushCompletedDebounceIfFinalized.
       busyEpoch = 0;
+      /** SILENT-TURN-WATCH state (judgment: completion/silent-turn-watch.ts; actor: sessions/silent-turn-recovery.ts). */
+      silentTurn = createSilentTurnState();
       // Wall-clock when the CURRENT mesh task was injected/attached (attachMeshAssignment):
       // the fallback turn-start anchor for turn-scoped transcript reads. 0 = no task
       // injected since boot.
@@ -243204,6 +243403,7 @@ ${buttons.join("\n")}`;
       }
       recordAcknowledgedUserInput(input, sourceMessageId, receipt) {
         recordAcknowledgedUserInput(this, input, sourceMessageId, receipt);
+        if (this.silentTurn) noteSilentTurnInput(this.silentTurn, input, sourceMessageId, Date.now());
       }
       antigravityClaimOwner() {
         return antigravityClaimOwner(this);
@@ -243412,6 +243612,10 @@ ${buttons.join("\n")}`;
       /** MESH-STALL-WATCH — see checkMeshWorkerStall (cli-provider-mesh-session.ts). */
       checkMeshWorkerStall(now = Date.now()) {
         checkMeshWorkerStall(this, now);
+      }
+      /** SILENT-TURN-WATCH — see completion/silent-turn-watch.ts. */
+      checkSilentTurn(now = Date.now()) {
+        return runSilentTurnTick(this, now);
       }
       probeNativeTranscriptSignals() {
         return probeNativeTranscriptSignals(this);
@@ -250546,10 +250750,10 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       if (deltaMs <= 0) {
         return "now";
       }
-      const minutes = Math.round(deltaMs / 6e4);
-      if (minutes < 60) return `in ${minutes}m`;
-      const hours = Math.floor(minutes / 60);
-      if (hours < 24) return `in ${hours}h ${minutes % 60}m`;
+      const minutes2 = Math.round(deltaMs / 6e4);
+      if (minutes2 < 60) return `in ${minutes2}m`;
+      const hours = Math.floor(minutes2 / 60);
+      if (hours < 24) return `in ${hours}h ${minutes2 % 60}m`;
       return `in ${Math.floor(hours / 24)}d ${hours % 24}h`;
     }
     function truncate2(value, max) {
@@ -250558,11 +250762,11 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
     function formatAgo(atMs) {
       const deltaMs = Date.now() - atMs;
       if (deltaMs <= 0) return "just now";
-      const minutes = Math.round(deltaMs / 6e4);
-      if (minutes < 1) return "just now";
-      if (minutes < 60) return `${minutes}m ago`;
-      const hours = Math.floor(minutes / 60);
-      if (hours < 24) return `${hours}h ${minutes % 60}m ago`;
+      const minutes2 = Math.round(deltaMs / 6e4);
+      if (minutes2 < 1) return "just now";
+      if (minutes2 < 60) return `${minutes2}m ago`;
+      const hours = Math.floor(minutes2 / 60);
+      if (hours < 24) return `${hours}h ${minutes2 % 60}m ago`;
       return `${Math.floor(hours / 24)}d ${hours % 24}h ago`;
     }
     function groupedBucketWindows(quota) {
@@ -250573,8 +250777,8 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         byGroup.set(group, [...byGroup.get(group) ?? [], bucket2]);
       }
       if (byGroup.size < 2) return [];
-      const pick = (list6, minutes) => {
-        const hits = list6.filter((b) => Math.abs(b.windowMinutes - minutes) <= minutes * 0.1);
+      const pick = (list6, minutes2) => {
+        const hits = list6.filter((b) => Math.abs(b.windowMinutes - minutes2) <= minutes2 * 0.1);
         return hits.length ? hits.reduce((w, b) => b.usedPercent > w.usedPercent ? b : w) : null;
       };
       return [...byGroup].map(([group, list6]) => ({ group, session: pick(list6, 300), weekly: pick(list6, 10080) }));
@@ -253590,6 +253794,129 @@ ${notice.notice}${supersededHint}`;
     init_logger();
     init_build_info();
     init_cli_detector();
+    init_process_table_snapshot();
+    init_session_process_tree();
+    function minutes(ms3) {
+      return `${Math.max(1, Math.round(ms3 / 6e4))} min`;
+    }
+    function createSilentTurnRecovery(deps) {
+      const now = deps.clock ?? Date.now;
+      const log = deps.log ?? (() => {
+      });
+      const inspect = deps.inspectBackground ?? (async (target2, startedAfterMs) => readSessionBackgroundProcesses(extractSessionPtyPid(target2), { startedAfterMs }));
+      function announce(target2, phase, silentMs, content, extra = {}) {
+        const at = now();
+        try {
+          target2.appendRuntimeSystemMessage(`[System] ${content}`, `silent_turn:${phase}:${at}`, at);
+        } catch (e) {
+          log("warn", `silent-turn notice failed for ${target2.instanceId}: ${e?.message ?? e}`);
+        }
+        try {
+          target2.pushEvent({ event: "monitor:silent_turn", timestamp: at, phase, silentMs, sessionId: target2.instanceId, ...extra });
+        } catch (e) {
+          log("warn", `silent-turn event failed for ${target2.instanceId}: ${e?.message ?? e}`);
+        }
+      }
+      return async (target2, verdict) => {
+        const state2 = target2.silentTurn;
+        let settlement = "noticed";
+        try {
+          if (verdict.kind === "warn") {
+            const left = verdict.recoverInMs;
+            announce(
+              target2,
+              "warn",
+              verdict.silentMs,
+              `This session has produced no output for ${minutes(verdict.silentMs)}. It may just be reasoning; ${left ? `if it still shows no progress in about ${minutes(left)}, it will be interrupted and your last message sent again once` : "it will be interrupted and your last message sent again once if it shows no progress"}. Press Esc yourself if you know it is stuck.`,
+              { providerType: verdict.providerType, recoverInMs: left }
+            );
+            return;
+          }
+          if (verdict.kind === "stalled") {
+            announce(
+              target2,
+              "stalled",
+              verdict.silentMs,
+              `This session produced no output for ${minutes(verdict.silentMs)} again after one automatic interrupt and resend. It is not being retried further; check it and press Esc or resend if it is stuck.`,
+              { providerType: verdict.providerType }
+            );
+            settlement = "noticed";
+            return;
+          }
+          let background = null;
+          try {
+            background = await inspect(target2, state2.input?.at ?? 0);
+          } catch {
+            background = null;
+          }
+          if (!background || background.hasLiveBackgroundProcesses) {
+            log("info", `silent-turn ${target2.instanceId}: deferred (${background ? "live background process" : "process table unknown"})`);
+            settlement = "deferred";
+            return;
+          }
+          const text13 = verdict.text;
+          let parked = false;
+          if (text13 && verdict.originalMessageId && deps.input.isParked) {
+            try {
+              parked = await deps.input.isParked(target2.instanceId, verdict.originalMessageId);
+            } catch {
+              parked = false;
+            }
+          }
+          if (!text13 || parked) {
+            announce(
+              target2,
+              "no_resend",
+              verdict.silentMs,
+              `This session produced no output for ${minutes(verdict.silentMs)}. ${parked ? "The message is still queued" : "The original message is not available to resend automatically"}, so nothing was interrupted. Press Esc and resend if it is stuck.`,
+              { providerType: verdict.providerType, reason: parked ? "parked" : "text_unknown" }
+            );
+            settlement = "noticed";
+            return;
+          }
+          const at = now();
+          const outcome = await deps.input.submit({
+            messageId: verdict.resendMessageId,
+            sessionId: target2.instanceId,
+            input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
+            origin: "api",
+            policy: { mode: "interrupt" },
+            createdAt: at
+          });
+          settlement = "retried";
+          if (outcome.kind === "delivered" || outcome.kind === "queued") {
+            announce(
+              target2,
+              "recovered",
+              verdict.silentMs,
+              `This session produced no output for ${minutes(verdict.silentMs)}, so the turn was interrupted and your last message was sent again once.`,
+              { providerType: verdict.providerType, resendMessageId: verdict.resendMessageId, outcome: outcome.kind }
+            );
+          } else {
+            const reason = outcome.kind === "refused" ? outcome.reason : outcome.kind;
+            announce(
+              target2,
+              "recover_failed",
+              verdict.silentMs,
+              `This session produced no output for ${minutes(verdict.silentMs)} and the automatic interrupt and resend did not go through (${reason}). It will not be retried automatically; press Esc and resend.`,
+              { providerType: verdict.providerType, resendMessageId: verdict.resendMessageId, outcome: reason }
+            );
+          }
+        } catch (e) {
+          log("warn", `silent-turn recovery failed for ${target2.instanceId}: ${e?.message ?? e}`);
+          settlement = verdict.kind === "recover" ? "retried" : "noticed";
+          announce(
+            target2,
+            "recover_failed",
+            verdict.silentMs,
+            `This session produced no output for ${minutes(verdict.silentMs)} and the automatic interrupt and resend failed. It will not be retried automatically; press Esc and resend.`,
+            { providerType: verdict.providerType, outcome: "threw" }
+          );
+        } finally {
+          if (verdict.kind !== "warn") settleSilentTurn(state2, settlement, now());
+        }
+      };
+    }
     init_logger();
     function buildLocalSeqscribeStats(rt, inputs) {
       if (!rt) return null;
@@ -253730,6 +254057,10 @@ ${notice.notice}${supersededHint}`;
         // A value from S3 — no late setter.
         agentStreamManager: s4.agentStreamManager
       });
+      s4.instanceManager.setSilentTurnHandler?.(createSilentTurnRecovery({
+        input: s4.cliManager.input,
+        log: (level, msg) => (level === "warn" ? LOG.warn : LOG.info)("SilentTurn", msg)
+      }));
       const router = new DaemonCommandRouter({
         commandHandler,
         cliManager: s4.cliManager,
@@ -255357,8 +255688,8 @@ ${notice.notice}${supersededHint}`;
           if (n === 1) {
             LOG.warn("SessionHost", message);
           } else if (n % _SessionHostController.CONNECT_FAILURE_LOG_EVERY === 0) {
-            const minutes = Math.round(n * 2 / 60);
-            LOG.warn("SessionHost", `${message} \u2014 session host has been unreachable for ~${minutes}m`);
+            const minutes2 = Math.round(n * 2 / 60);
+            LOG.warn("SessionHost", `${message} \u2014 session host has been unreachable for ~${minutes2}m`);
           } else {
             LOG.debug("SessionHost", message);
           }
