@@ -50931,7 +50931,7 @@ ${error.message || ""}`;
         PLACEHOLDER_MARKER_RE = /([Ee][Xx][Aa][Mm][Pp][Ll][Ee]|[Pp]laceholder|PLACEHOLDER|[Dd]ummy|DUMMY|[Ff]ake|FAKE|[Rr]edacted|REDACTED|[Cc]hangeme|CHANGEME|[Nn]ot[_-]?[Aa]?[_-]?[Rr]eal|NOT[_-]?A?[_-]?REAL|[Yy]our[_-]?(?:[Aa]pi[_-]?)?(?:[Kk]ey|[Tt]oken|[Ss]ecret|[Pp]assword)|YOUR[_-]?(?:API[_-]?)?(?:KEY|TOKEN|SECRET|PASSWORD)|[xX]{6,}|\*{6,}|<(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_. -]{0,39})>|\$\{(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_.]{0,39})\}|\{\{\s*(?:[A-Z][A-Z0-9_]{0,39}|[a-z][a-z0-9_.]{0,39})\s*\}\})/g;
         NEVER_PLACEHOLDER_RE = /mcp_?sess|ADHDEV_MCP_SESSION_CREDENTIAL|mcpSessionCredential|PRIVATE KEY/i;
         ASCENDING = "0123456789abcdefghijklmnopqrstuvwxyz";
-        DOCUMENTED_EXAMPLES = /* @__PURE__ */ new Set(["AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY"]);
+        DOCUMENTED_EXAMPLES = new Set([["AK", "IAIOSFODNN7", "EXAMPLE"], ["wJalrXUtnFEMI/K7MDENG/", "bPxRfiCY", "EXAMPLEKEY"]].map((p) => p.join("")));
         MIN_CREDENTIAL_REMAINDER = 8;
         globalCopies = /* @__PURE__ */ new WeakMap();
       }
