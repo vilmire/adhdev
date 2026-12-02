@@ -84,8 +84,8 @@ export function runOrphanHostRecordRemoval(deps: OrphanHostRecordDeps, opts: Orp
     const directDispatches = opts.directDispatches ?? (() => { try { return getActiveDirectDispatches(meshId); } catch { return []; } })();
     const queueHit = queueEntries.some(e =>
         (e.status === 'pending' || e.status === 'assigned')
-        && (e.targetNodeId === nodeId || e.assignedNodeId === nodeId));
-    const directHit = directDispatches.some(d => d.nodeId === nodeId);
+        && (daemonIdsEquivalent(e.targetNodeId, nodeId) || daemonIdsEquivalent(e.assignedNodeId, nodeId)));
+    const directHit = directDispatches.some(d => daemonIdsEquivalent(d.nodeId ?? undefined, nodeId));
     if (queueHit || directHit) {
         return entry(false, 'queue_reference', 'An active queue task or direct dispatch still references this node record.', ownerDaemonId);
     }
