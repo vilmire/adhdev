@@ -113096,14 +113096,6 @@ ${cleanBody}`;
       peeks.delete(sessionId);
       rolloutIds.delete(sessionId);
     }
-    function nativeRolloutSessionIdFor(sessionId) {
-      if (!sessionId) return void 0;
-      try {
-        return rolloutIds.get(sessionId)?.() || void 0;
-      } catch {
-        return void 0;
-      }
-    }
     function nativeTurnStateFor(sessionId) {
       if (!sessionId) return "unknown";
       try {
@@ -200201,17 +200193,102 @@ ${marker2}`,
     init_chat_history();
     init_provider_native_history();
     init_chat_message_normalization();
-    init_logger();
-    init_native_turn_registry();
-    function nativeHistoryObservedModel(result) {
-      if (!result || typeof result !== "object") return null;
-      const record8 = result;
-      const model = typeof record8.usage?.model === "string" ? record8.usage.model.trim() : "";
-      if (!model) return null;
-      const lastUsageAt = typeof record8.usage?.lastUsageAt === "number" && Number.isFinite(record8.usage.lastUsageAt) && record8.usage.lastUsageAt > 0 ? record8.usage.lastUsageAt : void 0;
-      const mtime = typeof record8.sourceMtimeMs === "number" && Number.isFinite(record8.sourceMtimeMs) && record8.sourceMtimeMs > 0 ? record8.sourceMtimeMs : void 0;
-      const at = lastUsageAt ?? mtime;
-      return at === void 0 ? null : { value: model, at };
+    init_contracts();
+    init_chat_message_normalization();
+    init_read_chat_message_filters();
+    function readHistorySessionIdFromMessages(messages) {
+      for (const message of messages) {
+        const historySessionId = typeof message?.historySessionId === "string" ? message.historySessionId.trim() : "";
+        if (historySessionId) return historySessionId;
+      }
+      return void 0;
+    }
+    function shouldPreserveNativeIdentity(providerType, sessionId, message) {
+      const providerUnitKey = typeof message.providerUnitKey === "string" ? message.providerUnitKey.trim() : "";
+      const turnKey2 = typeof message._turnKey === "string" ? message._turnKey.trim() : "";
+      if (!providerUnitKey) return false;
+      if (providerUnitKey.startsWith("v2:") || providerUnitKey.startsWith("v2-pty:") || providerUnitKey.startsWith("v3:")) {
+        return true;
+      }
+      if (!turnKey2) return false;
+      return true;
+    }
+    function normalizeAndFilterNativeHistory(h, providerType, args, messages, nativeSessionId) {
+      const normalized = normalizeNativeHistoryMessages(providerType, messages, nativeSessionId);
+      const sessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId : typeof args?.sessionId === "string" ? args.sessionId : void 0;
+      return maybeHideCoordinatorPromptMessage(h, providerType, sessionId, normalized);
+    }
+    function normalizeNativeHistoryMessages(providerType, messages, nativeSessionId) {
+      let turnIndex = 0;
+      const signatureOccurrences = /* @__PURE__ */ new Map();
+      let lastSequenceAnchor = 0;
+      let anchorOffset = 0;
+      return normalizeChatMessages(messages).map((message, index) => {
+        const role = typeof message.role === "string" ? message.role.trim().toLowerCase() : "";
+        const kind = typeof message.kind === "string" && message.kind.trim() ? message.kind.trim() : role === "system" ? "system" : "standard";
+        if ((role === "user" || role === "human") && index > 0) turnIndex += 1;
+        const historySessionId = typeof message.historySessionId === "string" ? message.historySessionId.trim() : "";
+        const contentSignature = hashSignatureParts([
+          providerType,
+          historySessionId,
+          String(message.receivedAt || message.timestamp || ""),
+          role,
+          kind,
+          flattenContent(message.content)
+        ]);
+        const contentHash = contentSignature.slice(0, 12);
+        const nativeIdentitySessionId = historySessionId || (typeof nativeSessionId === "string" ? nativeSessionId.trim() : "");
+        const nativeMessageId = typeof message.id === "string" && message.id.trim() ? message.id.trim() : "";
+        const occurrence = signatureOccurrences.get(contentSignature) ?? 0;
+        signatureOccurrences.set(contentSignature, occurrence + 1);
+        const collisionDiscriminator = nativeMessageId || `#${occurrence}`;
+        const preserveNativeIdentity = shouldPreserveNativeIdentity(providerType, nativeIdentitySessionId, message);
+        const existingProviderUnitKey = typeof message.providerUnitKey === "string" ? message.providerUnitKey.trim() : "";
+        const existingTurnKey = typeof message._turnKey === "string" ? message._turnKey.trim() : "";
+        const providerUnitKey = preserveNativeIdentity ? existingProviderUnitKey : `v3:${providerType}:native:${nativeIdentitySessionId || "workspace"}:${role || "message"}:${kind}:${contentHash}:${collisionDiscriminator}`;
+        const meta2 = message.meta && typeof message.meta === "object" ? message.meta : void 0;
+        const isSystemSessionStart = role === "system" || kind === "system" || kind === "session_start";
+        const isActivity = role === "assistant" && (kind === "tool" || kind === "terminal" || kind === "thought");
+        const existingSequence = typeof message.sequence === "number" && Number.isFinite(message.sequence) ? message.sequence : null;
+        const tsCandidate = Number(message.receivedAt || message.timestamp || 0);
+        let sequence;
+        if (existingSequence !== null) {
+          sequence = existingSequence;
+        } else if (tsCandidate > 0) {
+          sequence = tsCandidate;
+          lastSequenceAnchor = tsCandidate;
+          anchorOffset = 0;
+        } else {
+          anchorOffset += 1;
+          sequence = lastSequenceAnchor + anchorOffset;
+        }
+        return {
+          ...message,
+          role: role === "human" ? "user" : role || "assistant",
+          kind: isSystemSessionStart ? "system" : kind,
+          ...nativeIdentitySessionId ? { historySessionId: nativeIdentitySessionId } : {},
+          providerUnitKey,
+          bubbleId: typeof message.bubbleId === "string" && message.bubbleId.trim() && preserveNativeIdentity ? message.bubbleId.trim() : `bubble:${providerUnitKey}`,
+          sequence,
+          _turnKey: preserveNativeIdentity ? existingTurnKey : `${providerType}:native-turn:${nativeIdentitySessionId || "workspace"}:${turnIndex}`,
+          bubbleState: message.bubbleState || "final",
+          ...isSystemSessionStart ? {
+            visibility: message.visibility || "hidden",
+            transcriptVisibility: message.transcriptVisibility || "hidden",
+            audience: message.audience || "internal",
+            source: message.source || "runtime_status"
+          } : isActivity ? {
+            source: message.source || (kind === "terminal" ? "terminal_command" : "tool_call"),
+            // toolName (e.g. 'read_file') is the specific tool being invoked;
+            // senderName is only ever the generic 'Tool' marker for these
+            // messages (see dispatcher.ts toNativeHistoryMessage), so prefer
+            // toolName when the reader resolved one.
+            meta: { ...meta2, label: message.toolName || message.senderName || meta2?.label || (kind === "terminal" ? "Terminal" : "Tool") }
+          } : {
+            source: message.source || (role === "assistant" ? "assistant_text" : void 0)
+          }
+        };
+      });
     }
     var path94 = __toESM2(require("path"));
     var fs89 = __toESM2(require("fs"));
@@ -200355,6 +200432,195 @@ ${marker2}`,
       const work = readCliProviderNativeHistoryWork(agent, args);
       const step = work.next();
       return step.done ? step.value : work.next(await (hasAsyncProviderHistoryReader(step.value[1]?.canonicalHistory, step.value[1]?.scripts) ? readProviderChatHistoryAsync : readProviderChatHistory)(...step.value)).value;
+    }
+    init_state_store();
+    init_debug_trace();
+    var lastBoundProviderSessionIdByMeshSession = /* @__PURE__ */ new Map();
+    var persistedProviderSessionPinsHydrated = false;
+    function hydratePersistedProviderSessionPinsOnce() {
+      if (persistedProviderSessionPinsHydrated) return;
+      persistedProviderSessionPinsHydrated = true;
+      try {
+        for (const [key7, value] of Object.entries(loadPersistedProviderSessionPins())) {
+          if (!lastBoundProviderSessionIdByMeshSession.has(key7)) {
+            lastBoundProviderSessionIdByMeshSession.set(key7, value);
+          }
+        }
+      } catch {
+      }
+    }
+    function recordBoundProviderSessionId(h, meshSessionId, providerSessionId) {
+      const key7 = typeof meshSessionId === "string" ? meshSessionId.trim() : "";
+      const value = typeof providerSessionId === "string" ? providerSessionId.trim() : "";
+      if (!key7 || !value) return;
+      try {
+        h.ctx?.sessionRegistry?.setProviderSessionId?.(key7, value);
+      } catch {
+      }
+      lastBoundProviderSessionIdByMeshSession.set(key7, value);
+      try {
+        recordPersistedProviderSessionPin(key7, value);
+      } catch {
+      }
+    }
+    function getBoundProviderSessionIdPin(meshSessionId) {
+      const key7 = typeof meshSessionId === "string" ? meshSessionId.trim() : "";
+      if (!key7) return void 0;
+      hydratePersistedProviderSessionPinsOnce();
+      const pinned = lastBoundProviderSessionIdByMeshSession.get(key7);
+      return pinned && pinned.trim() ? pinned.trim() : void 0;
+    }
+    function getExplicitHistorySessionId(args) {
+      const explicit = typeof args?.historySessionId === "string" ? args.historySessionId.trim() : "";
+      if (explicit) return explicit;
+      const explicitProviderSessionId = typeof args?.providerSessionId === "string" ? args.providerSessionId.trim() : "";
+      if (explicitProviderSessionId) return explicitProviderSessionId;
+      return void 0;
+    }
+    function isRuntimeFallbackHistorySessionId(candidateHistorySessionId, targetSessionId) {
+      const target2 = typeof targetSessionId === "string" ? targetSessionId.trim() : "";
+      if (!target2) return false;
+      const candidate = typeof candidateHistorySessionId === "string" ? candidateHistorySessionId.trim() : "";
+      return candidate === target2;
+    }
+    function resolveNativeHistoryReadSession(args, candidateHistorySessionId) {
+      const targetSid = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
+      const explicitHistorySessionId = getExplicitHistorySessionId(args);
+      const isRuntimeFallback = Boolean(
+        targetSid && isRuntimeFallbackHistorySessionId(candidateHistorySessionId, targetSid) && (!explicitHistorySessionId || isRuntimeFallbackHistorySessionId(explicitHistorySessionId, targetSid))
+      );
+      const pinnedProviderSessionId = getBoundProviderSessionIdPin(args?.targetSessionId);
+      const effectiveHistorySessionId = isRuntimeFallback ? pinnedProviderSessionId || void 0 : candidateHistorySessionId;
+      return { isRuntimeFallback, pinnedProviderSessionId, effectiveHistorySessionId };
+    }
+    function getHistorySessionId(h, args) {
+      const explicit = getExplicitHistorySessionId(args);
+      if (explicit) return explicit;
+      const targetSessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
+      if (!targetSessionId) return void 0;
+      const session = h.ctx.sessionRegistry?.get(targetSessionId);
+      const registeredProviderSessionId = typeof session?.providerSessionId === "string" ? session.providerSessionId.trim() : "";
+      if (registeredProviderSessionId) return registeredProviderSessionId;
+      const instance = getTargetInstance(h, args);
+      const state2 = instance?.getState?.();
+      const providerSessionId = typeof state2?.providerSessionId === "string" ? state2.providerSessionId.trim() : "";
+      if (providerSessionId) return providerSessionId;
+      const currentSession = h.currentSession;
+      if (currentSession?.sessionId === targetSessionId) {
+        const currentProviderSessionId = typeof currentSession.providerSessionId === "string" ? currentSession.providerSessionId.trim() : "";
+        if (currentProviderSessionId) return currentProviderSessionId;
+      }
+      return targetSessionId;
+    }
+    function resolveCliNativeHistorySessionId(args, currentHistorySessionId, parsedProviderSessionId) {
+      const explicit = getExplicitHistorySessionId(args);
+      if (explicit) return explicit;
+      const parsed = typeof parsedProviderSessionId === "string" ? parsedProviderSessionId.trim() : "";
+      const current5 = typeof currentHistorySessionId === "string" ? currentHistorySessionId.trim() : "";
+      const targetSessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
+      if (parsed && (!current5 || current5 === targetSessionId)) return parsed;
+      return current5 || parsed || void 0;
+    }
+    function shouldSkipLiveCliNativeHistoryWithoutProviderSession(args) {
+      const targetSessionId = typeof args.readChatArgs?.targetSessionId === "string" ? args.readChatArgs.targetSessionId.trim() : "";
+      const explicit = getExplicitHistorySessionId(args.readChatArgs);
+      if (explicit && !isRuntimeFallbackHistorySessionId(explicit, targetSessionId)) return false;
+      if (!targetSessionId) return false;
+      const resolved = typeof args.nativeHistorySessionId === "string" ? args.nativeHistorySessionId.trim() : "";
+      if (!resolved || resolved !== targetSessionId) return false;
+      const parsed = typeof args.parsedProviderSessionId === "string" ? args.parsedProviderSessionId.trim() : "";
+      if (parsed) return false;
+      const cliType = args.adapter?.cliType || args.providerType || "";
+      if (cliType !== "codex-cli") return false;
+      return !!args.adapter;
+    }
+    function getInteractionId(args) {
+      return typeof args?._interactionId === "string" && args._interactionId.trim() ? args._interactionId.trim() : void 0;
+    }
+    function traceProviderEvent(args, category, stage, options) {
+      recordDebugTrace({
+        interactionId: getInteractionId(args),
+        category,
+        stage,
+        level: options.level || "info",
+        sessionId: typeof args?.targetSessionId === "string" ? args.targetSessionId : options.h.currentSession?.sessionId,
+        providerType: options.provider?.type || options.h.currentProviderType || options.h.currentSession?.providerType,
+        payload: options.payload
+      });
+    }
+    function decideNativeHistoryBind(h, agentStr, args, result, ctx) {
+      const lookup3 = result?.lookup === "workspace" ? "workspace" : "session";
+      const messages = Array.isArray(result?.messages) ? normalizeAndFilterNativeHistory(h, agentStr, args, result.messages, result?.providerSessionId) : [];
+      const historyProviderSessionId = typeof result?.providerSessionId === "string" ? result.providerSessionId : readHistorySessionIdFromMessages(messages) || ctx.effectiveHistorySessionId;
+      const resolved = typeof result?.providerSessionId === "string" ? result.providerSessionId.trim() : "";
+      const workspaceLookup = lookup3 === "workspace";
+      const ownerConfirmed = result?.ownerConfirmed === true;
+      const ownerConfirmedUuid = ownerConfirmed && typeof historyProviderSessionId === "string" && historyProviderSessionId.trim() ? historyProviderSessionId.trim() : "";
+      const unconfirmedWorkspaceLatest = (agentStr === "codex-cli" || agentStr === "antigravity-cli") && workspaceLookup && !ownerConfirmedUuid;
+      const safeMapping = !unconfirmedWorkspaceLatest && hasSafeNativeHistoryMapping({
+        historySessionId: ownerConfirmedUuid || (workspaceLookup ? void 0 : ctx.effectiveHistorySessionId),
+        providerSessionId: ownerConfirmedUuid || (workspaceLookup ? void 0 : historyProviderSessionId),
+        workspace: ctx.workspace,
+        nativeMessages: messages
+      });
+      const nativeSelected = result?.source === "provider-native" && safeMapping;
+      const bindId = nativeSelected && resolved && (!workspaceLookup || ownerConfirmed) ? resolved : "";
+      return { messages, lookup: lookup3, historyProviderSessionId, safeMapping, nativeSelected, bindId };
+    }
+    function applyNativeHistoryBind(h, args, decision) {
+      if (decision.bindId) {
+        recordBoundProviderSessionId(h, effectiveReadSessionId(h, args?.targetSessionId), decision.bindId);
+      }
+    }
+    var UNBOUND_BIND_PROBE_INTERVAL_MS = 15e3;
+    var lastProbeAtBySession = /* @__PURE__ */ new Map();
+    async function bindUnboundLiveCliProviderSession(h, args, opts) {
+      const sid = effectiveReadSessionId(h, args?.targetSessionId);
+      if (!sid) return void 0;
+      const now = Date.now();
+      const last = lastProbeAtBySession.get(sid);
+      if (last !== void 0 && now - last < UNBOUND_BIND_PROBE_INTERVAL_MS) return void 0;
+      lastProbeAtBySession.set(sid, now);
+      if (lastProbeAtBySession.size > 500) lastProbeAtBySession.delete(lastProbeAtBySession.keys().next().value);
+      const { provider, agentStr, workspace } = opts;
+      if (!workspace) return void 0;
+      const { isRuntimeFallback, pinnedProviderSessionId, effectiveHistorySessionId } = resolveNativeHistoryReadSession(args, sid);
+      try {
+        const result = await readCliProviderNativeHistoryAsync(agentStr, {
+          canonicalHistory: provider?.nativeHistory,
+          historySessionId: effectiveHistorySessionId,
+          workspace,
+          offset: 0,
+          limit: Math.max(1, opts.limit ?? 5),
+          excludeRecentCount: 0,
+          historyBehavior: provider?.historyBehavior,
+          scripts: provider?.scripts,
+          sessionStartedAtMs: sessionStartedAtMsFromRegistry(h, args?.targetSessionId),
+          envOverrides: sessionSpawnEnvFromAdapter(h, args?.targetSessionId),
+          instanceId: sid,
+          pinnedProviderSessionId,
+          allowWorkspaceLatestFallback: !pinnedProviderSessionId && isRuntimeFallback
+        });
+        const decision = decideNativeHistoryBind(h, agentStr, args, result, { effectiveHistorySessionId, workspace });
+        if (!decision.bindId) return void 0;
+        applyNativeHistoryBind(h, args, decision);
+        lastProbeAtBySession.delete(sid);
+        return decision.bindId;
+      } catch {
+        return void 0;
+      }
+    }
+    init_logger();
+    init_native_turn_registry();
+    function nativeHistoryObservedModel(result) {
+      if (!result || typeof result !== "object") return null;
+      const record8 = result;
+      const model = typeof record8.usage?.model === "string" ? record8.usage.model.trim() : "";
+      if (!model) return null;
+      const lastUsageAt = typeof record8.usage?.lastUsageAt === "number" && Number.isFinite(record8.usage.lastUsageAt) && record8.usage.lastUsageAt > 0 ? record8.usage.lastUsageAt : void 0;
+      const mtime = typeof record8.sourceMtimeMs === "number" && Number.isFinite(record8.sourceMtimeMs) && record8.sourceMtimeMs > 0 ? record8.sourceMtimeMs : void 0;
+      const at = lastUsageAt ?? mtime;
+      return at === void 0 ? null : { value: model, at };
     }
     init_read_chat_message_filters();
     var CHAT_CONTRACT_VERSION_V1 = "1.0";
@@ -200728,103 +200994,6 @@ ${marker2}`,
     }
     var CHAT_SOURCE_REGISTRY = new ChatSourceRegistry();
     init_provider_native_history();
-    init_contracts();
-    init_chat_message_normalization();
-    init_read_chat_message_filters();
-    function readHistorySessionIdFromMessages(messages) {
-      for (const message of messages) {
-        const historySessionId = typeof message?.historySessionId === "string" ? message.historySessionId.trim() : "";
-        if (historySessionId) return historySessionId;
-      }
-      return void 0;
-    }
-    function shouldPreserveNativeIdentity(providerType, sessionId, message) {
-      const providerUnitKey = typeof message.providerUnitKey === "string" ? message.providerUnitKey.trim() : "";
-      const turnKey2 = typeof message._turnKey === "string" ? message._turnKey.trim() : "";
-      if (!providerUnitKey) return false;
-      if (providerUnitKey.startsWith("v2:") || providerUnitKey.startsWith("v2-pty:") || providerUnitKey.startsWith("v3:")) {
-        return true;
-      }
-      if (!turnKey2) return false;
-      return true;
-    }
-    function normalizeAndFilterNativeHistory(h, providerType, args, messages, nativeSessionId) {
-      const normalized = normalizeNativeHistoryMessages(providerType, messages, nativeSessionId);
-      const sessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId : typeof args?.sessionId === "string" ? args.sessionId : void 0;
-      return maybeHideCoordinatorPromptMessage(h, providerType, sessionId, normalized);
-    }
-    function normalizeNativeHistoryMessages(providerType, messages, nativeSessionId) {
-      let turnIndex = 0;
-      const signatureOccurrences = /* @__PURE__ */ new Map();
-      let lastSequenceAnchor = 0;
-      let anchorOffset = 0;
-      return normalizeChatMessages(messages).map((message, index) => {
-        const role = typeof message.role === "string" ? message.role.trim().toLowerCase() : "";
-        const kind = typeof message.kind === "string" && message.kind.trim() ? message.kind.trim() : role === "system" ? "system" : "standard";
-        if ((role === "user" || role === "human") && index > 0) turnIndex += 1;
-        const historySessionId = typeof message.historySessionId === "string" ? message.historySessionId.trim() : "";
-        const contentSignature = hashSignatureParts([
-          providerType,
-          historySessionId,
-          String(message.receivedAt || message.timestamp || ""),
-          role,
-          kind,
-          flattenContent(message.content)
-        ]);
-        const contentHash = contentSignature.slice(0, 12);
-        const nativeIdentitySessionId = historySessionId || (typeof nativeSessionId === "string" ? nativeSessionId.trim() : "");
-        const nativeMessageId = typeof message.id === "string" && message.id.trim() ? message.id.trim() : "";
-        const occurrence = signatureOccurrences.get(contentSignature) ?? 0;
-        signatureOccurrences.set(contentSignature, occurrence + 1);
-        const collisionDiscriminator = nativeMessageId || `#${occurrence}`;
-        const preserveNativeIdentity = shouldPreserveNativeIdentity(providerType, nativeIdentitySessionId, message);
-        const existingProviderUnitKey = typeof message.providerUnitKey === "string" ? message.providerUnitKey.trim() : "";
-        const existingTurnKey = typeof message._turnKey === "string" ? message._turnKey.trim() : "";
-        const providerUnitKey = preserveNativeIdentity ? existingProviderUnitKey : `v3:${providerType}:native:${nativeIdentitySessionId || "workspace"}:${role || "message"}:${kind}:${contentHash}:${collisionDiscriminator}`;
-        const meta2 = message.meta && typeof message.meta === "object" ? message.meta : void 0;
-        const isSystemSessionStart = role === "system" || kind === "system" || kind === "session_start";
-        const isActivity = role === "assistant" && (kind === "tool" || kind === "terminal" || kind === "thought");
-        const existingSequence = typeof message.sequence === "number" && Number.isFinite(message.sequence) ? message.sequence : null;
-        const tsCandidate = Number(message.receivedAt || message.timestamp || 0);
-        let sequence;
-        if (existingSequence !== null) {
-          sequence = existingSequence;
-        } else if (tsCandidate > 0) {
-          sequence = tsCandidate;
-          lastSequenceAnchor = tsCandidate;
-          anchorOffset = 0;
-        } else {
-          anchorOffset += 1;
-          sequence = lastSequenceAnchor + anchorOffset;
-        }
-        return {
-          ...message,
-          role: role === "human" ? "user" : role || "assistant",
-          kind: isSystemSessionStart ? "system" : kind,
-          ...nativeIdentitySessionId ? { historySessionId: nativeIdentitySessionId } : {},
-          providerUnitKey,
-          bubbleId: typeof message.bubbleId === "string" && message.bubbleId.trim() && preserveNativeIdentity ? message.bubbleId.trim() : `bubble:${providerUnitKey}`,
-          sequence,
-          _turnKey: preserveNativeIdentity ? existingTurnKey : `${providerType}:native-turn:${nativeIdentitySessionId || "workspace"}:${turnIndex}`,
-          bubbleState: message.bubbleState || "final",
-          ...isSystemSessionStart ? {
-            visibility: message.visibility || "hidden",
-            transcriptVisibility: message.transcriptVisibility || "hidden",
-            audience: message.audience || "internal",
-            source: message.source || "runtime_status"
-          } : isActivity ? {
-            source: message.source || (kind === "terminal" ? "terminal_command" : "tool_call"),
-            // toolName (e.g. 'read_file') is the specific tool being invoked;
-            // senderName is only ever the generic 'Tool' marker for these
-            // messages (see dispatcher.ts toNativeHistoryMessage), so prefer
-            // toolName when the reader resolved one.
-            meta: { ...meta2, label: message.toolName || message.senderName || meta2?.label || (kind === "terminal" ? "Terminal" : "Tool") }
-          } : {
-            source: message.source || (role === "assistant" ? "assistant_text" : void 0)
-          }
-        };
-      });
-    }
     var CLI_NATIVE_TRANSCRIPT_PROVIDERS = /* @__PURE__ */ new Set(["codex-cli", "claude-cli", "antigravity-cli"]);
     var warnedLegacyNativeAllowlistHits = /* @__PURE__ */ new Set();
     function warnLegacyNativeAllowlistHit(providerType) {
@@ -201085,121 +201254,6 @@ ${marker2}`,
       return args.nativeSelected || args.safeMapping ? readChatNativeTurnTerminalMarkers(args.history) : void 0;
     }
     init_read_chat_presentation();
-    init_state_store();
-    init_debug_trace();
-    var lastBoundProviderSessionIdByMeshSession = /* @__PURE__ */ new Map();
-    var persistedProviderSessionPinsHydrated = false;
-    function hydratePersistedProviderSessionPinsOnce() {
-      if (persistedProviderSessionPinsHydrated) return;
-      persistedProviderSessionPinsHydrated = true;
-      try {
-        for (const [key7, value] of Object.entries(loadPersistedProviderSessionPins())) {
-          if (!lastBoundProviderSessionIdByMeshSession.has(key7)) {
-            lastBoundProviderSessionIdByMeshSession.set(key7, value);
-          }
-        }
-      } catch {
-      }
-    }
-    function recordBoundProviderSessionId(h, meshSessionId, providerSessionId) {
-      const key7 = typeof meshSessionId === "string" ? meshSessionId.trim() : "";
-      const value = typeof providerSessionId === "string" ? providerSessionId.trim() : "";
-      if (!key7 || !value) return;
-      try {
-        h.ctx?.sessionRegistry?.setProviderSessionId?.(key7, value);
-      } catch {
-      }
-      lastBoundProviderSessionIdByMeshSession.set(key7, value);
-      try {
-        recordPersistedProviderSessionPin(key7, value);
-      } catch {
-      }
-    }
-    function getBoundProviderSessionIdPin(meshSessionId) {
-      const key7 = typeof meshSessionId === "string" ? meshSessionId.trim() : "";
-      if (!key7) return void 0;
-      hydratePersistedProviderSessionPinsOnce();
-      const pinned = lastBoundProviderSessionIdByMeshSession.get(key7);
-      return pinned && pinned.trim() ? pinned.trim() : void 0;
-    }
-    function getExplicitHistorySessionId(args) {
-      const explicit = typeof args?.historySessionId === "string" ? args.historySessionId.trim() : "";
-      if (explicit) return explicit;
-      const explicitProviderSessionId = typeof args?.providerSessionId === "string" ? args.providerSessionId.trim() : "";
-      if (explicitProviderSessionId) return explicitProviderSessionId;
-      return void 0;
-    }
-    function isRuntimeFallbackHistorySessionId(candidateHistorySessionId, targetSessionId) {
-      const target2 = typeof targetSessionId === "string" ? targetSessionId.trim() : "";
-      if (!target2) return false;
-      const candidate = typeof candidateHistorySessionId === "string" ? candidateHistorySessionId.trim() : "";
-      return candidate === target2;
-    }
-    function resolveNativeHistoryReadSession(args, candidateHistorySessionId) {
-      const targetSid = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
-      const explicitHistorySessionId = getExplicitHistorySessionId(args);
-      const isRuntimeFallback = Boolean(
-        targetSid && isRuntimeFallbackHistorySessionId(candidateHistorySessionId, targetSid) && (!explicitHistorySessionId || isRuntimeFallbackHistorySessionId(explicitHistorySessionId, targetSid))
-      );
-      const pinnedProviderSessionId = getBoundProviderSessionIdPin(args?.targetSessionId);
-      const effectiveHistorySessionId = isRuntimeFallback ? pinnedProviderSessionId || void 0 : candidateHistorySessionId;
-      return { isRuntimeFallback, pinnedProviderSessionId, effectiveHistorySessionId };
-    }
-    function getHistorySessionId(h, args) {
-      const explicit = getExplicitHistorySessionId(args);
-      if (explicit) return explicit;
-      const targetSessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
-      if (!targetSessionId) return void 0;
-      const session = h.ctx.sessionRegistry?.get(targetSessionId);
-      const registeredProviderSessionId = typeof session?.providerSessionId === "string" ? session.providerSessionId.trim() : "";
-      if (registeredProviderSessionId) return registeredProviderSessionId;
-      const instance = getTargetInstance(h, args);
-      const state2 = instance?.getState?.();
-      const providerSessionId = typeof state2?.providerSessionId === "string" ? state2.providerSessionId.trim() : "";
-      if (providerSessionId) return providerSessionId;
-      const currentSession = h.currentSession;
-      if (currentSession?.sessionId === targetSessionId) {
-        const currentProviderSessionId = typeof currentSession.providerSessionId === "string" ? currentSession.providerSessionId.trim() : "";
-        if (currentProviderSessionId) return currentProviderSessionId;
-      }
-      return targetSessionId;
-    }
-    function resolveCliNativeHistorySessionId(args, currentHistorySessionId, parsedProviderSessionId) {
-      const explicit = getExplicitHistorySessionId(args);
-      if (explicit) return explicit;
-      const parsed = typeof parsedProviderSessionId === "string" ? parsedProviderSessionId.trim() : "";
-      const current5 = typeof currentHistorySessionId === "string" ? currentHistorySessionId.trim() : "";
-      const targetSessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
-      if (parsed && (!current5 || current5 === targetSessionId)) return parsed;
-      return current5 || parsed || void 0;
-    }
-    function shouldSkipLiveCliNativeHistoryWithoutProviderSession(args) {
-      const targetSessionId = typeof args.readChatArgs?.targetSessionId === "string" ? args.readChatArgs.targetSessionId.trim() : "";
-      const explicit = getExplicitHistorySessionId(args.readChatArgs);
-      if (explicit && !isRuntimeFallbackHistorySessionId(explicit, targetSessionId)) return false;
-      if (!targetSessionId) return false;
-      const resolved = typeof args.nativeHistorySessionId === "string" ? args.nativeHistorySessionId.trim() : "";
-      if (!resolved || resolved !== targetSessionId) return false;
-      const parsed = typeof args.parsedProviderSessionId === "string" ? args.parsedProviderSessionId.trim() : "";
-      if (parsed) return false;
-      const cliType = args.adapter?.cliType || args.providerType || "";
-      if (cliType !== "codex-cli") return false;
-      return !!args.adapter;
-    }
-    function getInteractionId(args) {
-      return typeof args?._interactionId === "string" && args._interactionId.trim() ? args._interactionId.trim() : void 0;
-    }
-    function traceProviderEvent(args, category, stage, options) {
-      recordDebugTrace({
-        interactionId: getInteractionId(args),
-        category,
-        stage,
-        level: options.level || "info",
-        sessionId: typeof args?.targetSessionId === "string" ? args.targetSessionId : options.h.currentSession?.sessionId,
-        providerType: options.provider?.type || options.h.currentProviderType || options.h.currentSession?.providerType,
-        payload: options.payload
-      });
-    }
     function applyUnsafeNativeDaemonFallback(args) {
       if (args.adapter.cliType !== "codex-cli") {
         return;
@@ -201429,17 +201483,32 @@ ${marker2}`,
         snap.returnedMessages.length,
         HOT_TAIL_MIN_LIMIT
       );
-      const ownerConfirmedRolloutId = supportsNative && adapter.cliType === "codex-cli" && !snap.providerSessionId && !getExplicitHistorySessionId(args) ? nativeRolloutSessionIdFor(effectiveReadSessionId(h, args?.targetSessionId)) : void 0;
-      const parsedProviderSessionId = snap.providerSessionId || ownerConfirmedRolloutId;
-      const nativeHistorySessionId = supportsNative ? resolveCliNativeHistorySessionId(args, historySessionId, parsedProviderSessionId) : void 0;
-      const targetSessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
-      const skipLiveNativeHistoryWithoutProviderSession = shouldSkipLiveCliNativeHistoryWithoutProviderSession({
+      let parsedProviderSessionId = snap.providerSessionId;
+      let nativeHistorySessionId = supportsNative ? resolveCliNativeHistorySessionId(args, historySessionId, parsedProviderSessionId) : void 0;
+      const skipUnbound = () => shouldSkipLiveCliNativeHistoryWithoutProviderSession({
         adapter,
         providerType: snap.providerType,
         readChatArgs: args,
         nativeHistorySessionId,
         parsedProviderSessionId
       });
+      if (supportsNative && adapter.cliType === "codex-cli" && skipUnbound()) {
+        const boundId = await bindUnboundLiveCliProviderSession(h, args, {
+          agentStr,
+          provider,
+          limit: 5,
+          // snap.sessionWorkspace is empty when the registry carries no workspace for the
+          // target; chat_history then falls back to the caller / current session, so the
+          // adapter's own cwd (the owner's) serves here — owner-token confirmation still gates.
+          workspace: workspace || (typeof adapter.workingDir === "string" ? adapter.workingDir : void 0) || (typeof args?.workspace === "string" ? args.workspace : void 0)
+        });
+        if (boundId) {
+          parsedProviderSessionId = boundId;
+          nativeHistorySessionId = resolveCliNativeHistorySessionId(args, historySessionId, parsedProviderSessionId);
+        }
+      }
+      const targetSessionId = typeof args?.targetSessionId === "string" ? args.targetSessionId.trim() : "";
+      const skipLiveNativeHistoryWithoutProviderSession = skipUnbound();
       const nativeHistoryReadSessionId = skipLiveNativeHistoryWithoutProviderSession ? void 0 : nativeHistorySessionId;
       const exactNativeHistoryScope = Boolean(
         typeof args?.historySessionId === "string" && args.historySessionId.trim() && args.historySessionId.trim() !== targetSessionId || typeof args?.providerSessionId === "string" && args.providerSessionId.trim() && args.providerSessionId.trim() !== targetSessionId || parsedProviderSessionId || nativeHistoryReadSessionId && nativeHistoryReadSessionId !== targetSessionId || h.currentSession?.sessionId === args?.targetSessionId && typeof h.currentSession?.providerSessionId === "string" && h.currentSession.providerSessionId.trim()
@@ -202224,24 +202293,9 @@ ${marker2}`,
           excludeActivity: !includeActivity
         });
         if (supportsCliNativeTranscript(agentStr, provider) && isNativeSourceCanonicalHistory(provider?.nativeHistory)) {
-          const lookup3 = result.lookup === "workspace" ? "workspace" : "session";
-          const messages = Array.isArray(result.messages) ? normalizeAndFilterNativeHistory(h, agentStr, args, result.messages, result?.providerSessionId) : [];
-          const historyProviderSessionId = typeof result?.providerSessionId === "string" ? result.providerSessionId : readHistorySessionIdFromMessages(messages) || effectiveHistorySessionId;
-          const resolvedProviderSessionId = typeof result?.providerSessionId === "string" ? result.providerSessionId.trim() : "";
-          const resultLookupIsWorkspace = lookup3 === "workspace";
-          const resultOwnerConfirmed = result?.ownerConfirmed === true;
-          const ownerConfirmedUuid = resultOwnerConfirmed && typeof historyProviderSessionId === "string" && historyProviderSessionId.trim() ? historyProviderSessionId.trim() : "";
-          const workspaceLatestUnconfirmed = (agentStr === "codex-cli" || agentStr === "antigravity-cli") && resultLookupIsWorkspace && !ownerConfirmedUuid;
-          const safeMapping = !workspaceLatestUnconfirmed && hasSafeNativeHistoryMapping({
-            historySessionId: ownerConfirmedUuid || (lookup3 === "workspace" ? void 0 : effectiveHistorySessionId),
-            providerSessionId: ownerConfirmedUuid || (lookup3 === "workspace" ? void 0 : historyProviderSessionId),
-            workspace,
-            nativeMessages: messages
-          });
-          const nativeSelected = result.source === "provider-native" && safeMapping;
-          if (nativeSelected && resolvedProviderSessionId && (!resultLookupIsWorkspace || resultOwnerConfirmed)) {
-            recordBoundProviderSessionId(h, effectiveReadSessionId(h, args?.targetSessionId), resolvedProviderSessionId);
-          }
+          const decision = decideNativeHistoryBind(h, agentStr, args, result, { effectiveHistorySessionId, workspace });
+          const { messages, nativeSelected } = decision;
+          applyNativeHistoryBind(h, args, decision);
           const nativeUnsafeMapping = !nativeSelected;
           if ((nativeUnsafeMapping || messages.length === 0) && exactNativeHistoryScope) {
             const ptyPage = readSafeSessionPtyHistoryPage({

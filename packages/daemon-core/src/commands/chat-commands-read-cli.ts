@@ -14,8 +14,9 @@ import { isNativeSourceCanonicalHistory } from '../config/provider-native-histor
 import {
     normalizeChatMessages, filterUserFacingChatMessages, hasTrailingToolActivityAfterFinalAssistant,
 } from '../providers/chat-message-normalization.js';
+import { bindUnboundLiveCliProviderSession } from './chat-commands-read-bind.js';
 import { LOG } from '../logging/logger.js';
-import { nativeRolloutSessionIdFor, nativeTurnStateFor } from '../shared/native-turn-registry.js';
+import { nativeTurnStateFor } from '../shared/native-turn-registry.js';
 import { nativeHistoryObservedModel } from '../providers/native-history/observed-model.js';
 import type { CommandHelpers, CommandResult } from './handler.js';
 import {
@@ -488,29 +489,38 @@ async function readCliNativeHistoryForReadChat(
         snap.returnedMessages.length,
         HOT_TAIL_MIN_LIMIT,
     );
-    // A live codex session whose provider id is not bound yet: the adapter's native
-    // turn hold already resolved the OWNER-CONFIRMED rollout (instance claim, same
-    // resolver chat_history uses). Treat its uuid as the parsed provider id so this
-    // read goes exact-session instead of discarding native history (the screen then
-    // freezes at the last parse and status sticks on generating). Never a recency pick.
-    const ownerConfirmedRolloutId = supportsNative
-        && adapter.cliType === 'codex-cli'
-        && !snap.providerSessionId
-        && !getExplicitHistorySessionId(args)
-        ? nativeRolloutSessionIdFor(effectiveReadSessionId(h, args?.targetSessionId))
-        : undefined;
-    const parsedProviderSessionId = snap.providerSessionId || ownerConfirmedRolloutId;
-    const nativeHistorySessionId = supportsNative
+    // A live codex session whose provider id is not bound yet: run the SAME
+    // owner-confirmed resolution chat_history runs (shared helper, throttled) and
+    // bind the rollout when the owner token proves it is this session's own.
+    // Without it read_chat served a frozen PTY screen until the dashboard's
+    // chat_history bound the id. Never a bare recency pick.
+    let parsedProviderSessionId = snap.providerSessionId;
+    let nativeHistorySessionId = supportsNative
         ? resolveCliNativeHistorySessionId(args, historySessionId, parsedProviderSessionId)
         : undefined;
-    const targetSessionId = typeof args?.targetSessionId === 'string' ? args.targetSessionId.trim() : '';
-    const skipLiveNativeHistoryWithoutProviderSession = shouldSkipLiveCliNativeHistoryWithoutProviderSession({
+    const skipUnbound = () => shouldSkipLiveCliNativeHistoryWithoutProviderSession({
         adapter,
         providerType: snap.providerType,
         readChatArgs: args,
         nativeHistorySessionId,
         parsedProviderSessionId,
     });
+    if (supportsNative && adapter.cliType === 'codex-cli' && skipUnbound()) {
+        const boundId = await bindUnboundLiveCliProviderSession(h, args, {
+            agentStr, provider, limit: 5,
+            // snap.sessionWorkspace is empty when the registry carries no workspace for the
+            // target; chat_history then falls back to the caller / current session, so the
+            // adapter's own cwd (the owner's) serves here — owner-token confirmation still gates.
+            workspace: workspace || (typeof adapter.workingDir === 'string' ? adapter.workingDir : undefined)
+                || (typeof args?.workspace === 'string' ? args.workspace : undefined),
+        });
+        if (boundId) {
+            parsedProviderSessionId = boundId;
+            nativeHistorySessionId = resolveCliNativeHistorySessionId(args, historySessionId, parsedProviderSessionId);
+        }
+    }
+    const targetSessionId = typeof args?.targetSessionId === 'string' ? args.targetSessionId.trim() : '';
+    const skipLiveNativeHistoryWithoutProviderSession = skipUnbound();
     const nativeHistoryReadSessionId = skipLiveNativeHistoryWithoutProviderSession
         ? undefined
         : nativeHistorySessionId;

@@ -35,17 +35,11 @@ import {
 // extraction (file-size gate); logic unchanged, see the module header.
 import {
     getHistorySessionId,
-    recordBoundProviderSessionId,
     resolveNativeHistoryReadSession,
 } from './chat-commands-read-session-id.js';
-// Native-history identity/normalization — pure-move extraction (file-size gate);
-// logic unchanged, see the module header.
+import { applyNativeHistoryBind, decideNativeHistoryBind } from './chat-commands-read-bind.js';
 import {
-    normalizeAndFilterNativeHistory,
-    readHistorySessionIdFromMessages,
-} from './chat-commands-read-native-normalize.js';
-import {
-    effectiveReadSessionId, hasSafeNativeHistoryMapping, normalizeComparableWorkspace, readCliProviderNativeHistoryAsync,
+    effectiveReadSessionId, normalizeComparableWorkspace, readCliProviderNativeHistoryAsync,
     sessionSpawnEnvFromAdapter, sessionStartedAtMsFromRegistry,
 } from './chat-commands-read-native.js';
 
@@ -238,40 +232,11 @@ async function readChatHistoryPage(h: CommandHelpers, args: any, targetWorkspace
                 excludeActivity: !includeActivity,
             });
         if (supportsCliNativeTranscript(agentStr, provider) && isNativeSourceCanonicalHistory(provider?.nativeHistory)) {
-            const lookup = (result as any).lookup === 'workspace' ? 'workspace' : 'session';
-            const messages = Array.isArray((result as any).messages)
-                ? normalizeAndFilterNativeHistory(h, agentStr, args, (result as any).messages as ChatMessage[], (result as any)?.providerSessionId)
-                : [];
-            const historyProviderSessionId = typeof (result as any)?.providerSessionId === 'string'
-                ? (result as any).providerSessionId
-                : readHistorySessionIdFromMessages(messages) || effectiveHistorySessionId;
-            // Mirror of the subscribe path (see handleReadChat): a Codex or antigravity
-            // workspace-latest read still surfaces the on-disk uuid, but that uuid is
-            // only safe to persist / trust when it was OWNER-token-confirmed as this
-            // session's own — a bare recency pick could be a co-located replica's
-            // conversation. Gate the pin and the same-pass identity on ownerConfirmed.
-            const resolvedProviderSessionId = typeof (result as any)?.providerSessionId === 'string'
-                ? (result as any).providerSessionId.trim()
-                : '';
-            const resultLookupIsWorkspace = lookup === 'workspace';
-            const resultOwnerConfirmed = (result as any)?.ownerConfirmed === true;
-            const ownerConfirmedUuid = resultOwnerConfirmed && typeof historyProviderSessionId === 'string' && historyProviderSessionId.trim()
-                ? historyProviderSessionId.trim()
-                : '';
-            const workspaceLatestUnconfirmed = (agentStr === 'codex-cli' || agentStr === 'antigravity-cli')
-                && resultLookupIsWorkspace && !ownerConfirmedUuid;
-            const safeMapping = !workspaceLatestUnconfirmed && hasSafeNativeHistoryMapping({
-                historySessionId: ownerConfirmedUuid || (lookup === 'workspace' ? undefined : effectiveHistorySessionId),
-                providerSessionId: ownerConfirmedUuid || (lookup === 'workspace' ? undefined : historyProviderSessionId),
-                workspace,
-                nativeMessages: messages,
-            });
-            const nativeSelected = (result as any).source === 'provider-native' && safeMapping;
+            const decision = decideNativeHistoryBind(h, agentStr, args, result, { effectiveHistorySessionId, workspace });
+            const { messages, nativeSelected } = decision;
             // Persist only after ownership, workspace mapping and source eligibility
-            // are proven. An unsafe page must not poison a later read_chat.
-            if (nativeSelected && resolvedProviderSessionId && (!resultLookupIsWorkspace || resultOwnerConfirmed)) {
-                recordBoundProviderSessionId(h, effectiveReadSessionId(h, args?.targetSessionId), resolvedProviderSessionId);
-            }
+            // are proven (shared with read_chat). An unsafe page must not poison a later read_chat.
+            applyNativeHistoryBind(h, args, decision);
             const nativeUnsafeMapping = !nativeSelected;
             // LOAD-OLDER PTY FALLBACK (zero-bubble fix): an exact session-scoped
             // native read that is empty (the same transient gap that blanks the
