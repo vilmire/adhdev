@@ -217931,6 +217931,105 @@ ${marker2}`,
         releaseWorktreeRetentionLease({ meshId: meshId2, nodeId, owner });
       }
     }
+    init_dist();
+    init_mesh_config();
+    init_mesh_record();
+    init_mesh_work_queue();
+    init_runtime_surface();
+    function sessionBelongsToNode(record8, node, nodeId) {
+      if (!record8 || typeof record8.sessionId !== "string" || !record8.sessionId) return false;
+      const workspace = typeof node?.workspace === "string" ? node.workspace : "";
+      if (workspace && record8.workspace === workspace) return true;
+      return record8?.meta?.meshNodeId === nodeId;
+    }
+    function runOrphanHostRecordRemoval(deps, opts) {
+      const { mesh, nodeId } = opts;
+      const meshId2 = String(mesh?.id || "");
+      const node = (Array.isArray(mesh?.nodes) ? mesh.nodes : []).find((n) => n?.id === nodeId);
+      const entry = (candidate, reasonCode, detail, ownerDaemonId2) => ({ nodeId, candidate, reasonCode, detail, ...ownerDaemonId2 ? { ownerDaemonId: ownerDaemonId2 } : {} });
+      if (!node) return entry(false, "orphan_not_found", `Node '${nodeId}' is not in this daemon's mesh record.`);
+      const ownerDaemonId = typeof node.daemonId === "string" ? node.daemonId.trim() : "";
+      if (node.isLocalWorktree !== true) return entry(false, "orphan_not_worktree", "Only worktree node records can be removed as orphans.", ownerDaemonId || void 0);
+      if (!ownerDaemonId || opts.localDaemonId && daemonIdsEquivalent5(ownerDaemonId, opts.localDaemonId)) {
+        return entry(false, "orphan_owned_locally", "This daemon owns the node; use the normal worktree cleanup instead.", ownerDaemonId || void 0);
+      }
+      if (opts.ownerConfirmedAbsent !== true || !opts.ownerDaemonId || !daemonIdsEquivalent5(opts.ownerDaemonId, ownerDaemonId)) {
+        return entry(false, "orphan_owner_unproven", "Owner daemon absence was not confirmed for this node record.", ownerDaemonId);
+      }
+      const queueEntries = opts.queueEntries ?? (() => {
+        try {
+          return getQueue(meshId2, { status: ["pending", "assigned"] });
+        } catch {
+          return [];
+        }
+      })();
+      const directDispatches = opts.directDispatches ?? (() => {
+        try {
+          return getActiveDirectDispatches(meshId2);
+        } catch {
+          return [];
+        }
+      })();
+      const queueHit = queueEntries.some((e) => (e.status === "pending" || e.status === "assigned") && (e.targetNodeId === nodeId || e.assignedNodeId === nodeId));
+      const directHit = directDispatches.some((d) => d.nodeId === nodeId);
+      if (queueHit || directHit) {
+        return entry(false, "queue_reference", "An active queue task or direct dispatch still references this node record.", ownerDaemonId);
+      }
+      if (opts.sessions === void 0) {
+        return entry(false, "live_session", "Session inventory unavailable; refusing without a liveness check (fail-closed).", ownerDaemonId);
+      }
+      if (opts.sessions.some((r) => sessionBelongsToNode(r, node, nodeId) && (0, import_session_host_core5.getSessionHostSurfaceKind)(r) === "live_runtime")) {
+        return entry(false, "live_session", "A live session record on this host is still attached to this node.", ownerDaemonId);
+      }
+      const result = entry(
+        true,
+        "orphan_host_record",
+        `Owner daemon ${ownerDaemonId} confirmed it has no such node; only the host's membership record would be removed (no disk/git action).`,
+        ownerDaemonId
+      );
+      if (!opts.execute) return result;
+      let removed = false;
+      let error;
+      try {
+        removed = (opts.removeNodeFromMesh ?? removeNode)(meshId2, nodeId) === true;
+      } catch (e) {
+        error = e?.message || String(e);
+      }
+      try {
+        const cached5 = deps.getCachedInlineMesh?.(meshId2);
+        if (cached5 && deps.removeInlineMeshNode?.(meshId2, cached5, nodeId)) removed = true;
+      } catch {
+      }
+      if (!removed) {
+        return {
+          ...result,
+          candidate: false,
+          reasonCode: "execution_membership_not_removed",
+          execution: { attempted: true, success: false, removed: false, recordOnly: true, error: error || "Node record was not present in the file registry or inline cache." }
+        };
+      }
+      try {
+        deps.invalidateAggregateMeshStatus?.(meshId2);
+      } catch {
+      }
+      try {
+        meshRecord(meshId2, "node_removed", {
+          nodeId,
+          payload: {
+            worktree: true,
+            source: "orphan_host_record",
+            ownerConfirmedAbsent: true,
+            sessionCleanupMode: "preserve",
+            workspace: typeof node.workspace === "string" ? node.workspace : void 0,
+            daemonId: ownerDaemonId,
+            worktreeBranch: typeof node.worktreeBranch === "string" ? node.worktreeBranch : void 0
+          }
+        }, { local: true });
+      } catch {
+      }
+      result.execution = { attempted: true, success: true, removed: true, recordOnly: true };
+      return result;
+    }
     var fs123 = __toESM2(require("fs"));
     var import_path41 = require("path");
     init_dist();
@@ -218313,6 +218412,57 @@ ${marker2}`,
       }
     };
     var meshWorktreeRetentionSpecs = defineCommandSpecs("med", meshWorktreeRetentionHandlers, {}, { meshSender: "authenticated_peer" });
+    var orphanHostRecordHandlers = {
+      /**
+       * Host-local roster-only removal of an orphan worktree node record (owner
+       * daemon confirmed it does not know the node). Callers: local MCP/CLI only
+       * (see spec `sources`); the dispatcher supplies the owner-absence proof.
+       */
+      remove_orphan_host_record: async (ctx, args) => {
+        const meshId2 = typeof args?.meshId === "string" ? args.meshId.trim() : "";
+        const nodeId = typeof args?.nodeId === "string" ? args.nodeId.trim() : "";
+        if (!meshId2 || !nodeId) return { success: false, error: "meshId and nodeId required" };
+        try {
+          const meshRecord2 = await ctx.getMeshForCommand(meshId2, void 0, { preferInline: true });
+          const mesh = meshRecord2?.mesh;
+          if (!mesh) return { success: false, error: `mesh '${meshId2}' not found` };
+          const dryRun = args?.dryRun !== false && args?.dry_run !== false;
+          let sessions;
+          try {
+            sessions = await ctx.deps.sessionHostControl?.listSessions() ?? void 0;
+          } catch {
+            sessions = void 0;
+          }
+          const entry = runOrphanHostRecordRemoval(buildRetentionDeps(ctx), {
+            mesh,
+            nodeId,
+            execute: !dryRun,
+            sessions,
+            localDaemonId: ctx.deps.statusInstanceId,
+            ownerDaemonId: typeof args?.ownerDaemonId === "string" ? args.ownerDaemonId : void 0,
+            ownerConfirmedAbsent: args?.ownerConfirmedAbsent === true
+          });
+          const removed = entry.execution?.removed === true;
+          return {
+            success: true,
+            dryRun,
+            meshId: meshId2,
+            entries: [entry],
+            summary: {
+              scanned: 1,
+              candidates: entry.candidate ? 1 : 0,
+              skipped: entry.candidate ? 0 : 1,
+              removed: removed ? 1 : 0,
+              removalFailures: entry.execution && !entry.execution.success ? 1 : 0,
+              byReason: { [entry.reasonCode]: 1 }
+            }
+          };
+        } catch (e) {
+          return { success: false, error: e?.message || String(e) };
+        }
+      }
+    };
+    var orphanHostRecordSpecs = defineCommandSpecs("med", orphanHostRecordHandlers, {}, { sources: ["ipc", "standalone", "api"] });
     init_mesh_config();
     init_mesh_runtime_store();
     init_command_registry();
@@ -224016,6 +224166,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         ...meshRestartSpecs,
         ...meshOnboardingSpecs,
         ...meshWorktreeRetentionSpecs,
+        ...orphanHostRecordSpecs,
         ...meshTaskViewCommandSpecs,
         ...meshMissionGitCommandSpecs,
         ...meshMissionArtifactCommandSpecs,
@@ -262795,13 +262946,14 @@ var MESH_RETRY_NODE_BOOTSTRAP_TOOL = {
 };
 var MESH_CLEANUP_WORKTREE_NODES_TOOL = {
   name: "mesh_cleanup_worktree_nodes",
-  description: "Plan (dry-run, default) or execute safe removal of CONVERGED local worktree nodes (lifecycle retention). A node is eligible only when its feature branch is proven merged/pushed/converged AND every safety exclusion passes: no dirty/conflicted/stashed/submodule-drift state, no live session, no queue/direct-dispatch reference, no in-flight or blocked_review Refinery job, not the coordinator/base/cwd/evidence node. The automatic reconcile pass additionally requires two consecutive eligible ticks spanning a grace window (default 48h). Per-node reason codes are always returned; removal never uses force and branch refs are deleted only when proven fully merged. Opt-in cleanup of STALE work: discard_stale (needs node_id; or path) overrides ONLY convergence_unproven / blocked_review when the branch tip is >= 14 days old, after a verified git-bundle archive under <config>/archive/discarded-worktrees/ (all other refusals still apply). path = a git worktree of a base repo that is NOT a mesh node; runs on the daemon you call, or on the machine of node_id when given (any node of that machine; path is then validated on that machine only): contained branches are removed, uncontained ones need discard_stale. A plain dry-run also lists unregisteredWorktrees (with baseNodeId/daemonId of the owning machine); dry-run with a base node_id lists that machine (its own repos only).",
+  description: "Plan (dry-run, default) or execute safe removal of CONVERGED local worktree nodes (lifecycle retention). A node is eligible only when its feature branch is proven merged/pushed/converged AND every safety exclusion passes: no dirty/conflicted/stashed/submodule-drift state, no live session, no queue/direct-dispatch reference, no in-flight or blocked_review Refinery job, not the coordinator/base/cwd/evidence node. The automatic reconcile pass additionally requires two consecutive eligible ticks spanning a grace window (default 48h). Per-node reason codes are always returned; removal never uses force and branch refs are deleted only when proven fully merged. Opt-in cleanup of STALE work: discard_stale (needs node_id; or path) overrides ONLY convergence_unproven / blocked_review when the branch tip is >= 14 days old, after a verified git-bundle archive under <config>/archive/discarded-worktrees/ (all other refusals still apply). path = a git worktree of a base repo that is NOT a mesh node; runs on the daemon you call, or on the machine of node_id when given (any node of that machine; path is then validated on that machine only): contained branches are removed, uncontained ones need discard_stale. A plain dry-run also lists unregisteredWorktrees (with baseNodeId/daemonId of the owning machine); dry-run with a base node_id lists that machine (its own repos only). ORPHAN host record: when the owner daemon is reachable but has no such node, a node_id plan returns reasonCode orphan_host_record (never an empty plan); remove_orphan_record:true (+dry_run:false) drops only this host's membership record (no disk/git; refused on queue refs or live sessions; unreachable owner is never proof).",
   inputSchema: {
     type: "object",
     properties: {
       node_id: { type: "string", description: "Optional: restrict the plan/execute to a single node. When omitted, every node in the mesh is evaluated." },
       dry_run: { type: "boolean", description: "Default true. true = read-only reason-coded plan (identical shape to the automatic pass); false = execute removal for every currently-eligible node (never forces; the non-destructive precheck re-runs immediately before each removal)." },
       discard_stale: { type: "boolean", description: "Opt-in, default false. Archive-then-discard a node (requires node_id, or path) whose only blockers are convergence_unproven / blocked_review and whose branch tip is >= 14 days old. dry_run shows discardEligible + reason. Without node_id/path -> discard_requires_node_id." },
+      remove_orphan_record: { type: "boolean", description: "Opt-in, default false; requires node_id. If the owner daemon reports it does not know the node, remove only this host's membership record (dry_run default true previews; dry_run:false executes). No disk/git action." },
       path: { type: "string", description: "Absolute path of an UNREGISTERED git worktree (listed in the dry-run unregisteredWorktrees). With node_id (any node of the target machine) it runs on the daemon of that machine; without, on the daemon you call. Refused if it is a registered node, the main tree, cwd, live-session, dirty or has stashes." }
     },
     required: []
@@ -270229,6 +270381,10 @@ async function meshRemoveNode(ctx, args) {
 }
 async function meshCleanupWorktreeNodes(ctx, args) {
   const dryRun = args?.dry_run !== false;
+  const orphanMode = args?.remove_orphan_record === true;
+  if (orphanMode && (!args?.node_id || args?.path || args?.discard_stale === true)) {
+    return JSON.stringify({ success: false, code: "remove_orphan_requires_node_id", error: "remove_orphan_record requires node_id and cannot be combined with path or discard_stale" }, null, 2);
+  }
   if (args?.discard_stale === true && !args?.node_id && !args?.path) {
     return JSON.stringify({ success: false, code: "discard_requires_node_id", error: "discard_stale requires node_id (or path for an unregistered worktree)" }, null, 2);
   }
@@ -270242,11 +270398,13 @@ async function meshCleanupWorktreeNodes(ctx, args) {
   };
   let result;
   let routedRemote = false;
+  let ownerDaemonId = "";
   try {
     if (args?.node_id) {
       const node = await findNodeWithRefresh(ctx, args.node_id);
+      ownerDaemonId = node.daemonId || "";
       routedRemote = !args?.path && supportsMeshRelay(ctx.transport) && !!node.daemonId && !isLocalControlPlaneNode(ctx, node);
-      result = await commandForNode(ctx, node, "cleanup_worktree_nodes", wireArgs);
+      result = await commandForNode(ctx, node, "cleanup_worktree_nodes", orphanMode ? { ...wireArgs, dryRun: true } : wireArgs);
     } else {
       result = await ctx.transport.command("cleanup_worktree_nodes", wireArgs);
     }
@@ -270257,6 +270415,61 @@ async function meshCleanupWorktreeNodes(ctx, args) {
       error: e?.message || String(e),
       recoveryHint: "Inspect mesh_status and retry after resolving the reported failure; per-node reasons are never hidden in a successful plan."
     }, null, 2);
+  }
+  let orphanNote;
+  if (routedRemote && args?.node_id && !args?.path && args?.discard_stale !== true && result?.success === true && Array.isArray(result.entries) && Number(result.summary?.scanned) === 0 && !result.entries.some((item) => item?.nodeId === args.node_id)) {
+    let entry = {
+      nodeId: args.node_id,
+      candidate: true,
+      reasonCode: "orphan_host_record",
+      detail: `Owner daemon ${ownerDaemonId} is reachable and does not know this node; only this host's membership record remains.`,
+      ownerDaemonId
+    };
+    let hostResult;
+    if (orphanMode) {
+      try {
+        hostResult = await ctx.transport.command("remove_orphan_host_record", {
+          meshId: ctx.mesh.id,
+          nodeId: args.node_id,
+          dryRun,
+          ownerDaemonId,
+          ownerConfirmedAbsent: true
+        });
+      } catch (e) {
+        return JSON.stringify({ success: false, code: "mesh_orphan_record_removal_failed", error: e?.message || String(e), entries: [entry] }, null, 2);
+      }
+      if (!hostResult?.success) {
+        return JSON.stringify({ success: false, code: "mesh_orphan_record_removal_failed", error: hostResult?.error || "host refused", entries: [entry] }, null, 2);
+      }
+      if (Array.isArray(hostResult.entries) && hostResult.entries[0]) entry = hostResult.entries[0];
+    }
+    const removed = entry?.execution?.success === true && entry.execution.removed === true;
+    result = {
+      ...result,
+      dryRun,
+      entries: [entry],
+      summary: {
+        ...result.summary,
+        scanned: 1,
+        candidates: entry.candidate ? 1 : 0,
+        skipped: entry.candidate ? 0 : 1,
+        removed: removed ? 1 : 0,
+        removalFailures: entry.execution && !entry.execution.success ? 1 : 0,
+        byReason: { [entry.reasonCode]: 1 }
+      }
+    };
+    orphanNote = orphanMode ? void 0 : { orphanHostRecord: true, hint: "Owner has no such node. To drop this host-only record, rerun with remove_orphan_record:true (dry_run:false to execute; record only, no disk/git action)." };
+    if (removed) {
+      const idx = ctx.mesh.nodes.findIndex((n) => n.id === args.node_id);
+      if (idx >= 0) {
+        ctx.mesh.nodes.splice(idx, 1);
+        ctx.mesh.updatedAt = (/* @__PURE__ */ new Date()).toISOString();
+      }
+    }
+    return JSON.stringify({ ...result, ...orphanNote || {} }, null, 2);
+  }
+  if (orphanMode && result && typeof result === "object") {
+    return JSON.stringify({ ...result, orphanRecordSkipped: "owner_knows_node_or_local" }, null, 2);
   }
   const rosterReconcile = [];
   if (!dryRun && routedRemote && args?.node_id && result?.success && Array.isArray(result.entries)) {

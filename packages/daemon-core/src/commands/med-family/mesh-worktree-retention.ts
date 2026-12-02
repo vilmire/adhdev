@@ -27,6 +27,7 @@ import { runWorktreeNodeRetentionTick, type WorktreeRetentionDeps } from '../../
 import type { MedFamilyContext, MedFamilyHandler } from './types.js';
 import { defineCommandSpecs } from '../command-registry.js';
 import { runStaleNodeDiscard } from '../../mesh/worktree-stale-discard.js';
+import { runOrphanHostRecordRemoval } from '../../mesh/orphan-host-record.js';
 import { discoverUnregisteredWorktrees, runUnregisteredWorktreeCleanup } from '../../mesh/unregistered-worktree-cleanup.js';
 
 function buildRetentionDeps(ctx: MedFamilyContext): WorktreeRetentionDeps {
@@ -135,3 +136,43 @@ export const meshWorktreeRetentionHandlers: Record<string, MedFamilyHandler> = {
 };
 
 export const meshWorktreeRetentionSpecs = defineCommandSpecs('med', meshWorktreeRetentionHandlers, {}, { meshSender: 'authenticated_peer' });
+
+export const orphanHostRecordHandlers: Record<string, MedFamilyHandler> = {
+    /**
+     * Host-local roster-only removal of an orphan worktree node record (owner
+     * daemon confirmed it does not know the node). Callers: local MCP/CLI only
+     * (see spec `sources`); the dispatcher supplies the owner-absence proof.
+     */
+    remove_orphan_host_record: async (ctx: MedFamilyContext, args: any) => {
+        const meshId = typeof args?.meshId === 'string' ? args.meshId.trim() : '';
+        const nodeId = typeof args?.nodeId === 'string' ? args.nodeId.trim() : '';
+        if (!meshId || !nodeId) return { success: false, error: 'meshId and nodeId required' };
+        try {
+            const meshRecord = await ctx.getMeshForCommand(meshId, undefined, { preferInline: true });
+            const mesh = meshRecord?.mesh;
+            if (!mesh) return { success: false, error: `mesh '${meshId}' not found` };
+            const dryRun = args?.dryRun !== false && args?.dry_run !== false;
+            let sessions: any[] | undefined;
+            try { sessions = await ctx.deps.sessionHostControl?.listSessions() ?? undefined; } catch { sessions = undefined; }
+            const entry = runOrphanHostRecordRemoval(buildRetentionDeps(ctx), {
+                mesh, nodeId, execute: !dryRun, sessions,
+                localDaemonId: ctx.deps.statusInstanceId,
+                ownerDaemonId: typeof args?.ownerDaemonId === 'string' ? args.ownerDaemonId : undefined,
+                ownerConfirmedAbsent: args?.ownerConfirmedAbsent === true,
+            });
+            const removed = entry.execution?.removed === true;
+            return {
+                success: true, dryRun, meshId, entries: [entry],
+                summary: {
+                    scanned: 1, candidates: entry.candidate ? 1 : 0, skipped: entry.candidate ? 0 : 1,
+                    removed: removed ? 1 : 0, removalFailures: entry.execution && !entry.execution.success ? 1 : 0,
+                    byReason: { [entry.reasonCode]: 1 },
+                },
+            };
+        } catch (e: any) {
+            return { success: false, error: e?.message || String(e) };
+        }
+    },
+};
+
+export const orphanHostRecordSpecs = defineCommandSpecs('med', orphanHostRecordHandlers, {}, { sources: ['ipc', 'standalone', 'api'] });

@@ -685,9 +685,13 @@ export async function meshRemoveNode(
  */
 export async function meshCleanupWorktreeNodes(
     ctx: MeshContext,
-    args: { node_id?: string; dry_run?: boolean; discard_stale?: boolean; path?: string },
+    args: { node_id?: string; dry_run?: boolean; discard_stale?: boolean; path?: string; remove_orphan_record?: boolean },
 ): Promise<string> {
     const dryRun = args?.dry_run !== false;
+    const orphanMode = args?.remove_orphan_record === true;
+    if (orphanMode && (!args?.node_id || args?.path || args?.discard_stale === true)) {
+        return JSON.stringify({ success: false, code: 'remove_orphan_requires_node_id', error: 'remove_orphan_record requires node_id and cannot be combined with path or discard_stale' }, null, 2);
+    }
     if (args?.discard_stale === true && !args?.node_id && !args?.path) {
         return JSON.stringify({ success: false, code: 'discard_requires_node_id', error: 'discard_stale requires node_id (or path for an unregistered worktree)' }, null, 2);
     }
@@ -701,13 +705,16 @@ export async function meshCleanupWorktreeNodes(
     };
     let result: any;
     let routedRemote = false;
+    let ownerDaemonId = '';
     try {
         if (args?.node_id) {
             const node = await findNodeWithRefresh(ctx, args.node_id);
+            ownerDaemonId = node.daemonId || '';
             routedRemote = !args?.path && supportsMeshRelay(ctx.transport)
                 && !!node.daemonId
                 && !isLocalControlPlaneNode(ctx, node);
-            result = await commandForNode(ctx, node, 'cleanup_worktree_nodes', wireArgs);
+            // Orphan mode only PROBES the owner (never executes there): the record removal below is host-local.
+            result = await commandForNode(ctx, node, 'cleanup_worktree_nodes', orphanMode ? { ...wireArgs, dryRun: true } : wireArgs);
         } else {
             result = await ctx.transport.command('cleanup_worktree_nodes', wireArgs);
         }
@@ -718,6 +725,57 @@ export async function meshCleanupWorktreeNodes(
             error: e?.message || String(e),
             recoveryHint: 'Inspect mesh_status and retry after resolving the reported failure; per-node reasons are never hidden in a successful plan.',
         }, null, 2);
+    }
+    // Orphan host record: the owner daemon was reached and POSITIVELY reports it does not know the node
+    // (successful reply, no entry for it, scanned 0). Errors/timeouts threw above and are never absence.
+    let orphanNote: Record<string, unknown> | undefined;
+    if (routedRemote && args?.node_id && !args?.path && args?.discard_stale !== true && result?.success === true
+        && Array.isArray(result.entries) && Number(result.summary?.scanned) === 0
+        && !result.entries.some((item: any) => item?.nodeId === args.node_id)) {
+        let entry: any = {
+            nodeId: args.node_id,
+            candidate: true,
+            reasonCode: 'orphan_host_record',
+            detail: `Owner daemon ${ownerDaemonId} is reachable and does not know this node; only this host's membership record remains.`,
+            ownerDaemonId,
+        };
+        let hostResult: any;
+        if (orphanMode) {
+            try {
+                hostResult = await ctx.transport.command('remove_orphan_host_record', {
+                    meshId: ctx.mesh.id, nodeId: args.node_id, dryRun, ownerDaemonId, ownerConfirmedAbsent: true,
+                });
+            } catch (e: any) {
+                return JSON.stringify({ success: false, code: 'mesh_orphan_record_removal_failed', error: e?.message || String(e), entries: [entry] }, null, 2);
+            }
+            if (!hostResult?.success) {
+                return JSON.stringify({ success: false, code: 'mesh_orphan_record_removal_failed', error: hostResult?.error || 'host refused', entries: [entry] }, null, 2);
+            }
+            if (Array.isArray(hostResult.entries) && hostResult.entries[0]) entry = hostResult.entries[0];
+        }
+        const removed = entry?.execution?.success === true && entry.execution.removed === true;
+        result = {
+            ...result,
+            dryRun,
+            entries: [entry],
+            summary: {
+                ...result.summary, scanned: 1, candidates: entry.candidate ? 1 : 0, skipped: entry.candidate ? 0 : 1,
+                removed: removed ? 1 : 0, removalFailures: entry.execution && !entry.execution.success ? 1 : 0,
+                byReason: { [entry.reasonCode]: 1 },
+            },
+        };
+        orphanNote = orphanMode
+            ? undefined
+            : { orphanHostRecord: true, hint: 'Owner has no such node. To drop this host-only record, rerun with remove_orphan_record:true (dry_run:false to execute; record only, no disk/git action).' };
+        if (removed) {
+            const idx = ctx.mesh.nodes.findIndex(n => n.id === args.node_id);
+            if (idx >= 0) { ctx.mesh.nodes.splice(idx, 1); ctx.mesh.updatedAt = new Date().toISOString(); }
+        }
+        return JSON.stringify({ ...result, ...(orphanNote || {}) }, null, 2);
+    }
+    if (orphanMode && result && typeof result === 'object') {
+        // Not an orphan (owner knows the node, or it is local): nothing removed, plan shown as-is.
+        return JSON.stringify({ ...result, orphanRecordSkipped: 'owner_knows_node_or_local' }, null, 2);
     }
     // A remote owner's cleanup drops that daemon's copy only. The coordinator
     // roster is a separate record. Reconcile it with rosterOnly so this step

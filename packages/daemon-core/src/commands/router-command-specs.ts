@@ -40,7 +40,7 @@ import { meshQueueSpecs } from './med-family/mesh-queue.js';
 import { fastForwardSpecs } from './med-family/fast-forward.js';
 import { meshRestartSpecs } from './med-family/mesh-restart.js';
 import { meshOnboardingSpecs } from './med-family/mesh-onboarding.js';
-import { meshWorktreeRetentionSpecs } from './med-family/mesh-worktree-retention.js';
+import { meshWorktreeRetentionSpecs, orphanHostRecordSpecs } from './med-family/mesh-worktree-retention.js';
 import { meshTaskViewCommandSpecs } from './med-family/mesh-task-view-commands.js';
 import { meshMissionGitCommandSpecs } from './med-family/mesh-mission-git-commands.js';
 import { meshMissionArtifactCommandSpecs } from './med-family/mesh-mission-artifact-commands.js';
@@ -127,6 +127,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...meshRestartSpecs,
         ...meshOnboardingSpecs,
         ...meshWorktreeRetentionSpecs,
+        ...orphanHostRecordSpecs,
         ...meshTaskViewCommandSpecs,
         ...meshMissionGitCommandSpecs,
         ...meshMissionArtifactCommandSpecs,

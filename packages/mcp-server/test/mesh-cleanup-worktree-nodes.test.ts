@@ -283,3 +283,97 @@ test('node_id of the local machine + path, and path alone, both run locally', as
     assert.deepEqual(c2.map(c => c.where), ['local']);
     assert.equal('nodeId' in c2[0].args, false);
 });
+
+// ---- orphan host record (owner has no such node) ----
+function makeOrphanCtx(opts: { ownerReply?: any; ownerThrows?: boolean; hostReply?: any }) {
+    const calls: Array<{ where: string; verb: string; args?: any }> = [];
+    const nodes = [{ id: 'node-wt-1', daemonId: 'daemon-remote', workspace: '/gone', isLocalWorktree: true, worktreeBranch: 'feat/a' }];
+    const ctx: any = {
+        mesh: { id: 'mesh-test', name: 'mesh-test', updatedAt: 't', nodes },
+        localDaemonId: 'daemon-local',
+        transport: {
+            supportsMeshRelay: true,
+            command: async (verb: string, args: any) => {
+                calls.push({ where: 'local', verb, args });
+                if (verb === 'get_mesh') return { success: true, mesh: { id: 'mesh-test', nodes, updatedAt: 't' } };
+                if (verb === 'mesh_node_route') return { success: false };
+                if (verb === 'remove_orphan_host_record') {
+                    return opts.hostReply ?? {
+                        success: true, dryRun: args.dryRun,
+                        entries: [{ nodeId: 'node-wt-1', candidate: true, reasonCode: 'orphan_host_record', detail: 'd', ownerDaemonId: 'daemon-remote',
+                            ...(args.dryRun ? {} : { execution: { attempted: true, success: true, removed: true, recordOnly: true } }) }],
+                    };
+                }
+                throw new Error(`unexpected local ${verb}`);
+            },
+            meshCommand: async (_d: string, verb: string, args: any) => {
+                calls.push({ where: 'remote', verb, args });
+                if (opts.ownerThrows) throw new Error('owner offline');
+                return opts.ownerReply ?? { success: true, dryRun: true, entries: [], summary: { scanned: 0, candidates: 0, skipped: 0 } };
+            },
+        },
+    };
+    return { ctx, calls };
+}
+
+test('owner reports absence: orphan_host_record is reported, nothing removed without opt-in', async () => {
+    const { ctx, calls } = makeOrphanCtx({});
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1' }));
+    assert.equal(result.entries[0].reasonCode, 'orphan_host_record');
+    assert.equal(result.entries[0].ownerDaemonId, 'daemon-remote');
+    assert.match(result.hint, /remove_orphan_record/);
+    assert.equal(calls.some(c => c.verb === 'remove_orphan_host_record'), false);
+    assert.equal(ctx.mesh.nodes.length, 1);
+});
+
+test('remove_orphan_record dry-run previews on the host and keeps the roster', async () => {
+    const { ctx, calls } = makeOrphanCtx({});
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', remove_orphan_record: true }));
+    const local = calls.find(c => c.verb === 'remove_orphan_host_record')!;
+    assert.equal(local.where, 'local');
+    assert.equal(local.args.dryRun, true);
+    assert.equal(local.args.ownerConfirmedAbsent, true);
+    assert.equal(result.summary.removed, 0);
+    assert.equal(ctx.mesh.nodes.length, 1);
+});
+
+test('remove_orphan_record + dry_run:false removes only the host record; owner is only probed read-only', async () => {
+    const { ctx, calls } = makeOrphanCtx({});
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', remove_orphan_record: true, dry_run: false }));
+    const ownerCalls = calls.filter(c => c.where === 'remote');
+    assert.deepEqual(ownerCalls.map(c => [c.verb, c.args.dryRun]), [['cleanup_worktree_nodes', true]]);
+    assert.equal(calls.find(c => c.verb === 'remove_orphan_host_record')!.args.dryRun, false);
+    assert.equal(result.summary.removed, 1);
+    assert.equal(ctx.mesh.nodes.length, 0);
+});
+
+test('unreachable owner is never absence: error surfaced, no host removal', async () => {
+    const { ctx, calls } = makeOrphanCtx({ ownerThrows: true });
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', remove_orphan_record: true, dry_run: false }));
+    assert.equal(result.success, false);
+    assert.equal(calls.some(c => c.verb === 'remove_orphan_host_record'), false);
+    assert.equal(ctx.mesh.nodes.length, 1);
+});
+
+test('owner that knows the node is not treated as orphan', async () => {
+    const { ctx, calls } = makeOrphanCtx({ ownerReply: { success: true, dryRun: true, entries: [{ nodeId: 'node-wt-1', candidate: false, reasonCode: 'live_session' }], summary: { scanned: 1 } } });
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', remove_orphan_record: true, dry_run: false }));
+    assert.equal(calls.some(c => c.verb === 'remove_orphan_host_record'), false);
+    assert.equal(result.entries[0].reasonCode, 'live_session');
+    assert.equal(ctx.mesh.nodes.length, 1);
+});
+
+test('host refusal on the orphan record is surfaced and keeps the roster', async () => {
+    const { ctx } = makeOrphanCtx({ hostReply: { success: true, entries: [{ nodeId: 'node-wt-1', candidate: false, reasonCode: 'queue_reference', detail: 'x' }] } });
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', remove_orphan_record: true, dry_run: false }));
+    assert.equal(result.entries[0].reasonCode, 'queue_reference');
+    assert.equal(result.summary.removed, 0);
+    assert.equal(ctx.mesh.nodes.length, 1);
+});
+
+test('remove_orphan_record without node_id is rejected before any wire call', async () => {
+    const { ctx, calls } = makeOrphanCtx({});
+    const r = JSON.parse(await meshCleanupWorktreeNodes(ctx, { remove_orphan_record: true }));
+    assert.equal(r.code, 'remove_orphan_requires_node_id');
+    assert.equal(calls.length, 0);
+});
