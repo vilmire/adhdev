@@ -112,7 +112,11 @@ export const meshWorktreeRetentionHandlers: Record<string, MedFamilyHandler> = {
             });
             // Discovery: a plain mesh-wide dry-run also lists local-base-repo
             // worktrees that are not mesh nodes (bounded; advisory).
-            const unregisteredWorktrees = dryRun && !nodeId
+            // node_id of a BASE node = "this machine": discover that machine's list too
+            // (the request is routed to the node's daemon; it lists only its own repos).
+            const targetNode = nodeId ? (Array.isArray(mesh.nodes) ? mesh.nodes : []).find((n: any) => n?.id === nodeId) : undefined;
+            const machineScoped = !!targetNode && targetNode.isLocalWorktree !== true;
+            const unregisteredWorktrees = dryRun && !discardStale && (!nodeId || machineScoped)
                 ? await discoverUnregisteredWorktrees({ mesh, nowMs })
                 : undefined;
             return {

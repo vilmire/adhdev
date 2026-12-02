@@ -39,6 +39,9 @@ export interface UnregisteredWorktreeInfo {
     containedBy?: 'ancestor' | 'patch_equivalent';
     ageDays?: number;
     tipCommittedAt?: string;
+    /** Machine label: the base node whose repo owns this worktree (and its daemon). Route path cleanup via this node_id. */
+    baseNodeId?: string;
+    daemonId?: string;
 }
 
 export interface UnregisteredWorktreeOptions {
@@ -68,8 +71,11 @@ function norm(p: string): string {
     }
 }
 
-function localBaseRepos(mesh: any, localDaemonId: string): string[] {
-    const out: string[] = [];
+interface LocalBaseRepo { repo: string; nodeId?: string; daemonId?: string }
+
+/** Base repos that live on THIS daemon's machine (judged against the receiving daemon's own id, never the sender's). */
+function localBaseRepos(mesh: any, localDaemonId: string): LocalBaseRepo[] {
+    const out: LocalBaseRepo[] = [];
     const seen = new Set<string>();
     for (const n of Array.isArray(mesh?.nodes) ? mesh.nodes : []) {
         if (n?.isLocalWorktree === true) continue;
@@ -80,7 +86,7 @@ function localBaseRepos(mesh: any, localDaemonId: string): string[] {
         const key = norm(repo);
         if (seen.has(key)) continue;
         seen.add(key);
-        out.push(repo);
+        out.push({ repo, ...(typeof n?.id === 'string' ? { nodeId: n.id } : {}), ...(daemonId ? { daemonId } : {}) });
     }
     return out;
 }
@@ -133,7 +139,8 @@ export async function discoverUnregisteredWorktrees(opts: UnregisteredWorktreeOp
     try {
         const list = await resolveListWorktrees(opts);
         const registered = registeredWorkspaces(opts.mesh);
-        for (const repoRoot of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
+        for (const base of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
+            const repoRoot = base.repo;
             let entries;
             try { entries = await list(repoRoot); } catch { continue; }
             const defaultRef = await resolveDefaultRef(runGit, repoRoot);
@@ -142,7 +149,10 @@ export async function discoverUnregisteredWorktrees(opts: UnregisteredWorktreeOp
                 if (result.length >= UNREGISTERED_DISCOVERY_LIMIT) return result;
                 if (idx === 0 || entry.bare || norm(entry.path) === mainPath || registered.has(norm(entry.path))) continue;
                 if (!fs.existsSync(entry.path)) continue;
-                result.push(await inspectWorktree(runGit, repoRoot, entry, defaultRef, opts.nowMs));
+                const info = await inspectWorktree(runGit, repoRoot, entry, defaultRef, opts.nowMs);
+                if (base.nodeId) info.baseNodeId = base.nodeId;
+                if (base.daemonId) info.daemonId = base.daemonId;
+                result.push(info);
             }
         }
     } catch { /* discovery is advisory */ }
@@ -179,7 +189,7 @@ export async function runUnregisteredWorktreeCleanup(
     // Find the owning local base repo + git's own worktree entry.
     const list = await resolveListWorktrees(opts);
     let owner: { repoRoot: string; entry: { path: string; head: string; branch: string | null; bare: boolean }; isMain: boolean } | undefined;
-    for (const repoRoot of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
+    for (const { repo: repoRoot } of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
         let entries;
         try { entries = await list(repoRoot); } catch { continue; }
         const idx = entries.findIndex(e => norm(e.path) === target);

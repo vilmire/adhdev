@@ -68,6 +68,7 @@ import { WorkerReportDelivery } from './tools/worker-report-outbox.js';
 import type { WorkerTool } from '@adhdev/mesh-shared';
 import { startAssistantServer } from './assistant-server.js';
 import { exitWhenParentGone } from './transports/parent-lifetime.js';
+import { withDaemonSkewNotice } from './daemon-skew.js';
 
 /**
  * Version reported in the MCP `initialize` response (`serverInfo.version`).
@@ -294,7 +295,7 @@ export async function startMcpServer(opts: AdhdevMcpServerOptions): Promise<void
       git_diff: async (a) => asResponse({ text: await gitDiff(transport, { workspace: a.workspace, file: a.file, max_lines: a.max_lines, staged: a.staged, format: a.format }) }),
     };
 
-    server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    server.setRequestHandler(CallToolRequestSchema, withDaemonSkewNotice(async (req) => {
       const { name, arguments: args } = req.params;
       const a = (args ?? {}) as Record<string, any>;
       // Every worker tool call is also a delivery opportunity for anything still queued.
@@ -318,7 +319,7 @@ export async function startMcpServer(opts: AdhdevMcpServerOptions): Promise<void
       } catch (err: any) {
         return withMailboxPiggyback({ content: [{ type: 'text', text: `Error: ${err?.message ?? String(err)}` }], isError: true });
       }
-    });
+    }));
 
     const stdioTransport = new StdioServerTransport();
     await server.connect(stdioTransport);
@@ -450,7 +451,7 @@ export async function startMcpServer(opts: AdhdevMcpServerOptions): Promise<void
 
     server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: meshTools }));
 
-    server.setRequestHandler(CallToolRequestSchema, async (req) => {
+    server.setRequestHandler(CallToolRequestSchema, withDaemonSkewNotice(async (req) => {
       const { name, arguments: args } = req.params;
       const a = (args ?? {}) as Record<string, any>;
       // Reject mistyped/unknown parameters before dispatch (see
@@ -494,7 +495,7 @@ export async function startMcpServer(opts: AdhdevMcpServerOptions): Promise<void
       } catch (err: any) {
         return { content: [{ type: 'text', text: `Error: ${err?.message ?? String(err)}` }], isError: true };
       }
-    });
+    }));
 
     const stdioTransport = new StdioServerTransport();
     await server.connect(stdioTransport);
@@ -547,7 +548,7 @@ export async function startMcpServer(opts: AdhdevMcpServerOptions): Promise<void
     allTools.map(tool => [tool.name, tool]),
   );
 
-  server.setRequestHandler(CallToolRequestSchema, async (req) => {
+  server.setRequestHandler(CallToolRequestSchema, withDaemonSkewNotice(async (req) => {
     const { name, arguments: args } = req.params;
     const a = (args ?? {}) as Record<string, any>;
 
@@ -690,7 +691,7 @@ export async function startMcpServer(opts: AdhdevMcpServerOptions): Promise<void
         isError: true,
       };
     }
-  });
+  }));
 
   const stdioTransport = new StdioServerTransport();
   await server.connect(stdioTransport);

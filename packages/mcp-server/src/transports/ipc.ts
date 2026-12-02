@@ -11,6 +11,7 @@
  */
 
 import { IDENTITY, ADHDEV_MCP_SESSION_CREDENTIAL_ENV } from '@adhdev/daemon-core';
+import { daemonSkew } from '../daemon-skew.js';
 
 // Track-scoped default (19222 stable / 19223 preview). A hardcoded 19222 here
 // made a PREVIEW coordinator silently drive the STABLE daemon whenever the
@@ -307,6 +308,8 @@ const connectionPool = new Map<string, PooledConnection>();
  * HTTP gate uses; absent/unknown credentials leave the command unprivileged.
  */
 interface IpcMcpAuth {
+  /** Daemon version this MCP process started under (content-free; not authority). */
+  mcpStartedUnder?: string;
   sessionCredential?: string;
   workerCredential?: string;
 }
@@ -416,6 +419,8 @@ function getOrCreateConnection(
       const raw = typeof event.data === 'string' ? event.data : String(event.data);
       const msg = JSON.parse(raw);
       if (msg?.type === 'daemon:welcome') {
+        // Version-skew detection (daemon-skew.ts): every connect re-reads the daemon's CURRENT version.
+        daemonSkew.observeDaemonVersion(msg?.payload?.daemonVersion);
         conn.lastUsedAt = Date.now();
         drainQueue();
         return;
@@ -496,7 +501,10 @@ export class IpcTransport {
   private mcpAuth(): IpcMcpAuth | undefined {
     if (this.workerCredential) return { workerCredential: this.workerCredential };
     const session = this.sessionCredential || process.env[ADHDEV_MCP_SESSION_CREDENTIAL_ENV]?.trim() || '';
-    return session ? { sessionCredential: session } : undefined;
+    if (!session) return undefined;
+    // The daemon version this process started under lets the daemon flag the session as outdated.
+    const startedUnder = daemonSkew.startedUnder();
+    return { sessionCredential: session, ...(startedUnder ? { mcpStartedUnder: startedUnder } : {}) };
   }
 
   /** Remote-node relay capability (transports/mode.ts) — a prototype getter so a

@@ -16,6 +16,7 @@ import { AssistantToolRefresh } from './assistant-tool-refresh.js';
 import { Server } from '@modelcontextprotocol/sdk/server/index.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { CallToolRequestSchema, ListToolsRequestSchema } from '@modelcontextprotocol/sdk/types.js';
+import { withDaemonSkewNotice } from './daemon-skew.js';
 import { isAssistantTool } from '@adhdev/mesh-shared';
 
 import type { CommandTransport } from './transports/mode.js';
@@ -87,13 +88,13 @@ export async function startAssistantServer(opts: {
     refresh.recordListed(available);
     return { tools: available };
   });
-  server.setRequestHandler(CallToolRequestSchema, async (req) => handleAssistantToolCall(
+  server.setRequestHandler(CallToolRequestSchema, withDaemonSkewNotice(async (req) => handleAssistantToolCall(
     opts.transport,
     await availableAssistantTools(opts.transport, assistantSessionId, tools),
     assistantSessionId,
     req.params.name,
     req.params.arguments as Record<string, unknown> | undefined,
-  ));
+  )));
 
   await server.connect(new StdioServerTransport());
   exitWhenParentGone({ label: 'assistant', shutdown: () => server.close() });

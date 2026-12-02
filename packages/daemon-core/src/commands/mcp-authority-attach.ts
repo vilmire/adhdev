@@ -16,7 +16,7 @@
  * a DENIED capability (the command is refused), on every other verb the frame
  * runs exactly as a credential-less `ipc` command does today.
  */
-import { MCP_ATTRIBUTED_COMMANDS, MCP_ROLE_CLASSIFIED_COMMANDS, attachAuthenticatedMcpCommand, verifyMcpSessionCredential } from './mcp-command-ingress.js';
+import { MCP_ATTRIBUTED_COMMANDS, MCP_ROLE_CLASSIFIED_COMMANDS, attachAuthenticatedMcpCommand, normalizeMcpBuild, recordMcpClientBuild, verifyMcpSessionCredential } from './mcp-command-ingress.js';
 import {
     isLiveWorkerMcpCredential,
     matchesLiveArtifactWorkerCredential,
@@ -36,8 +36,11 @@ export function attachSessionMcpAuthority(
     credential: string,
     /** Transport-specific liveness (standalone: boot token + epoch; IPC: socket open). */
     extraLive?: () => boolean,
+    /** IPC only: the build the MCP reported (`undefined` = not an IPC frame; null = reported none). */
+    mcpStartedUnder?: string | null,
 ): void {
     const boundScope = verifyMcpSessionCredential(credential);
+    if (boundScope?.sessionId && mcpStartedUnder !== undefined) recordMcpClientBuild(boundScope.sessionId, mcpStartedUnder);
     attachAuthenticatedMcpCommand(
         args,
         command,
@@ -79,6 +82,8 @@ export function attachWorkerArtifactMcpAuthority(
 
 /** The `mcpAuth` envelope of a local-IPC `ext:command` frame (never part of `args`). */
 export interface IpcMcpAuthEnvelope {
+    /** Daemon version the MCP process started under (informational; never authority). */
+    mcpStartedUnder?: string;
     sessionCredential?: string;
     workerCredential?: string;
 }
@@ -97,7 +102,9 @@ export function readIpcMcpAuthEnvelope(payload: unknown): IpcMcpAuthEnvelope | n
     const sessionCredential = pick(e.sessionCredential);
     const workerCredential = pick(e.workerCredential);
     if (!sessionCredential && !workerCredential) return null;
+    const mcpStartedUnder = normalizeMcpBuild(e.mcpStartedUnder) ?? undefined;
     return {
+        ...(mcpStartedUnder ? { mcpStartedUnder } : {}),
         ...(sessionCredential ? { sessionCredential } : {}),
         ...(workerCredential ? { workerCredential } : {}),
     };
@@ -127,7 +134,7 @@ export function attachIpcMcpAuthority(
         return { ok: true };
     }
     if (sessionCredential) {
-        attachSessionMcpAuthority(args, command, sessionCredential, isConnectionLive);
+        attachSessionMcpAuthority(args, command, sessionCredential, isConnectionLive, envelope.mcpStartedUnder ?? null);
         return { ok: true };
     }
     const credential = workerCredential as string;

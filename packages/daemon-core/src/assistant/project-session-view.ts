@@ -131,6 +131,8 @@ function activity(v: unknown): number | null {
 export function projectSessionView(view: RecordValue, opts: {
     meshId: string; selfDaemonId: string; localStates?: readonly unknown[]; now?: number;
     members?: readonly unknown[]; coordinatorSessionIds?: readonly string[];
+    /** Local-only: the skew fact of a session's MCP server process (mcp-command-ingress.ts). */
+    mcpOutdatedFor?: (sessionId: string) => { mcpBuild: string | null; daemonBuild: string } | null;
 }): { sessions: SessionRow[]; sessionCoverage: ProjectSessionCoverage[]; nodeProviderQuota: ProjectNodeProviderQuota[] } {
     const now = opts.now ?? Date.now();
     const reportedMembers = list(rec(rec(view.membership).mesh).nodes);
@@ -211,6 +213,8 @@ export function projectSessionView(view: RecordValue, opts: {
                 meshId: opts.meshId, nodeId, ageMs: null, messageCount: localState && Array.isArray(rec(localState.activeChat).messages) ? rec(localState.activeChat).messages.length : 0,
                 workspace: null, isCoordinator: false, assistant: false, spawnedForTaskId: text(task.taskId), launchedBy: null, evidence,
             };
+            const taskMcp = local ? opts.mcpOutdatedFor?.(sid) : null;
+            if (taskMcp) row.mcpOutdated = { mcpBuild: taskMcp.mcpBuild, daemonBuild: taskMcp.daemonBuild };
             // A daemon session shared by node aliases is one session. Distinct machines may reuse ids.
             const prior = sessions.findIndex(s => canonicalDaemonId(s.evidence!.ownerDaemonId) === canonicalDaemonId(owner) && sessionIdsEquivalent(s.sessionId, sid));
             if (prior < 0) sessions.push(row);
@@ -226,7 +230,9 @@ export function projectSessionView(view: RecordValue, opts: {
         if (settings.meshCoordinatorFor !== opts.meshId || settings.assistant === true
             || !opts.coordinatorSessionIds?.some(id => sessionIdsEquivalent(id, sid))) continue;
         const observedStatus = sessionStatus(state.status);
+        const coordMcp = opts.mcpOutdatedFor?.(sid);
         sessions.push({
+            ...(coordMcp ? { mcpOutdated: { mcpBuild: coordMcp.mcpBuild, daemonBuild: coordMcp.daemonBuild } } : {}),
             sessionId: sid, provider: sessionProvider(state.type), status: observedStatus,
             meshId: opts.meshId, nodeId: text(settings.meshNodeId) || null,
             ageMs: null, messageCount: Array.isArray(rec(state.activeChat).messages) ? rec(state.activeChat).messages.length : 0,

@@ -688,17 +688,15 @@ export async function meshCleanupWorktreeNodes(
     args: { node_id?: string; dry_run?: boolean; discard_stale?: boolean; path?: string },
 ): Promise<string> {
     const dryRun = args?.dry_run !== false;
-    if (args?.node_id && args?.path) {
-        return JSON.stringify({ success: false, code: 'path_and_node_id_exclusive', error: 'node_id and path are mutually exclusive' }, null, 2);
-    }
     if (args?.discard_stale === true && !args?.node_id && !args?.path) {
         return JSON.stringify({ success: false, code: 'discard_requires_node_id', error: 'discard_stale requires node_id (or path for an unregistered worktree)' }, null, 2);
     }
     const wireArgs: Record<string, unknown> = {
         meshId: ctx.mesh.id,
         dryRun,
-        ...(args?.node_id ? { nodeId: args.node_id } : {}),
-        ...(args?.path ? { path: args.path } : {}),
+        // path mode: node_id only selects the machine to route to; the wire carries
+        // path (never nodeId) so the receiving daemon runs an unregistered-path request.
+        ...(args?.path ? { path: args.path } : args?.node_id ? { nodeId: args.node_id } : {}),
         ...(args?.discard_stale === true ? { discardStale: true } : {}),
     };
     let result: any;
@@ -706,7 +704,7 @@ export async function meshCleanupWorktreeNodes(
     try {
         if (args?.node_id) {
             const node = await findNodeWithRefresh(ctx, args.node_id);
-            routedRemote = supportsMeshRelay(ctx.transport)
+            routedRemote = !args?.path && supportsMeshRelay(ctx.transport)
                 && !!node.daemonId
                 && !isLocalControlPlaneNode(ctx, node);
             result = await commandForNode(ctx, node, 'cleanup_worktree_nodes', wireArgs);

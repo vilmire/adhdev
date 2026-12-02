@@ -11,6 +11,7 @@ import { maintenanceHeld } from '../../maintenance/cooperative-gate.js';
 import { LOG } from '../../logging/logger.js';
 import { getDaemonBuildInfo } from '../../build-info.js';
 import { DaemonCommandHandler } from '../../commands/handler.js';
+import { setDaemonVersionForMcp } from '../../commands/mcp-command-ingress.js';
 import { DaemonCommandRouter, getDaemonCommandRegistry } from '../../commands/router.js';
 import { setupIdeInstance } from '../../cdp/setup.js';
 import type { DaemonCdpManager } from '../../cdp/manager.js';
@@ -35,6 +36,9 @@ export function readMeshDeliveryCounters(): Record<string, number> | null {
 
 export function bootCommandPlane(s4: SeqscribeNodeStage): CommandPlaneStage {
     const { cfg, providerLoader, seqscribe, bus } = s4;
+    // The version this daemon's IPC welcome tells MCP servers; lets project_status flag sessions
+    // whose MCP process started under an older daemon (mcp-command-ingress.ts).
+    setDaemonVersionForMcp(cfg.statusVersion);
 
     const gitCommandServices = createDefaultGitCommandServices({
         // T7: fold this daemon's cached provider versions + build version

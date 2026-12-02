@@ -329,6 +329,50 @@ export function getMcpSessionLastContactMs(sessionId: string): number | null {
 
 export function __resetMcpSessionContactForTest(): void {
     lastContactBySession.clear();
+    mcpClientBuildBySession.clear();
+    daemonVersionForMcp = null;
+}
+
+/**
+ * Version skew between a session's long-lived MCP server process and this daemon (2026-12-02: a
+ * coordinator kept an rc.6 MCP after the daemon moved to rc.7 and its new tool arguments were
+ * rejected, with nothing telling anyone). The MCP server reports, in its IPC `mcpAuth` envelope, the
+ * daemon version it STARTED under (`mcpStartedUnder` — its tool schemas' build). A session whose MCP
+ * connects over IPC but reports nothing predates this reporting, hence is older than this daemon.
+ * Content-free: two version strings and a boolean, kept in memory (a restart clears it; the next
+ * MCP call re-reports).
+ */
+const mcpClientBuildBySession = new Map<string, string | null>();
+let daemonVersionForMcp: string | null = null;
+const MCP_BUILD_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+
+export function normalizeMcpBuild(value: unknown): string | null {
+    const v = typeof value === 'string' ? value.trim().replace(/^v/, '') : '';
+    return MCP_BUILD_RE.test(v) ? v : null;
+}
+
+/** Boot-time: the version this daemon runs (the one its IPC welcome tells MCP servers). */
+export function setDaemonVersionForMcp(version: unknown): void {
+    daemonVersionForMcp = normalizeMcpBuild(version);
+}
+
+/** `build` null = the MCP connected over IPC without reporting a build (older than the reporting). */
+export function recordMcpClientBuild(sessionId: string, build: string | null): void {
+    const id = trimString(sessionId);
+    if (!id) return;
+    // A reported build is never downgraded to "unreported" by a stray credential-only frame.
+    if (build === null && mcpClientBuildBySession.get(id)) return;
+    mcpClientBuildBySession.set(id, build);
+}
+
+export interface McpOutdatedFact { outdated: true; mcpBuild: string | null; daemonBuild: string }
+
+/** The skew fact for one session, or null when current / unknown / this daemon's version is not known. */
+export function getMcpOutdatedFact(sessionId: string): McpOutdatedFact | null {
+    const id = trimString(sessionId);
+    if (!daemonVersionForMcp || !mcpClientBuildBySession.has(id)) return null;
+    const build = mcpClientBuildBySession.get(id) ?? null;
+    return build === daemonVersionForMcp ? null : { outdated: true, mcpBuild: build, daemonBuild: daemonVersionForMcp };
 }
 
 /** Verify a session-bound MCP credential and return its live AuthenticatedMcpScope, or null. */

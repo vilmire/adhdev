@@ -247,13 +247,39 @@ test('discard_stale and path are forwarded on the wire (camelCase discardStale)'
     assert.equal(calls2[0].args.dryRun, true);
 });
 
-test('discard_stale without node_id/path and node_id+path are rejected before any wire call', async () => {
+test('discard_stale without node_id/path is rejected before any wire call', async () => {
     const calls: Array<{ verb: string; args: any }> = [];
     const ctx = makeCtx(PLAN_RESULT, calls);
     const a = JSON.parse(await meshCleanupWorktreeNodes(ctx, { discard_stale: true, dry_run: false }));
     assert.equal(a.success, false);
     assert.equal(a.code, 'discard_requires_node_id');
-    const b = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', path: '/x' }));
-    assert.equal(b.code, 'path_and_node_id_exclusive');
     assert.equal(calls.length, 0);
+});
+
+test('node_id + path routes to that node\'s daemon with path and NO nodeId on the wire; no roster reconcile', async () => {
+    const { ctx, calls } = makeRemoteCtx({
+        cleanup: { success: true, dryRun: false, entries: [{ path: '/jup/loose', kind: 'unregistered_worktree', candidate: true, execution: { attempted: true, success: true, removed: true } }] },
+    });
+    const result = JSON.parse(await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', path: '/jup/loose', dry_run: false, discard_stale: true }));
+    const cleanup = calls.filter(c => c.verb === 'cleanup_worktree_nodes');
+    assert.deepEqual(cleanup.map(c => c.where), ['remote']);
+    assert.equal(cleanup[0].args.path, '/jup/loose');
+    assert.equal('nodeId' in cleanup[0].args, false);
+    assert.equal(cleanup[0].args.discardStale, true);
+    assert.equal(cleanup[0].args.dryRun, false);
+    assert.equal(cleanup[0].args.meshId, 'mesh-test');
+    assert.equal(calls.some(c => c.verb === 'remove_mesh_node'), false);
+    assert.equal(result.rosterReconcile, undefined);
+    assert.equal(ctx.mesh.nodes.length, 1);
+});
+
+test('node_id of the local machine + path, and path alone, both run locally', async () => {
+    const { ctx, calls } = makeRemoteCtx({ daemonId: 'daemon-local', cleanup: { success: true, dryRun: true, entries: [] } });
+    await meshCleanupWorktreeNodes(ctx, { node_id: 'node-wt-1', path: '/loc/x' });
+    assert.deepEqual(calls.filter(c => c.verb === 'cleanup_worktree_nodes').map(c => c.where), ['local']);
+    const r2 = makeRemoteCtx({ cleanup: { success: true, dryRun: true, entries: [] } });
+    await meshCleanupWorktreeNodes(r2.ctx, { path: '/loc/y' });
+    const c2 = r2.calls.filter(c => c.verb === 'cleanup_worktree_nodes');
+    assert.deepEqual(c2.map(c => c.where), ['local']);
+    assert.equal('nodeId' in c2[0].args, false);
 });

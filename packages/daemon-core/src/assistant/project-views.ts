@@ -666,6 +666,12 @@ export interface SessionRow {
     spawnedForTaskId: string | null;
     /** Launch provenance enum; null when no launch record exists. */
     launchedBy: string | null;
+    /**
+     * Present only when this session's MCP server process is older than the daemon (it started
+     * before a daemon upgrade): its tools lack new tools/arguments until the session restarts.
+     * Two version strings (mcpBuild null = predates the reporting) — content-free.
+     */
+    mcpOutdated?: { mcpBuild: string | null; daemonBuild: string };
 }
 
 function countVisibleBubbles(activeChat: unknown): number {
@@ -722,6 +728,14 @@ export function sessionRows(
         });
     }
     return out.sort((a, b) => a.sessionId.localeCompare(b.sessionId));
+}
+
+function followerMcpOutdated(v: unknown): SessionRow['mcpOutdated'] | null {
+    const r = rec(v);
+    const daemonBuild = readText(r?.daemonBuild);
+    if (!r || !daemonBuild || daemonBuild.length > 64) return null;
+    const mcpBuild = readText(r.mcpBuild);
+    return { mcpBuild: mcpBuild && mcpBuild.length <= 64 ? mcpBuild : null, daemonBuild };
 }
 
 function followerRoutingQuotaRow(v: unknown): RoutingQuotaRow | null {
@@ -909,6 +923,7 @@ export function followerStatusView(
                 spawnedForTaskId: readText(s.spawnedForTaskId) || null,
                 launchedBy: readText(s.launchedBy) || null,
                 ...(sessionEvidence(s.evidence) ? { evidence: sessionEvidence(s.evidence) } : {}),
+                ...(followerMcpOutdated(s.mcpOutdated) ? { mcpOutdated: followerMcpOutdated(s.mcpOutdated)! } : {}),
             };
         })
         .filter((s): s is SessionRow => s !== null);

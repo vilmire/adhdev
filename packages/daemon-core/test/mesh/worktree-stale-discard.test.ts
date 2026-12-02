@@ -367,6 +367,20 @@ describe('unregistered worktrees (path)', () => {
         expect(list[0]).toMatchObject({ branch: 'feat/l', contained: false });
         expect(list[0].path.endsWith('/l')).toBe(true);
         expect(list[0].ageDays).toBeGreaterThanOrEqual(29);
+        expect(list[0]).toMatchObject({ baseNodeId: 'node-base', daemonId: LOCAL });
         expect(fs.existsSync(loose)).toBe(true);
+    });
+
+    it('forwarded path request: judged against the RECEIVING daemon id - a base repo of another machine never qualifies', async () => {
+        const wt = addWorktree('fwd', 'feat/fwd', OLD);
+        // The only base node of this repo belongs to a different machine than the receiver.
+        const foreign = { id: 'node-base', workspace: base, repoRoot: base, daemonId: 'daemon_other_machine', isLocalWorktree: false };
+        const mesh = { id: MESH_ID, name: MESH_ID, nodes: [foreign] };
+        const res = await run(mesh, wt, true, true);
+        expect(res.reasonCode).toBe('unregistered_path_not_a_worktree');
+        expect(fs.existsSync(wt)).toBe(true);
+        expect(await discoverUnregisteredWorktrees({ mesh, ...baseOpts() })).toHaveLength(0);
+        // A path outside every local base repo is refused even when the mesh has a local base node.
+        expect((await run(meshOf(), join(testTmpDir, 'elsewhere'), true, true)).reasonCode).toBe('unregistered_path_not_a_worktree');
     });
 });

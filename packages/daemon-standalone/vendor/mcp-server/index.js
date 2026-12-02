@@ -90047,15 +90047,19 @@ ${includeRefs[0]}`;
       attachAuthenticatedMcpCommand: () => attachAuthenticatedMcpCommand,
       bindAuthenticatedMcpWorkspace: () => bindAuthenticatedMcpWorkspace,
       ensureMcpSessionCredential: () => ensureMcpSessionCredential,
+      getMcpOutdatedFact: () => getMcpOutdatedFact,
       getMcpSessionCredentialForSession: () => getMcpSessionCredentialForSession,
       getMcpSessionLastContactMs: () => getMcpSessionLastContactMs,
       hashMcpSessionCredential: () => hashMcpSessionCredential,
       installMcpSessionCredentialFilePersistence: () => installMcpSessionCredentialFilePersistence,
       mintMcpSessionCredential: () => mintMcpSessionCredential,
+      normalizeMcpBuild: () => normalizeMcpBuild,
       preserveAuthenticatedMcpCommand: () => preserveAuthenticatedMcpCommand,
       readAuthenticatedMcpCommand: () => readAuthenticatedMcpCommand,
       readAuthenticatedMcpScope: () => readAuthenticatedMcpScope,
+      recordMcpClientBuild: () => recordMcpClientBuild,
       revokeMcpSessionCredential: () => revokeMcpSessionCredential,
+      setDaemonVersionForMcp: () => setDaemonVersionForMcp,
       verifyMcpSessionCredential: () => verifyMcpSessionCredential
     });
     function hashMcpSessionCredential(token) {
@@ -90233,6 +90237,27 @@ ${includeRefs[0]}`;
     }
     function __resetMcpSessionContactForTest() {
       lastContactBySession.clear();
+      mcpClientBuildBySession.clear();
+      daemonVersionForMcp = null;
+    }
+    function normalizeMcpBuild(value) {
+      const v = typeof value === "string" ? value.trim().replace(/^v/, "") : "";
+      return MCP_BUILD_RE.test(v) ? v : null;
+    }
+    function setDaemonVersionForMcp(version2) {
+      daemonVersionForMcp = normalizeMcpBuild(version2);
+    }
+    function recordMcpClientBuild(sessionId, build) {
+      const id4 = trimString2(sessionId);
+      if (!id4) return;
+      if (build === null && mcpClientBuildBySession.get(id4)) return;
+      mcpClientBuildBySession.set(id4, build);
+    }
+    function getMcpOutdatedFact(sessionId) {
+      const id4 = trimString2(sessionId);
+      if (!daemonVersionForMcp || !mcpClientBuildBySession.has(id4)) return null;
+      const build = mcpClientBuildBySession.get(id4) ?? null;
+      return build === daemonVersionForMcp ? null : { outdated: true, mcpBuild: build, daemonBuild: daemonVersionForMcp };
     }
     function verifyMcpSessionCredential(credential) {
       const scope2 = verifyMcpSessionCredentialInner(credential);
@@ -90442,6 +90467,9 @@ ${includeRefs[0]}`;
     var credentialPersistenceTestOwned;
     var undeletedRevocations;
     var lastContactBySession;
+    var mcpClientBuildBySession;
+    var daemonVersionForMcp;
+    var MCP_BUILD_RE;
     var init_mcp_command_ingress = __esm2({
       "src/commands/mcp-command-ingress.ts"() {
         "use strict";
@@ -90502,6 +90530,9 @@ ${includeRefs[0]}`;
         credentialPersistenceTestOwned = false;
         undeletedRevocations = /* @__PURE__ */ new Set();
         lastContactBySession = /* @__PURE__ */ new Map();
+        mcpClientBuildBySession = /* @__PURE__ */ new Map();
+        daemonVersionForMcp = null;
+        MCP_BUILD_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
       }
     });
     function isMeshCommandContext(value) {
@@ -153714,6 +153745,8 @@ ${e?.message || ""}`;
             launchedBy: null,
             evidence
           };
+          const taskMcp = local ? opts.mcpOutdatedFor?.(sid) : null;
+          if (taskMcp) row2.mcpOutdated = { mcpBuild: taskMcp.mcpBuild, daemonBuild: taskMcp.daemonBuild };
           const prior = sessions.findIndex((s2) => canonicalDaemonId2(s2.evidence.ownerDaemonId) === canonicalDaemonId2(owner) && sessionIdsEquivalent(s2.sessionId, sid));
           if (prior < 0) sessions.push(row2);
           else if (JSON.stringify(sessions[prior].evidence) !== JSON.stringify(evidence)) {
@@ -153727,7 +153760,9 @@ ${e?.message || ""}`;
         const sid = text9(state2.instanceId);
         if (settings2.meshCoordinatorFor !== opts.meshId || settings2.assistant === true || !opts.coordinatorSessionIds?.some((id4) => sessionIdsEquivalent(id4, sid))) continue;
         const observedStatus = sessionStatus(state2.status);
+        const coordMcp = opts.mcpOutdatedFor?.(sid);
         sessions.push({
+          ...coordMcp ? { mcpOutdated: { mcpBuild: coordMcp.mcpBuild, daemonBuild: coordMcp.daemonBuild } } : {},
           sessionId: sid,
           provider: sessionProvider(state2.type),
           status: observedStatus,
@@ -154221,6 +154256,13 @@ ${e?.message || ""}`;
       }
       return out.sort((a, b) => a.sessionId.localeCompare(b.sessionId));
     }
+    function followerMcpOutdated(v) {
+      const r = rec5(v);
+      const daemonBuild = readText3(r?.daemonBuild);
+      if (!r || !daemonBuild || daemonBuild.length > 64) return null;
+      const mcpBuild = readText3(r.mcpBuild);
+      return { mcpBuild: mcpBuild && mcpBuild.length <= 64 ? mcpBuild : null, daemonBuild };
+    }
     function followerRoutingQuotaRow(v) {
       const r = rec5(v);
       const providerType = readText3(r?.providerType);
@@ -154369,7 +154411,8 @@ ${e?.message || ""}`;
           assistant: false,
           spawnedForTaskId: readText3(s2.spawnedForTaskId) || null,
           launchedBy: readText3(s2.launchedBy) || null,
-          ...sessionEvidence(s2.evidence) ? { evidence: sessionEvidence(s2.evidence) } : {}
+          ...sessionEvidence(s2.evidence) ? { evidence: sessionEvidence(s2.evidence) } : {},
+          ...followerMcpOutdated(s2.mcpOutdated) ? { mcpOutdated: followerMcpOutdated(s2.mcpOutdated) } : {}
         };
       }).filter((s2) => s2 !== null);
       const rawRouting = rec5(raw.routing);
@@ -158210,7 +158253,8 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         selfDaemonId: ports.selfDaemonId(),
         localStates: ports.liveSessionStates?.(),
         members: mesh.nodes,
-        coordinatorSessionIds: coords.map((c) => c.sessionId)
+        coordinatorSessionIds: coords.map((c) => c.sessionId),
+        mcpOutdatedFor: getMcpOutdatedFact
       });
       return {
         name: mesh.name,
@@ -158312,6 +158356,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         init_request_lookup();
         init_remote_project_attach();
         init_project_session_view();
+        init_mcp_command_ingress();
         init_assistant_decisions_core();
         init_mission_git_digest();
         init_control_status();
@@ -217921,7 +217966,7 @@ ${marker2}`,
         const key7 = norm(repo);
         if (seen2.has(key7)) continue;
         seen2.add(key7);
-        out.push(repo);
+        out.push({ repo, ...typeof n?.id === "string" ? { nodeId: n.id } : {}, ...daemonId ? { daemonId } : {} });
       }
       return out;
     }
@@ -217978,7 +218023,8 @@ ${marker2}`,
       try {
         const list6 = await resolveListWorktrees(opts);
         const registered = registeredWorkspaces(opts.mesh);
-        for (const repoRoot of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
+        for (const base of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
+          const repoRoot = base.repo;
           let entries3;
           try {
             entries3 = await list6(repoRoot);
@@ -217991,7 +218037,10 @@ ${marker2}`,
             if (result.length >= UNREGISTERED_DISCOVERY_LIMIT) return result;
             if (idx === 0 || entry.bare || norm(entry.path) === mainPath || registered.has(norm(entry.path))) continue;
             if (!fs123.existsSync(entry.path)) continue;
-            result.push(await inspectWorktree(runGit5, repoRoot, entry, defaultRef, opts.nowMs));
+            const info = await inspectWorktree(runGit5, repoRoot, entry, defaultRef, opts.nowMs);
+            if (base.nodeId) info.baseNodeId = base.nodeId;
+            if (base.daemonId) info.daemonId = base.daemonId;
+            result.push(info);
           }
         }
       } catch {
@@ -218005,7 +218054,7 @@ ${marker2}`,
       const refuse13 = (reasonCode, detail, extra = {}) => ({ path: opts.path, kind: "unregistered_worktree", candidate: false, reasonCode, detail, ...extra });
       const list6 = await resolveListWorktrees(opts);
       let owner;
-      for (const repoRoot2 of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
+      for (const { repo: repoRoot2 } of localBaseRepos(opts.mesh, resolveLocalDaemonId(opts))) {
         let entries3;
         try {
           entries3 = await list6(repoRoot2);
@@ -218246,7 +218295,9 @@ ${marker2}`,
             recordPasses: !dryRun,
             ...nodeId ? { onlyNodeId: nodeId } : {}
           });
-          const unregisteredWorktrees = dryRun && !nodeId ? await discoverUnregisteredWorktrees({ mesh, nowMs: nowMs2 }) : void 0;
+          const targetNode = nodeId ? (Array.isArray(mesh.nodes) ? mesh.nodes : []).find((n) => n?.id === nodeId) : void 0;
+          const machineScoped = !!targetNode && targetNode.isLocalWorktree !== true;
+          const unregisteredWorktrees = dryRun && !discardStale && (!nodeId || machineScoped) ? await discoverUnregisteredWorktrees({ mesh, nowMs: nowMs2 }) : void 0;
           return {
             success: true,
             dryRun: result.dryRun,
@@ -250647,8 +250698,9 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
     init_standalone_mcp_auth();
     var MAX_CREDENTIAL_LENGTH = 512;
     var WORKER_ARTIFACT_COMMANDS = /* @__PURE__ */ new Set(["artifact_register", "artifact_list", "artifact_read"]);
-    function attachSessionMcpAuthority(args, command, credential, extraLive) {
+    function attachSessionMcpAuthority(args, command, credential, extraLive, mcpStartedUnder) {
       const boundScope = verifyMcpSessionCredential(credential);
+      if (boundScope?.sessionId && mcpStartedUnder !== void 0) recordMcpClientBuild(boundScope.sessionId, mcpStartedUnder);
       attachAuthenticatedMcpCommand(
         args,
         command,
@@ -250687,7 +250739,9 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       const sessionCredential = pick(e.sessionCredential);
       const workerCredential = pick(e.workerCredential);
       if (!sessionCredential && !workerCredential) return null;
+      const mcpStartedUnder = normalizeMcpBuild(e.mcpStartedUnder) ?? void 0;
       return {
+        ...mcpStartedUnder ? { mcpStartedUnder } : {},
         ...sessionCredential ? { sessionCredential } : {},
         ...workerCredential ? { workerCredential } : {}
       };
@@ -250700,7 +250754,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         return { ok: true };
       }
       if (sessionCredential) {
-        attachSessionMcpAuthority(args, command, sessionCredential, isConnectionLive);
+        attachSessionMcpAuthority(args, command, sessionCredential, isConnectionLive, envelope.mcpStartedUnder ?? null);
         return { ok: true };
       }
       const credential = workerCredential;
@@ -254101,6 +254155,7 @@ ${notice.notice}${supersededHint}`;
     init_cooperative_gate();
     init_logger();
     init_build_info();
+    init_mcp_command_ingress();
     init_cli_detector();
     init_process_table_snapshot();
     init_session_process_tree();
@@ -254317,6 +254372,7 @@ ${notice.notice}${supersededHint}`;
     }
     function bootCommandPlane(s4) {
       const { cfg, providerLoader, seqscribe, bus } = s4;
+      setDaemonVersionForMcp(cfg.statusVersion);
       const gitCommandServices = createDefaultGitCommandServices({
         // T7: fold this daemon's cached provider versions + build version
         // onto git_status so the coordinator self-heals each node's version
@@ -258696,6 +258752,86 @@ function defaultsOnFor(task) {
 
 // src/transports/ipc.ts
 var import_daemon_core = __toESM(require_dist3());
+
+// src/daemon-skew.ts
+var SKEW_NOTICE_EVERY_N_CALLS = 10;
+var VERSION_RE = /^[A-Za-z0-9][A-Za-z0-9._+-]{0,63}$/;
+function cleanVersion(value) {
+  if (typeof value !== "string") return null;
+  const v = value.trim().replace(/^v/, "");
+  return VERSION_RE.test(v) ? v : null;
+}
+var DaemonSkewTracker = class {
+  baseline = null;
+  current = null;
+  skewedCalls = 0;
+  /** Feed the `daemonVersion` of a `daemon:welcome` payload. Unparseable values are ignored. */
+  observeDaemonVersion(value) {
+    const v = cleanVersion(value);
+    if (!v) return;
+    if (this.baseline === null) this.baseline = v;
+    this.current = v;
+  }
+  state() {
+    return {
+      outdated: this.baseline !== null && this.current !== null && this.baseline !== this.current,
+      mcpBuild: this.baseline,
+      daemonBuild: this.current
+    };
+  }
+  /** The build this process started under, for the daemon-side per-session record. */
+  startedUnder() {
+    return this.baseline;
+  }
+  /** Count one skewed call; true when this one should carry the visible notice (1st, 11th, 21st…). */
+  takeNoticeSlot() {
+    const n = this.skewedCalls++;
+    return n % SKEW_NOTICE_EVERY_N_CALLS === 0;
+  }
+  /**
+   * Annotate one tool result. Equal versions (or no observation) return the result untouched.
+   * On skew: `_meta.adhdev.mcpOutdated` on every result; the visible one-line notice on the first
+   * and then every Nth; an "Unknown parameter(s)" rejection always names the skew as the likely cause.
+   */
+  annotate(result) {
+    const s = this.state();
+    if (!s.outdated || !result || typeof result !== "object") return result;
+    const content = Array.isArray(result.content) ? [...result.content] : [];
+    const firstText = content.find((c) => c?.type === "text" && typeof c.text === "string");
+    const unknownParam = result.isError === true && typeof firstText?.text === "string" && /^Unknown parameter\(s\) for /.test(firstText.text);
+    const notice = this.takeNoticeSlot() || unknownParam;
+    if (notice) {
+      content.push({ type: "text", text: unknownParam ? skewUnknownParamText(s) : skewNoticeText(s) });
+    }
+    return {
+      ...result,
+      content,
+      _meta: { ...result._meta ?? {}, adhdev: { ...result._meta?.adhdev ?? {}, mcpOutdated: { mcpBuild: s.mcpBuild, daemonBuild: s.daemonBuild } } }
+    };
+  }
+  /** Test seam. */
+  reset() {
+    this.baseline = null;
+    this.current = null;
+    this.skewedCalls = 0;
+  }
+};
+function skewNoticeText(s) {
+  return `
+
+[ADHDev MCP tools are from ${s.mcpBuild}, the daemon is ${s.daemonBuild}: new tools/arguments are unavailable until this session restarts. Ask the owner to restart this session (assistant: session_control restart).]`;
+}
+function skewUnknownParamText(s) {
+  return `
+
+This rejection is most likely version skew, not a typo: this session's MCP tools are from ${s.mcpBuild} but the daemon is now ${s.daemonBuild}, so a parameter added by the newer daemon is unknown here. It will not work until this session restarts. Ask the owner to restart this session (assistant: session_control restart).`;
+}
+var daemonSkew = new DaemonSkewTracker();
+function withDaemonSkewNotice(handler, tracker = daemonSkew) {
+  return async (...args) => tracker.annotate(await handler(...args));
+}
+
+// src/transports/ipc.ts
 var DEFAULT_IPC_PORT = import_daemon_core.IDENTITY.defaultPort;
 var DEFAULT_IPC_PATH = "/ipc";
 var DEFAULT_IPC_COMMAND_TIMEOUT_MS = 15e3;
@@ -258972,6 +259108,7 @@ function getOrCreateConnection(WebSocketCtor, url) {
       const raw = typeof event.data === "string" ? event.data : String(event.data);
       const msg = JSON.parse(raw);
       if (msg?.type === "daemon:welcome") {
+        daemonSkew.observeDaemonVersion(msg?.payload?.daemonVersion);
         conn.lastUsedAt = Date.now();
         drainQueue();
         return;
@@ -259026,7 +259163,9 @@ var IpcTransport = class {
   mcpAuth() {
     if (this.workerCredential) return { workerCredential: this.workerCredential };
     const session = this.sessionCredential || process.env[import_daemon_core.ADHDEV_MCP_SESSION_CREDENTIAL_ENV]?.trim() || "";
-    return session ? { sessionCredential: session } : void 0;
+    if (!session) return void 0;
+    const startedUnder = daemonSkew.startedUnder();
+    return { sessionCredential: session, ...startedUnder ? { mcpStartedUnder: startedUnder } : {} };
   }
   /** Remote-node relay capability (transports/mode.ts) — a prototype getter so a
    *  prototype-built test double carries it too. */
@@ -262656,14 +262795,14 @@ var MESH_RETRY_NODE_BOOTSTRAP_TOOL = {
 };
 var MESH_CLEANUP_WORKTREE_NODES_TOOL = {
   name: "mesh_cleanup_worktree_nodes",
-  description: "Plan (dry-run, default) or execute safe removal of CONVERGED local worktree nodes (lifecycle retention). A node is eligible only when its feature branch is proven merged/pushed/converged AND every safety exclusion passes: no dirty/conflicted/stashed/submodule-drift state, no live session, no queue/direct-dispatch reference, no in-flight or blocked_review Refinery job, not the coordinator/base/cwd/evidence node. The automatic reconcile pass additionally requires two consecutive eligible ticks spanning a grace window (default 48h). Per-node reason codes are always returned; removal never uses force and branch refs are deleted only when proven fully merged. Opt-in cleanup of STALE work: discard_stale (needs node_id; or path) overrides ONLY convergence_unproven / blocked_review when the branch tip is >= 14 days old, after a verified git-bundle archive under <config>/archive/discarded-worktrees/ (all other refusals still apply). path = a git worktree of a local base repo that is NOT a mesh node (runs on the machine of the daemon you call): contained branches are removed, uncontained ones need discard_stale. A plain dry-run also lists unregisteredWorktrees.",
+  description: "Plan (dry-run, default) or execute safe removal of CONVERGED local worktree nodes (lifecycle retention). A node is eligible only when its feature branch is proven merged/pushed/converged AND every safety exclusion passes: no dirty/conflicted/stashed/submodule-drift state, no live session, no queue/direct-dispatch reference, no in-flight or blocked_review Refinery job, not the coordinator/base/cwd/evidence node. The automatic reconcile pass additionally requires two consecutive eligible ticks spanning a grace window (default 48h). Per-node reason codes are always returned; removal never uses force and branch refs are deleted only when proven fully merged. Opt-in cleanup of STALE work: discard_stale (needs node_id; or path) overrides ONLY convergence_unproven / blocked_review when the branch tip is >= 14 days old, after a verified git-bundle archive under <config>/archive/discarded-worktrees/ (all other refusals still apply). path = a git worktree of a base repo that is NOT a mesh node; runs on the daemon you call, or on the machine of node_id when given (any node of that machine; path is then validated on that machine only): contained branches are removed, uncontained ones need discard_stale. A plain dry-run also lists unregisteredWorktrees (with baseNodeId/daemonId of the owning machine); dry-run with a base node_id lists that machine (its own repos only).",
   inputSchema: {
     type: "object",
     properties: {
       node_id: { type: "string", description: "Optional: restrict the plan/execute to a single node. When omitted, every node in the mesh is evaluated." },
       dry_run: { type: "boolean", description: "Default true. true = read-only reason-coded plan (identical shape to the automatic pass); false = execute removal for every currently-eligible node (never forces; the non-destructive precheck re-runs immediately before each removal)." },
       discard_stale: { type: "boolean", description: "Opt-in, default false. Archive-then-discard a node (requires node_id, or path) whose only blockers are convergence_unproven / blocked_review and whose branch tip is >= 14 days old. dry_run shows discardEligible + reason. Without node_id/path -> discard_requires_node_id." },
-      path: { type: "string", description: "Absolute path of an UNREGISTERED git worktree (listed in the dry-run unregisteredWorktrees). Mutually exclusive with node_id. Runs on the daemon you call. Refused if it is a registered node, the main tree, cwd, live-session, dirty or has stashes." }
+      path: { type: "string", description: "Absolute path of an UNREGISTERED git worktree (listed in the dry-run unregisteredWorktrees). With node_id (any node of the target machine) it runs on the daemon of that machine; without, on the daemon you call. Refused if it is a registered node, the main tree, cwd, live-session, dirty or has stashes." }
     },
     required: []
   }
@@ -270090,17 +270229,15 @@ async function meshRemoveNode(ctx, args) {
 }
 async function meshCleanupWorktreeNodes(ctx, args) {
   const dryRun = args?.dry_run !== false;
-  if (args?.node_id && args?.path) {
-    return JSON.stringify({ success: false, code: "path_and_node_id_exclusive", error: "node_id and path are mutually exclusive" }, null, 2);
-  }
   if (args?.discard_stale === true && !args?.node_id && !args?.path) {
     return JSON.stringify({ success: false, code: "discard_requires_node_id", error: "discard_stale requires node_id (or path for an unregistered worktree)" }, null, 2);
   }
   const wireArgs = {
     meshId: ctx.mesh.id,
     dryRun,
-    ...args?.node_id ? { nodeId: args.node_id } : {},
-    ...args?.path ? { path: args.path } : {},
+    // path mode: node_id only selects the machine to route to; the wire carries
+    // path (never nodeId) so the receiving daemon runs an unregistered-path request.
+    ...args?.path ? { path: args.path } : args?.node_id ? { nodeId: args.node_id } : {},
     ...args?.discard_stale === true ? { discardStale: true } : {}
   };
   let result;
@@ -270108,7 +270245,7 @@ async function meshCleanupWorktreeNodes(ctx, args) {
   try {
     if (args?.node_id) {
       const node = await findNodeWithRefresh(ctx, args.node_id);
-      routedRemote = supportsMeshRelay(ctx.transport) && !!node.daemonId && !isLocalControlPlaneNode(ctx, node);
+      routedRemote = !args?.path && supportsMeshRelay(ctx.transport) && !!node.daemonId && !isLocalControlPlaneNode(ctx, node);
       result = await commandForNode(ctx, node, "cleanup_worktree_nodes", wireArgs);
     } else {
       result = await ctx.transport.command("cleanup_worktree_nodes", wireArgs);
@@ -273538,13 +273675,13 @@ async function startAssistantServer(opts) {
     refresh.recordListed(available);
     return { tools: available };
   });
-  server.setRequestHandler(import_types.CallToolRequestSchema, async (req) => handleAssistantToolCall(
+  server.setRequestHandler(import_types.CallToolRequestSchema, withDaemonSkewNotice(async (req) => handleAssistantToolCall(
     opts.transport,
     await availableAssistantTools(opts.transport, assistantSessionId, tools),
     assistantSessionId,
     req.params.name,
     req.params.arguments
-  ));
+  )));
   await server.connect(new import_stdio.StdioServerTransport());
   exitWhenParentGone({ label: "assistant", shutdown: () => server.close() });
   await refresh.refresh();
@@ -273675,7 +273812,7 @@ ${deliveryNotices.join("\n\n")}
       git_log: async (a) => asResponse({ text: await gitLog(transport, { workspace: a.workspace, limit: a.limit, file: a.file, since: a.since, until: a.until, format: a.format }) }),
       git_diff: async (a) => asResponse({ text: await gitDiff(transport, { workspace: a.workspace, file: a.file, max_lines: a.max_lines, staged: a.staged, format: a.format }) })
     };
-    server2.setRequestHandler(import_types2.CallToolRequestSchema, async (req) => {
+    server2.setRequestHandler(import_types2.CallToolRequestSchema, withDaemonSkewNotice(async (req) => {
       const { name, arguments: args } = req.params;
       const a = args ?? {};
       delivery.kick();
@@ -273693,7 +273830,7 @@ ${deliveryNotices.join("\n\n")}
       } catch (err) {
         return withMailboxPiggyback({ content: [{ type: "text", text: `Error: ${err?.message ?? String(err)}` }], isError: true });
       }
-    });
+    }));
     const stdioTransport2 = new import_stdio2.StdioServerTransport();
     await server2.connect(stdioTransport2);
     exitWhenParentGone({ label: "worker", shutdown: async () => {
@@ -273794,7 +273931,7 @@ ${deliveryNotices.join("\n\n")}
       ...isWorkerMcpEnabled() ? [...ALL_MESH_TOOLS, ...annotateAll([MESH_NOTIFY_WORKER_TOOL])] : ALL_MESH_TOOLS
     ];
     server2.setRequestHandler(import_types2.ListToolsRequestSchema, async () => ({ tools: meshTools }));
-    server2.setRequestHandler(import_types2.CallToolRequestSchema, async (req) => {
+    server2.setRequestHandler(import_types2.CallToolRequestSchema, withDaemonSkewNotice(async (req) => {
       const { name, arguments: args } = req.params;
       const a = args ?? {};
       const unknownArgsError = validateMeshToolArgs(name, a);
@@ -273814,7 +273951,7 @@ ${deliveryNotices.join("\n\n")}
       } catch (err) {
         return { content: [{ type: "text", text: `Error: ${err?.message ?? String(err)}` }], isError: true };
       }
-    });
+    }));
     const stdioTransport2 = new import_stdio2.StdioServerTransport();
     await server2.connect(stdioTransport2);
     exitWhenParentGone({ label: "mesh", shutdown: () => server2.close() });
@@ -273857,7 +273994,7 @@ ${deliveryNotices.join("\n\n")}
   const standardToolByName = new Map(
     allTools.map((tool) => [tool.name, tool])
   );
-  server.setRequestHandler(import_types2.CallToolRequestSchema, async (req) => {
+  server.setRequestHandler(import_types2.CallToolRequestSchema, withDaemonSkewNotice(async (req) => {
     const { name, arguments: args } = req.params;
     const a = args ?? {};
     const standardTool = standardToolByName.get(name);
@@ -273995,7 +274132,7 @@ ${deliveryNotices.join("\n\n")}
         isError: true
       };
     }
-  });
+  }));
   const stdioTransport = new import_stdio2.StdioServerTransport();
   await server.connect(stdioTransport);
   exitWhenParentGone({ label: opts.mode, shutdown: () => server.close() });

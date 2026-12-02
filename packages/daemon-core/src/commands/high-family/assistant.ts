@@ -1,6 +1,7 @@
 import { lookupRequest, mintRequestId, parseRequestId } from '../../assistant/request-lookup.js';
 import { remoteProjectHandlers, remoteProjectSpecs, attachRemoteProject } from './remote-project-attach.js';
 import { projectSessionView } from '../../assistant/project-session-view.js';
+import { getMcpOutdatedFact } from '../mcp-command-ingress.js';
 import { decisionStatusFields, openDecisionCountsField } from './assistant-decisions-core.js';
 import { missionGitStatusFields } from '../../assistant/mission-git-digest.js';
 import { controlStatusFields } from '../../assistant/control-status.js';
@@ -701,6 +702,7 @@ export async function localProjectStatus(ports: AssistantProjectPorts, mesh: Loc
         meshId, selfDaemonId: ports.selfDaemonId(),
         localStates: ports.liveSessionStates?.(), members: mesh.nodes,
         coordinatorSessionIds: coords.map(c => c.sessionId),
+        mcpOutdatedFor: getMcpOutdatedFact,
     });
     return {
         name: mesh.name,
