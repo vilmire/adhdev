@@ -25,6 +25,7 @@ describe('resolveProviderDefaultModel', () => {
     ['ok but empty → manifest first', snapshot('ok', []), ['opus'], undefined, 'opus'],
     ['no snapshot, no manifest → unknown', undefined, undefined, undefined, undefined],
     ['label picker → manifest slug', undefined, ['Gemini 3.7 Flash (High)'], { 'Gemini 3.7 Flash (High)': 'gemini-3.7-flash-high' }, 'gemini-3.7-flash-high'],
+    ['codex ok snapshot skips gpt-6.1-sol when gpt-6.2-sol is present', { provider: 'codex-cli', status: 'ok' as const, models: [{ slug: 'gpt-6.1-sol' }, { slug: 'gpt-6.2-sol' }], updatedAt: 1, fetchedAt: 1 }, ['gpt-6.2-sol'], undefined, 'gpt-6.2-sol'],
   ])('%s', (_label, snap, manifest, valueMap, expected) => {
     expect(resolveProviderDefaultModel(snap, manifest, valueMap)).toBe(expected)
   })

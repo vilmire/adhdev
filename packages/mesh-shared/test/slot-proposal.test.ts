@@ -21,7 +21,7 @@ describe('buildSlotProposal — mapping table → slots', () => {
                 ],
             },
             { type: 'kimi', expect: [{ provider: 'kimi', model: 'kimi-code/k3', difficulty: ['medium', 'difficult'], maxParallel: 2 }] },
-            { type: 'codex-cli', expect: [{ provider: 'codex-cli', difficulty: ['medium', 'difficult', 'freeform'], maxParallel: 2 }] },
+            { type: 'codex-cli', expect: [{ provider: 'codex-cli', model: 'gpt-6.2-sol', difficulty: ['medium', 'difficult', 'freeform'], maxParallel: 2 }] },
             {
                 type: 'antigravity-cli',
                 expect: [
@@ -139,12 +139,30 @@ describe('buildSlotProposal — mapping table → slots', () => {
         expect(p.proposedSlots[0].provider).toBe('kimi')
     })
 
+    it('pins codex-cli to gpt-6.2-sol and never silently falls back to gpt-6.1-sol', () => {
+        const with62 = buildSlotProposal([{
+            type: 'codex-cli',
+            modelOptions: ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna'],
+        }])
+        expect(with62.proposedSlots).toEqual([
+            { provider: 'codex-cli', model: 'gpt-6.2-sol', difficulty: ['medium', 'difficult', 'freeform'], maxParallel: 2 },
+        ])
+        const stale61 = buildSlotProposal([{
+            type: 'codex-cli',
+            modelOptions: ['gpt-6.1-sol', 'gpt-6-luna'],
+        }])
+        expect(stale61.proposedSlots).toEqual([
+            { provider: 'codex-cli', model: 'gpt-6.2-sol', difficulty: ['medium', 'difficult', 'freeform'], maxParallel: 2 },
+        ])
+    })
+
     it('normalizes through normalizeNodeCapabilitySlot — no empty keys leak into the draft', () => {
-        const { proposedSlots } = buildSlotProposal(det('codex-cli'))
-        // codex-cli pins neither model nor thinkingLevel; those keys must be ABSENT,
-        // not present-and-empty, or the preview would differ from the written shape.
-        expect('model' in proposedSlots[0]).toBe(false)
-        expect('thinkingLevel' in proposedSlots[0]).toBe(false)
+        const { proposedSlots: codexSlots } = buildSlotProposal(det('codex-cli'))
+        expect(codexSlots[0].model).toBe('gpt-6.2-sol')
+        expect('thinkingLevel' in codexSlots[0]).toBe(false)
+        const { proposedSlots: unknownSlots } = buildSlotProposal(det('brand-new-cli'))
+        expect('model' in unknownSlots[0]).toBe(false)
+        expect('thinkingLevel' in unknownSlots[0]).toBe(false)
     })
 })
 

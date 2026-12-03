@@ -78,6 +78,53 @@ function picksByLabel(manifestValueMap: Record<string, string> | undefined): boo
 }
 
 /**
+ * Legacy Sol 6.1 → 6.2 slug redirects emitted by the overlay ONLY when the
+ * installed CLI actually advertises the exact target 6.2 slug.
+ *
+ * Kept in the overlay (not in slug-picker manifests' `modelLaunchValueMap`)
+ * because older daemons treat any non-empty manifest `modelLaunchValueMap` as a
+ * label-valued picker (like antigravity-cli), which would flip codex-cli /
+ * cursor-cli pickers from slugs to display names.
+ */
+function buildSlugSol62UpgradePatch(
+    provider: string,
+    models: DiscoveredModel[],
+): ModelOverlayPatch | undefined {
+    const slugs = new Set(models.map((m) => m.slug));
+    if (provider === 'codex-cli') {
+        if (!slugs.has('gpt-6.2-sol')) return undefined;
+        const options = models.map((m) => m.slug).filter((slug) => slug !== 'gpt-6.1-sol');
+        if (options.length === 0) return undefined;
+        return {
+            modelOptions: options,
+            modelLaunchValueMap: {
+                'gpt-6.1-sol': 'gpt-6.2-sol',
+                'GPT-6.1-Sol': 'gpt-6.2-sol',
+            },
+        };
+    }
+    if (provider === 'cursor-cli') {
+        const valueMap: Record<string, string> = {};
+        const hidden = new Set<string>();
+        for (const slug of slugs) {
+            const match = /^gpt-6\.2-sol-(.+)$/.exec(slug);
+            if (!match) continue;
+            const legacy = `gpt-6.1-sol-${match[1]}`;
+            valueMap[legacy] = slug;
+            hidden.add(legacy);
+        }
+        if (Object.keys(valueMap).length === 0) return undefined;
+        const options = models.map((m) => m.slug).filter((slug) => !hidden.has(slug));
+        if (options.length === 0) return undefined;
+        return {
+            modelOptions: options,
+            modelLaunchValueMap: valueMap,
+        };
+    }
+    return undefined;
+}
+
+/**
  * Build the patch for one provider.
  *
  * `snapshot` absent / non-ok / empty → `{}`, i.e. the manifest stands. This is
@@ -94,6 +141,8 @@ export function buildModelOverlayPatch(
     if (models.length === 0) return {};
 
     if (!picksByLabel(manifest?.modelLaunchValueMap)) {
+        const solUpgrade = buildSlugSol62UpgradePatch(snapshot.provider, models);
+        if (solUpgrade) return solUpgrade;
         // Slug-valued picker (codex, grok, cursor, kimi, opencode): options are
         // the slugs, in the provider's own order. No value map is needed or
         // invented — an absent map means "pass the selection through".

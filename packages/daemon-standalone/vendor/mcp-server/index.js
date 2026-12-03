@@ -28463,9 +28463,11 @@ ${renderWorkerProtocolFooter2(input)}`;
           ],
           "codex-cli": [
             {
+              model: "gpt-6.2-sol",
+              modelCandidates: ["gpt-6.2-sol"],
               difficulty: ["medium", "difficult", "freeform"],
               maxParallel: 2,
-              rationale: "Broad range including freeform; no model pin."
+              rationale: "Broad range including freeform on GPT-6.2 Sol."
             }
           ],
           "antigravity-cli": [
@@ -91760,7 +91762,9 @@ ${includeRefs[0]}`;
     });
     function resolveProviderDefaultModel(snapshot, manifestModelOptions, manifestValueMap) {
       if (snapshot?.status === "ok" && Array.isArray(snapshot.models)) {
-        const slug = snapshot.models.find((model) => typeof model?.slug === "string" && model.slug.trim())?.slug.trim();
+        const slugs = snapshot.models.map((model) => typeof model?.slug === "string" ? model.slug.trim() : "").filter(Boolean);
+        const effective = snapshot.provider === "codex-cli" && slugs.includes("gpt-6.2-sol") ? slugs.filter((slug2) => slug2 !== "gpt-6.1-sol") : slugs;
+        const slug = effective[0];
         if (slug) return slug;
       }
       const first = Array.isArray(manifestModelOptions) ? manifestModelOptions.find((option) => typeof option === "string" && option.trim())?.trim() : void 0;
@@ -119819,11 +119823,47 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     function picksByLabel(manifestValueMap) {
       return !!manifestValueMap && Object.keys(manifestValueMap).length > 0;
     }
+    function buildSlugSol62UpgradePatch(provider, models) {
+      const slugs = new Set(models.map((m) => m.slug));
+      if (provider === "codex-cli") {
+        if (!slugs.has("gpt-6.2-sol")) return void 0;
+        const options = models.map((m) => m.slug).filter((slug) => slug !== "gpt-6.1-sol");
+        if (options.length === 0) return void 0;
+        return {
+          modelOptions: options,
+          modelLaunchValueMap: {
+            "gpt-6.1-sol": "gpt-6.2-sol",
+            "GPT-6.1-Sol": "gpt-6.2-sol"
+          }
+        };
+      }
+      if (provider === "cursor-cli") {
+        const valueMap = {};
+        const hidden = /* @__PURE__ */ new Set();
+        for (const slug of slugs) {
+          const match = /^gpt-6\.2-sol-(.+)$/.exec(slug);
+          if (!match) continue;
+          const legacy = `gpt-6.1-sol-${match[1]}`;
+          valueMap[legacy] = slug;
+          hidden.add(legacy);
+        }
+        if (Object.keys(valueMap).length === 0) return void 0;
+        const options = models.map((m) => m.slug).filter((slug) => !hidden.has(slug));
+        if (options.length === 0) return void 0;
+        return {
+          modelOptions: options,
+          modelLaunchValueMap: valueMap
+        };
+      }
+      return void 0;
+    }
     function buildModelOverlayPatch(snapshot, manifest) {
       if (!snapshot || snapshot.status !== "ok") return {};
       const models = Array.isArray(snapshot.models) ? snapshot.models.filter((m) => m?.slug) : [];
       if (models.length === 0) return {};
       if (!picksByLabel(manifest?.modelLaunchValueMap)) {
+        const solUpgrade = buildSlugSol62UpgradePatch(snapshot.provider, models);
+        if (solUpgrade) return solUpgrade;
         return { modelOptions: models.map((m) => m.slug) };
       }
       const options = [];
@@ -256769,9 +256809,11 @@ var CLI_SLOT_RECIPES = Object.freeze({
   ],
   "codex-cli": [
     {
+      model: "gpt-6.2-sol",
+      modelCandidates: ["gpt-6.2-sol"],
       difficulty: ["medium", "difficult", "freeform"],
       maxParallel: 2,
-      rationale: "Broad range including freeform; no model pin."
+      rationale: "Broad range including freeform on GPT-6.2 Sol."
     }
   ],
   "antigravity-cli": [

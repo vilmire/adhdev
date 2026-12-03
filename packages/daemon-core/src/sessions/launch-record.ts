@@ -53,7 +53,13 @@ export function resolveProviderDefaultModel(
     manifestValueMap?: Record<string, string>,
 ): string | undefined {
     if (snapshot?.status === 'ok' && Array.isArray(snapshot.models)) {
-        const slug = snapshot.models.find((model) => typeof model?.slug === 'string' && model.slug.trim())?.slug.trim();
+        const slugs = snapshot.models
+            .map((model) => (typeof model?.slug === 'string' ? model.slug.trim() : ''))
+            .filter(Boolean);
+        const effective = snapshot.provider === 'codex-cli' && slugs.includes('gpt-6.2-sol')
+            ? slugs.filter((slug) => slug !== 'gpt-6.1-sol')
+            : slugs;
+        const slug = effective[0];
         if (slug) return slug;
     }
     const first = Array.isArray(manifestModelOptions)

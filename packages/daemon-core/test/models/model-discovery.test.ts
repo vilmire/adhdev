@@ -393,6 +393,59 @@ describe('P1 — antigravity label/slug handling', () => {
         expect(patch.modelOptions).toEqual(['grok-4.7']);
         expect(patch.modelLaunchValueMap).toBeUndefined();
     });
+
+    it('codex-cli hides gpt-6.1-sol and redirects legacy 6.1 pins ONLY when gpt-6.2-sol is discovered', () => {
+        const with62: ModelDiscoverySnapshot = {
+            provider: 'codex-cli', status: 'ok', updatedAt: 1, fetchedAt: 1,
+            models: [
+                { slug: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' },
+                { slug: 'gpt-6.2-astra', label: 'GPT-6.2-Astra' },
+                { slug: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' },
+                { slug: 'gpt-6-luna', label: 'GPT-6-Luna' },
+            ],
+        };
+        const patch = buildModelOverlayPatch(with62, { modelOptions: ['gpt-6.2-sol'] });
+        expect(patch.modelOptions).toEqual(['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6-luna']);
+        expect(expandModelLaunchArgs(['-c', 'model={{model}}'], 'gpt-6.1-sol', patch.modelLaunchValueMap))
+            .toEqual(['-c', 'model=gpt-6.2-sol']);
+        expect(expandModelLaunchArgs(['-c', 'model={{model}}'], 'GPT-6.1-Sol', patch.modelLaunchValueMap))
+            .toEqual(['-c', 'model=gpt-6.2-sol']);
+        expect(expandModelLaunchArgs(['-c', 'model={{model}}'], 'gpt-6-luna', patch.modelLaunchValueMap))
+            .toEqual(['-c', 'model=gpt-6-luna']);
+
+        // Unsupported CLI without gpt-6.2-sol: no fake 6.2 option and no redirect.
+        const without62: ModelDiscoverySnapshot = {
+            provider: 'codex-cli', status: 'ok', updatedAt: 1, fetchedAt: 1,
+            models: [{ slug: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }, { slug: 'gpt-6-luna', label: 'GPT-6-Luna' }],
+        };
+        const unsupportedPatch = buildModelOverlayPatch(without62, { modelOptions: ['gpt-6.2-sol'] });
+        expect(unsupportedPatch.modelOptions).toEqual(['gpt-6.1-sol', 'gpt-6-luna']);
+        expect(unsupportedPatch.modelLaunchValueMap).toBeUndefined();
+    });
+
+    it('cursor-cli hides matching gpt-6.1-sol variants and redirects them to exact gpt-6.2-sol variants', () => {
+        const with62: ModelDiscoverySnapshot = {
+            provider: 'cursor-cli', status: 'ok', updatedAt: 1, fetchedAt: 1,
+            models: [
+                { slug: 'auto', label: 'Auto (current, default)' },
+                { slug: 'gpt-6.2-sol-medium', label: 'GPT-6.2 Sol  Medium' },
+                { slug: 'gpt-6.2-sol-high-fast', label: 'GPT-6.2 Sol  High Fast' },
+                { slug: 'gpt-6.1-sol-medium', label: 'GPT-6.1 Sol  Medium' },
+                { slug: 'gpt-6.1-sol-high-fast', label: 'GPT-6.1 Sol  High Fast' },
+                { slug: 'gpt-6.1-sol-low', label: 'GPT-6.1 Sol  Low' },
+                { slug: 'composer-2.5', label: 'Composer 2.5' },
+            ],
+        };
+        const patch = buildModelOverlayPatch(with62, { modelOptions: ['auto'] });
+        // Only variants backed by an offered 6.2 counterpart are hidden/redirected.
+        expect(patch.modelOptions).toEqual(['auto', 'gpt-6.2-sol-medium', 'gpt-6.2-sol-high-fast', 'gpt-6.1-sol-low', 'composer-2.5']);
+        expect(expandModelLaunchArgs(['--model', '{{model}}'], 'gpt-6.1-sol-medium', patch.modelLaunchValueMap))
+            .toEqual(['--model', 'gpt-6.2-sol-medium']);
+        expect(expandModelLaunchArgs(['--model', '{{model}}'], 'gpt-6.1-sol-high-fast', patch.modelLaunchValueMap))
+            .toEqual(['--model', 'gpt-6.2-sol-high-fast']);
+        expect(expandModelLaunchArgs(['--model', '{{model}}'], 'composer-2.5', patch.modelLaunchValueMap))
+            .toEqual(['--model', 'composer-2.5']);
+    });
 });
 
 // ─── ⑤ The manifest file is never written at runtime (digest preserved) ────

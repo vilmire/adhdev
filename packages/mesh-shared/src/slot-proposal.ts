@@ -101,9 +101,11 @@ export const CLI_SLOT_RECIPES: Readonly<Record<string, readonly CliSlotRecipe[]>
     ],
     'codex-cli': [
         {
+            model: 'gpt-6.2-sol',
+            modelCandidates: ['gpt-6.2-sol'],
             difficulty: ['medium', 'difficult', 'freeform'],
             maxParallel: 2,
-            rationale: 'Broad range including freeform; no model pin.',
+            rationale: 'Broad range including freeform on GPT-6.2 Sol.',
         },
     ],
     'antigravity-cli': [
