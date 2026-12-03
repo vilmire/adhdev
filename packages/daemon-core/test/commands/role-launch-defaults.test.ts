@@ -16,10 +16,12 @@ import { ensureCoordinator } from '../../src/assistant/coordinator-lifecycle.js'
 import { buildSessionLaunchRecord } from '../../src/sessions/launch-record.js';
 import * as quota from '../../src/quota/refresh.js';
 import * as coordinator from '../../src/commands/mesh-coordinator.js';
+import { hydrateModelCache, resetModelCacheForTests } from '../../src/models/registry.js';
+import { saveModelCache } from '../../src/models/persist.js';
 let dir: string, prior: string | undefined, registry: AssistantRegistry;
 const OWNER = { namespace: 'role-test', endpoint: 'unix:/tmp/role-test.sock', managedBy: 'adhdev-cloud', clientId: 'daemon_role_test' };
 const provider = (type: string, command = false): any => ({ type, category: 'cli',
-    modelLaunchArgs: ['--model', '{{model}}'], thinkingLaunchArgs: ['--effort', '{{level}}'], thinkingLevelOptions: ['low', 'high'],
+    modelLaunchArgs: ['--model', '{{model}}'], thinkingLaunchArgs: ['--effort', '{{level}}'], thinkingLevelOptions: ['low', 'medium', 'high'],
     meshCoordinator: { supported: true, mcpConfig: command
         ? { mode: 'manual', serverName: 'adhdev-mesh', instructions: 'setup', template: 'codex mcp add {{serverName}} -- {{adhdevMcpCommand}} {{adhdevMcpArgs}}' }
         : { mode: 'auto_import', format: 'claude_mcp_json', path: '.mcp.json', serverName: 'adhdev-mesh' },
@@ -59,6 +61,7 @@ beforeEach(() => {
     vi.spyOn(quota, 'readQuotaCache').mockReturnValue(null);
 });
 afterEach(() => {
+    resetModelCacheForTests();
     vi.restoreAllMocks(); setAssistantRegistryForTests(null); setAssistantServicesForTests(null); setAssistantProjectPortsForTests(null);
     if (prior === undefined) delete process.env.ADHDEV_CONFIG_DIR; else process.env.ADHDEV_CONFIG_DIR = prior;
     rmSync(dir, { recursive: true, force: true });
@@ -161,5 +164,57 @@ describe('real role launch consumers', () => {
         const record = buildSessionLaunchRecord({ sessionId: 's', providerType: resolved.selection.provider, launchedBy: 'assistant', launchedAt: 1,
             ...roleLaunchProvenance('assistant', resolved), model: { requested: 'opus', declaredSource: 'stored_default' }, thinkingLevel: {} });
         expect(parseSessionLaunchRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
+    });
+    it.each(['assistant', 'coordinator'] as const)('%s upgrades stored codex gpt-6.1-sol default to gpt-6.2-sol when live discovery offers 6.2 without modifying disk', async role => {
+        save(role, { provider: 'codex-cli', model: 'gpt-6.1-sol', thinkingLevel: 'medium' }, 11);
+        const diskBefore = readFileSync(join(dir, 'launch-defaults.json'), 'utf8');
+        saveModelCache({
+            'codex-cli': {
+                provider: 'codex-cli', status: 'ok', updatedAt: 1, fetchedAt: 1, cliVersion: '0.166.0',
+                models: [{ slug: 'gpt-6.2-sol', label: 'GPT-6.2-Sol' }, { slug: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }],
+            },
+        }, process.env);
+        hydrateModelCache(process.env);
+        const { c, execute } = context();
+        expect(await launch(role, c)).toMatchObject({ success: true });
+        const call = launched(execute);
+        expect(call).toMatchObject({
+            cliType: 'codex-cli',
+            initialModel: 'gpt-6.2-sol',
+            initialThinkingLevel: 'medium',
+            roleLaunch: {
+                role,
+                documentRevision: 11,
+                selection: { provider: 'codex-cli', model: 'gpt-6.2-sol', thinkingLevel: 'medium' },
+                applied: {
+                    provider: { value: 'codex-cli', source: 'stored_default' },
+                    model: { value: 'gpt-6.2-sol', source: 'stored_default' },
+                    thinkingLevel: { value: 'medium', source: 'stored_default' },
+                },
+            },
+        });
+        const record = buildSessionLaunchRecord({
+            sessionId: 's-62', providerType: 'codex-cli', launchedBy: role === 'assistant' ? 'assistant' : 'mesh', launchedAt: 1,
+            roleLaunch: call.roleLaunch,
+            model: { requested: call.initialModel, declaredSource: 'stored_default', launchValue: call.initialModel },
+            thinkingLevel: { requested: call.initialThinkingLevel, declaredSource: 'stored_default', launchValue: call.initialThinkingLevel },
+        });
+        expect(parseSessionLaunchRecord(JSON.parse(JSON.stringify(record)))).toEqual(record);
+        expect(readFileSync(join(dir, 'launch-defaults.json'), 'utf8')).toBe(diskBefore);
+    });
+    it.each(['assistant', 'coordinator'] as const)('%s fails closed on stored codex gpt-6.1-sol when live discovery lacks 6.2 (zero silent 6.1 launch)', async role => {
+        save(role, { provider: 'codex-cli', model: 'gpt-6.1-sol', thinkingLevel: 'medium' }, 11);
+        saveModelCache({
+            'codex-cli': {
+                provider: 'codex-cli', status: 'ok', updatedAt: 1, fetchedAt: 1, cliVersion: '0.162.1',
+                models: [{ slug: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }, { slug: 'gpt-6-luna', label: 'GPT-6-Luna' }],
+            },
+        }, process.env);
+        hydrateModelCache(process.env);
+        const { c, execute } = context();
+        expect(await launch(role, c)).toMatchObject({
+            success: false, code: 'launch_default_unavailable', field: 'model', reason: 'model_not_offered', candidates: ['gpt-6-luna'],
+        });
+        expect(execute).not.toHaveBeenCalled();
     });
 });

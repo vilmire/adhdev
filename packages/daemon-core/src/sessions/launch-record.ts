@@ -56,9 +56,11 @@ export function resolveProviderDefaultModel(
         const slugs = snapshot.models
             .map((model) => (typeof model?.slug === 'string' ? model.slug.trim() : ''))
             .filter(Boolean);
-        const effective = snapshot.provider === 'codex-cli' && slugs.includes('gpt-6.2-sol')
+        const effective = snapshot.provider === 'codex-cli'
             ? slugs.filter((slug) => slug !== 'gpt-6.1-sol')
-            : slugs;
+            : snapshot.provider === 'cursor-cli'
+                ? slugs.filter((slug) => !/^gpt-6\.1-sol(?:-.+)?$/.test(slug))
+                : slugs;
         const slug = effective[0];
         if (slug) return slug;
     }

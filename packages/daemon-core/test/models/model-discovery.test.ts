@@ -413,13 +413,13 @@ describe('P1 — antigravity label/slug handling', () => {
         expect(expandModelLaunchArgs(['-c', 'model={{model}}'], 'gpt-6-luna', patch.modelLaunchValueMap))
             .toEqual(['-c', 'model=gpt-6-luna']);
 
-        // Unsupported CLI without gpt-6.2-sol: no fake 6.2 option and no redirect.
+        // Unsupported CLI without gpt-6.2-sol: never re-expose gpt-6.1-sol and emit no fake 6.2 redirect.
         const without62: ModelDiscoverySnapshot = {
             provider: 'codex-cli', status: 'ok', updatedAt: 1, fetchedAt: 1,
             models: [{ slug: 'gpt-6.1-sol', label: 'GPT-6.1-Sol' }, { slug: 'gpt-6-luna', label: 'GPT-6-Luna' }],
         };
         const unsupportedPatch = buildModelOverlayPatch(without62, { modelOptions: ['gpt-6.2-sol'] });
-        expect(unsupportedPatch.modelOptions).toEqual(['gpt-6.1-sol', 'gpt-6-luna']);
+        expect(unsupportedPatch.modelOptions).toEqual(['gpt-6-luna']);
         expect(unsupportedPatch.modelLaunchValueMap).toBeUndefined();
     });
 
@@ -437,8 +437,9 @@ describe('P1 — antigravity label/slug handling', () => {
             ],
         };
         const patch = buildModelOverlayPatch(with62, { modelOptions: ['auto'] });
-        // Only variants backed by an offered 6.2 counterpart are hidden/redirected.
-        expect(patch.modelOptions).toEqual(['auto', 'gpt-6.2-sol-medium', 'gpt-6.2-sol-high-fast', 'gpt-6.1-sol-low', 'composer-2.5']);
+        // Never re-expose any 6.1 Sol variant; redirect ONLY variants backed by an offered 6.2 counterpart.
+        expect(patch.modelOptions).toEqual(['auto', 'gpt-6.2-sol-medium', 'gpt-6.2-sol-high-fast', 'composer-2.5']);
+        expect(patch.modelLaunchValueMap?.['gpt-6.1-sol-low']).toBeUndefined();
         expect(expandModelLaunchArgs(['--model', '{{model}}'], 'gpt-6.1-sol-medium', patch.modelLaunchValueMap))
             .toEqual(['--model', 'gpt-6.2-sol-medium']);
         expect(expandModelLaunchArgs(['--model', '{{model}}'], 'gpt-6.1-sol-high-fast', patch.modelLaunchValueMap))

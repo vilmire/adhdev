@@ -1,4 +1,4 @@
-import { resolveModelOptions } from '../models/overlay.js';
+import { buildModelOverlayPatch } from '../models/overlay.js';
 import type { ModelDiscoverySnapshot } from '../models/types.js';
 import { isModelCompatibleWithProvider } from '../mesh/model-provider-compat.js';
 
@@ -104,11 +104,24 @@ export function validateLaunchDefault(
         if (selection.model !== undefined) {
             if (!facts.modelLaunchArgs?.length) return fail('model', 'model_unsupported');
             if (!isModelCompatibleWithProvider(selection.model, selection.provider)) return fail('model', 'model_provider_mismatch');
-            const options = resolveModelOptions(facts.modelOptions, facts.discovery, facts.modelLaunchValueMap);
+            const overlay = buildModelOverlayPatch(facts.discovery, {
+                modelOptions: facts.modelOptions,
+                modelLaunchValueMap: facts.modelLaunchValueMap,
+            });
+            const options = overlay.modelOptions ?? (Array.isArray(facts.modelOptions) ? facts.modelOptions : []);
             if (facts.discovery?.status === 'ok') {
                 // Empty successful discovery cannot prove any requested model usable.
                 if (!facts.discovery.models.length) return fail('model', 'catalog_unavailable');
-                if (!options.includes(selection.model)) return fail('model', 'model_not_offered', options);
+                if (!options.includes(selection.model)) {
+                    // Valid legacy model aliases (e.g. stored gpt-6.1-sol) resolve to
+                    // their exact canonical target ONLY when live discovery offers it.
+                    const canonical = overlay.modelLaunchValueMap?.[selection.model];
+                    if (typeof canonical === 'string' && options.includes(canonical)) {
+                        selection.model = canonical;
+                    } else {
+                        return fail('model', 'model_not_offered', options);
+                    }
+                }
             } else {
                 // The approved design permits custom models with explicit uncertainty.
                 warnings.push('catalog_unverified');

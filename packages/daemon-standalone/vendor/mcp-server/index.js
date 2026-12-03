@@ -91763,7 +91763,7 @@ ${includeRefs[0]}`;
     function resolveProviderDefaultModel(snapshot, manifestModelOptions, manifestValueMap) {
       if (snapshot?.status === "ok" && Array.isArray(snapshot.models)) {
         const slugs = snapshot.models.map((model) => typeof model?.slug === "string" ? model.slug.trim() : "").filter(Boolean);
-        const effective = snapshot.provider === "codex-cli" && slugs.includes("gpt-6.2-sol") ? slugs.filter((slug2) => slug2 !== "gpt-6.1-sol") : slugs;
+        const effective = snapshot.provider === "codex-cli" ? slugs.filter((slug2) => slug2 !== "gpt-6.1-sol") : snapshot.provider === "cursor-cli" ? slugs.filter((slug2) => !/^gpt-6\.1-sol(?:-.+)?$/.test(slug2)) : slugs;
         const slug = effective[0];
         if (slug) return slug;
       }
@@ -119826,34 +119826,31 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     function buildSlugSol62UpgradePatch(provider, models) {
       const slugs = new Set(models.map((m) => m.slug));
       if (provider === "codex-cli") {
-        if (!slugs.has("gpt-6.2-sol")) return void 0;
+        const has62 = slugs.has("gpt-6.2-sol");
+        const has61 = slugs.has("gpt-6.1-sol");
+        if (!has62 && !has61) return void 0;
         const options = models.map((m) => m.slug).filter((slug) => slug !== "gpt-6.1-sol");
-        if (options.length === 0) return void 0;
-        return {
+        return has62 ? {
           modelOptions: options,
           modelLaunchValueMap: {
             "gpt-6.1-sol": "gpt-6.2-sol",
             "GPT-6.1-Sol": "gpt-6.2-sol"
           }
-        };
+        } : { modelOptions: options };
       }
       if (provider === "cursor-cli") {
         const valueMap = {};
-        const hidden = /* @__PURE__ */ new Set();
+        let has61 = false;
         for (const slug of slugs) {
+          if (/^gpt-6\.1-sol(?:-.+)?$/.test(slug)) has61 = true;
           const match = /^gpt-6\.2-sol-(.+)$/.exec(slug);
           if (!match) continue;
-          const legacy = `gpt-6.1-sol-${match[1]}`;
-          valueMap[legacy] = slug;
-          hidden.add(legacy);
+          valueMap[`gpt-6.1-sol-${match[1]}`] = slug;
         }
-        if (Object.keys(valueMap).length === 0) return void 0;
-        const options = models.map((m) => m.slug).filter((slug) => !hidden.has(slug));
-        if (options.length === 0) return void 0;
-        return {
-          modelOptions: options,
-          modelLaunchValueMap: valueMap
-        };
+        const hasRedirects = Object.keys(valueMap).length > 0;
+        if (!hasRedirects && !has61) return void 0;
+        const options = models.map((m) => m.slug).filter((slug) => !/^gpt-6\.1-sol(?:-.+)?$/.test(slug));
+        return hasRedirects ? { modelOptions: options, modelLaunchValueMap: valueMap } : { modelOptions: options };
       }
       return void 0;
     }
@@ -119879,10 +119876,6 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       if (options.length === 0) return {};
       const merged = { ...manifest?.modelLaunchValueMap || {}, ...valueMap };
       return { modelOptions: options, modelLaunchValueMap: merged };
-    }
-    function resolveModelOptions(manifestOptions, snapshot, manifestValueMap) {
-      const patch = buildModelOverlayPatch(snapshot, { modelOptions: manifestOptions, modelLaunchValueMap: manifestValueMap });
-      return patch.modelOptions ?? (Array.isArray(manifestOptions) ? manifestOptions : []);
     }
     var init_overlay = __esm2({
       "src/models/overlay.ts"() {
@@ -125700,10 +125693,21 @@ ${body}`;
         if (selection.model !== void 0) {
           if (!facts.modelLaunchArgs?.length) return fail22("model", "model_unsupported");
           if (!isModelCompatibleWithProvider(selection.model, selection.provider)) return fail22("model", "model_provider_mismatch");
-          const options = resolveModelOptions(facts.modelOptions, facts.discovery, facts.modelLaunchValueMap);
+          const overlay = buildModelOverlayPatch(facts.discovery, {
+            modelOptions: facts.modelOptions,
+            modelLaunchValueMap: facts.modelLaunchValueMap
+          });
+          const options = overlay.modelOptions ?? (Array.isArray(facts.modelOptions) ? facts.modelOptions : []);
           if (facts.discovery?.status === "ok") {
             if (!facts.discovery.models.length) return fail22("model", "catalog_unavailable");
-            if (!options.includes(selection.model)) return fail22("model", "model_not_offered", options);
+            if (!options.includes(selection.model)) {
+              const canonical2 = overlay.modelLaunchValueMap?.[selection.model];
+              if (typeof canonical2 === "string" && options.includes(canonical2)) {
+                selection.model = canonical2;
+              } else {
+                return fail22("model", "model_not_offered", options);
+              }
+            }
           } else {
             warnings.push("catalog_unverified");
           }
@@ -125974,6 +125978,9 @@ ${body}`;
         );
       }
       applied.provider.value = validated.selection.provider;
+      if (validated.selection.model !== void 0) {
+        applied.model.value = validated.selection.model;
+      }
       const usedDefault = Object.values(applied).some((value) => value.defaultRef !== void 0);
       return {
         ok: true,

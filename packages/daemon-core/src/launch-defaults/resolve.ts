@@ -96,6 +96,9 @@ export function resolveLaunchSelection(input: ResolveLaunchInput, ports: LaunchV
             issue.field, issue.reason, applied[issue.field], issue.candidates);
     }
     applied.provider.value = validated.selection.provider;
+    if (validated.selection.model !== undefined) {
+        applied.model.value = validated.selection.model;
+    }
     const usedDefault = Object.values(applied).some(value => value.defaultRef !== undefined);
     return { ok: true, selection: validated.selection, applied, ...(usedDefault ? { defaultRef: ref } : {}),
         documentRevision: document.revision, warnings: validated.warnings, toolRestriction: validated.toolRestriction };

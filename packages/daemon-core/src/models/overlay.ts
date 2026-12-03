@@ -78,13 +78,18 @@ function picksByLabel(manifestValueMap: Record<string, string> | undefined): boo
 }
 
 /**
- * Legacy Sol 6.1 → 6.2 slug redirects emitted by the overlay ONLY when the
- * installed CLI actually advertises the exact target 6.2 slug.
+ * Sol 6.1 → 6.2 slug overlay for slug-valued pickers (`codex-cli`, `cursor-cli`).
  *
- * Kept in the overlay (not in slug-picker manifests' `modelLaunchValueMap`)
- * because older daemons treat any non-empty manifest `modelLaunchValueMap` as a
- * label-valued picker (like antigravity-cli), which would flip codex-cli /
- * cursor-cli pickers from slugs to display names.
+ * - Never re-exposes legacy `gpt-6.1-sol` (or `gpt-6.1-sol-<variant>`) in
+ *   `modelOptions`, even if the installed CLI still advertises it.
+ * - Emits `modelLaunchValueMap` redirects (`6.1` → `6.2`) ONLY when the
+ *   installed CLI actually advertises the exact target 6.2 slug, so an older
+ *   CLI lacking 6.2 fails closed with `model_not_offered` (zero silent 6.1 run
+ *   and zero fake 6.2 redirect).
+ * - Kept in the overlay (not in slug-picker manifests' `modelLaunchValueMap`)
+ *   because older daemons treat any non-empty manifest `modelLaunchValueMap` as
+ *   a label-valued picker (like `antigravity-cli`), which would flip
+ *   `codex-cli` / `cursor-cli` pickers from slugs to display names.
  */
 function buildSlugSol62UpgradePatch(
     provider: string,
@@ -92,34 +97,35 @@ function buildSlugSol62UpgradePatch(
 ): ModelOverlayPatch | undefined {
     const slugs = new Set(models.map((m) => m.slug));
     if (provider === 'codex-cli') {
-        if (!slugs.has('gpt-6.2-sol')) return undefined;
+        const has62 = slugs.has('gpt-6.2-sol');
+        const has61 = slugs.has('gpt-6.1-sol');
+        if (!has62 && !has61) return undefined;
         const options = models.map((m) => m.slug).filter((slug) => slug !== 'gpt-6.1-sol');
-        if (options.length === 0) return undefined;
-        return {
-            modelOptions: options,
-            modelLaunchValueMap: {
-                'gpt-6.1-sol': 'gpt-6.2-sol',
-                'GPT-6.1-Sol': 'gpt-6.2-sol',
-            },
-        };
+        return has62
+            ? {
+                modelOptions: options,
+                modelLaunchValueMap: {
+                    'gpt-6.1-sol': 'gpt-6.2-sol',
+                    'GPT-6.1-Sol': 'gpt-6.2-sol',
+                },
+            }
+            : { modelOptions: options };
     }
     if (provider === 'cursor-cli') {
         const valueMap: Record<string, string> = {};
-        const hidden = new Set<string>();
+        let has61 = false;
         for (const slug of slugs) {
+            if (/^gpt-6\.1-sol(?:-.+)?$/.test(slug)) has61 = true;
             const match = /^gpt-6\.2-sol-(.+)$/.exec(slug);
             if (!match) continue;
-            const legacy = `gpt-6.1-sol-${match[1]}`;
-            valueMap[legacy] = slug;
-            hidden.add(legacy);
+            valueMap[`gpt-6.1-sol-${match[1]}`] = slug;
         }
-        if (Object.keys(valueMap).length === 0) return undefined;
-        const options = models.map((m) => m.slug).filter((slug) => !hidden.has(slug));
-        if (options.length === 0) return undefined;
-        return {
-            modelOptions: options,
-            modelLaunchValueMap: valueMap,
-        };
+        const hasRedirects = Object.keys(valueMap).length > 0;
+        if (!hasRedirects && !has61) return undefined;
+        const options = models.map((m) => m.slug).filter((slug) => !/^gpt-6\.1-sol(?:-.+)?$/.test(slug));
+        return hasRedirects
+            ? { modelOptions: options, modelLaunchValueMap: valueMap }
+            : { modelOptions: options };
     }
     return undefined;
 }
