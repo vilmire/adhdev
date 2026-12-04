@@ -30,7 +30,7 @@ import { expireWorkerTaskTokensForAttempt, expireWorkerTaskTokensForTask } from 
 import { discardWorkerMailboxForTask } from './worker-mailbox.js';
 import { canonicalJson } from './mesh-untrusted-evidence.js';
 import { sha256Hex } from '../system/hash.js';
-import { isStageBlockLocked, isStageImplReport, shouldHoldStageTerminal } from './stage-state.js';
+import { isRecoveredBlockedRevision, isStageBlockLocked, isStageImplReport, shouldHoldStageTerminal } from './stage-state.js';
 import { stopLightWorkerSession } from './light-session-stop.js';
 import { notifyStageChildTerminal, notifyStageImplCompleted } from './stage-hooks.js';
 
@@ -93,6 +93,9 @@ export function commitTaskTerminal(terminal: MeshTerminalCommitInput): MeshTermi
     const result = store.transaction((): MeshTerminalCommitResult => {
         const entry = store.findQueueEntryById(terminal.meshId, terminal.taskId);
         if (!entry) return { entry: null, committed: false, duplicate: false };
+        if (terminal.source === 'worker_tool_report' && isRecoveredBlockedRevision(entry, terminal.attemptId)) {
+            return { entry, committed: false, duplicate: false };
+        }
         if (store.turnStore().findLatestAttemptForTask(terminal.meshId, terminal.taskId)?.state === 'stopping') {
             return { entry, committed: false, duplicate: false };
         }
@@ -187,6 +190,7 @@ export function applyTaskTerminalInTxn(input: MeshLedgerTerminalInput): { entry:
     return store.transaction(() => {
         const entry = store.findQueueEntryById(input.meshId, input.taskId);
         if (!entry) return { entry: null, transitioned: false };
+        if (isRecoveredBlockedRevision(entry, input.attemptId)) return { entry, transitioned: false };
         if (entry.status === input.status) return { entry, transitioned: false };
         if (isStageBlockLocked(entry, input.status)) return { entry, transitioned: false };
         if (shouldHoldStageTerminal(entry, input.status)) {

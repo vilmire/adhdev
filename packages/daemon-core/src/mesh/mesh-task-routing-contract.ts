@@ -10,6 +10,7 @@ import { currentPhysicalScope, comparePhysicalOwnership } from './mesh-physical-
 import { reviewIndependenceOf } from '@adhdev/mesh-shared';
 import { currentStageReviewScope, validateStageReviewRetainedGrants } from './stage-review-input.js';
 import type { MeshRuntimeStore } from './mesh-runtime-store.js';
+import type { TurnAttempt } from './turn-ledger/types.js';
 import { isStageParent } from './stage-state.js';
 import { resolvePathOwnershipGate } from './mesh-path-ownership-gate.js';
 
@@ -31,6 +32,19 @@ export function normalizeRoutingPreferences(value: unknown): MeshRoutingPreferen
 }
 
 type WriterActivity = (sessionId: string) => SessionBusyVerdict;
+
+/** A blocked report can end the queue row before its writer has actually gone idle. */
+export function blockedRevisionWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 'turnStore'>, attempt: TurnAttempt, activity?: WriterActivity): boolean {
+    const terminal = attempt.terminal;
+    const report = attempt.data.report;
+    if (attempt.state !== 'blocked' || terminal?.outcome !== 'blocked' || terminal.reason !== 'worker_reported'
+        || !['tool_report', 'genuine'].includes(terminal.strength)
+        || (report ? report.generation !== attempt.generation || report.outcome !== 'blocked' : terminal.source !== 'worker_tool')) return false;
+    const stop = attempt.data.writerStop;
+    const runtime = activity?.(attempt.sessionId);
+    if (runtime === 'GENERATING' || (stop && (!stop.confirmed || stop.settledBy)) || (!stop?.confirmed && runtime !== 'IDLE_CONFIRMED')) return false;
+    return !sessionStopPending(store.db, attempt.sessionId) && !store.turnStore().findOpenAttemptForSession(attempt.sessionId);
+}
 
 export interface ReviewRoutingContext {
     workspace: string; machineId: string; repoIdentity?: string;
@@ -95,7 +109,7 @@ export function stageReviewWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 't
     const st = row.stageState;
     if (row.status !== 'assigned' || !isStageParent(row) || !st || st.released
         || (st.phase !== 'awaiting_review' && st.phase !== 'reviewing')
-        || !row.attemptId || st.handledAttemptIds?.at(-1) !== row.attemptId
+        || !row.attemptId
         || !row.assignedNodeId || !row.assignedSessionId || !row.assignedProviderType) return false;
     try {
         const node = getMesh(row.meshId)?.nodes?.find(n => meshNodeIdMatches({ id: n.id }, row.assignedNodeId!));
@@ -105,12 +119,19 @@ export function stageReviewWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 't
         const turns = store.turnStore();
         const attempt = turns.findLatestAttemptForTask(row.meshId, row.id);
         if (!node?.daemonId || !attempt || attempt.scope !== 'mesh_queue'
-            || attempt.attemptId !== row.attemptId || attempt.state !== 'completed' || attempt.terminal?.outcome !== 'completed'
+            || attempt.attemptId !== row.attemptId
             || !attempt.nodeId || !meshNodeIdMatches({ id: attempt.nodeId }, row.assignedNodeId)
             || !sessionIdsEquivalent(attempt.sessionId, row.assignedSessionId)
             || attempt.providerType !== row.assignedProviderType
             || !daemonIdsEquivalent(attempt.ownerDaemonId, node.daemonId)
             || attempt.dispatchNonce !== (row.dispatchNonce ?? null)) return false;
+        const recovered = row.stageReviewRecoveries?.at(-1)?.blockedRevisionAttempt;
+        if (recovered?.id === attempt.attemptId && recovered.generation === attempt.generation) {
+            return blockedRevisionWriterSettled(store, attempt, activity)
+                && !turns.listOpenAttempts({ meshId: row.meshId }).some(open => open.taskId === row.id);
+        }
+        if (st.handledAttemptIds?.at(-1) !== row.attemptId
+            || attempt.state !== 'completed' || attempt.terminal?.outcome !== 'completed') return false;
         const stop = attempt.data.writerStop;
         if (stop && (!stop.confirmed || stop.settledBy)) return false;
         const report = attempt.data.report;

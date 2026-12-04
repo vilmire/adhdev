@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { execFileSync } from 'node:child_process';
-import { createHash, randomUUID } from 'node:crypto';
+import { createHash, generateKeyPairSync, randomUUID, sign } from 'node:crypto';
 import { tmpdir } from 'node:os';
 
 const testTmpDir = path.join(fs.realpathSync.native(tmpdir()), `adhdev-review-recovery-${randomUUID().slice(0, 8)}`);
@@ -26,7 +26,7 @@ import { recoverPendingStageReview, decodeStageReviewRecovery, type StageReviewR
 import { reviewRoutingRefusal } from '../../src/mesh/mesh-task-routing-contract.js';
 import { meshQueueHandlers } from '../../src/commands/med-family/mesh-queue.js';
 import { createProductionStagePorts, installStagePipeline, setStageArtifactRegistrar } from '../../src/mesh/stage-ports-default.js';
-import { seedMeshAttempt } from '../helpers/turn-attempt-seed.js';
+import { advanceSeededAttempt, seedMeshAttempt } from '../helpers/turn-attempt-seed.js';
 import { beginTaskDispatchInFlight, __resetTaskDispatchInFlightForTests } from '../../src/mesh/mesh-task-inflight.js';
 import type { StageRuntimePorts } from '../../src/mesh/stage-ports.js';
 import { ArtifactStore } from '../../src/artifacts/artifact-store.js';
@@ -39,6 +39,14 @@ import { SessionOutputFanout } from '../../src/boot/session-output-fanout.js';
 import { DaemonCommandRouter } from '../../src/commands/router.js';
 import { createSessionLifecycleBus } from '../../src/sessions/lifecycle-bus.js';
 import { meshTaskStageDecide } from '../../../mcp-server/src/tools/mesh-tools-queue-manage.js';
+import { applyTaskTerminalInTxn, commitTaskTerminal } from '../../src/mesh/mesh-task-terminal.js';
+import { acceptWorkerCompletionReport, acceptWorkerCompletionReportForIdentity } from '../../src/mesh/worker-report.js';
+import { createMeshRuntimeTurnLedger } from '../../src/mesh/turn-ledger/runtime-ledger.js';
+import { setActiveTurnLedger } from '../../src/mesh/turn-ledger/active-ledger.js';
+import { stageDiffScope, stageDiffSources } from '../../src/mesh/stage-diff-stream.js';
+import { createStageSourceGeneratedGit } from '../../src/mesh/stage-source-generated-git.js';
+import { stageVendorReplayInputs } from '../../src/mesh/stage-vendor-replay.js';
+import { previewStageSourceGenerated } from '../../src/mesh/stage-source-generated-provider.js';
 const dirs: string[] = [];
 let currentMesh: string | undefined;
 afterEach(() => {
@@ -85,7 +93,10 @@ function recoveryIngress() {
         expect(decodeStageReviewRecovery(command.mock.calls[0][1])).toEqual(request);
         return result;
     };
-    return { call, onCommandExecuted, stop: () => host.stop() };
+    const decide = async (request: StageReviewRecoveryRequest, action: 'revise_once' | 'rereview') => JSON.parse(await meshTaskStageDecide({
+        mesh: { id: request.meshId }, transport: { command: (name: string, args: Record<string, unknown>) => host.execute(name, args, 'ipc') },
+    } as Parameters<typeof meshTaskStageDecide>[0], { task_id: request.parentTaskId, action }));
+    return { call, decide, onCommandExecuted, stop: () => host.stop() };
 }
 
 function setup() {
@@ -645,7 +656,9 @@ describe('owner recovery of inputs before the first review child', () => {
             state: 'answered', text: 'Resume review', refs: [{ kind: 'task', value: task.id }],
             decision: { question: 'Resume review?', options: [{ id: 'a', label: 'Resume' }], answerRevision: 1,
                 answer: { optionId: 'a', by: 'owner', via: 'dashboard', at } } });
-        const components = { statusInstanceId: 'test-machine' } as any;
+        const workerState = { status: 'idle' };
+        const components = { statusInstanceId: 'test-machine',
+            instanceManager: { getInstance: () => ({ category: 'cli', getState: () => workerState }) } } as any;
         const ports = createProductionStagePorts(components);
         setStageArtifactRegistrar(input => new ArtifactStore(MeshRuntimeStore.getInstance().db).register(input).record.artifactId);
         const handle = installStagePipeline(components, ports);
@@ -656,8 +669,157 @@ describe('owner recovery of inputs before the first review child', () => {
             ownerAnswerRevision: 1, ownerOptionId: 'a', difficulty: 'medium', reviewerProvider: 'claude-cli', inputArtifactIds: [], dryRun: true };
         const call = (patch: Partial<StageReviewRecoveryRequest> = {}) => meshQueueHandlers.stage_recover_mesh_review(ctx, { ...request, ...patch }) as Promise<any>;
         const dispose = () => { handle.dispose(); setStageArtifactRegistrar(null); };
-        return { ws, git, mesh, nodeId, store, parent, request, call, retainedFile, body, dispose };
+        return { ws, git, mesh, nodeId, store, parent, request, call, retainedFile, body, dispose, workerState, impl, ports };
     }
+
+    function installFixtureReplay(h: ReturnType<typeof setupBeforeChild>) {
+        const parent = h.parent();
+        const base = parent.stageState!.baseSha;
+        const head = h.request.expectedHeadSha;
+        const scope = stageDiffScope({ meshId: parent.meshId, taskId: parent.id, missionId: parent.missionId,
+            round: 1, originDaemonId: 'test-machine', base, head }, stageDiffSources(h.ws, base, head, h.ports.git));
+        expect(() => previewStageSourceGenerated(scope)).toThrow('review_source_generated_producer_authority');
+        const objects = createStageSourceGeneratedGit(h.git('rev-parse', '--absolute-git-dir'), h.git('-C', 'oss', 'rev-parse', '--absolute-git-dir'));
+        const directory = path.join(testConfigDir, 'stage-vendor-replay');
+        fs.mkdirSync(path.join(directory, 'outputs'), { recursive: true, mode: 0o700 });
+        const keys = generateKeyPairSync('ed25519');
+        const write = (file: string, bytes: string | Buffer) => fs.writeFileSync(file, bytes, { mode: 0o600 });
+        const sha = (bytes: string | Buffer) => createHash('sha256').update(bytes).digest('hex');
+        write(path.join(directory, 'authority.pem'), keys.publicKey.export({ type: 'spki', format: 'pem' }));
+        for (const [side, rootSha] of [['before', base], ['after', head]] as const) {
+            const snapshot = path.join(directory, rootSha);
+            fs.mkdirSync(snapshot, { mode: 0o700 });
+            const input = stageVendorReplayInputs(objects, scope, side);
+            const outputs = input.outputs.map(({ repo, path: file, oid, mode }) => {
+                const bytes = objects.blob(repo, oid, 1024);
+                const sha256 = sha(bytes);
+                write(path.join(directory, 'outputs', sha256), bytes);
+                return { repo, path: file, mode, sha256, bytes: bytes.length };
+            });
+            const log = 'Offline replay fixture\n';
+            const raw = Buffer.from(JSON.stringify({ version: 1, recipe: 'adhdev-combined-vendor', rootSha,
+                inputGraphSha256: input.inputGraphSha256, configSha256: input.configSha256,
+                toolchainSha256: sha('fixture toolchain'), buildLogSha256: sha(log), outputs }));
+            write(path.join(snapshot, 'build.log'), log);
+            write(path.join(snapshot, 'receipt.json'), raw);
+            write(path.join(snapshot, 'receipt.sig'), sign(null, raw, keys.privateKey));
+        }
+        expect(previewStageSourceGenerated(scope).inventory.filter(entry => entry.kind === 'generated')).toHaveLength(1);
+    }
+
+    it('resumes the first independent review after the official input-recovery revision reports blocked', async () => {
+        const h = setupBeforeChild('unsigned');
+        const ingress = recoveryIngress();
+        try {
+            const initial = h.parent();
+            const selfCheck = h.ports.artifacts.register({ meshId: initial.meshId, taskId: initial.id, missionId: initial.missionId,
+                kind: 'self_check', title: 'Self-check: passed', ext: '.md', content: h.body, operationKey: 'self_check-r0-b0' });
+            if (!selfCheck.ok) throw new Error(selfCheck.code);
+            h.store.updateQueueEntry({ ...initial, status: 'assigned', ownershipScope: undefined,
+                stageState: { ...initial.stageState!, round: 1, artifacts: { ...initial.stageState!.artifacts, selfCheck: [selfCheck.artifactId] },
+                    blockedDetail: 'review_diff_capture_blocked: review_source_generated_producer_authority.' } });
+            expect(commitTaskTerminal({ meshId: h.mesh.id, taskId: initial.id, status: 'blocked', source: 'queue_policy',
+                reason: 'stage_blocked', envelope: { finalSummary: 'Implemented.\nblocked: review_unavailable — review_diff_capture_blocked: review_source_generated_producer_authority.',
+                    evidence: { stage: { phase: 'done', rounds: 1, blockedReason: 'review_unavailable' } } } }).committed).toBe(true);
+            expect(await ingress.decide(h.request, 'revise_once')).toMatchObject({ success: true });
+            const pending = h.parent();
+            expect(pending).toMatchObject({ status: 'pending', stageState: { phase: 'revising', round: 1, reviewRevisions: 1, selfCheck: 'passed' } });
+            const attempt = seedMeshAttempt({ meshId: h.mesh.id, taskId: initial.id, attemptNo: 1,
+                nodeId: h.nodeId, sessionId: 'impl', providerType: 'codex-cli', stage: 'generating' });
+            const dispatchNonce = pending.dispatchNonce! + 1;
+            h.store.turnStore().upsertAttempt({ ...attempt, ownerDaemonId: 'test-machine', dispatchNonce }, attempt.acceptedAt);
+            h.store.updateQueueEntry({ ...pending, status: 'assigned', attemptId: attempt.attemptId, dispatchNonce,
+                assignedNodeId: h.nodeId, assignedSessionId: 'impl', assignedProviderType: 'codex-cli' });
+            const ledger = createMeshRuntimeTurnLedger({ selfDaemonId: 'test-machine', publisher: null });
+            setActiveTurnLedger(ledger);
+            const binding = { meshId: h.mesh.id, taskId: initial.id, sessionId: 'impl', nodeId: h.nodeId, attemptId: attempt.attemptId };
+            const { token } = mintWorkerTaskToken(binding);
+            const identity = { ...binding, token };
+            const blocked = { outcome: 'blocked' as const, summary: 'Source receipt unavailable.', blockers: ['Restore source replay authority.'] };
+            expect(acceptWorkerCompletionReport({ token: identity.token }, blocked)).toMatchObject({ accepted: true });
+            expect(ledger.observe({ kind: 'turn_end', strength: 'genuine', reportExpected: true, source: 'completion_flush_genuine',
+                eventId: 'revision-idle', at: Date.now(), observedBy: 'test-machine', sessionId: attempt.sessionId,
+                attemptRef: { attemptId: attempt.attemptId, generation: attempt.generation } }).rule).toBe('R9t');
+            expect(h.store.turnStore().getAttempt(attempt.attemptId)).toMatchObject({ state: 'blocked',
+                terminal: { outcome: 'blocked', reason: 'worker_reported', source: 'completion_flush_genuine' } });
+            const before = h.parent();
+            expect(before).toMatchObject({ status: 'blocked', stageState: { phase: 'revising', round: 1, selfCheckBounces: 0, selfCheck: 'passed', reviewTaskIds: [] } });
+            expect(before.stageState!.blockedReason).toBeUndefined();
+            expect(await ingress.decide(h.request, 'rereview')).toMatchObject({ success: false, error: 'stage_task_not_blocked' });
+            installFixtureReplay(h);
+            const request = () => ({ ...h.request, reviewerProvider: 'antigravity-cli', expectedParentRevision: h.parent().revision! });
+            const initialPreview = await ingress.call(request());
+            expect(initialPreview, JSON.stringify(initialPreview)).toMatchObject({ success: true, round: 1, inputArtifactIds: [] });
+            expect(h.parent()).toEqual(before);
+            expect(await ingress.call({ ...request(), ownerAnswerRevision: 2 })).toMatchObject({ error: 'review_owner_authorization_required' });
+            expect(await ingress.call({ ...request(), expectedParentRevision: before.revision! - 1 })).toMatchObject({ error: 'stale_review_recovery_cas' });
+            expect(await ingress.call({ ...request(), reviewerProvider: 'codex-cli' })).toMatchObject({ error: 'review_independence_required' });
+            h.workerState.status = 'generating';
+            expect(await ingress.call(request())).toMatchObject({ error: 'review_input_busy' });
+            h.workerState.status = 'idle';
+            const openWriter = seedMeshAttempt({ meshId: h.mesh.id, taskId: 'competing-writer', nodeId: h.nodeId,
+                sessionId: 'other-writer', stage: 'generating' });
+            expect(await ingress.call(request())).toMatchObject({ error: 'review_input_busy' });
+            advanceSeededAttempt(openWriter.attemptId, 'completed');
+            h.git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid', 'commit', '--allow-empty', '-qm', 'head drift');
+            expect(await ingress.call(request())).toMatchObject({ error: 'review_input_head_changed' });
+            h.git('checkout', '--detach', h.request.expectedHeadSha);
+
+            const update = async (patch: Partial<typeof before>, error: string) => {
+                h.store.updateQueueEntry({ ...before, ...patch });
+                expect(await ingress.call(request())).toMatchObject({ error });
+                h.store.updateQueueEntry(before);
+            };
+            await update({ attemptId: h.impl.attemptId }, 'review_source_attempt_mismatch');
+            await update({ dispatchNonce: dispatchNonce - 1 }, 'review_source_attempt_mismatch');
+            await update({ targetNodeId: 'other-node' }, 'review_source_attempt_mismatch');
+            await update({ stageState: { ...before.stageState!, selfCheckBounces: 1 } }, 'terminal_blocked_stage_review_required');
+            await update({ stageState: { ...before.stageState!, openFindingIds: ['finding'] } }, 'terminal_blocked_stage_review_required');
+            await update({ stageState: { ...before.stageState!, lastVerdict: 'approve' } }, 'terminal_blocked_stage_review_required');
+            const existing = enqueueTask(h.mesh.id, 'existing child', { difficulty: 'medium', stageChild: {
+                parentTaskId: before.id, round: 1, review: { sourceTaskId: before.id, independence: 'different_provider' },
+            } });
+            for (const status of ['assigned', 'completed'] as const) {
+                h.store.updateQueueEntry({ ...existing, status });
+                await update({ stageState: { ...before.stageState!, reviewTaskIds: [existing.id] } }, 'terminal_blocked_stage_review_required');
+            }
+            expect(await ingress.call(request())).toMatchObject({ error: 'terminal_blocked_stage_review_required' });
+            h.store.db.prepare('DELETE FROM mesh_queue WHERE mesh_id = ? AND id = ?').run(h.mesh.id, existing.id);
+            const snapshot = h.store.getQueueEntries(h.mesh.id);
+            const checkPath = path.join(path.dirname(h.retainedFile), 'self_check-r0-b0.md');
+            fs.writeFileSync(checkPath, `${h.body}changed`);
+            expect(await ingress.call(request())).toMatchObject({ error: expect.stringContaining('review_input_artifact_hash') });
+            fs.writeFileSync(checkPath, h.body);
+            const preview = await ingress.call(request());
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, round: 1, inputArtifactIds: [] });
+            expect(h.store.getQueueEntries(h.mesh.id)).toEqual(snapshot);
+            expect(new ArtifactStore(h.store.db).listBySession(`stage:${before.id}`).map(row => row.artifactId)).toEqual([selfCheck.artifactId]);
+
+            const apply = { ...request(), dryRun: false, expectedFingerprint: preview.fingerprint, expectedArtifactDigest: preview.artifactDigest };
+            const results = await Promise.all([ingress.call(apply), ingress.call(apply)]);
+            const [applied] = results.filter(result => result.success);
+            expect(results.filter(result => result.success)).toHaveLength(1);
+            expect(applied, JSON.stringify(applied)).toMatchObject({ success: true, round: 1 });
+            expect(results.find(result => !result.success)).toMatchObject({ success: false });
+            const parent = h.parent();
+            expect(parent).toMatchObject({ status: 'assigned', stageState: { phase: 'awaiting_review', round: 1,
+                reviewRevisions: 1, selfCheckBounces: 0, selfCheck: 'passed', stageHeads: before.stageState!.stageHeads,
+                artifacts: { selfCheck: [selfCheck.artifactId] }, reviewTaskIds: [applied.reviewTaskId] } });
+            const child = h.store.findQueueEntryById(h.mesh.id, applied.reviewTaskId)!;
+            expect(child).toMatchObject({ status: 'pending', readonly: true, difficulty: 'medium', stageRound: 1,
+                review: { independence: 'different_provider', sourceTaskId: parent.id } });
+            const context = { workspace: child.reviewerWorkspace!.path, machineId: 'test-machine', reviewWriterActivity: () => 'IDLE_CONFIRMED' as const };
+            expect(child.routingPreferences?.providers).toEqual(['antigravity-cli']);
+            expect(child.inputArtifactIds).toContain(selfCheck.artifactId);
+            expect(reviewRoutingRefusal(child, parent, 'antigravity-cli', context, [], 'reviewer', h.store, h.store)).toBeUndefined();
+            expect(reviewRoutingRefusal(child, parent, 'codex-cli', context, [], 'reviewer', h.store, h.store)).toBe('review_independence_required');
+            expect(await ingress.call(apply)).toMatchObject({ success: false });
+            expect(acceptWorkerCompletionReportForIdentity(identity, blocked, {})).toMatchObject({ accepted: false });
+            expect(applyTaskTerminalInTxn({ meshId: h.mesh.id, taskId: parent.id, attemptId: attempt.attemptId,
+                status: 'blocked', occurredAtMs: Date.now() })).toMatchObject({ transitioned: false });
+            expect(h.parent()).toEqual(parent);
+        } finally { setActiveTurnLedger(null); ingress.stop(); h.dispose(); }
+    });
 
     it('routes public pre-child recovery through the host and keeps owner, CAS and strict DTO refusals', async () => {
         const h = setupBeforeChild();

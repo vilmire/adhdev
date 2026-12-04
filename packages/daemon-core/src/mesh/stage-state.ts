@@ -22,6 +22,11 @@ export function isStageChild(entry: Pick<MeshWorkQueueEntry, 'origin' | 'parentT
     return entry?.origin === 'stage' && !!entry.parentTaskId && entry.stageRole === 'review';
 }
 
+/** The owner's recovery consumed this revision terminal. Delayed reports have no further queue effect. */
+export function isRecoveredBlockedRevision(entry: MeshWorkQueueEntry | null, attemptId: string | undefined): boolean {
+    return !!attemptId && !!entry?.stageReviewRecoveries?.some(audit => audit.blockedRevisionAttempt?.id === attemptId);
+}
+
 /**
  * THE shared "this stage parent is waiting on the daemon, not on a worker" predicate. The stranded-reclaim
  * watchdog, orphan-dispatch sweep, idle-session reaper and idle-mission reminder all skip such a row:

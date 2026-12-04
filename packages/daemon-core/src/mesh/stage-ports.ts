@@ -146,6 +146,7 @@ export interface StageEventPort {
 export interface StageRuntimePorts {
     now(): number;
     artifactOrigin?(): string;
+    writerActivity?(sessionId: string): import('./mesh-candidacy-predicates.js').SessionBusyVerdict;
     sourceGenerated?: typeof import('./stage-source-generated-provider.js').writeStageSourceGenerated;
     selfCheck: SelfCheckRunner;
     reviewerWorkspace: ReviewerWorkspaceProvider;

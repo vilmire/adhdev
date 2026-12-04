@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync, statSync } from 'node:fs';
 import * as path from 'node:path';
 import type { PhysicalOwnershipScope } from '@adhdev/mesh-shared';
+import { daemonIdsEquivalent } from '@adhdev/mesh-shared';
 import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
 import { attestLocalOwnership, currentPhysicalScope } from './mesh-physical-ownership.js';
 import type { MeshRuntimeStore } from './mesh-runtime-store.js';
@@ -153,7 +154,19 @@ function artifactRow(store: Pick<MeshRuntimeStore, 'db'>, id: string) {
     return store.db.prepare('SELECT * FROM session_artifacts WHERE artifact_id = ?').get(id) as {
         mesh_id: string; task_id: string; session_id: string; producer_role: string;
         workspace_root: string; rel_path: string; sha256: string; size_bytes: number; origin_daemon_id: string; mission_id?: string | null;
+        created_at: number;
     } | undefined;
+}
+
+export function readStagePassedSelfCheck(store: Pick<MeshRuntimeStore, 'db'>, parent: MeshWorkQueueEntry, originDaemonId: string) {
+    const id = parent.stageState?.artifacts.selfCheck.at(-1);
+    const row = id ? artifactRow(store, id) : undefined;
+    if (!id || !row || !originDaemonId || row.task_id !== parent.id || row.mesh_id !== parent.meshId
+        || row.session_id !== `stage:${parent.id}` || row.producer_role !== 'pipeline'
+        || !daemonIdsEquivalent(row.origin_daemon_id, originDaemonId)) throw new Error('review_self_check_evidence_missing');
+    const grant = stageReviewArtifactGrants(store, parent, [id])[0];
+    if (!readStageReviewArtifact(grant).toString('utf8').startsWith('# Self-check (passed)\n\n')) throw new Error('review_self_check_evidence_missing');
+    return { grant, row };
 }
 
 function stageReviewArtifactGrant(store: Pick<MeshRuntimeStore, 'db'>, parent: MeshWorkQueueEntry, id: string): StageReviewInput['artifacts'][number] {

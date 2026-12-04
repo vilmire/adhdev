@@ -49,6 +49,7 @@ import { applyWorkerReportToMission } from './mesh-mission-structured.js';
  */
 
 import { afterBridgeCommit } from './worker-bridge-transaction.js';
+import { isRecoveredBlockedRevision } from './stage-state.js';
 import { randomUUID } from 'crypto';
 import {
     WORKER_BRANCH_STATES,
@@ -916,6 +917,10 @@ export function acceptWorkerCompletionReportForIdentity(
     const nowIso = new Date(nowMs).toISOString();
     const store = MeshRuntimeStore.getInstance();
     const recoveryAttempt = identity.attemptId ? store.turnStore().getAttempt(identity.attemptId) : undefined;
+    if (isRecoveredBlockedRevision(store.findQueueEntryById(identity.meshId, identity.taskId),
+        identity.attemptId ?? store.turnStore().findLatestAttemptForTask(identity.meshId, identity.taskId)?.attemptId)) {
+        return { accepted: false, refusal: 'rejected_by_reducer', detail: 'already_terminal' };
+    }
     const correction = recoveryAttempt?.data.reportCorrection;
     if (correction && recoveryAttempt?.data.report?.generation !== recoveryAttempt?.generation && correction.generation === recoveryAttempt?.generation && nowMs >= correction.until) {
         return { accepted: false, refusal: 'correction_too_late', detail: 'The bounded correction deadline expired; no recovery was accepted.' };

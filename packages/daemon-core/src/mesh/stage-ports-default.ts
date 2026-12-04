@@ -54,7 +54,7 @@ import { runMeshRefineValidationProfile } from './refine-profile-run.js';
 import { prepareLightWorkspace, removeLightWorkspace } from './light-workspace.js';
 import { loadLightWorkspaceConfig } from './light-workspace-config.js';
 import { getLightWorkspace } from './mesh-light-workspace-store.js';
-import { attestStageReviewInput, retainedStageDiff, stageReviewArtifactGrants, stageReviewArtifactGrantsWithheld, currentStageReviewScope, validateCurrentDiff, validateStageReviewRetainedGrants, readStageReviewArtifact } from './stage-review-input.js';
+import { attestStageReviewInput, retainedStageDiff, stageReviewArtifactGrants, stageReviewArtifactGrantsWithheld, currentStageReviewScope, validateCurrentDiff, validateStageReviewRetainedGrants, readStageReviewArtifact, readStagePassedSelfCheck } from './stage-review-input.js';
 import { streamStageGit, hashStageGit, stageDiffSources, singleStageDiff } from './stage-diff-stream.js';
 import { assertStageDiffRetentionGrowth } from './stage-diff-retention.js';
 import { StageDiffBlocked } from './stage-diff-manifest.js';
@@ -290,6 +290,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
         now: () => Date.now(),
         sourceGenerated: writeStageSourceGenerated,
         artifactOrigin: () => components.statusInstanceId ?? '',
+        writerActivity,
         selfCheck: { run: req => (overrides.selfCheck ?? defaultSelfCheck).run(req) },
         reviewerWorkspace: {
             prepare: req => (req.required ? detached : overrides.reviewerWorkspace ?? noReviewerWorkspace).prepare(req),
@@ -543,22 +544,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
             reviewReplacementReady,
             reviewWriterSettled: parent => stageReviewWriterSettled(store(), parent, writerActivity),
             validateReviewCapture(parent) {
-                const st = parent.stageState!;
-                if (st.selfCheck !== 'passed') return;
-                const id = st.artifacts.selfCheck.at(-1);
-                const record = store().db.prepare(`SELECT task_id, mesh_id, session_id, producer_role, origin_daemon_id
-                    FROM session_artifacts WHERE artifact_id = ?`).get(id ?? '') as {
-                    task_id: string; mesh_id: string; session_id: string; producer_role: string; origin_daemon_id: string;
-                } | undefined;
-                if (!id || record?.task_id !== parent.id || record.mesh_id !== parent.meshId
-                    || record.session_id !== `stage:${parent.id}` || record.producer_role !== 'pipeline'
-                    || !components.statusInstanceId || !daemonIdsEquivalent(record.origin_daemon_id, components.statusInstanceId)) {
-                    throw new StageDiffBlocked('review_self_check_evidence_missing', {});
-                }
-                const evidence = readStageReviewArtifact(stageReviewArtifactGrants(store(), parent, [id])[0]);
-                if (!evidence.toString('utf8').startsWith('# Self-check (passed)\n\n')) {
-                    throw new StageDiffBlocked('review_self_check_evidence_missing', {});
-                }
+                if (parent.stageState!.selfCheck === 'passed') readStagePassedSelfCheck(store(), parent, components.statusInstanceId ?? '');
             },
             findCapturedReviewDiff(parent, operationKey) {
                 // A crash can occur after commit-last publication and before the parent update.

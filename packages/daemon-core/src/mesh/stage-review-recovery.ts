@@ -7,10 +7,10 @@ import { MeshRuntimeStore } from './mesh-runtime-store.js';
 import { enqueueTask } from './mesh-work-queue-enqueue.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
 import type { StageRuntimePorts } from './stage-ports.js';
-import { attestStageReviewInput, attestStageReviewCheckoutForRecovery, readStageReviewArtifact, stageReviewArtifactGrants } from './stage-review-input.js';
+import { attestStageReviewInput, attestStageReviewCheckoutForRecovery, readStagePassedSelfCheck, readStageReviewArtifact, stageReviewArtifactGrants } from './stage-review-input.js';
 import { isStageBlockOverwritten, isStageChild, selectStageInputArtifacts } from './stage-state.js';
 import { buildReviewerMessage } from './stage-synthesis.js';
-import { reviewInputBusy } from './mesh-task-routing-contract.js';
+import { blockedRevisionWriterSettled, reviewInputBusy } from './mesh-task-routing-contract.js';
 import { isTaskDispatchInFlight } from './mesh-task-inflight.js';
 import { findOpenQueueAttempt } from './mesh-queue-attempt-guard.js';
 import { registerStageDiff, stageDiffScope, stageDiffSources } from './stage-diff-stream.js';
@@ -19,7 +19,7 @@ import { decodeStageSourceGenerated, previewStageSourceGenerated, stageSourceGen
 import { decodeStageDiffManifest } from './stage-diff-manifest.js';
 import { gitChildEnv } from '../git/git-locale.js';
 
-type RecoveryPorts = Pick<StageRuntimePorts, 'git' | 'artifacts'> & Partial<Pick<StageRuntimePorts, 'now' | 'artifactOrigin' | 'sourceGenerated' | 'reviewerWorkspace'>>;
+type RecoveryPorts = Pick<StageRuntimePorts, 'git' | 'artifacts'> & Partial<Pick<StageRuntimePorts, 'now' | 'artifactOrigin' | 'sourceGenerated' | 'reviewerWorkspace' | 'writerActivity'>>;
 
 /** Dry-run hashes the complete input; apply reproduces that digest before any queue CAS. */
 export async function prepareRecoveryDiff(ports: RecoveryPorts, host: StageReviewRecoveryHost, r: StageReviewRecoveryRequest, baseSha: string, round: number, missionId?: string) {
@@ -77,26 +77,66 @@ async function prepareBeforeChildDiff(ports: RecoveryPorts, host: StageReviewRec
     } };
 }
 
-function beforeChildEvidence(store: MeshRuntimeStore, parent: MeshWorkQueueEntry, host: StageReviewRecoveryHost, r: StageReviewRecoveryRequest, ports: RecoveryPorts) {
+function isBlockedFirstReviewRevision(parent: MeshWorkQueueEntry): boolean {
+    const st = parent.stageState!;
+    return parent.status === 'blocked' && st.phase === 'revising' && !st.released && !st.blockedReason && !st.blockedDetail
+        && st.round === 1 && st.reviewRevisions === 1 && st.selfCheckBounces === 0
+        && !st.reviewerFailures && st.reviewTaskIds.length === 0 && !!st.originalMessage;
+}
+
+function beforeChildEvidence(store: MeshRuntimeStore, parent: MeshWorkQueueEntry, host: StageReviewRecoveryHost, r: StageReviewRecoveryRequest, ports: RecoveryPorts, blockedRevision: boolean) {
     const st = parent.stageState!;
     const head = st.stageHeads[0];
-    if (parent.status !== 'blocked' || st.blockedReason !== 'review_unavailable'
-        || !['review_input_artifacts_missing', 'review_diff_input_incomplete'].includes(st.blockedDetail ?? '')
+    if (parent.status !== 'blocked' || (!blockedRevision && (st.blockedReason !== 'review_unavailable'
+        || !['review_input_artifacts_missing', 'review_diff_input_incomplete'].includes(st.blockedDetail ?? '')))
         || st.selfCheck !== 'passed' || st.stageHeads.length !== 1 || head?.round !== 1 || ![1, 2].includes(st.round)
         || parent.stageReviewInput || parent.stageReviewRecoveries?.length || st.artifacts.diff.length
-        || st.artifacts.selfCheck.length || st.artifacts.verdict.length || st.lastVerdict
+        || st.artifacts.selfCheck.length !== (blockedRevision ? 1 : 0) || st.artifacts.verdict.length || st.lastVerdict
+        || st.openFindingIds?.length || st.openFindings?.length || st.openNits?.length
         || Object.keys(st.artifactFailures ?? {}).length || st.lastArtifactFailure
         || r.continuationTaskId || r.inputArtifactIds.length || r.expectedHeadSha !== r.expectedStageHeadSha
         || !/^[a-f0-9]{40,64}$/.test(st.baseSha) || st.baseSha === head.rootSha) throw new Error('terminal_blocked_stage_review_required');
-    const attempt = store.turnStore().findLatestAttemptForTask(parent.meshId, parent.id);
-    if (!attempt || attempt.scope !== 'mesh_queue' || attempt.terminal?.outcome !== 'completed'
-        || attempt.attemptId !== parent.attemptId || st.handledAttemptIds?.at(-1) !== attempt.attemptId
-        || attempt.sessionId !== parent.assignedSessionId || attempt.providerType !== parent.assignedProviderType
-        || !attempt.nodeId || !meshNodeIdMatches({ nodeId: attempt.nodeId }, host.nodeId)
-        || !daemonIdsEquivalent(attempt.ownerDaemonId, host.actor)) throw new Error('review_source_attempt_mismatch');
-    const retained = ports.artifacts.readLegacySelfCheck?.(parent.id, attempt.acceptedAt, Date.parse(st.phaseSince));
+    const turns = store.turnStore();
+    const latest = turns.findLatestAttemptForTask(parent.meshId, parent.id);
+    const handled = st.handledAttemptIds?.at(-1);
+    const original = blockedRevision && handled ? turns.getAttempt(handled) : latest;
+    const sameSource = (attempt: NonNullable<typeof latest>) => attempt.meshId === parent.meshId && attempt.taskId === parent.id
+        && attempt.scope === 'mesh_queue' && attempt.providerType === parent.assignedProviderType
+        && !!attempt.nodeId && meshNodeIdMatches({ nodeId: attempt.nodeId }, host.nodeId)
+        && daemonIdsEquivalent(attempt.ownerDaemonId, host.actor);
+    if (!latest || !original || !sameSource(latest) || !sameSource(original) || latest.attemptId !== parent.attemptId
+        || latest.sessionId !== parent.assignedSessionId || original.attemptId !== handled
+        || original.terminal?.outcome !== 'completed') throw new Error('review_source_attempt_mismatch');
+    const before = Date.parse(st.phaseSince);
+    if (blockedRevision) {
+        if (original.state !== 'completed' || latest.attemptNo !== original.attemptNo + 1 || latest.acceptedAt < before || original.terminal.at > before
+            || !Number.isSafeInteger(latest.dispatchNonce) || latest.dispatchNonce !== parent.dispatchNonce
+            || !meshNodeIdMatches({ nodeId: parent.targetNodeId }, host.nodeId)
+            || st.ownerGrantDecisionIds?.includes(r.ownerDecisionId)) throw new Error('review_source_attempt_mismatch');
+        // revise_once cleared the stage reason. Its preceding pipeline terminal is the durable record of the input block.
+        const preceding = store.db.prepare(`SELECT created_at FROM mesh_task_outputs
+            WHERE mesh_id = ? AND task_id = ? AND attempt = ? AND status = 'blocked'
+              AND json_extract(envelope_json, '$.evidence.stage.phase') = 'done'
+              AND json_extract(envelope_json, '$.evidence.stage.rounds') = 1
+              AND json_extract(envelope_json, '$.evidence.stage.blockedReason') = 'review_unavailable'
+              AND instr(json_extract(envelope_json, '$.final_summary'), char(10) || ?) > 0
+            ORDER BY version DESC LIMIT 1`).get(parent.meshId, parent.id, original.attemptNo + 1,
+            'blocked: review_unavailable — review_diff_capture_blocked: review_source_generated_producer_authority.') as { created_at: string } | undefined;
+        const blockedAt = Date.parse(preceding?.created_at ?? '');
+        if (!(blockedAt >= original.terminal.at && blockedAt <= before)) throw new Error('terminal_blocked_stage_review_required');
+        if (!blockedRevisionWriterSettled(store, latest, ports.writerActivity)
+            || (original.sessionId !== latest.sessionId && ports.writerActivity?.(original.sessionId) !== 'IDLE_CONFIRMED')) throw new Error('review_input_busy');
+        const { grant, row } = readStagePassedSelfCheck(store, parent, host.actor);
+        if (row.rel_path !== 'self_check-r0-b0.md' || (row.mission_id ?? undefined) !== parent.missionId
+            || !(row.created_at >= original.acceptedAt && row.created_at <= blockedAt)) throw new Error('review_self_check_evidence_missing');
+        return { artifactId: grant.id, sha256: grant.sha256, operationKey: row.rel_path,
+            attemptId: original.attemptId, generation: original.generation,
+            blockedRevisionAttempt: { id: latest.attemptId, generation: latest.generation } };
+    }
+    const retained = ports.artifacts.readLegacySelfCheck?.(parent.id, original.acceptedAt, before);
     if (!retained) throw new Error('review_self_check_evidence_missing');
-    return { ...retained, attemptId: attempt.attemptId, generation: attempt.generation };
+    return { ...retained, attemptId: original.attemptId, generation: original.generation,
+        artifactId: undefined, blockedRevisionAttempt: undefined };
 }
 
 export interface StageReviewSourceProvenance {
@@ -126,6 +166,7 @@ export interface StageReviewRecoveryAudit {
     previousStatus?: MeshWorkQueueEntry['status']; previousBlockedReason?: string; previousBlockedDetail?: string; previousRound?: number;
     previousChild?: Pick<MeshWorkQueueEntry, 'difficulty' | 'inputArtifactIds' | 'targetNodeId' | 'targetSessionId' | 'routingPreferences' | 'autoLaunch' | 'hold' | 'holdNoticeId'>;
     sourceProvenance?: StageReviewSourceProvenance; continuationTaskId?: string; reviewerProvider?: string; preApplyArtifactDigest?: string;
+    blockedRevisionAttempt?: { id: string; generation: number };
     artifactIds: string[]; artifactDigest: string; diffSha256: string;
 }
 const keys = ['v', 'meshId', 'parentTaskId', 'reviewTaskId', 'expectedParentRevision', 'expectedReviewRevision', 'expectedStageHeadSha', 'expectedHeadSha', 'expectedWorkspace', 'ownerDecisionId', 'ownerAnswerRevision', 'ownerOptionId', 'difficulty', 'reviewerProvider', 'continuationTaskId', 'inputArtifactIds', 'dryRun', 'expectedFingerprint', 'expectedArtifactDigest'];
@@ -409,7 +450,8 @@ async function recoverTerminalStageReview(
         }
         const terminalBlocked = (parent.status === 'blocked' || isStageBlockOverwritten(parent))
             && parent.stageState.phase === 'done' && !!parent.stageState.released && !!parent.stageState.blockedReason;
-        if (!terminalBlocked) throw new Error('terminal_blocked_stage_review_required');
+        const blockedRevision = isBlockedFirstReviewRevision(parent);
+        if (!terminalBlocked && !blockedRevision) throw new Error('terminal_blocked_stage_review_required');
         const childIds = parent.stageState.reviewTaskIds;
         const beforeChild = childIds.length === 0;
         const allChildren = store.getQueueEntries(r.meshId).filter(e => e.parentTaskId === parent.id);
@@ -423,7 +465,7 @@ async function recoverTerminalStageReview(
         if ((parent.revision ?? 0) !== r.expectedParentRevision) throw new Error('stale_review_recovery_cas');
         if (parent.stageState.stageHeads.at(-1)?.rootSha !== r.expectedStageHeadSha) throw new Error('review_stage_head_mismatch');
         const { source, prepared } = verifyCommon(parent, parent.inputArtifactIds ?? [], beforeChild);
-        const retained = beforeChild ? beforeChildEvidence(store, parent, host, r, ports) : undefined;
+        const retained = beforeChild ? beforeChildEvidence(store, parent, host, r, ports, blockedRevision) : undefined;
         const nextRound = beforeChild ? parent.stageState.round : parent.stageState.round + 1;
         const at = nowIso();
         prepared.status = 'assigned';
@@ -455,10 +497,12 @@ async function recoverTerminalStageReview(
         if (beforeChild) {
             const original = parent.ownershipScope;
             const actual = proof.checkout;
-            if (!original || original.repoIdentity !== actual.repoIdentity || original.machineId !== actual.machineId
+            // Older queue rows have no physical write scope. The input-only revision is pinned by
+            // both ledger attempts, the revision target node, and the authenticated node checkout.
+            if (original ? (original.repoIdentity !== actual.repoIdentity || original.machineId !== actual.machineId
                 || !meshNodeIdMatches({ nodeId: original.nodeId }, actual.nodeId) || original.worktree !== actual.worktree
                 || original.worktreeIdentity !== actual.worktreeIdentity || original.gitDir !== actual.gitDir
-                || original.commonGitDir !== actual.commonGitDir) throw new Error('review_workspace_mismatch');
+                || original.commonGitDir !== actual.commonGitDir) : !blockedRevision) throw new Error('review_workspace_mismatch');
         }
         assertNotBusy(prepared, source, proof.checkout);
         return {
@@ -476,6 +520,7 @@ async function recoverTerminalStageReview(
     const canonicalDigest = 'canonicalDigest' in diffInput ? diffInput.canonicalDigest : undefined;
     const digest = (evidence: typeof retained) => createHash('sha256').update(JSON.stringify([
         evidence?.operationKey, evidence?.sha256, evidence?.attemptId, evidence?.generation, canonicalDigest,
+        ...(evidence?.blockedRevisionAttempt ? [evidence.blockedRevisionAttempt, evidence.artifactId] : []),
     ])).digest('hex');
     const artifactDigest = retained ? digest(retained) : before.artifactDigest;
     if (!r.dryRun && artifactDigest !== r.expectedArtifactDigest && !before.replay) throw new Error('review_artifact_digest_changed');
@@ -527,15 +572,21 @@ async function recoverTerminalStageReview(
         const { parent, source, prepared, ids, proof, nextRound } = checked;
         if (retained) {
             if (checked.replay || digest(checked.retained) !== artifactDigest) throw new Error('review_artifact_digest_changed');
-            const registered = ports.artifacts.register({ meshId: parent.meshId, taskId: parent.id,
-                missionId: parent.missionId, kind: 'self_check', title: 'Self-check: passed', ext: '.md',
-                content: retained.content, operationKey: retained.operationKey });
-            if (!registered.ok || !ports.artifacts.verifyRegistered?.({ meshId: parent.meshId, taskId: parent.id,
-                artifactId: registered.artifactId, bytes: retained.content.length, sha256: retained.sha256 })) {
-                throw new Error('review_self_check_registration_unverified');
+            let selfCheckId: string;
+            if (retained.artifactId === undefined) {
+                const registered = ports.artifacts.register({ meshId: parent.meshId, taskId: parent.id,
+                    missionId: parent.missionId, kind: 'self_check', title: 'Self-check: passed', ext: '.md',
+                    content: retained.content, operationKey: retained.operationKey });
+                if (!registered.ok || !ports.artifacts.verifyRegistered?.({ meshId: parent.meshId, taskId: parent.id,
+                    artifactId: registered.artifactId, bytes: retained.content.length, sha256: retained.sha256 })) {
+                    throw new Error('review_self_check_registration_unverified');
+                }
+                selfCheckId = registered.artifactId;
+                prepared.stageState!.artifacts.selfCheck.push(selfCheckId);
+            } else {
+                selfCheckId = retained.artifactId;
             }
-            prepared.stageState!.artifacts.selfCheck.push(registered.artifactId);
-            const selfCheckGrant = stageReviewArtifactGrants(store, parent, [registered.artifactId])[0];
+            const selfCheckGrant = stageReviewArtifactGrants(store, parent, [selfCheckId])[0];
             ids.push(selfCheckGrant.id);
             proof.artifacts.push(selfCheckGrant);
         }
@@ -595,6 +646,7 @@ async function recoverTerminalStageReview(
             previousStatus: parent.status, previousBlockedReason: parent.stageState!.blockedReason,
             previousBlockedDetail: parent.stageState!.blockedDetail, previousRound: parent.stageState!.round,
             sourceProvenance: source, continuationTaskId: r.continuationTaskId, reviewerProvider: r.reviewerProvider,
+            ...(retained?.blockedRevisionAttempt ? { blockedRevisionAttempt: retained.blockedRevisionAttempt } : {}),
             preApplyArtifactDigest: artifactDigest, artifactIds: ids, artifactDigest, diffSha256,
         };
         parent.stageReviewRecoveries = [...(parent.stageReviewRecoveries ?? []), audit];
