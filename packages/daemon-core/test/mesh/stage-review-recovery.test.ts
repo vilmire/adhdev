@@ -34,6 +34,11 @@ import { attestLocalOwnership } from '../../src/mesh/mesh-physical-ownership.js'
 import { currentStageReviewScope } from '../../src/mesh/stage-review-input.js';
 import { artifactHandlers } from '../../src/commands/med-family/artifacts.js';
 import { mintWorkerTaskToken } from '../../src/mesh/worker-mcp-isolation.js';
+import { createDaemonHostRuntime } from '../../src/boot/host-runtime.js';
+import { SessionOutputFanout } from '../../src/boot/session-output-fanout.js';
+import { DaemonCommandRouter } from '../../src/commands/router.js';
+import { createSessionLifecycleBus } from '../../src/sessions/lifecycle-bus.js';
+import { meshTaskStageDecide } from '../../../mcp-server/src/tools/mesh-tools-queue-manage.js';
 const dirs: string[] = [];
 let currentMesh: string | undefined;
 afterEach(() => {
@@ -45,6 +50,43 @@ afterEach(() => {
     dirs.splice(0).forEach(d => fs.rmSync(d, { recursive: true, force: true }));
     try { fs.rmSync(testTmpDir, { recursive: true, force: true }); } catch { /* best-effort */ }
 });
+
+function recoveryIngress() {
+    const bus = createSessionLifecycleBus();
+    const deps = { statusInstanceId: 'test-machine', bus, commandHandler: { ctx: {} } };
+    const router = new DaemonCommandRouter(deps as unknown as ConstructorParameters<typeof DaemonCommandRouter>[0]);
+    const components = { ...deps, router, outputFanout: new SessionOutputFanout() };
+    const onCommandExecuted = vi.fn();
+    const host = createDaemonHostRuntime({ components, bus } as unknown as Parameters<typeof createDaemonHostRuntime>[0], {
+        kind: 'standalone', instanceId: () => deps.statusInstanceId, version: 'test',
+        topicSink: { send: () => true, isDeliverable: () => true, isAlive: () => true },
+        broadcastSessionOutput() {}, sendStatusEvent() {}, onMeshState() {}, onCommandExecuted,
+    });
+    const call = async (request: StageReviewRecoveryRequest, transportFields: Record<string, unknown> = {}) => {
+        const command = vi.fn(async (name: string, args: Record<string, unknown>) =>
+            host.execute(name, { ...args, ...transportFields }, 'ipc'));
+        const ctx = { mesh: { id: request.meshId }, transport: { command } } as Parameters<typeof meshTaskStageDecide>[0];
+        const result = JSON.parse(await meshTaskStageDecide(ctx, {
+            task_id: request.parentTaskId, action: 'rereview', recovery: {
+                v: request.v,
+                ...(request.v === 1 ? { review_task_id: request.reviewTaskId, expected_review_revision: request.expectedReviewRevision } : {}),
+                expected_parent_revision: request.expectedParentRevision,
+                expected_stage_head_sha: request.expectedStageHeadSha, expected_head_sha: request.expectedHeadSha,
+                expected_workspace: request.expectedWorkspace, owner_decision_id: request.ownerDecisionId,
+                owner_answer_revision: request.ownerAnswerRevision, owner_option_id: request.ownerOptionId,
+                difficulty: request.difficulty, reviewer_provider: request.reviewerProvider,
+                ...(request.continuationTaskId === undefined ? {} : { continuation_task_id: request.continuationTaskId }),
+                input_artifact_ids: request.inputArtifactIds, dry_run: request.dryRun,
+                ...(request.expectedFingerprint === undefined ? {} : { expected_fingerprint: request.expectedFingerprint }),
+                ...(request.expectedArtifactDigest === undefined ? {} : { expected_artifact_digest: request.expectedArtifactDigest }),
+            },
+        }));
+        expect(command).toHaveBeenCalledExactlyOnceWith('stage_recover_mesh_review', request);
+        expect(decodeStageReviewRecovery(command.mock.calls[0][1])).toEqual(request);
+        return result;
+    };
+    return { call, onCommandExecuted, stop: () => host.stop() };
+}
 
 function setup() {
     const ws = fs.mkdtempSync(path.join(fs.realpathSync.native(tmpdir()), 'review-recovery-')); dirs.push(ws);
@@ -187,17 +229,16 @@ describe('owner/CAS pending review recovery', () => {
         expect(h.parent().stageState!.stageHeads.map(x => x.rootSha)).toEqual([h.head, next]);
         expect(h.parent().stageState!.round).toBe(1); expect(h.parent().stageState!.selfCheck).toBe('unavailable'); expect(h.child().inputArtifactIds).toContain('art_continuation');
     });
-    it('registered owner command refuses unauthorized ingress and runs isolated dry-run/apply through the runtime', async () => {
+    it('registered owner command runs isolated v1 dry-run/apply through the runtime', async () => {
         const h = setup();
-        expect(await meshQueueHandlers.stage_recover_mesh_review({ requireMeshHostMutationOwner: async () => ({ success: false, error: 'not_owner' }) } as any, h.request())).toMatchObject({ error: 'not_owner' });
         const handle = installStagePipeline({ statusInstanceId: 'test-machine' } as any, h.ports as StageRuntimePorts);
-        const ctx = { deps: { statusInstanceId: 'test-machine' }, requireMeshHostMutationOwner: async () => null } as any;
+        const ingress = recoveryIngress();
         try {
-            const preview = await meshQueueHandlers.stage_recover_mesh_review(ctx, h.request());
-            expect(preview).toMatchObject({ success: true, dryRun: true });
-            expect(await meshQueueHandlers.stage_recover_mesh_review(ctx, { ...h.request(), dryRun: false, expectedFingerprint: 'fresh-fingerprint', expectedArtifactDigest: (preview as any).artifactDigest })).toMatchObject({ success: true, dryRun: false });
+            const preview = await ingress.call(h.request());
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, dryRun: true });
+            expect(await ingress.call({ ...h.request(), dryRun: false, expectedFingerprint: preview.fingerprint, expectedArtifactDigest: preview.artifactDigest })).toMatchObject({ success: true, dryRun: false });
             expect(h.child().difficulty).toBe('medium');
-        } finally { handle.dispose(); }
+        } finally { ingress.stop(); handle.dispose(); }
     });
     it('rejects context spoofing, unknown versions, force and arbitrary difficulty', () => {
         const h = setup();
@@ -533,18 +574,18 @@ describe('owner/CAS terminal-blocked review resume (v2)', () => {
     it('registered stage_recover_mesh_review command resolves source node from audit provenance when parent.assignedNodeId was cleared', async () => {
         const h = setupTerminalBlocked();
         const handle = installStagePipeline({ statusInstanceId: 'test-machine' } as any, h.ports as StageRuntimePorts);
-        const ctx = { deps: { statusInstanceId: 'test-machine' }, requireMeshHostMutationOwner: async () => null } as any;
+        const ingress = recoveryIngress();
         try {
-            const preview = await meshQueueHandlers.stage_recover_mesh_review(ctx, h.request()) as any;
-            expect(preview).toMatchObject({ success: true, v: 2, dryRun: true, round: 6 });
-            const applied = await meshQueueHandlers.stage_recover_mesh_review(ctx, {
+            const preview = await ingress.call(h.request());
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, v: 2, dryRun: true, round: 6 });
+            const applied = await ingress.call({
                 ...h.request(), dryRun: false,
                 expectedFingerprint: preview.fingerprint,
                 expectedArtifactDigest: preview.artifactDigest,
-            }) as any;
+            });
             expect(applied).toMatchObject({ success: true, v: 2, dryRun: false, round: 6 });
             expect(h.parent().stageState!.reviewTaskIds).toEqual([...h.completedChildIds, applied.reviewTaskId]);
-        } finally { handle.dispose(); }
+        } finally { ingress.stop(); handle.dispose(); }
     });
 });
 
@@ -617,6 +658,32 @@ describe('owner recovery of inputs before the first review child', () => {
         const dispose = () => { handle.dispose(); setStageArtifactRegistrar(null); };
         return { ws, git, mesh, nodeId, store, parent, request, call, retainedFile, body, dispose };
     }
+
+    it('routes public pre-child recovery through the host and keeps owner, CAS and strict DTO refusals', async () => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const before = h.store.getQueueEntries(h.mesh.id);
+            const preview = await ingress.call(h.request);
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, v: 2, dryRun: true, inputArtifactIds: [], interactionId: expect.any(String) });
+            expect(preview.interactionId).not.toBe('');
+
+            const spoofedMetadata = { _interactionId: ' ', _commandSource: 'p2p', _meshSenderDaemonId: 'test-machine' };
+            const badOwner = await ingress.call({ ...h.request, ownerAnswerRevision: h.request.ownerAnswerRevision + 1 }, spoofedMetadata);
+            expect(badOwner).toMatchObject({ success: false, error: 'review_owner_authorization_required' });
+            expect(badOwner.interactionId).toBeTruthy();
+            expect(badOwner.interactionId).not.toBe(spoofedMetadata._interactionId);
+            expect(ingress.onCommandExecuted).toHaveBeenLastCalledWith(expect.objectContaining({ source: 'ipc', interactionId: badOwner.interactionId }));
+            expect(await ingress.call({ ...h.request, expectedParentRevision: h.request.expectedParentRevision + 1 })).toMatchObject({ success: false, error: 'stale_review_recovery_cas' });
+
+            for (const extra of [{ force: true }, { _unknownBusinessField: true }]) {
+                expect(await ingress.call(h.request, extra)).toMatchObject({ success: false, error: 'invalid_stage_review_recovery' });
+            }
+            meshConfigMocks.getMesh.mockReturnValue({ ...h.mesh, meshHost: { role: 'member', hostDaemonId: 'other-daemon' } });
+            expect(await ingress.call(h.request, spoofedMetadata)).toMatchObject({ success: false, code: 'mesh_host_required' });
+            expect(h.store.getQueueEntries(h.mesh.id)).toEqual(before);
+        } finally { ingress.stop(); h.dispose(); }
+    });
 
     it.each(['root', 'oss'] as const)('reopens a %s parent with one independent child and readable inputs after SQLite reopen', async mode => {
         const h = setupBeforeChild(mode);

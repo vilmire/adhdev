@@ -217124,6 +217124,7 @@ ${marker2}`,
     };
     var meshQueueSpecs = defineCommandSpecs("med", meshQueueHandlers, {
       get_mesh_queue: { invalidates: ["daemon.metadata"] },
+      stage_recover_mesh_review: { stripTransportMetadata: true },
       trigger_mesh_queue: { invalidates: ["daemon.metadata"] }
     }, { meshSender: "authenticated_peer" });
     init_dist();
