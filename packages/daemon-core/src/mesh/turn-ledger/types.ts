@@ -69,7 +69,7 @@ export interface TurnAttemptData {
     unconfirmedEndDeferral?: { generation: number; count: number; requestedAt?: number };
     /**
      * R13q/R13d: a report-owing worker that went idle without report_completion was nudged
-     * (once per generation); the re-armed hold's second expiry accepts its last answer (R13m).
+     * (once per generation); the re-armed hold's second expiry fails the attempt without claiming completion (R13m).
      */
     reportMissingNudge?: { generation: number; count: number; at: number };
     /** Legacy observations without a session identity cannot authorize weak completion. */

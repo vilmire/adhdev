@@ -354,6 +354,7 @@ function stopReasonOf(attempt: TurnAttempt | null): FormatStopReason {
         case 'provider_auth_failed': return 'auth_failed';
         case 'provider_billing_failed': return 'billing_failed';
         case 'provider_usage_limit_exceeded': return 'usage_limit_exceeded';
+        case 'report_missing_timeout': return 'report_missing_timeout';
         default: return 'plain';
     }
 }
@@ -460,7 +461,7 @@ export function renderNotice(ctx: RenderContext, meshId: string, entry: Record<s
         ...(isUnredeliveredDirectFailure(attempt) ? { directFailureCause: attempt!.terminal!.reason } : {}),
         ...(notice?.reviewRecommended === true ? { reviewRecommended: true } : {}),
         ...(reason === 'finalization_timeout_no_response' ? { forcedTimeoutNoResponse: true } : {}),
-        ...(reason === 'report_missing_timeout' ? { acceptedWithoutReport: true } : {}),
+        ...(notify === 'completed' && reason === 'report_missing_timeout' ? { acceptedWithoutReport: true } : {}),
         ...(reason === 'hollow_max_retries' && attempt
             ? { hollow: { requeueCount: attempt.hollowCount, maxRetries: attempt.maxTaskRetries, maxRetriesExhausted: true } }
             : {}),

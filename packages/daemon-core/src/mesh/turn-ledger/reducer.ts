@@ -264,7 +264,7 @@ const GUARDS: Record<Exclude<GuardId, 'otherwise'>, (ctx: GuardCtx) => boolean> 
     hold_queue_report_missing: (ctx) => queueReportMissing(ctx)
         && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx)
         && !reportMissingNudged(ctx.attempt),
-    hold_report_missing_accept: (ctx) => reportMissingNudged(ctx.attempt) && !reportedThisGeneration(ctx) && !correctionPending(ctx)
+    hold_report_missing_timeout: (ctx) => reportMissingNudged(ctx.attempt) && !reportedThisGeneration(ctx) && !correctionPending(ctx)
         && expiredHold(ctx)?.data.nativeProbeReportOnly !== true
         && (ctx.attempt?.scope === 'mesh_direct' ? holdIs(ctx, 'weak_candidate', 'await_report') : queueReportMissing(ctx)),
     hold_stall_ceiling: (ctx) => holdIs(ctx, 'stall_ceiling') && ctx.attempt?.state === 'generating' && !ctx.attempt.suspension

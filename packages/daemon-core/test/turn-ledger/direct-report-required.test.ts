@@ -16,7 +16,7 @@ describe('direct dispatch weak end requires an accepted report', () => {
                 expect(result.attempt?.state).toBe('finalizing');
                 expect(result.effects.some(e => e.kind === 'commit' || e.kind === 'task_terminal' || e.kind === 'queue_status')).toBe(false);
                 // The first expiry nudges once and re-arms the SAME hold for the short grace
-                // (the second expiry accepts, R13m); it is never released into an unbounded wait.
+                // (the second expiry fails without claiming completion, R13m); it is never released into an unbounded wait.
                 expect(result.holds.find(h => h.reason === reason)?.until).toBe(NOW + POLICY.reportMissingNudgeGraceMs);
                 expect(result.effects.filter(e => e.kind === 'nudge_worker')).toHaveLength(1);
                 // A report arriving after the wait window is still the authority.
@@ -30,7 +30,7 @@ describe('direct dispatch weak end requires an accepted report', () => {
     }
 
     for (const reason of ['weak_candidate', 'await_report'] as const) {
-        it(`${reason}: after the nudge a second expiry accepts the held answer as completed WEAK (report_missing_timeout)`, () => {
+        it(`${reason}: after the nudge a second expiry fails the attempt without claiming completion (report_missing_timeout)`, () => {
             const attempt = makeAttempt('finalizing', { scope: 'mesh_direct' });
             const first = step({ attempt, holds: [makeHold(reason, { data: { textEventId: 'held-text' } })], evidence: expired(reason), policy: POLICY, nowMs: NOW });
             expect(first.attempt?.terminal).toBeNull();
@@ -38,9 +38,10 @@ describe('direct dispatch weak end requires an accepted report', () => {
             const later = NOW + POLICY.reportMissingNudgeGraceMs;
             const second = reduce({ attempt: first.attempt, holds: first.holds, evidence: { ...expired(reason), at: later }, policy: POLICY, nowMs: later });
             expect(second.rule).toBe('R13m');
-            expect(second.attempt?.terminal).toMatchObject({ outcome: 'completed', strength: 'weak', reason: 'report_missing_timeout' });
+            expect(second.attempt?.state).toBe('failed');
+            expect(second.attempt?.terminal).toMatchObject({ outcome: 'failed', strength: 'weak', reason: 'report_missing_timeout' });
             expect(second.effects.filter(e => e.kind === 'nudge_worker')).toHaveLength(0);
-            expect(second.effects).toContainEqual(expect.objectContaining({ kind: 'notify_coordinator', notify: 'completed', textEventId: 'held-text' }));
+            expect(second.effects).toContainEqual(expect.objectContaining({ kind: 'notify_coordinator', notify: 'failed', textEventId: 'held-text' }));
         });
     }
 

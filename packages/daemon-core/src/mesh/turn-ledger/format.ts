@@ -48,7 +48,7 @@ type FormatDispatchFailureReason = 'worker_absent' | 'transport_error' | 'spawn_
 /** `agent:stopped` / `session_error` sub-reasons the legacy templates branch on. */
 export type FormatStopReason =
     | 'auth_failed' | 'billing_failed' | 'quota_exceeded' | 'usage_limit_exceeded'
-    | 'recovery_context' | 'direct_not_redelivered' | 'plain';
+    | 'recovery_context' | 'direct_not_redelivered' | 'report_missing_timeout' | 'plain';
 
 /** Worktree bootstrap outcome. */
 type FormatWorktreeOutcome = 'complete' | 'failed';
@@ -131,7 +131,7 @@ export interface TurnNotifyScalars {
     noProgressReconciled?: boolean;
     /** True when the completion was forced by finalization-timeout with no response. */
     forcedTimeoutNoResponse?: boolean;
-    /** Completed weak because the nudged worker never called report_completion (`report_missing_timeout`). */
+    /** Historical weak completion where a nudged worker never called report_completion (legacy completed/report_missing_timeout rows). */
     acceptedWithoutReport?: boolean;
 
     /** Hollow-completion counters (`hollowCompletion.{requeueCount,maxRetries,maxRetriesExhausted}`). */
@@ -432,6 +432,19 @@ function renderStopped(input: RenderTurnNotifyInput, missing: SummaryRef[]): str
     if (s.stopReason === 'direct_not_redelivered') {
         const cause = s.directFailureCause ? ` (${s.directFailureCause})` : '';
         return `[System] ${nodeLabel}: direct dispatch${s.taskId ? ` of task ${s.taskId}` : ''} failed${cause}${metadata} — the attempt ended without a completion, and a mesh_send_task dispatch is never redelivered automatically. If the work is still needed, send it again with mesh_send_task (or enqueue it); use mesh_read_chat once if you need to inspect the worker first.`;
+    }
+    if (s.stopReason === 'report_missing_timeout') {
+        const lead = `[System] ${nodeLabel} went idle without calling report_completion and did not answer the nudge — failed (report_missing_timeout), NOT recorded as completed${metadata}.`;
+        const candidateSummary = resolve(input.refs.summary, input.resolveRef, missing);
+        if (candidateSummary) {
+            const truncationSuffix = '\n…[truncated — call mesh_read_chat once for the full transcript]';
+            const surfaced = truncate(candidateSummary, MESH_COMPLETION_SURFACE_MAX_CHARS, truncationSuffix);
+            return `${lead} Its unconfirmed candidate output is included below — verify via mesh_read_chat or git status before deciding whether to accept or re-dispatch; a late report_completion still attaches as evidence without changing task state.\n\n--- ${nodeLabel} unconfirmed candidate output ---\n${surfaced}`;
+        }
+        if (input.refs.summary) {
+            return `${lead} ${pointerLine(`${nodeLabel}'s unconfirmed candidate output`, s.taskId)} Verify via mesh_read_chat or git status before re-dispatching.`;
+        }
+        return `${lead} Verify via mesh_read_chat or git status before re-dispatching or deciding follow-up.`;
     }
     if (s.stopReason === 'recovery_context' && s.recoveryContext && s.recoveryContext.consecutiveNodeFailures > 0) {
         const rc = s.recoveryContext;

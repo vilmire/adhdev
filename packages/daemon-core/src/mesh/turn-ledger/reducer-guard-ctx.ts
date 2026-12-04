@@ -189,7 +189,7 @@ export function queueReportMissing(ctx: GuardCtx): boolean {
     return ctx.attempt?.scope === 'mesh_queue' && holdIs(ctx, 'await_report')
         && !reportedThisGeneration(ctx);
 }
-/** The report-missing nudge was already sent for this generation (R13m accepts on the next expiry). */
+/** The report-missing nudge was already sent for this generation (R13m fails on the next expiry). */
 export function reportMissingNudged(a: TurnAttempt | null | undefined): boolean {
     const n = a?.data.reportMissingNudge;
     return !!a && !!n && n.generation === a.generation && n.count >= 1;

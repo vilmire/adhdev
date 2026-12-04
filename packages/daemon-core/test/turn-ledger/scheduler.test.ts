@@ -661,7 +661,7 @@ describe('weak expiry requires a fresh completed probe', () => {
 // genuine at the first idle; with the report gate the attempt stays open through
 // the false idle and commits ONCE, on the report.
 describe('report gate — the rc.40 false-idle sequence commits once, on the report', () => {
-    it.each(['report', 'accepted_without_report'] as const)('direct missing-report expiry nudges once, re-arms its hold and preserves %s authority', async (resolution) => {
+    it.each(['report', 'report_missing_timeout'] as const)('direct missing-report expiry nudges once, re-arms its hold and preserves %s authority', async (resolution) => {
         const r = rig();
         toGenerating(r, 'mesh_direct');
         r.ledger.observe(evd('turn_end', { strength: 'weak' }));
@@ -689,10 +689,10 @@ describe('report gate — the rc.40 false-idle sequence commits once, on the rep
                 { source: 'worker_tool', at: r.now }));
             expect(r.ledger.getAttempt('a1')!.terminal).toMatchObject({ outcome: 'completed', strength: 'tool_report' });
         } else {
-            // No report within the nudge grace: the direct attempt is accepted weak, never left open to the ceiling.
+            // No report within the nudge grace: the direct attempt fails with report_missing_timeout instead of claiming completion.
             r.advance(P.reportMissingNudgeGraceMs);
             await r.scheduler.tick();
-            expect(r.ledger.getAttempt('a1')!.terminal).toMatchObject({ outcome: 'completed', strength: 'weak', reason: 'report_missing_timeout' });
+            expect(r.ledger.getAttempt('a1')!.terminal).toMatchObject({ outcome: 'failed', strength: 'weak', reason: 'report_missing_timeout' });
         }
         expect(rowsOf(r.db, 'committed', 'a1')).toHaveLength(1);
         expect(candidates()).toHaveLength(1);
@@ -736,15 +736,16 @@ describe('report gate — the rc.40 false-idle sequence commits once, on the rep
         r.advance(P.reportMissingNudgeGraceMs - 10_000);
         await r.scheduler.tick();
         expectReportMissing(r);
-        // Grace over without a report: the held answer is accepted (weak) instead of waiting forever.
+        // Grace over without a report: fails with report_missing_timeout instead of auto-completing or waiting forever.
         r.advance(10_001);
         r.ledger.observe(evd('liveness', { result: 'alive' }, { at: r.now }));
         await r.scheduler.tick();
-        expect(r.ledger.getAttempt('a1')).toMatchObject({ state: 'completed', terminal: { outcome: 'completed', strength: 'weak', reason: 'report_missing_timeout' } });
+        expect(r.ledger.getAttempt('a1')).toMatchObject({ state: 'failed', terminal: { outcome: 'failed', strength: 'weak', reason: 'report_missing_timeout' } });
         expect(r.ports.calls.filter(c => c === 'nudge:s1')).toHaveLength(1);
         const notices = rowsOf(r.db, 'notify', 'a1').map(row => JSON.parse(String(row.payload_json)));
         expect(notices.filter(n => n.notify === 'candidate')).toHaveLength(1);
-        expect(notices.filter(n => n.notify === 'completed')).toHaveLength(1);
+        expect(notices.filter(n => n.notify === 'failed')).toHaveLength(1);
+        expect(notices.filter(n => n.notify === 'completed')).toHaveLength(0);
     });
 });
 

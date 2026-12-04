@@ -70,7 +70,8 @@ export interface TurnPolicy {
     stoppingForceAfterMs: number;
     /**
      * Grace after the first `await_report` expiry in which the nudged worker may still call
-     * report_completion; the second expiry accepts the held answer without a report. Default 180 s.
+     * report_completion; the second expiry fails the attempt with `report_missing_timeout` instead
+     * of claiming completion. Default 180 s.
      */
     reportMissingNudgeGraceMs: number;
     /**

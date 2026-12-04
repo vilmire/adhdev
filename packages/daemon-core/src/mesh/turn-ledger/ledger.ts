@@ -426,7 +426,7 @@ export function createTurnLedger(deps: TurnLedgerDeps): TurnLedger {
         else if (rule === 'R15p') log.info(`turn-ledger: transcript of ${who} reads finished but the worker has not ended its turn — awaiting the worker report (await_report hold ${Math.round(policy.awaitReportMs / 1000)}s)`);
         else if (rule === 'R12r') log.info(`turn-ledger: false idle: worker resumed — ${who} back to generating (falseIdleCount=${attempt.data.falseIdleCount ?? 0})`);
         else if (rule === 'R17c') log.info(`turn-ledger: invalid report for ${who} has a fixed correction deadline ${attempt.data.reportCorrection?.until ?? '?'}`);
-        else if (rule === 'R13m') log.info(`turn-ledger: ${who} still filed no report after the nudge — accepted as a weak completion (report_missing_timeout)`);
+        else if (rule === 'R13m') log.info(`turn-ledger: ${who} still filed no report after the nudge — failed (report_missing_timeout), not completed`);
         else if (rule === 'R13d') log.info(`turn-ledger: direct worker ${who} has no accepted report — incomplete; recover report_completion for this attempt`);
         else if (rule === 'R13c') log.info(`turn-ledger: correction deadline of ${who} expired — failed, no report recovery accepted`);
         else if (rule === 'R13z') log.info(`turn-ledger: probe deadline of ${who} expired without a fresh observation — failed inconclusive, not completed`);

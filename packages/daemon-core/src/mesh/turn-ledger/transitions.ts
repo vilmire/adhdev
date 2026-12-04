@@ -65,7 +65,7 @@ export type GuardId =
     | 'hold_await_delivery' | 'hold_await_consume_redrive' | 'hold_await_consume_exhausted' | 'hold_await_turn'
     | 'hold_liveness' | 'hold_hard_ceiling' | 'hold_hard_ceiling_extend' | 'hold_suspension_before_consumed' | 'hold_weak_candidate' | 'hold_admission'
     | 'hold_await_report'
-    | 'hold_native_probe_report_only' | 'hold_direct_report_missing' | 'hold_queue_report_missing' | 'hold_report_missing_accept'
+    | 'hold_native_probe_report_only' | 'hold_direct_report_missing' | 'hold_queue_report_missing' | 'hold_report_missing_timeout'
     | 'hold_stall_ceiling' | 'hold_stall_background_work'
     | 'hold_end_unconfirmed_defer' | 'hold_end_unconfirmed_exhausted' | 'hold_end_probe_missing' | 'hold_report_correction'
     | 'finished_after_report' | 'hold_await_end' | 'exit_after_report' | 'settle_idle_report_owed';
@@ -575,7 +575,7 @@ export const TRANSITIONS: readonly TransitionRule[] = [
         { e: 'release', reasons: 'expired_hold' },
         { e: 'record', note: 'direct_completion_report_missing' },
         { e: 'notify', notify: 'candidate', when: 'candidate_once' },
-        // Nudge once and re-arm the same hold for a short grace (R13m accepts on the next expiry).
+        // Nudge once and re-arm the same hold for a short grace (R13m fails on the next expiry without claiming completion).
         { e: 'act', act: 'nudge_for_report' },
     ] },
     // Queue/plain fallback still requires a fresh probe; missing probes have a bounded timeout.
@@ -594,13 +594,14 @@ export const TRANSITIONS: readonly TransitionRule[] = [
         { e: 'notify', notify: 'candidate', when: 'candidate_once' },
         { e: 'act', act: 'nudge_for_report' },
     ] },
-    // R13m: the nudged worker still filed no report. Stop waiting forever: accept its held last
-    // answer as a weak completion, named `report_missing_timeout` so the notice says so. A late
-    // report_completion is still taken by the late-report grace (worker-report-late.ts).
-    { id: 'R13m', lane: 'current', from: [F], on: ['hold_expired'], guard: 'hold_report_missing_accept', to: 'completed', verdict: 'applied', effects: [
+    // R13m: the nudged worker still filed no report. Stop waiting forever without claiming
+    // success: fail the attempt with `report_missing_timeout`, preserving any held candidate
+    // summary and releasing active holds/leases. A late report_completion is still recorded as
+    // non-state-changing evidence by the late-report grace (worker-report-late.ts).
+    { id: 'R13m', lane: 'current', from: [F], on: ['hold_expired'], guard: 'hold_report_missing_timeout', to: 'failed', verdict: 'applied', effects: [
         { e: 'release', reasons: 'expired_hold' },
-        { e: 'record', note: 'report_missing_accepted' },
-        { e: 'commit', outcome: 'completed', strength: 'weak', reason: 'report_missing_timeout' },
+        { e: 'record', note: 'report_missing_timeout' },
+        { e: 'commit', outcome: 'failed', strength: 'weak', reason: 'report_missing_timeout' },
     ] },
     { id: 'R13r', lane: 'current', from: [F], on: ['hold_expired'], guard: 'hold_await_report', to: 'completed', verdict: 'applied', effects: [
         { e: 'commit', outcome: 'completed', strength: 'weak', reason: 'weak_end_confirmed' },

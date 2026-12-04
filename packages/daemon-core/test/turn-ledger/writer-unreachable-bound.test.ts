@@ -258,8 +258,8 @@ describe('stopping attempt force-ended past stoppingForceAfterMs (owner decision
     });
 });
 
-describe('report-missing accept (R13m) keeps the late report_completion path open', () => {
-    it('an attempt accepted without a report is still a recently-terminal attempt a late report can attach to', async () => {
+describe('report-missing timeout (R13m) fails without auto-success and keeps the late report_completion path open', () => {
+    it('an attempt failed by report_missing_timeout is still a recently-terminal attempt a late report can attach to', async () => {
         const { resolveRecentlyTerminalAttempt } = await import('../../src/mesh/worker-report-late.js');
         const { DEFAULT_TURN_POLICY } = await import('../../src/mesh/turn-ledger/policy.js');
         const mesh = meshId();
@@ -279,13 +279,13 @@ describe('report-missing accept (R13m) keeps the late report_completion path ope
         ledger.sweepExpiredHolds(clock.at);
         expect(ledger.getAttempt(ref.attemptRef.attemptId)).toMatchObject({ state: 'finalizing', terminal: null });
         expect(ports.calls.filter((c) => c === 'nudge:s1')).toHaveLength(1);
-        // Second expiry: accepted weak without a report.
+        // Second expiry: failed without claiming completion.
         clock.at += DEFAULT_TURN_POLICY.reportMissingNudgeGraceMs + 1;
         ledger.sweepExpiredHolds(clock.at);
-        expect(ledger.getAttempt(ref.attemptRef.attemptId)).toMatchObject({ state: 'completed', terminal: { outcome: 'completed', strength: 'weak', reason: 'report_missing_timeout' } });
-        expect(store.findQueueEntryById(mesh, task.id)?.status).toBe('completed');
+        expect(ledger.getAttempt(ref.attemptRef.attemptId)).toMatchObject({ state: 'failed', terminal: { outcome: 'failed', strength: 'weak', reason: 'report_missing_timeout' } });
+        expect(store.findQueueEntryById(mesh, task.id)?.status).toBe('failed');
         // A report_completion that finally arrives within the late grace still resolves to this attempt.
         const late = resolveRecentlyTerminalAttempt(mesh, 's1', clock.at + 60_000, undefined);
-        expect(late).toMatchObject({ attemptId: ref.attemptRef.attemptId, taskId: task.id, terminalOutcome: 'completed' });
+        expect(late).toMatchObject({ attemptId: ref.attemptRef.attemptId, taskId: task.id, terminalOutcome: 'failed' });
     });
 });

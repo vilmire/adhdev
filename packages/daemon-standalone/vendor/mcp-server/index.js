@@ -56752,7 +56752,7 @@ ${rendered.join("\n\n")}`,
             { e: "release", reasons: "expired_hold" },
             { e: "record", note: "direct_completion_report_missing" },
             { e: "notify", notify: "candidate", when: "candidate_once" },
-            // Nudge once and re-arm the same hold for a short grace (R13m accepts on the next expiry).
+            // Nudge once and re-arm the same hold for a short grace (R13m fails on the next expiry without claiming completion).
             { e: "act", act: "nudge_for_report" }
           ] },
           // Queue/plain fallback still requires a fresh probe; missing probes have a bounded timeout.
@@ -56771,13 +56771,14 @@ ${rendered.join("\n\n")}`,
             { e: "notify", notify: "candidate", when: "candidate_once" },
             { e: "act", act: "nudge_for_report" }
           ] },
-          // R13m: the nudged worker still filed no report. Stop waiting forever: accept its held last
-          // answer as a weak completion, named `report_missing_timeout` so the notice says so. A late
-          // report_completion is still taken by the late-report grace (worker-report-late.ts).
-          { id: "R13m", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_report_missing_accept", to: "completed", verdict: "applied", effects: [
+          // R13m: the nudged worker still filed no report. Stop waiting forever without claiming
+          // success: fail the attempt with `report_missing_timeout`, preserving any held candidate
+          // summary and releasing active holds/leases. A late report_completion is still recorded as
+          // non-state-changing evidence by the late-report grace (worker-report-late.ts).
+          { id: "R13m", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_report_missing_timeout", to: "failed", verdict: "applied", effects: [
             { e: "release", reasons: "expired_hold" },
-            { e: "record", note: "report_missing_accepted" },
-            { e: "commit", outcome: "completed", strength: "weak", reason: "report_missing_timeout" }
+            { e: "record", note: "report_missing_timeout" },
+            { e: "commit", outcome: "failed", strength: "weak", reason: "report_missing_timeout" }
           ] },
           { id: "R13r", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_await_report", to: "completed", verdict: "applied", effects: [
             { e: "commit", outcome: "completed", strength: "weak", reason: "weak_end_confirmed" }
@@ -57818,7 +57819,7 @@ ${rendered.join("\n\n")}`,
           hold_admission: (ctx) => holdIs(ctx, "live_pending", "transcript_quiet"),
           settle_idle_report_owed: settleIdleReportOwed,
           hold_queue_report_missing: (ctx) => queueReportMissing(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !reportMissingNudged(ctx.attempt),
-          hold_report_missing_accept: (ctx) => reportMissingNudged(ctx.attempt) && !reportedThisGeneration(ctx) && !correctionPending(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && (ctx.attempt?.scope === "mesh_direct" ? holdIs(ctx, "weak_candidate", "await_report") : queueReportMissing(ctx)),
+          hold_report_missing_timeout: (ctx) => reportMissingNudged(ctx.attempt) && !reportedThisGeneration(ctx) && !correctionPending(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && (ctx.attempt?.scope === "mesh_direct" ? holdIs(ctx, "weak_candidate", "await_report") : queueReportMissing(ctx)),
           hold_stall_ceiling: (ctx) => holdIs(ctx, "stall_ceiling") && ctx.attempt?.state === "generating" && !ctx.attempt.suspension && !ctx.backgroundWorkLive,
           hold_stall_background_work: (ctx) => holdIs(ctx, "stall_ceiling") && ctx.attempt?.state === "generating" && !!ctx.backgroundWorkLive,
           hold_await_report: (ctx) => holdIs(ctx, "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !queueReportMissing(ctx) && freshAlive(ctx),
@@ -58160,6 +58161,22 @@ Answer with mesh_answer_question(node_id, session_id${s2.promptId ? `, promptId:
       if (s2.stopReason === "direct_not_redelivered") {
         const cause = s2.directFailureCause ? ` (${s2.directFailureCause})` : "";
         return `[System] ${nodeLabel}: direct dispatch${s2.taskId ? ` of task ${s2.taskId}` : ""} failed${cause}${metadata} \u2014 the attempt ended without a completion, and a mesh_send_task dispatch is never redelivered automatically. If the work is still needed, send it again with mesh_send_task (or enqueue it); use mesh_read_chat once if you need to inspect the worker first.`;
+      }
+      if (s2.stopReason === "report_missing_timeout") {
+        const lead = `[System] ${nodeLabel} went idle without calling report_completion and did not answer the nudge \u2014 failed (report_missing_timeout), NOT recorded as completed${metadata}.`;
+        const candidateSummary = resolve22(input.refs.summary, input.resolveRef, missing);
+        if (candidateSummary) {
+          const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
+          const surfaced = truncate(candidateSummary, MESH_COMPLETION_SURFACE_MAX_CHARS, truncationSuffix);
+          return `${lead} Its unconfirmed candidate output is included below \u2014 verify via mesh_read_chat or git status before deciding whether to accept or re-dispatch; a late report_completion still attaches as evidence without changing task state.
+
+--- ${nodeLabel} unconfirmed candidate output ---
+${surfaced}`;
+        }
+        if (input.refs.summary) {
+          return `${lead} ${pointerLine(`${nodeLabel}'s unconfirmed candidate output`, s2.taskId)} Verify via mesh_read_chat or git status before re-dispatching.`;
+        }
+        return `${lead} Verify via mesh_read_chat or git status before re-dispatching or deciding follow-up.`;
       }
       if (s2.stopReason === "recovery_context" && s2.recoveryContext && s2.recoveryContext.consecutiveNodeFailures > 0) {
         const rc = s2.recoveryContext;
@@ -59017,6 +59034,8 @@ Next step: ${nextStep}`;
           return "billing_failed";
         case "provider_usage_limit_exceeded":
           return "usage_limit_exceeded";
+        case "report_missing_timeout":
+          return "report_missing_timeout";
         default:
           return "plain";
       }
@@ -59100,7 +59119,7 @@ ${line}`;
         ...isUnredeliveredDirectFailure(attempt) ? { directFailureCause: attempt.terminal.reason } : {},
         ...notice?.reviewRecommended === true ? { reviewRecommended: true } : {},
         ...reason === "finalization_timeout_no_response" ? { forcedTimeoutNoResponse: true } : {},
-        ...reason === "report_missing_timeout" ? { acceptedWithoutReport: true } : {},
+        ...notify2 === "completed" && reason === "report_missing_timeout" ? { acceptedWithoutReport: true } : {},
         ...reason === "hollow_max_retries" && attempt ? { hollow: { requeueCount: attempt.hollowCount, maxRetries: attempt.maxTaskRetries, maxRetriesExhausted: true } } : {},
         ...notify2 === "cancelled" && reason ? { cancelReason: reason } : {},
         ...notify2 === "late_completion" && typeof row2?.generation === "number" ? { priorGeneration: row2.generation } : {},
@@ -175745,7 +175764,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         else if (rule === "R15p") log.info(`turn-ledger: transcript of ${who} reads finished but the worker has not ended its turn \u2014 awaiting the worker report (await_report hold ${Math.round(policy.awaitReportMs / 1e3)}s)`);
         else if (rule === "R12r") log.info(`turn-ledger: false idle: worker resumed \u2014 ${who} back to generating (falseIdleCount=${attempt.data.falseIdleCount ?? 0})`);
         else if (rule === "R17c") log.info(`turn-ledger: invalid report for ${who} has a fixed correction deadline ${attempt.data.reportCorrection?.until ?? "?"}`);
-        else if (rule === "R13m") log.info(`turn-ledger: ${who} still filed no report after the nudge \u2014 accepted as a weak completion (report_missing_timeout)`);
+        else if (rule === "R13m") log.info(`turn-ledger: ${who} still filed no report after the nudge \u2014 failed (report_missing_timeout), not completed`);
         else if (rule === "R13d") log.info(`turn-ledger: direct worker ${who} has no accepted report \u2014 incomplete; recover report_completion for this attempt`);
         else if (rule === "R13c") log.info(`turn-ledger: correction deadline of ${who} expired \u2014 failed, no report recovery accepted`);
         else if (rule === "R13z") log.info(`turn-ledger: probe deadline of ${who} expired without a fresh observation \u2014 failed inconclusive, not completed`);
