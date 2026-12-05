@@ -1,6 +1,4 @@
-import { join, sep } from 'node:path';
-import { realpathSync } from 'node:fs';
-import { getConfigDir, getMachineId } from '../config/config.js';
+import { getMachineId } from '../config/config.js';
 import { notifyStageChildClaimed } from './stage-hooks.js';
 import { assertMaintenanceAdmission, assertMaintenanceNode, withMaintenanceEffect } from '../maintenance/cooperative-gate.js';
 import { isNewWorkHeld } from '../maintenance/new-work-hold.js';
@@ -45,7 +43,7 @@ import { allowedClassifiedDifficultiesForSession, handleClaimPathDifficultyFloor
 import { isWorkerMcpEnabled, mintWorkerTaskToken } from './worker-mcp-isolation.js';
 import { readSessionWorkerMcpDelivered, resolveDispatchMessage } from './worker-handoff-dispatch.js';
 import { refreshInheritedInputArtifacts } from './mesh-input-artifacts.js';
-import { isIdleSessionState, nodeHasActiveMeshWork, isLocalAutoLaunchNode, isSessionActivelyGenerating, resolveSessionBusyVerdict, type SessionBusyVerdict } from './mesh-candidacy-predicates.js';
+import { isDetachedStageReviewerSession, isIdleSessionState, nodeHasActiveMeshWork, isLocalAutoLaunchNode, isSessionActivelyGenerating, resolveSessionBusyVerdict, type SessionBusyVerdict } from './mesh-candidacy-predicates.js';
 
 // The claim path's mesh view, the dispatch delivery lifecycle and the queue drain
 // live in mesh-queue-mesh-view.ts / mesh-queue-dispatch.ts / mesh-queue-trigger.ts;
@@ -235,7 +233,7 @@ function resolveClaimingSessionState(components: DaemonComponents, nodeId: strin
     // has produced a native process. Detached-review claims synchronously
     // revalidate retained evidence; defer them so that work cannot starve the
     // host readiness RPC or assign grants to an adapter that never started.
-    if (isDetachedStageReviewer(claimState?.settings, sessionWorkspaceRaw)) {
+    if (isDetachedStageReviewerSession(claimState?.settings, sessionWorkspaceRaw)) {
         const pid = localClaimAdapter?.getPid?.();
         if (!Number.isSafeInteger(pid) || Number(pid) <= 0) return null;
     }
@@ -250,15 +248,6 @@ function resolveClaimingSessionState(components: DaemonComponents, nodeId: strin
         return null;
     }
     return { claimState };
-}
-
-function isDetachedStageReviewer(settings: Record<string, unknown> | undefined, workspace: string): boolean {
-    if (settings?.stageReviewerCheckout === true) return true;
-    if (!workspace) return false;
-    try {
-        const root = realpathSync.native(join(getConfigDir(), 'stage-review-checkouts'));
-        return realpathSync.native(workspace).startsWith(root + sep);
-    } catch { return false; }
 }
 
 /** The atomic claim's filter inputs for this (node, session, provider). */
@@ -333,7 +322,7 @@ function buildClaimOptions(p: {
     const claimSettings = p.claimState?.settings as Record<string, unknown> | undefined;
     const sessionWorkspace = readText((components.cliManager?.adapters?.get(sessionId) as { workingDir?: string } | undefined)?.workingDir)
         || readText(p.claimState?.workspace);
-    const stageReviewerTaskId = isDetachedStageReviewer(claimSettings, sessionWorkspace)
+    const stageReviewerTaskId = isDetachedStageReviewerSession(claimSettings, sessionWorkspace)
         ? readText(claimSettings?.autoLaunchedForQueueTaskId) || 'invalid-reviewer-launch'
         : undefined;
     const lightWorkspaceId = readText((p.claimState?.settings as Record<string, unknown> | undefined)?.lightWorkspaceId)

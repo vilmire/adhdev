@@ -13,6 +13,7 @@ import type { MeshRuntimeStore } from './mesh-runtime-store.js';
 import type { TurnAttempt } from './turn-ledger/types.js';
 import { isStageParent } from './stage-state.js';
 import { resolvePathOwnershipGate } from './mesh-path-ownership-gate.js';
+import { taskIsParked } from './mesh-task-parking.js';
 
 /** Stable preferences with a full eligible fallback; never used as an eligibility filter. */
 export function preferEligible<T>(eligible: readonly T[], preferences: readonly string[] | undefined, key: (value: T) => string): T[] {
@@ -159,7 +160,7 @@ export const CAPACITY_OCCUPYING_STATUSES: readonly MeshTaskStatus[] = ['assigned
 /** Short lived launch reservations prevent a multi-task pass oversubscribing caps before claims. */
 export function pendingLaunchReservation(task: MeshWorkQueueEntry, now = Date.now()): boolean {
     const al = task.autoLaunch;
-    if (task.status !== 'pending' || !al || !al.nodeId || !al.providerType || (al.status !== 'started' && al.status !== 'completed')) return false;
+    if (task.status !== 'pending' || taskIsParked(task) || !al || !al.nodeId || !al.providerType || (al.status !== 'started' && al.status !== 'completed')) return false;
     const age = now - Date.parse(al.updatedAt);
     return age >= -5000 && age < 90_000;
 }

@@ -133,6 +133,7 @@ export const GIT_HEAVY_SUITES: string[] = [
   'test/git/public-push-round6.test.ts',
   'test/mesh/stage-diff-production-port.test.ts',
   'test/mesh/stage-review-recovery.test.ts',
+  'test/mesh/managed-review-slot-admission.test.ts',
   'test/mesh/mesh-round2-boundaries.test.ts',
   'test/mesh/mesh-task-revision.test.ts',
   'test/mesh/light-source-continuation.test.ts',

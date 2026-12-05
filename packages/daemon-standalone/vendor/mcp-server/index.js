@@ -48061,6 +48061,78 @@ ${error.message || ""}`;
         NOT_BEFORE_RELATIVE_THRESHOLD_MS = 365 * 24 * 60 * 60 * 1e3;
       }
     });
+    function initialStageState(nowIso) {
+      return {
+        phase: "implementing",
+        round: 0,
+        selfCheckBounces: 0,
+        startedAt: nowIso,
+        phaseSince: nowIso,
+        baseSha: "",
+        stageHeads: [],
+        reviewTaskIds: [],
+        openFindingIds: [],
+        artifacts: { diff: [], selfCheck: [], verdict: [] }
+      };
+    }
+    function isStageParent(entry) {
+      return !!entry?.stagePlan && !!entry.stageState;
+    }
+    function isStageChild(entry) {
+      return entry?.origin === "stage" && !!entry.parentTaskId && entry.stageRole === "review";
+    }
+    function isRecoveredBlockedRevision(entry, attemptId) {
+      return !!attemptId && !!entry?.stageReviewRecoveries?.some((audit) => audit.blockedRevisionAttempt?.id === attemptId);
+    }
+    function isStagePipelineParked(entry) {
+      if (!entry || entry.status !== "assigned" || !isStageParent(entry) || entry.stageState.released) return false;
+      return STAGE_PARKED_PHASES.includes(entry.stageState.phase);
+    }
+    function shouldHoldStageTerminal(entry, status) {
+      if (!entry || status !== "completed" || !isStageParent(entry)) return false;
+      const s2 = entry.stageState;
+      return !s2.released && s2.phase !== "done";
+    }
+    function isStageBlockLocked(entry, status) {
+      if (!entry || !STAGE_BLOCK_OVERWRITING_STATUSES.has(status) || !isStageParent(entry)) return false;
+      const s2 = entry.stageState;
+      return entry.status === "blocked" && !!s2.released && !!s2.blockedReason;
+    }
+    function isStageBlockOverwritten(entry) {
+      if (!entry || !STAGE_BLOCK_OVERWRITING_STATUSES.has(entry.status) || !isStageParent(entry)) return false;
+      const s2 = entry.stageState;
+      return !!s2.released && !!s2.blockedReason;
+    }
+    function isStageImplReport(entry) {
+      if (!entry || !isStageParent(entry)) return false;
+      const s2 = entry.stageState;
+      return !s2.released && (s2.phase === "implementing" || s2.phase === "revising");
+    }
+    function stageFooterInput(task) {
+      if (isStageChild(task)) return { role: "review", round: task.stageRound ?? 1, maxRevisions: 0, ...task.reviewerWorkspace ? { workspace: task.reviewerWorkspace.path } : {} };
+      if (!isStageParent(task)) return void 0;
+      const s2 = task.stageState;
+      const revising = s2.round > 0 || s2.selfCheckBounces > 0;
+      return { role: revising ? "revise" : "implement", round: Math.max(1, s2.round), maxRevisions: task.stagePlan.maxRevisions };
+    }
+    function selectStageInputArtifacts(st) {
+      const v = st.artifacts.verdict;
+      return [.../* @__PURE__ */ new Set([
+        ...st.artifacts.diff.slice(-1),
+        ...st.artifacts.selfCheck.slice(-1),
+        ...v.slice(-1),
+        ...v.length > 1 ? v.slice(-2, -1) : [],
+        ...(st.workerArtifactIds ?? []).slice(-8)
+      ])];
+    }
+    var STAGE_BLOCK_OVERWRITING_STATUSES;
+    var init_stage_state = __esm2({
+      "src/mesh/stage-state.ts"() {
+        "use strict";
+        init_dist();
+        STAGE_BLOCK_OVERWRITING_STATUSES = /* @__PURE__ */ new Set(["completed", "failed"]);
+      }
+    });
     var import_fs15;
     var DEFAULT_WAL_CHECKPOINT_POLICY;
     var WalCheckpointScheduler;
@@ -52391,78 +52463,6 @@ ${error.message || ""}`;
         init_dist();
       }
     });
-    function initialStageState(nowIso) {
-      return {
-        phase: "implementing",
-        round: 0,
-        selfCheckBounces: 0,
-        startedAt: nowIso,
-        phaseSince: nowIso,
-        baseSha: "",
-        stageHeads: [],
-        reviewTaskIds: [],
-        openFindingIds: [],
-        artifacts: { diff: [], selfCheck: [], verdict: [] }
-      };
-    }
-    function isStageParent(entry) {
-      return !!entry?.stagePlan && !!entry.stageState;
-    }
-    function isStageChild(entry) {
-      return entry?.origin === "stage" && !!entry.parentTaskId && entry.stageRole === "review";
-    }
-    function isRecoveredBlockedRevision(entry, attemptId) {
-      return !!attemptId && !!entry?.stageReviewRecoveries?.some((audit) => audit.blockedRevisionAttempt?.id === attemptId);
-    }
-    function isStagePipelineParked(entry) {
-      if (!entry || entry.status !== "assigned" || !isStageParent(entry) || entry.stageState.released) return false;
-      return STAGE_PARKED_PHASES.includes(entry.stageState.phase);
-    }
-    function shouldHoldStageTerminal(entry, status) {
-      if (!entry || status !== "completed" || !isStageParent(entry)) return false;
-      const s2 = entry.stageState;
-      return !s2.released && s2.phase !== "done";
-    }
-    function isStageBlockLocked(entry, status) {
-      if (!entry || !STAGE_BLOCK_OVERWRITING_STATUSES.has(status) || !isStageParent(entry)) return false;
-      const s2 = entry.stageState;
-      return entry.status === "blocked" && !!s2.released && !!s2.blockedReason;
-    }
-    function isStageBlockOverwritten(entry) {
-      if (!entry || !STAGE_BLOCK_OVERWRITING_STATUSES.has(entry.status) || !isStageParent(entry)) return false;
-      const s2 = entry.stageState;
-      return !!s2.released && !!s2.blockedReason;
-    }
-    function isStageImplReport(entry) {
-      if (!entry || !isStageParent(entry)) return false;
-      const s2 = entry.stageState;
-      return !s2.released && (s2.phase === "implementing" || s2.phase === "revising");
-    }
-    function stageFooterInput(task) {
-      if (isStageChild(task)) return { role: "review", round: task.stageRound ?? 1, maxRevisions: 0, ...task.reviewerWorkspace ? { workspace: task.reviewerWorkspace.path } : {} };
-      if (!isStageParent(task)) return void 0;
-      const s2 = task.stageState;
-      const revising = s2.round > 0 || s2.selfCheckBounces > 0;
-      return { role: revising ? "revise" : "implement", round: Math.max(1, s2.round), maxRevisions: task.stagePlan.maxRevisions };
-    }
-    function selectStageInputArtifacts(st) {
-      const v = st.artifacts.verdict;
-      return [.../* @__PURE__ */ new Set([
-        ...st.artifacts.diff.slice(-1),
-        ...st.artifacts.selfCheck.slice(-1),
-        ...v.slice(-1),
-        ...v.length > 1 ? v.slice(-2, -1) : [],
-        ...(st.workerArtifactIds ?? []).slice(-8)
-      ])];
-    }
-    var STAGE_BLOCK_OVERWRITING_STATUSES;
-    var init_stage_state = __esm2({
-      "src/mesh/stage-state.ts"() {
-        "use strict";
-        init_dist();
-        STAGE_BLOCK_OVERWRITING_STATUSES = /* @__PURE__ */ new Set(["completed", "failed"]);
-      }
-    });
     function resolvePathOwnershipGate(meshId2) {
       if (override) return override;
       try {
@@ -52480,288 +52480,3660 @@ ${error.message || ""}`;
         init_repo_mesh_types();
       }
     });
-    function preferEligible2(eligible, preferences, key7) {
-      const rank = (value) => {
-        const i = preferences?.indexOf(key7(value)) ?? -1;
-        return i < 0 ? Number.MAX_SAFE_INTEGER : i;
-      };
-      return [...eligible].sort((a, b) => rank(a) - rank(b));
+    function setStageNoticeLookup(fn) {
+      lookup = fn;
     }
-    function normalizeRoutingPreferences(value) {
-      if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((k) => k !== "nodeIds" && k !== "providers")) throw new Error("invalid_routing_preferences");
-      const result = {};
-      for (const key7 of ["nodeIds", "providers"]) {
-        const entries3 = value[key7];
-        if (entries3 === void 0) continue;
-        if (!Array.isArray(entries3) || entries3.length > 64 || entries3.some((x) => typeof x !== "string" || !x.trim())) throw new Error("invalid_routing_preferences");
-        result[key7] = [...new Set(entries3.map((x) => x.trim()))];
-      }
-      return result;
-    }
-    function blockedRevisionWriterSettled(store5, attempt, activity2) {
-      const terminal = attempt.terminal;
-      const report = attempt.data.report;
-      if (attempt.state !== "blocked" || terminal?.outcome !== "blocked" || terminal.reason !== "worker_reported" || !["tool_report", "genuine"].includes(terminal.strength) || (report ? report.generation !== attempt.generation || report.outcome !== "blocked" : terminal.source !== "worker_tool")) return false;
-      const stop = attempt.data.writerStop;
-      const runtime2 = activity2?.(attempt.sessionId);
-      if (runtime2 === "GENERATING" || stop && (!stop.confirmed || stop.settledBy) || !stop?.confirmed && runtime2 !== "IDLE_CONFIRMED") return false;
-      return !sessionStopPending(store5.db, attempt.sessionId) && !store5.turnStore().findOpenAttemptForSession(attempt.sessionId);
-    }
-    function reviewRoutingRefusal(task, source2, provider, context2, active = [], claimingSessionId, artifactStore, writerStore) {
-      if (!task.review) return void 0;
-      if (!task.readonly && task.taskMode !== "live_debug_readonly") return "review_requires_readonly";
-      if (!source2?.assignedProviderType || !provider) return "review_independence_required";
-      if (reviewIndependenceOf(task.review) === "different_provider") {
-        if (provider === source2.assignedProviderType) return "review_independence_required";
-      } else if (claimingSessionId && source2.assignedSessionId && claimingSessionId === source2.assignedSessionId) {
-        return "review_independence_required";
-      }
-      if (artifactStore && source2.stageState) {
-        try {
-          validateStageReviewRetainedGrants(artifactStore, source2, task.inputArtifactIds ?? []);
-        } catch {
-          return "review_input_unavailable";
-        }
-      }
-      if (task.reviewerWorkspace && !source2.stageReviewInput) return void 0;
-      const stageSource = isStageParent(source2) && source2.status === "assigned" && (source2.stageState.phase === "awaiting_review" || source2.stageState.phase === "reviewing");
-      const scope2 = stageSource ? currentStageReviewScope(source2, task) : source2.ownedPaths && currentPhysicalScope(source2.ownershipScope, source2.ownedPaths);
-      if (source2.status !== "completed" && !stageSource || !scope2 || !context2 || context2.machineId !== scope2.machineId || context2.repoIdentity && context2.repoIdentity !== scope2.repoIdentity) return "review_input_unavailable";
+    function isStageInternalNotice(meshId2, taskId, notify2) {
+      if (!lookup || !taskId) return false;
+      let kind;
       try {
-        if (import_node_fs12.realpathSync.native(context2.workspace) !== scope2.worktree) return "review_input_unavailable";
-      } catch {
-        return "review_input_unavailable";
-      }
-      if (stageSource && source2.attemptId && writerStore && !stageReviewWriterSettled(writerStore, source2, context2.reviewWriterActivity)) return "review_input_busy";
-      if (reviewInputBusy(source2, scope2, active, stageSource, writerStore, context2.reviewWriterActivity)) return "review_input_busy";
-      return void 0;
-    }
-    function reviewInputBusy(source2, scope2, active, stageSource, store5, activity2) {
-      return active.some((writer) => {
-        if (stageSource && writer.id === source2.id) return false;
-        if (writer.status !== "assigned" && !pendingLaunchReservation(writer) || writer.readonly || writer.taskMode === "live_debug_readonly") return false;
-        const settled = () => store5 && stageReviewWriterSettled(store5, writer, activity2);
-        if (pinnedMeshNodeIdMatches(writer.assignedNodeId, scope2.nodeId)) return !settled();
-        const paths = writer.ownedPaths ?? { paths: [{ path: "", subtree: true }] };
-        const writerScope = currentPhysicalScope(writer.ownershipScope, paths);
-        const crossCheckout = (!!writer.light || !!(writer.assignedNodeId ?? writer.autoLaunch?.nodeId)) && resolvePathOwnershipGate(source2.meshId) !== "mesh_wide";
-        if (crossCheckout && !writerScope && !writer.ownershipScope) return false;
-        return comparePhysicalOwnership(stageSource ? { paths: [] } : source2.ownedPaths ?? { paths: [] }, scope2, paths, writerScope).physicalConflict && !settled();
-      });
-    }
-    function stageReviewWriterSettled(store5, row2, activity2) {
-      const st = row2.stageState;
-      if (row2.status !== "assigned" || !isStageParent(row2) || !st || st.released || st.phase !== "awaiting_review" && st.phase !== "reviewing" || !row2.attemptId || !row2.assignedNodeId || !row2.assignedSessionId || !row2.assignedProviderType) return false;
-      try {
-        const node = getMesh(row2.meshId)?.nodes?.find((n) => meshNodeIdMatches7({ id: n.id }, row2.assignedNodeId));
-        if (row2.ownershipScope && (!row2.ownedPaths || !node?.workspace || import_node_fs12.realpathSync.native(node.workspace) !== row2.ownershipScope.worktree || !currentPhysicalScope(row2.ownershipScope, row2.ownedPaths))) return false;
-        const turns = store5.turnStore();
-        const attempt = turns.findLatestAttemptForTask(row2.meshId, row2.id);
-        if (!node?.daemonId || !attempt || attempt.scope !== "mesh_queue" || attempt.attemptId !== row2.attemptId || !attempt.nodeId || !meshNodeIdMatches7({ id: attempt.nodeId }, row2.assignedNodeId) || !sessionIdsEquivalent(attempt.sessionId, row2.assignedSessionId) || attempt.providerType !== row2.assignedProviderType || !daemonIdsEquivalent5(attempt.ownerDaemonId, node.daemonId) || attempt.dispatchNonce !== (row2.dispatchNonce ?? null)) return false;
-        const recovered2 = row2.stageReviewRecoveries?.at(-1)?.blockedRevisionAttempt;
-        if (recovered2?.id === attempt.attemptId && recovered2.generation === attempt.generation) {
-          return blockedRevisionWriterSettled(store5, attempt, activity2) && !turns.listOpenAttempts({ meshId: row2.meshId }).some((open) => open.taskId === row2.id);
-        }
-        if (st.handledAttemptIds?.at(-1) !== row2.attemptId || attempt.state !== "completed" || attempt.terminal?.outcome !== "completed") return false;
-        const stop = attempt.data.writerStop;
-        if (stop && (!stop.confirmed || stop.settledBy)) return false;
-        const report = attempt.data.report;
-        const reported = report?.generation === attempt.generation && report.outcome === "completed" || attempt.terminal.strength === "tool_report" && attempt.terminal.source === "worker_tool" && attempt.terminal.reason === "worker_reported";
-        const observedEnd = attempt.terminal.strength === "genuine" && ["turn_end", "transcript_final"].includes(attempt.terminal.reason);
-        const runtime2 = activity2?.(row2.assignedSessionId);
-        if (runtime2 === "GENERATING" || !observedEnd && !(reported && (stop?.confirmed || runtime2 === "IDLE_CONFIRMED"))) return false;
-        if (sessionStopPending(store5.db, row2.assignedSessionId) || turns.findOpenAttemptForSession(row2.assignedSessionId)) return false;
-        return !turns.listOpenAttempts({ meshId: row2.meshId }).some((open) => open.taskId === row2.id);
+        kind = lookup(meshId2, taskId);
       } catch {
         return false;
       }
+      if (kind === "child") return CHILD_SILENT.has(notify2);
+      if (kind === "held_parent") return PARENT_SILENT.has(notify2);
+      return false;
     }
-    function pendingLaunchReservation(task, now = Date.now()) {
-      const al = task.autoLaunch;
-      if (task.status !== "pending" || !al || !al.nodeId || !al.providerType || al.status !== "started" && al.status !== "completed") return false;
-      const age = now - Date.parse(al.updatedAt);
-      return age >= -5e3 && age < 9e4;
-    }
-    var import_node_fs12;
-    var CAPACITY_OCCUPYING_STATUSES;
-    var init_mesh_task_routing_contract = __esm2({
-      "src/mesh/mesh-task-routing-contract.ts"() {
+    var lookup;
+    var CHILD_SILENT;
+    var PARENT_SILENT;
+    var init_stage_notice_silence = __esm2({
+      "src/mesh/stage-notice-silence.ts"() {
         "use strict";
-        init_dist();
-        init_mesh_config();
-        init_mesh_session_stop_fence();
-        init_mesh_pinned_node_identity();
-        import_node_fs12 = require("fs");
-        init_mesh_physical_ownership();
-        init_dist();
-        init_stage_review_input();
-        init_stage_state();
-        init_mesh_path_ownership_gate();
-        CAPACITY_OCCUPYING_STATUSES = ["assigned", "pending"];
+        lookup = null;
+        CHILD_SILENT = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled", "stopped", "late_completion", "progress", "no_progress", "candidate"]);
+        PARENT_SILENT = /* @__PURE__ */ new Set(["completed", "late_completion", "candidate"]);
       }
     });
-    function lightClaimAllows(candidate, sessionId, sessionLightWorkspaceId) {
-      if (!candidate.light) return !sessionLightWorkspaceId;
-      if (!sessionLightWorkspaceId) return false;
-      return !!candidate.targetSessionId && sessionIdsEquivalent(candidate.targetSessionId, sessionId) && candidate.lightWorkspaceId === sessionLightWorkspaceId;
+    function evaluateTerminalAdmission(input) {
+      if (input.activeModalPresent) return { admit: false, reason: "active_modal" };
+      if (input.providerObservedStatus !== void 0 && input.providerObservedStatus.trim().toLowerCase() !== "idle") {
+        return { admit: false, reason: "session_not_idle" };
+      }
+      if (input.nativeMarkerScoped) return { admit: true, evidenceLevel: "strong", reason: "native_turn_terminal_marker" };
+      if (input.selfAttributing) return { admit: true, evidenceLevel: "strong", reason: "self_attributing_summary" };
+      if (input.nativeReadHappened) return { admit: false, reason: "native_marker_absent" };
+      if (input.trailingActivityCount > 0) return { admit: false, reason: "trailing_tool_activity" };
+      if (!input.finalAssistantPresent) return { admit: false, reason: "no_final_assistant_summary" };
+      if (isTranscriptGrowing(input.newestActivityAtMs, input.observedAtMs, input.quietWindowMs)) {
+        return { admit: false, reason: "transcript_growing" };
+      }
+      return { admit: true, evidenceLevel: "weak", reason: "message_shape_fallback" };
     }
-    var init_light_claim_rule = __esm2({
-      "src/mesh/light-claim-rule.ts"() {
+    function isTranscriptGrowing(newestActivityAtMs, observedAtMs, quietWindowMs) {
+      return typeof newestActivityAtMs === "number" && Number.isFinite(newestActivityAtMs) && observedAtMs - newestActivityAtMs < quietWindowMs;
+    }
+    function holdReasonForDecline(reason) {
+      switch (reason) {
+        case "active_modal":
+        case "session_not_idle":
+        case "trailing_tool_activity":
+          return "live_pending";
+        case "transcript_growing":
+          return "transcript_quiet";
+        case "native_marker_absent":
+        case "no_final_assistant_summary":
+          return null;
+      }
+    }
+    function fromVerdict(verdict) {
+      if (verdict.admit) return { kind: verdict.evidenceLevel };
+      const holdReason = holdReasonForDecline(verdict.reason);
+      return holdReason ? { kind: "hold", reason: verdict.reason, holdReason } : { kind: "decline", reason: verdict.reason };
+    }
+    function admitTranscriptFinal(ev, policy) {
+      if (ev.nativeMarker?.outcome === "failed") return { kind: "decline", reason: "native_marker_absent" };
+      return fromVerdict(evaluateTerminalAdmission({
+        activeModalPresent: ev.live.modal,
+        providerObservedStatus: ev.live.adapterPending ? "generating" : "idle",
+        nativeReadHappened: ev.nativeRead,
+        nativeMarkerScoped: ev.nativeMarker !== void 0,
+        selfAttributing: ev.selfAttributing,
+        trailingActivityCount: ev.live.trailingTool ? 1 : 0,
+        finalAssistantPresent: ev.summary !== void 0 || ev.messageAt !== void 0,
+        newestActivityAtMs: ev.live.newestActivityAt,
+        observedAtMs: ev.at,
+        quietWindowMs: policy.quietWindowMs
+      }));
+    }
+    function admitTurnEnd(ev, policy) {
+      const live = ev.live;
+      if (live) {
+        if (live.modal) return { kind: "hold", reason: "active_modal", holdReason: "live_pending" };
+        if (live.adapterPending) return { kind: "hold", reason: "session_not_idle", holdReason: "live_pending" };
+        if (live.trailingTool) return { kind: "hold", reason: "trailing_tool_activity", holdReason: "live_pending" };
+        if (isTranscriptGrowing(live.newestActivityAt, ev.at, policy.quietWindowMs)) {
+          return { kind: "hold", reason: "transcript_growing", holdReason: "transcript_quiet" };
+        }
+      }
+      return { kind: ev.strength === "genuine" ? "strong" : "weak" };
+    }
+    function admissionHoldUntil(admission, live, observedAtMs, policy, nowMs2) {
+      const ttl = holdTtlMs(policy);
+      if (admission.holdReason === "transcript_quiet" && live && typeof live.newestActivityAt === "number") {
+        const remaining2 = live.newestActivityAt + policy.quietWindowMs - observedAtMs;
+        return nowMs2 + Math.min(Math.max(0, remaining2), ttl);
+      }
+      return nowMs2 + ttl;
+    }
+    var init_admission = __esm2({
+      "src/mesh/turn-ledger/admission.ts"() {
         "use strict";
-        init_dist();
+        init_policy();
       }
     });
-    function noteReviewRefusal(taskId, refusal2, nowMs2 = Date.now()) {
-      if (refusal2 === "review_independence_required") {
-        if (!since.has(taskId)) since.set(taskId, nowMs2);
-      } else since.delete(taskId);
+    function ruleAdmitsState(from, state2) {
+      if (state2 === null) return from === "none";
+      if (from === "none") return false;
+      if (from === "any") return true;
+      if (from === "nonterminal") return NONTERMINAL.includes(state2);
+      if (from === "terminal") return TERMINAL.includes(state2);
+      return from.includes(state2);
     }
-    function independenceRefusalExceeded(taskId, nowMs2, windowMs = STAGE_INDEPENDENCE_FALLBACK_MS2) {
-      const t = since.get(taskId);
-      return t !== void 0 && nowMs2 - t >= windowMs;
-    }
-    var since;
-    var init_stage_independence = __esm2({
-      "src/mesh/stage-independence.ts"() {
+    var A2;
+    var D;
+    var C;
+    var G;
+    var S;
+    var F;
+    var ALL_KINDS;
+    var AWAITS;
+    var livenessExtend;
+    var weakCandidate;
+    var awaitReport;
+    var TRANSITIONS;
+    var NONTERMINAL;
+    var TERMINAL;
+    var init_transitions = __esm2({
+      "src/mesh/turn-ledger/transitions.ts"() {
         "use strict";
         init_dist();
-        since = /* @__PURE__ */ new Map();
+        A2 = "accepted";
+        D = "delivered";
+        C = "consumed";
+        G = "generating";
+        S = "suspended";
+        F = "finalizing";
+        ALL_KINDS = TURN_EVIDENCE_KINDS2;
+        AWAITS = ["await_delivery", "await_consume", "await_turn"];
+        livenessExtend = { e: "hold", reason: "liveness", until: "liveness", onExpire: "escalate" };
+        weakCandidate = [
+          { e: "act", act: "weak_candidate" },
+          { e: "hold", reason: "weak_candidate", until: "weak_confirm", onExpire: "commit" },
+          { e: "notify", notify: "candidate", when: "candidate_once" }
+        ];
+        awaitReport = [
+          { e: "act", act: "await_report" },
+          { e: "release", reasons: ["weak_candidate"] },
+          { e: "hold", reason: "await_report", until: "await_report", onExpire: "commit", meshOnly: true }
+        ];
+        TRANSITIONS = [
+          { id: "WR", lane: "current", from: ["stopping"], on: ALL_KINDS.filter((k) => k !== "coordinator_ack"), to: "same", verdict: "applied", effects: [
+            { e: "record", note: "writer_stop_checkpoint_pending" }
+          ] },
+          // ── lane none: no attempt resolved ──────────────────────────────────
+          { id: "R1", lane: "none", from: "none", on: ["dispatch_accepted"], to: A2, verdict: "applied", effects: [
+            { e: "act", act: "open_dispatch" },
+            { e: "hold", reason: "await_delivery", until: "await_delivery", onExpire: "reclaim", meshOnly: true },
+            { e: "hold", reason: "hard_ceiling", until: "hard_ceiling", onExpire: "escalate", meshOnly: true, generationAgnostic: true }
+          ] },
+          // A resumed attempt (back at `accepted` after a reclaim) re-dispatched to another
+          // session or provider takes that dispatch's identity: the exact writer stop
+          // proves a writer by provider + nonce, and a stale pair can never match it
+          // (live 2026-11-06: a cursor-cli attempt redelivered to antigravity-cli refused
+          // every stop as foreign_or_unbound_writer).
+          { id: "R1r", lane: "current", from: [A2], on: ["dispatch_accepted"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "rebind_dispatch" }
+          ] },
+          { id: "R0a", lane: "none", from: "none", on: ["turn_started"], guard: "unbound", to: G, verdict: "applied", effects: [
+            { e: "act", act: "open_plain" },
+            { e: "act", act: "consume" },
+            { e: "bus", phase: "started" }
+          ] },
+          { id: "R0b", lane: "none", from: "none", on: ["turn_started"], guard: "bound", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "no_attempt" }
+          ] },
+          { id: "R0", lane: "none", from: "none", on: ALL_KINDS.filter((k) => k !== "dispatch_accepted" && k !== "turn_started"), to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "no_attempt" }
+          ] },
+          // ── lane stale: another generation (owner revision 2026-09-23) ──────
+          // g has no turn_started yet (accepted/delivered): adopt g−1's genuine
+          // completion — commit it, cancel g's dispatch, one notice.
+          { id: "R27a", lane: "stale", from: [A2, D], on: ["turn_end", "worker_report", "transcript_final"], guard: "prev_generation_completion", to: "outcome", verdict: "applied", effects: [
+            { e: "adopt_prev_generation" }
+          ] },
+          // g is running (or already terminal): never mutate g; record g−1's verdict
+          // and tell the coordinator, who decides whether to salvage g−1's work.
+          { id: "R27", lane: "stale", from: [C, G, S, F, "completed", "blocked", "failed", "cancelled"], on: ["turn_end", "worker_report", "transcript_final"], guard: "prev_generation_completion", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "late_completion_prev_generation" },
+            { e: "notify", notify: "late_completion", generation: "evidence" }
+          ] },
+          { id: "R28a", lane: "stale", from: "any", on: ["turn_started"], guard: "stale_session_distinct", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "stale_generation" },
+            { e: "cancel_dispatch", target: "evidence_session" }
+          ] },
+          { id: "R28", lane: "stale", from: "any", on: ALL_KINDS, guard: "otherwise", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "stale_generation" }
+          ] },
+          // ── dispatch / delivery ─────────────────────────────────────────────
+          { id: "R2s", lane: "current", from: [A2, D], on: ["delivered"], guard: "held_provider_setup", to: D, verdict: "applied", effects: [
+            { e: "act", act: "mark_delivered" },
+            { e: "release", reasons: AWAITS }
+          ] },
+          { id: "R2", lane: "current", from: [A2, D], on: ["delivered"], guard: "otherwise", to: D, verdict: "applied", effects: [
+            { e: "act", act: "mark_delivered" },
+            { e: "release", reasons: ["await_delivery"] },
+            { e: "hold", reason: "await_consume", until: "await_consume", onExpire: "redeliver", meshOnly: true },
+            { e: "hold", reason: "await_turn", until: "await_turn", onExpire: "reclaim", meshOnly: true }
+          ] },
+          { id: "R2a", lane: "current", from: [C, G, S, F], on: ["delivered"], to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "late_delivery_ack" }
+          ] },
+          { id: "R3", lane: "current", from: [A2, D], on: ["delivery_refused"], guard: "reclaiming_refusal", to: A2, verdict: "applied", effects: [
+            { e: "reclaim", reason: "from_refusal" }
+          ] },
+          { id: "R3a", lane: "current", from: [A2, D], on: ["delivery_refused"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "delivery_refused_retryable" }
+          ] },
+          { id: "R24", lane: "current", from: [A2, D], on: ["dispatch_failed"], to: A2, verdict: "applied", effects: [
+            { e: "act", act: "worker_absent" },
+            { e: "reclaim", reason: "dispatch_failed" }
+          ] },
+          { id: "R25", lane: "current", from: [A2, D], on: ["duplicate_dispatch_refusal"], guard: "holder_is_this_attempt", to: C, verdict: "applied", effects: [
+            { e: "act", act: "rebind_to_holder" },
+            { e: "act", act: "consume" },
+            { e: "release", reasons: AWAITS },
+            livenessExtend
+          ] },
+          { id: "R25a", lane: "current", from: [A2, D], on: ["duplicate_dispatch_refusal"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "foreign_holder" }
+          ] },
+          { id: "R26", lane: "current", from: "nonterminal", on: ["session_rebound"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "rebind" }
+          ] },
+          // ── turn start / suspension ─────────────────────────────────────────
+          { id: "R4", lane: "current", from: [A2, D, C], on: ["turn_started"], to: G, verdict: "applied", effects: [
+            { e: "act", act: "consume" },
+            { e: "release", reasons: AWAITS },
+            livenessExtend,
+            { e: "bus", phase: "started" },
+            { e: "act", act: "apply_held_suspension" }
+          ] },
+          // Confirmed provider setup is a human gate before consumption, not a lost delivery.
+          { id: "R5s", lane: "current", from: [A2, D], on: ["suspension"], guard: "confirmed_provider_setup", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "suspend" },
+            { e: "release", reasons: AWAITS },
+            { e: "hold", reason: "suspension_before_consumed", until: "none", onExpire: "release" },
+            { e: "bus", phase: "suspended" },
+            { e: "notify", notify: "from_modal" }
+          ] },
+          { id: "R5", lane: "current", from: [A2, D], on: ["suspension"], guard: "otherwise", to: "same", verdict: "applied", effects: [
+            { e: "hold", reason: "suspension_before_consumed", until: "none", onExpire: "release" }
+          ] },
+          { id: "R5stale", lane: "current", from: [A2, D, S], on: ["suspension_resolved"], guard: "stale_modal_resolution", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "stale_modal_resolution" }
+          ] },
+          { id: "R5bs", lane: "current", from: [A2, D], on: ["suspension_resolved"], guard: "held_provider_setup", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: ["suspension_before_consumed"] },
+            { e: "act", act: "resume" },
+            { e: "hold", reason: "await_consume", until: "await_consume", onExpire: "redeliver", meshOnly: true },
+            { e: "hold", reason: "await_turn", until: "await_turn", onExpire: "reclaim", meshOnly: true }
+          ] },
+          { id: "R5b", lane: "current", from: [A2, D], on: ["suspension_resolved"], guard: "otherwise", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: ["suspension_before_consumed"] }
+          ] },
+          { id: "R6", lane: "current", from: [C, G, F], on: ["suspension"], to: S, verdict: "applied", effects: [
+            { e: "act", act: "suspend" },
+            { e: "release", reasons: ["weak_candidate", "live_pending", "transcript_quiet", "await_report"] },
+            { e: "bus", phase: "suspended" },
+            { e: "notify", notify: "from_modal" }
+          ] },
+          { id: "R6s", lane: "current", from: [S], on: ["suspension"], guard: "suspension_changed", to: S, verdict: "applied", effects: [
+            { e: "act", act: "suspend" },
+            { e: "bus", phase: "suspended" },
+            { e: "notify", notify: "from_modal" }
+          ] },
+          { id: "R6d", lane: "current", from: [S], on: ["suspension"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "duplicate_suspension" }
+          ] },
+          { id: "R7", lane: "current", from: [S], on: ["suspension_resolved"], guard: "otherwise", to: G, verdict: "applied", effects: [
+            { e: "act", act: "resume" },
+            { e: "bus", phase: "resumed" },
+            { e: "notify", notify: "approval_resolved" }
+          ] },
+          { id: "R8", lane: "current", from: [S], on: ["turn_started", "transcript_activity"], to: G, verdict: "applied", effects: [
+            { e: "act", act: "resume_by_activity" },
+            { e: "release", reasons: ["live_pending", "transcript_quiet", "weak_candidate"] },
+            livenessExtend,
+            { e: "bus", phase: "resumed" }
+          ] },
+          // ── turn end ────────────────────────────────────────────────────────
+          { id: "R9", lane: "current", from: [C, G, S], on: ["turn_end"], guard: "end_genuine", to: "completed", verdict: "applied", effects: [
+            { e: "commit", outcome: "completed", strength: "genuine", reason: "turn_end" }
+          ] },
+          // R9f (2026-10-06 preview incident, task ec7017b3): the worker's daemon
+          // stamped the end `providerFailure` — the turn's whole reply was a provider
+          // auth/billing banner ("Login expired · Please run /login"). Without this
+          // rule the idle edge went R9r → await_report → R13r and committed
+          // task_completed / weak_end_confirmed for a task that never started. It is a
+          // provider failure, exactly as R20f treats the same verdict at process exit:
+          // failed, no reclaim (a re-dispatch to the same expired login would burn a
+          // retry), and the coordinator notice names the auth failure. Every other
+          // turn_end guard excludes a stamped end (reducer.ts completionEnd).
+          { id: "R9f", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "end_provider_failure", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "genuine", reason: "from_provider_failure" }
+          ] },
+          { id: "R10", lane: "current", from: [C, G, S], on: ["turn_end"], guard: "end_weak", to: F, verdict: "applied", effects: weakCandidate },
+          { id: "R10a", lane: "current", from: [F], on: ["turn_end", "transcript_final"], guard: "weak_end_or_final", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "duplicate_weak_end" }
+          ] },
+          { id: "R11", lane: "current", from: [F], on: ["turn_end", "transcript_final"], guard: "genuine_end_or_strong_final", to: "completed", verdict: "applied", effects: [
+            { e: "commit", outcome: "completed", strength: "genuine", reason: "transcript_final" }
+          ] },
+          { id: "R12", lane: "current", from: [F], on: ["turn_started", "transcript_activity"], guard: "after_weak_since", to: G, verdict: "applied", effects: [
+            { e: "act", act: "clear_weak" },
+            { e: "act", act: "activity" },
+            { e: "release", reasons: ["weak_candidate"] },
+            livenessExtend
+          ] },
+          { id: "R13b", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "end_weak_after_timeout", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "weak", reason: "finalization_timeout_no_response" }
+          ] },
+          { id: "R14", lane: "current", from: [C, G, S], on: ["transcript_final"], guard: "final_strong", to: "completed", verdict: "applied", effects: [
+            { e: "commit", outcome: "completed", strength: "genuine", reason: "transcript_final" }
+          ] },
+          { id: "R15", lane: "current", from: [C, G, S], on: ["transcript_final"], guard: "final_weak", to: F, verdict: "applied", effects: weakCandidate },
+          // R15p (2026-10-08 preview, task 205e5dfa): a weak transcript_final the
+          // OWNER scraped (coordinator_probe / mcp_probe) on a mesh attempt is not the
+          // worker daemon's verdict — the worker emits its own turn_end, and its
+          // completion gate deliberately withholds it while the turn is not over (a
+          // `sleep 150 &` background job holds it up to 5 min, completion-engine
+          // `background_task_active`). Under R15 the scrape committed weak 12 s later
+          // (R13a), 84 s into a 4-minute task; the worker's report then landed late.
+          // A scrape alone therefore waits like an idle end that awaits the report:
+          // the report commits it (R17), the worker's busy edge cancels it (R12r),
+          // the worker's own end commits (R11) or keeps waiting (R9d), and expiry
+          // commits weak (R13r). A strong native completed marker scraped for a
+          // mesh_queue worker also waits here: it proves the provider turn ended,
+          // not that the task is complete. Its hold may expire without a success;
+          // the accepted report or a separate worker verdict retains authority.
+          // Worker-side weak evidence keeps R15/R10.
+          { id: "R15p", lane: "current", from: [C, G, S], on: ["transcript_final"], guard: "final_weak_probe", to: F, verdict: "applied", effects: awaitReport },
+          // R16 stays live-pending-only even once a report is recorded (guard has no
+          // `!reportedThisGeneration`): a hold admission (modal/adapter-pending/
+          // trailing-tool/transcript-growing) is genuine ongoing activity, and R16's
+          // reevaluate re-observes the same evidence once it clears, landing on R9t.
+          // R16a is content-decline-only (guard excludes reportedThisGeneration,
+          // 2026-09-25): a decline has no reevaluate, so once a report is on file
+          // R9t's `finished_after_report` claims the decline branch instead — the
+          // report already supplies the completion proof the scrape is missing.
+          // Before this fix a report-recorded decline sat on R16a (a dead end) until
+          // the unrelated await_end hold expired ~1 min later (live rc.45 run 14).
+          { id: "R16", lane: "current", from: [C, G, S, F], on: ["turn_end", "transcript_final"], guard: "admission_hold", to: "same", verdict: "applied", effects: [
+            { e: "hold", reason: "from_admission", until: "admission", onExpire: "reevaluate" }
+          ] },
+          { id: "R16a", lane: "current", from: [C, G, S, F], on: ["transcript_final"], guard: "admission_decline", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "from_admission" }
+          ] },
+          { id: "R33", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "hollow_retry", to: A2, verdict: "applied", effects: [
+            { e: "act", act: "hollow" },
+            { e: "reclaim", reason: "hollow_completion" }
+          ] },
+          // ── report-awaiting end (live rc.40, 2026-09-24) ───────────────────
+          // The worker holds a live worker-MCP bind (the worker daemon stamps
+          // `reportExpected` on its turn_end), so its structured report is the
+          // primary completion evidence (design §F2) and a genuine FSM idle edge is
+          // only corroboration: a Bash tool call (`sleep 240`) showed an idle screen
+          // 37 s into a 4-minute turn and R9 committed it genuine. R9r opens an
+          // `await_report` hold instead of committing; R17 commits on the report,
+          // R12r cancels the candidate when the worker goes busy again (false idle),
+          // R13d/R13q preserve report-missing attempts on expiry. Sessions with no
+          // bind never set `reportExpected` and keep R9 exactly.
+          { id: "R9r", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "end_report_awaited", to: F, verdict: "applied", effects: awaitReport },
+          { id: "R9d", lane: "current", from: [F], on: ["turn_end"], guard: "end_report_awaited_held", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "await_report_duplicate_end" }
+          ] },
+          { id: "R11d", lane: "current", from: [F], on: ["transcript_final"], guard: "final_strong_report_awaited", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "await_report_transcript_final" }
+          ] },
+          { id: "R12r", lane: "current", from: [F], on: ["turn_started", "transcript_activity"], guard: "false_idle_resumed", to: G, verdict: "applied", effects: [
+            { e: "act", act: "false_idle" },
+            { e: "release", reasons: ["await_report"] },
+            livenessExtend,
+            { e: "bus", phase: "resumed" },
+            { e: "record", note: "false_idle_worker_resumed" }
+          ] },
+          { id: "R33f", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "hollow_exhausted", to: "failed", verdict: "applied", effects: [
+            { e: "act", act: "hollow" },
+            { e: "commit", outcome: "failed", strength: "genuine", reason: "hollow_max_retries" }
+          ] },
+          // ── worker MCP (F2): the report is the primary completion evidence ──
+          // Before the turn started, after the idle edge (await_report / weak
+          // candidate): the report commits at once.
+          { id: "R17", lane: "current", from: [A2, D, F], on: ["worker_report"], to: "outcome", verdict: "applied", effects: [
+            { e: "commit", outcome: "from_report", strength: "tool_report", reason: "worker_reported" }
+          ] },
+          // ── report before the idle edge (live rc.44 run 12, 2026-09-25) ────
+          // The report arrived while the session is still generating (the worker is
+          // printing its last message, or the FSM has not shown idle yet). It is the
+          // verdict, so it is recorded on the attempt (generation-scoped) and a short
+          // `await_end` hold waits for the idle edge as corroboration: R9t commits
+          // the report on the next idle signal — turn_end (any admission incl. a
+          // content decline), transcript_final (ditto), or no_progress with a final
+          // message — instead of R9r opening a second await_report window; R13t
+          // commits it when the hold expires, so a session whose FSM never shows the
+          // idle edge again does not wait for liveness / hard_ceiling. Before this
+          // rule the report never reached the reducer and the idle end re-opened
+          // await_report — 10 min, then committed WEAK.
+          // A live-pending HOLD admission (modal/adapter-pending/trailing-tool/
+          // transcript-growing) is genuine ongoing activity, not idle corroboration —
+          // finished_after_report excludes it, so that case still yields to R16 and
+          // re-reduces once the hold clears (see R16's comment). A content DECLINE
+          // (native marker absent / no final assistant summary) is different: the
+          // scrape just failed to find the completion proof the report already
+          // supplies, so R9t claims it too (2026-09-25, live rc.45 run 14 — R16a had
+          // no reevaluate, so a report-recorded decline sat dead until the unrelated
+          // await_end hold expired ~1 min later instead of committing immediately).
+          { id: "R17g", lane: "current", from: [C, G, S], on: ["worker_report"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "record_report" },
+            { e: "hold", reason: "await_end", until: "await_end", onExpire: "commit", meshOnly: true },
+            { e: "record", note: "report_awaits_end" }
+          ] },
+          { id: "R9t", lane: "current", from: [C, G, S, F], on: ["turn_end", "transcript_final", "no_progress"], guard: "finished_after_report", to: "outcome", verdict: "applied", effects: [
+            { e: "commit", outcome: "from_recorded_report", strength: "tool_report", reason: "worker_reported", text: "recorded_report" }
+          ] },
+          { id: "R13t", lane: "current", from: [C, G, S, F], on: ["hold_expired"], guard: "hold_await_end", to: "outcome", verdict: "applied", effects: [
+            { e: "commit", outcome: "from_recorded_report", strength: "tool_report", reason: "worker_reported", text: "recorded_report" }
+          ] },
+          { id: "R17ps", lane: "current", from: [A2, D], on: ["worker_progress"], to: C, verdict: "applied", effects: [
+            { e: "act", act: "consume" },
+            { e: "release", reasons: AWAITS },
+            livenessExtend,
+            { e: "act", act: "apply_held_suspension" },
+            { e: "bus", phase: "progress" }
+          ] },
+          { id: "R17p", lane: "current", from: [C, G, S, F], on: ["worker_progress"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "activity" },
+            livenessExtend,
+            { e: "bus", phase: "progress" }
+          ] },
+          // ── terminal attempts ───────────────────────────────────────────────
+          { id: "R18", lane: "current", from: "terminal", on: ["turn_end", "transcript_final", "no_progress"], guard: "reported_terminal", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "after_report" }
+          ] },
+          { id: "R19", lane: "current", from: "terminal", on: TERMINAL_CLASS_EVIDENCE_KINDS, guard: "otherwise", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "from_terminal_compare" }
+          ] },
+          { id: "R34", lane: "current", from: "any", on: ["coordinator_ack"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "mark_notified" }
+          ] },
+          // ── session end / errors / operator ─────────────────────────────────
+          // A worker that reported, then exited before the idle edge (the host stopped it a second
+          // after its report; live rc.73, 2026-11-06, light task 3d89e9d3): the exit is a stronger
+          // end than the idle edge the await_end hold was waiting for, so the recorded report
+          // commits now — the hold's own expiry (R13t) would have committed it, but the reclaim
+          // below used to discard it and re-run finished work until reclaim_budget_exhausted.
+          { id: "R20r", lane: "current", from: [C, G, S, F], on: ["process_exit"], guard: "exit_after_report", to: "outcome", verdict: "applied", effects: [
+            { e: "commit", outcome: "from_recorded_report", strength: "tool_report", reason: "worker_reported", text: "recorded_report" }
+          ] },
+          { id: "R20", lane: "current", from: "nonterminal", on: ["process_exit"], guard: "no_provider_failure", to: A2, verdict: "applied", effects: [
+            { e: "reclaim", reason: "from_exit_state" }
+          ] },
+          { id: "R20f", lane: "current", from: "nonterminal", on: ["process_exit"], guard: "provider_failure", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "genuine", reason: "from_provider_failure" }
+          ] },
+          { id: "R21", lane: "current", from: "nonterminal", on: ["session_error"], to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "genuine", reason: "from_session_error" }
+          ] },
+          { id: "R22", lane: "current", from: "nonterminal", on: ["cancel"], to: "cancelled", verdict: "applied", effects: [
+            { e: "cancel_dispatch", target: "current", when: "not_intentional_cleanup" },
+            { e: "commit", outcome: "cancelled", strength: "operator", reason: "from_cancel" }
+          ] },
+          // A session-pinned follow-up needs the IDLE session whose queue attempt only owes its
+          // report (R9r/R13q retain such an attempt indefinitely; the one-open-attempt-per-session
+          // index then blocks the follow-up — live 2026-11-07). The scheduler settles it WITHOUT
+          // stopping the writer (R23 would): the worker session is the one the follow-up targets.
+          { id: "R23s", lane: "current", from: [F], on: ["operator_status"], guard: "settle_idle_report_owed", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "operator", reason: "from_operator" }
+          ] },
+          { id: "R23", lane: "current", from: "nonterminal", on: ["operator_status"], guard: "otherwise", to: "outcome", verdict: "applied", effects: [
+            { e: "commit", outcome: "from_operator", strength: "operator", reason: "from_operator" }
+          ] },
+          { id: "R17c", lane: "current", from: "nonterminal", on: ["worker_report_correction_requested"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "open_report_correction" }
+          ] },
+          // ── progress / liveness ─────────────────────────────────────────────
+          { id: "R29", lane: "current", from: [C, G], on: ["no_progress"], guard: "final_present", to: F, verdict: "applied", effects: weakCandidate },
+          // A watchdog tick that finds the worker still parked on its prompt: one bounded reminder approval notice
+          // per SUSPENSION_REMINDER_MS (reducer `suspension_reminder_due`); otherwise only recorded.
+          { id: "R30p", lane: "current", from: [S], on: ["no_progress"], guard: "parked_suspension_observation", to: "same", verdict: "applied", effects: [
+            { e: "notify", notify: "from_suspension", when: "suspension_reminder_due" }
+          ] },
+          { id: "R30", lane: "current", from: [C, G, S, F], on: ["no_progress"], guard: "otherwise", to: "same", verdict: "applied", effects: [
+            { e: "notify", notify: "no_progress", when: "no_progress_due" }
+          ] },
+          { id: "R31", lane: "current", from: [C, G, S, F], on: ["liveness"], guard: "liveness_fatal", to: A2, verdict: "applied", effects: [
+            { e: "act", act: "liveness_failure" },
+            { e: "reclaim", reason: "session_dead" }
+          ] },
+          { id: "R31a", lane: "current", from: [C, G, S, F], on: ["liveness"], guard: "liveness_failed_nonfatal", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "liveness_failure" }
+          ] },
+          { id: "R32", lane: "current", from: [C, G, S, F], on: ["liveness", "transcript_activity", "turn_started"], guard: "activity_keeps_state", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "activity" },
+            livenessExtend
+          ] },
+          { id: "R32u", lane: "current", from: [C, G, S, F], on: ["liveness"], guard: "liveness_unknown", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "liveness_unknown" },
+            { e: "hold", reason: "liveness", until: "liveness_reprobe", onExpire: "escalate" }
+          ] },
+          { id: "R35", lane: "current", from: [C, G, S, F], on: ["git_side_effect"], to: "same", verdict: "applied", effects: [
+            { e: "act", act: "store_git" }
+          ] },
+          // ── hold expiry ─────────────────────────────────────────────────────
+          { id: "H1", lane: "current", from: [A2], on: ["hold_expired"], guard: "hold_await_delivery", to: A2, verdict: "applied", effects: [
+            { e: "reclaim", reason: "assigned_stranded_dispatch_unconfirmed" }
+          ] },
+          { id: "H2", lane: "current", from: [D], on: ["hold_expired"], guard: "hold_await_consume_redrive", to: D, verdict: "applied", effects: [
+            { e: "act", act: "redrive" },
+            { e: "redeliver" },
+            { e: "hold", reason: "await_consume", until: "await_consume", onExpire: "redeliver", meshOnly: true }
+          ] },
+          { id: "H2r", lane: "current", from: [D], on: ["hold_expired"], guard: "hold_await_consume_exhausted", to: A2, verdict: "applied", effects: [
+            { e: "reclaim", reason: "delivered_not_consumed_redrive" }
+          ] },
+          { id: "H3", lane: "current", from: [D], on: ["hold_expired"], guard: "hold_await_turn", to: A2, verdict: "applied", effects: [
+            { e: "reclaim", reason: "delivered_no_turn_deadline" }
+          ] },
+          { id: "H4", lane: "current", from: [C, G, S, F], on: ["hold_expired"], guard: "hold_liveness", to: "same", verdict: "applied", effects: [
+            { e: "probe" },
+            { e: "hold", reason: "liveness", until: "liveness_reprobe", onExpire: "escalate" }
+          ] },
+          // A generating worker produced no output for stallReclaimMs: reclaim it (writer stop, requeue
+          // within RECLAIM_BUDGET) instead of waiting for the hard ceiling. A parked approval is the
+          // owner's turn, never a stall (the hold is released on suspension; the guard double-checks).
+          { id: "H8", lane: "current", from: [G], on: ["hold_expired"], guard: "hold_stall_ceiling", to: A2, verdict: "applied", effects: [
+            { e: "reclaim", reason: "stalled_no_output" }
+          ] },
+          { id: "H8b", lane: "current", from: [G], on: ["hold_expired"], guard: "hold_stall_background_work", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "rearm_stall_ceiling" },
+            { e: "record", note: "stall_ceiling_background_work_live" }
+          ] },
+          // The ceiling expired while the worker's PTY is still producing output (ledger-computed
+          // `hardCeilingActive`) and the attempt is below hardCeilingMaxMs: extend once per expiry and
+          // tell the coordinator, instead of failing a visibly running long build (H5 below).
+          { id: "H5x", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_hard_ceiling_extend", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "extend_hard_ceiling" },
+            { e: "notify", notify: "progress" },
+            { e: "record", note: "hard_ceiling_extended" }
+          ] },
+          { id: "H5", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_hard_ceiling", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "genuine", reason: "hard_ceiling" }
+          ] },
+          { id: "H6", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_suspension_before_consumed", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: "expired_hold" }
+          ] },
+          { id: "H7", lane: "current", from: [C, G, S, F], on: ["hold_expired"], guard: "hold_admission", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: "expired_hold" },
+            { e: "reevaluate" }
+          ] },
+          // A direct worker's idle/liveness observation cannot certify task success.
+          // Keep the exact attempt open for a genuine report; release this timer so a
+          // retry does not spin or extend the hard ceiling. Existing liveness and
+          // hard-ceiling holds still bound a worker that cannot recover its report.
+          { id: "R13d", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_direct_report_missing", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: "expired_hold" },
+            { e: "record", note: "direct_completion_report_missing" },
+            { e: "notify", notify: "candidate", when: "candidate_once" },
+            // Nudge once and re-arm the same hold for a short grace (R13m fails on the next expiry without claiming completion).
+            { e: "act", act: "nudge_for_report" }
+          ] },
+          // Queue/plain fallback still requires a fresh probe; missing probes have a bounded timeout.
+          { id: "R13a", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_weak_candidate", to: "completed", verdict: "applied", effects: [
+            { e: "commit", outcome: "completed", strength: "weak", reason: "weak_end_confirmed" }
+          ] },
+          { id: "R13n", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_native_probe_report_only", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: "expired_hold" },
+            { e: "record", note: "native_probe_await_report_expired" }
+          ] },
+          // A queue worker that owes a report retains its exact attempt and writer.
+          // A timer plus an idle/alive probe proves no task verdict (7aa0a33b).
+          { id: "R13q", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_queue_report_missing", to: "same", verdict: "applied", effects: [
+            { e: "release", reasons: "expired_hold" },
+            { e: "record", note: "queue_completion_report_missing" },
+            { e: "notify", notify: "candidate", when: "candidate_once" },
+            { e: "act", act: "nudge_for_report" }
+          ] },
+          // R13m: the nudged worker still filed no report. Stop waiting forever without claiming
+          // success: fail the attempt with `report_missing_timeout`, preserving any held candidate
+          // summary and releasing active holds/leases. A late report_completion is still recorded as
+          // non-state-changing evidence by the late-report grace (worker-report-late.ts).
+          { id: "R13m", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_report_missing_timeout", to: "failed", verdict: "applied", effects: [
+            { e: "release", reasons: "expired_hold" },
+            { e: "record", note: "report_missing_timeout" },
+            { e: "commit", outcome: "failed", strength: "weak", reason: "report_missing_timeout" }
+          ] },
+          { id: "R13r", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_await_report", to: "completed", verdict: "applied", effects: [
+            { e: "commit", outcome: "completed", strength: "weak", reason: "weak_end_confirmed" }
+          ] },
+          { id: "R13u", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_end_unconfirmed_defer", to: "same", verdict: "applied", effects: [
+            { e: "act", act: "defer_unconfirmed_end" },
+            { e: "probe" }
+          ] },
+          { id: "R13x", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_end_unconfirmed_exhausted", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "weak", reason: "weak_end_liveness_unconfirmed" }
+          ] },
+          { id: "R13z", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_end_probe_missing", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "weak", reason: "weak_end_probe_unobserved" }
+          ] },
+          { id: "R13c", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_report_correction", to: "failed", verdict: "applied", effects: [
+            { e: "commit", outcome: "failed", strength: "weak", reason: "report_correction_expired" }
+          ] },
+          { id: "H0", lane: "current", from: "any", on: ["hold_expired"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
+            { e: "record", note: "hold_stale" }
+          ] }
+        ];
+        NONTERMINAL = [A2, D, C, G, S, F];
+        TERMINAL = ["completed", "blocked", "failed", "cancelled"];
       }
     });
-    function checkoutOfWriter(entry) {
-      if (entry.light) return { light: entry.lightWorkspaceId ?? entry.id ?? "light" };
-      const nodeId = entry.assignedNodeId || entry.autoLaunch?.nodeId;
-      return nodeId ? { nodeId } : void 0;
+    function isTerminalTurnState(state2) {
+      return TERMINAL_TURN_STATES.includes(state2);
     }
-    function checkoutOfCandidate(entry, nodeId) {
-      if (entry.light) return { light: entry.lightWorkspaceId ?? entry.id ?? "light" };
-      const node = nodeId || entry.assignedNodeId || entry.targetNodeId;
-      return node ? { nodeId: node } : void 0;
-    }
-    function sharesCheckout(candidate, other) {
-      if (!other) return true;
-      if (!candidate) return false;
-      if (candidate.light || other.light) return !!candidate.light && candidate.light === other.light;
-      return !!candidate.nodeId && !!other.nodeId && meshNodeIdMatches7({ id: other.nodeId }, candidate.nodeId);
-    }
-    var init_mesh_checkout_identity = __esm2({
-      "src/mesh/mesh-checkout-identity.ts"() {
+    var TERMINAL_TURN_STATES;
+    var init_types3 = __esm2({
+      "src/mesh/turn-ledger/types.ts"() {
         "use strict";
-        init_dist();
+        TERMINAL_TURN_STATES = ["completed", "blocked", "failed", "cancelled"];
       }
     });
-    function queueTaskShortTitle(task) {
-      return (task.message || "").trim().split("\n")[0].slice(0, 100);
-    }
-    function holdActiveWriters(task, queue) {
-      return queue.filter((other) => other.id !== task.id && (other.status !== "pending" || pendingLaunchReservation(other)));
-    }
-    function pushLogicalOverlaps(overlaps2, task, other, blockingPaths) {
-      for (const owned of task.ownedPaths.paths) for (const blocking of blockingPaths.paths) {
-        if (findOwnershipConflicts2({ paths: [owned] }, [{ taskId: other.id, paths: { paths: [blocking] } }]).length) {
-          overlaps2.push({ taskId: other.id, ownedPath: owned.path + (owned.subtree ? "/**" : ""), blockingPath: blocking.path + (blocking.subtree ? "/**" : "") });
-        }
-      }
-    }
-    function queueHoldContext(task, reason, queue, nodeId, prospectiveScope) {
-      const active = holdActiveWriters(task, queue);
-      const pathGate = resolvePathOwnershipGate(task.meshId);
-      const overlaps2 = [];
-      let explained;
-      if (reason === "owned_paths_conflict" && task.ownedPaths) {
-        for (const other of active) {
-          const isReadonly = other.readonly || other.taskMode === "live_debug_readonly";
-          const blockingScope = isReadonly ? other.reviewInputScope : other.ownershipScope;
-          const blockingPaths = isReadonly && blockingScope ? { paths: blockingScope.declaration } : other.ownedPaths;
-          if (!blockingPaths || isReadonly && !blockingScope) continue;
-          const candidateScope = prospectiveScope ?? currentPhysicalScope(task.ownershipScope, task.ownedPaths);
-          const otherScope = currentPhysicalScope(blockingScope, blockingPaths);
-          const otherCheckout = isReadonly && blockingScope ? { nodeId: blockingScope.nodeId } : checkoutOfWriter(other);
-          const candidateCheckout = checkoutOfCandidate(task, nodeId);
-          const wide = pathGate === "mesh_wide" && !candidateCheckout?.light && !otherCheckout?.light;
-          if (!wide && !sharesCheckout(candidateCheckout, otherCheckout)) {
-            if (!candidateScope || !otherScope) continue;
-            const crossKind = explainPhysicalOverlap(task.ownedPaths, candidateScope, blockingPaths, otherScope).kind;
-            if (crossKind === "none" || crossKind === "missing_scope") continue;
-          }
-          const physical = comparePhysicalOwnership(task.ownedPaths, candidateScope, blockingPaths, otherScope);
-          if (!physical.physicalConflict) continue;
-          const reasonForPair = explainPhysicalOverlap(task.ownedPaths, candidateScope, blockingPaths, otherScope);
-          if (!explained) explained = { taskId: other.id, reason: reasonForPair };
-          if (!physical.logicalOverlap) overlaps2.push({ taskId: other.id, ownedPath: "physical_workspace_or_shared_resource", blockingPath: "physical_workspace_or_shared_resource" });
-          pushLogicalOverlaps(overlaps2, task, other, blockingPaths);
-        }
-      }
-      if (reason === "owned_paths_conflict") {
-        const blockingTaskIds2 = [...new Set(overlaps2.map((pair) => pair.taskId))].sort();
-        if (!blockingTaskIds2.length) {
-          return { blockingTaskIds: [], detail: { message: UNKNOWN_BLOCKER_NO_EVIDENCE } };
-        }
-        const detail = { overlappingPaths: overlaps2 };
-        if (explained?.reason.kind === "missing_scope") {
-          detail.unknownField = "ownershipScope";
-          const blocker = active.find((other) => other.id === explained.taskId);
-          if (blocker?.ownershipScope && explained.reason.side === "a") {
-            detail.resolution = `this task has no host-attested ownershipScope for the node checkout yet, so it cannot be shown isolated from assigned task ${explained.taskId} and waits behind it. It is attested when it is claimed on a node of this host (declare owned_paths and a phase so it can be); otherwise it waits until that task is completed, failed, or cancelled.`;
-          } else if (blocker?.ownershipScope) {
-            detail.resolution = `assigned task ${explained.taskId} has an ownershipScope, but this host can no longer re-verify it (its worktree moved or was removed, or its owned_paths changed since it was attested), so it counts as an unknown writer. It stays closed until that task is completed, failed, or cancelled.`;
-          } else {
-            detail.resolution = `assigned task ${explained.taskId} has no host-attested ownershipScope, so it counts as an unknown writer and every other write task waits behind it. If it declared owned_paths and runs on a node of this host, attach the proof without stopping it: mesh_queue_revise task_id=${explained.taskId} patch={attestActiveOwnership:true} with its current expected_revision. Otherwise it stays closed until that task is completed, failed, or cancelled.`;
-          }
-        } else if (explained?.reason.kind === "resource" || explained?.reason.kind === "worktree") {
-          detail.canonicalResource = explained.reason.path;
-          detail.resolution = `resolves when task ${explained.taskId} is no longer assigned or its attested resources no longer include this path.`;
-        }
-        return { blockingTaskIds: blockingTaskIds2, detail };
-      }
-      const blockingTaskIds = reason === "dependencies_unsatisfied" ? (task.dependsOn || []).filter((id4) => !queue.some((other) => other.id === id4 && other.status === "completed")) : reason === "node_busy_with_active_assignment" || reason === "node_has_active_assignment" ? active.filter((other) => !other.readonly && other.taskMode !== "live_debug_readonly" && nodeId && meshNodeIdMatches7({ id: other.assignedNodeId }, nodeId)).map((other) => other.id) : [];
-      return { blockingTaskIds, detail: overlaps2.length ? { overlappingPaths: overlaps2 } : {} };
-    }
-    function ownershipUnprovenResolution(message) {
-      if (/ownedPaths/.test(message)) {
-        return "This write task declares no owned_paths, so it cannot be proven isolated and waits behind every active writer. Revise it with mesh_queue_revise (patch: ownedPaths + phase) to let it run beside isolated work; readonly tasks are not affected.";
-      }
-      if (/source_phase_path_forbidden|ownership_symlink_escape/.test(message)) {
-        return `${message} - the declared path cannot be owned from a source checkout; narrow owned_paths or run it as an integration task.`;
-      }
-      if (/remote_attestation_pending/.test(message)) {
-        return "Waiting for the machine that holds this checkout to attest it; the task is claimed on the next attempt. Nothing to do.";
-      }
-      if (/remote_attestation_/.test(message)) {
-        return `${message} - the machine that holds this checkout could not attest it (offline, older daemon, or not a git worktree root there). It is asked again automatically; update that machine if it keeps failing.`;
-      }
-      return `${message} - the host could not attest the node checkout this task would write in; check the node workspace is a git worktree root on this machine.`;
-    }
-    function isUnclaimableAsDeclared(hold) {
-      return hold?.reason === "ownership_unproven" && /source_phase_path_forbidden|ownership_symlink_escape/.test(String(hold.detail?.resolution ?? ""));
-    }
-    function setQueueTaskHold(task, reason, context2, now = Date.now()) {
-      if (task.status !== "pending") return;
-      const blockers = [...new Set(context2.blockingTaskIds)].sort();
-      const same = task.hold?.reason === reason && JSON.stringify(task.hold.blockingTaskIds) === JSON.stringify(blockers);
-      task.hold = { reason, since: same ? task.hold.since : new Date(now).toISOString(), blockingTaskIds: blockers, detail: context2.detail };
-      if (!same) delete task.holdNoticeId;
-    }
-    function queueTaskHoldView(task, queue, now = Date.now()) {
-      if (task.status !== "pending" || !task.hold) return void 0;
+    function newAttempt(ev, fields) {
       return {
-        ...task.hold,
-        ageMs: Math.max(0, now - Date.parse(task.hold.since)) || 0,
-        blockingTasks: task.hold.blockingTaskIds.map((taskId) => ({ taskId, title: queueTaskShortTitle(queue.find((other) => other.id === taskId) || { message: taskId }) }))
+        meshId: null,
+        taskId: ev.taskId ?? null,
+        attemptNo: 0,
+        sessionId: ev.sessionId,
+        nodeId: null,
+        providerType: null,
+        ownerDaemonId: ev.observedBy,
+        generation: ev.attemptRef?.generation ?? 0,
+        prevGeneration: null,
+        dispatchNonce: null,
+        messageId: null,
+        consumeProfile: "default",
+        maxTaskRetries: DEFAULT_MAX_TASK_RETRIES,
+        state: "accepted",
+        suspension: null,
+        redriveCount: 0,
+        reclaimCount: 0,
+        hollowCount: 0,
+        livenessFailStreak: 0,
+        lastLiveness: null,
+        coordinator: { daemonId: null, sessionId: null },
+        acceptedAt: ev.at,
+        deliveredAt: null,
+        consumedAt: null,
+        lastActivityAt: null,
+        weakSince: null,
+        candidateNotifiedGeneration: null,
+        lastNoProgressNoticeAt: null,
+        notifiedAt: null,
+        terminal: null,
+        data: {},
+        ...fields
       };
     }
-    var QUEUE_HOLD_NOTICE_AFTER_MS;
-    var UNKNOWN_BLOCKER_NO_EVIDENCE;
-    var init_mesh_queue_hold = __esm2({
-      "src/mesh/mesh-queue-hold.ts"() {
+    function adoptedTerminal(ev) {
+      if (ev.kind === "worker_report") {
+        return { outcome: ev.outcome, strength: "tool_report", reason: "worker_reported" };
+      }
+      if (ev.kind === "transcript_final") return { outcome: "completed", strength: "genuine", reason: "transcript_final" };
+      return { outcome: "completed", strength: "genuine", reason: "turn_end" };
+    }
+    var init_reducer_attempt = __esm2({
+      "src/mesh/turn-ledger/reducer-attempt.ts"() {
         "use strict";
-        init_mesh_physical_ownership();
+        init_policy();
+      }
+    });
+    function admissionOf(ctx) {
+      const ev = ctx.evidence;
+      if (ev.kind === "transcript_final") return admitTranscriptFinal(ev, ctx.policy);
+      if (ev.kind === "turn_end") return admitTurnEnd(ev, ctx.policy);
+      return null;
+    }
+    function expiredHold(ctx) {
+      const ev = ctx.evidence;
+      if (ev.kind !== "hold_expired") return void 0;
+      const hold = ctx.holds.find((h) => h.holdId === ev.holdId);
+      if (!hold || hold.reason !== ev.reason || ctx.attempt && hold.attemptId !== ctx.attempt.attemptId) return void 0;
+      return hold;
+    }
+    function holdIs(ctx, ...reasons) {
+      const hold = expiredHold(ctx);
+      return !!hold && reasons.includes(hold.reason);
+    }
+    function activityAt(ev) {
+      return ev.kind === "transcript_activity" ? ev.newestActivityAt : ev.at;
+    }
+    function afterWeakSince(ctx) {
+      const since2 = ctx.attempt?.weakSince;
+      return since2 !== null && since2 !== void 0 && activityAt(ctx.evidence) > since2;
+    }
+    function turnEnd(ctx) {
+      return ctx.evidence.kind === "turn_end" ? ctx.evidence : null;
+    }
+    function completionEnd(ctx) {
+      const e = turnEnd(ctx);
+      return e && !e.providerFailure && e.nativeOutcome !== "failed" ? e : null;
+    }
+    function notHeld(ctx) {
+      return admissionOf(ctx)?.kind !== "hold";
+    }
+    function reportAwaitedEnd(ctx) {
+      const e = completionEnd(ctx);
+      return !!e && e.strength === "genuine" && !e.hollow && e.reportExpected === true && !!ctx.attempt && isMeshScope(ctx.attempt);
+    }
+    function reportedThisGeneration(ctx) {
+      const attempt = ctx.attempt;
+      return !!attempt && attempt.data.report?.generation === attempt.generation;
+    }
+    function exitAfterReport(ctx) {
+      const attempt = ctx.attempt;
+      return ctx.evidence.kind === "process_exit" && !ctx.evidence.providerFailure && reportedThisGeneration(ctx) && ctx.holds.some((h) => h.reason === "await_end" && (!attempt || h.attemptId === attempt.attemptId));
+    }
+    function finishedAfterReport(ctx) {
+      if (!reportedThisGeneration(ctx)) return false;
+      const ev = ctx.evidence;
+      if (ev.kind === "turn_end" || ev.kind === "transcript_final") {
+        const admission = admissionOf(ctx);
+        return admission?.kind === "strong" || admission?.kind === "weak" || admission?.kind === "decline";
+      }
+      return ev.kind === "no_progress" && ev.finalAssistantPresent;
+    }
+    function finalWeak(ctx) {
+      return ctx.evidence.kind === "transcript_final" && admissionOf(ctx)?.kind === "weak" && !reportedThisGeneration(ctx);
+    }
+    function ownerScrapedMeshFinal(ctx) {
+      return ctx.evidence.kind === "transcript_final" && OWNER_SCRAPE_SOURCES.has(ctx.evidence.source) && !!ctx.attempt && isMeshScope(ctx.attempt);
+    }
+    function ownerProbedQueueNativeCompletion(ctx) {
+      const ev = ctx.evidence;
+      return ev.kind === "transcript_final" && ev.nativeRead && ev.nativeMarker?.outcome === "completed" && OWNER_SCRAPE_SOURCES.has(ev.source) && ctx.attempt?.scope === "mesh_queue" && admissionOf(ctx)?.kind === "strong";
+    }
+    function awaitReportHeld(ctx) {
+      const attempt = ctx.attempt;
+      return !!attempt && ctx.holds.some((h) => h.reason === "await_report" && h.attemptId === attempt.attemptId);
+    }
+    function freshEndProbe(ctx) {
+      const a = ctx.attempt;
+      const o = a?.data.livenessObservation;
+      const request2 = a?.data.unconfirmedEndDeferral;
+      const boundary = request2?.generation === a?.generation && request2?.requestedAt !== void 0 ? request2.requestedAt : expiredHold(ctx)?.createdAt;
+      const cut = a?.data.livenessSessionCut;
+      const since2 = Math.max(boundary ?? 0, cut && cut.generation === a?.generation ? cut.at : 0);
+      return !!a && !!o && o.generation === a.generation && !!o.sessionId && sessionIdsEquivalent(o.sessionId, a.sessionId) && boundary !== void 0 && o.probeStartedAt >= since2 && o.at >= since2 && o.at <= ctx.nowMs && ctx.nowMs - o.at <= endProbeGraceMs(ctx.policy);
+    }
+    function correctionPending(ctx) {
+      const r = ctx.attempt?.data.reportCorrection;
+      return r?.generation === ctx.attempt?.generation && !reportedThisGeneration(ctx);
+    }
+    function settleIdleReportOwed(ctx) {
+      const e = ctx.evidence;
+      return e.kind === "operator_status" && e.source === "scheduler" && e.eventId.startsWith(PINNED_FOLLOWUP_SETTLE_EVENT_PREFIX) && ctx.attempt?.scope === "mesh_queue" && ctx.attempt.state === "finalizing" && !ctx.attempt.data.writerStop && !reportedThisGeneration(ctx);
+    }
+    function queueReportMissing(ctx) {
+      return ctx.attempt?.scope === "mesh_queue" && holdIs(ctx, "await_report") && !reportedThisGeneration(ctx);
+    }
+    function reportMissingNudged(a) {
+      const n = a?.data.reportMissingNudge;
+      return !!a && !!n && n.generation === a.generation && n.count >= 1;
+    }
+    function endTimer(ctx) {
+      return holdIs(ctx, "weak_candidate", "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !queueReportMissing(ctx);
+    }
+    function freshAlive(ctx) {
+      return freshEndProbe(ctx) && ctx.attempt?.lastLiveness === "alive";
+    }
+    function unconfirmedEndDeferrals(ctx) {
+      const d = ctx.attempt?.data.unconfirmedEndDeferral;
+      return d && d.generation === ctx.attempt.generation && d.requestedAt !== void 0 ? d.count : 0;
+    }
+    var isMeshScope;
+    var OWNER_SCRAPE_SOURCES;
+    var PINNED_FOLLOWUP_SETTLE_EVENT_PREFIX;
+    var init_reducer_guard_ctx = __esm2({
+      "src/mesh/turn-ledger/reducer-guard-ctx.ts"() {
+        "use strict";
         init_dist();
-        init_mesh_task_routing_contract();
-        init_mesh_path_ownership_gate();
-        init_mesh_checkout_identity();
-        QUEUE_HOLD_NOTICE_AFTER_MS = 3 * 6e4;
-        UNKNOWN_BLOCKER_NO_EVIDENCE = "unknown_blocker_no_evidence";
+        init_admission();
+        init_policy();
+        isMeshScope = (attempt) => attempt.scope !== "plain";
+        OWNER_SCRAPE_SOURCES = /* @__PURE__ */ new Set(["coordinator_probe", "mcp_probe"]);
+        PINNED_FOLLOWUP_SETTLE_EVENT_PREFIX = "pinned_followup_supersede:";
+      }
+    });
+    function isReclaimTurnReason(reason) {
+      return !!reason && RECLAIM_TURN_REASONS.includes(reason);
+    }
+    function isUnredeliveredDirectFailure(attempt) {
+      return !!attempt && attempt.scope === "mesh_direct" && attempt.terminal?.outcome === "failed" && isReclaimTurnReason(attempt.terminal.reason);
+    }
+    var RECLAIM_TURN_REASONS;
+    var init_reclaim_reasons = __esm2({
+      "src/mesh/turn-ledger/reclaim-reasons.ts"() {
+        "use strict";
+        RECLAIM_TURN_REASONS = [
+          "dispatch_refused_session_exited",
+          "dispatch_refused_no_target",
+          "dispatch_refused_unsupported_input",
+          "dispatch_failed",
+          "session_exit",
+          "session_exit_before_turn",
+          "session_dead",
+          "hollow_completion",
+          "assigned_stranded_dispatch_unconfirmed",
+          "delivered_not_consumed_redrive",
+          "delivered_no_turn_deadline",
+          "stalled_no_output"
+        ];
+      }
+    });
+    function classifyLane(attempt, evidence, holds = []) {
+      if (!attempt) return { lane: "none", effectiveGeneration: null };
+      if (evidence.kind === "hold_expired") {
+        const hold = holds.find((h) => h.holdId === evidence.holdId);
+        const generation = evidence.attemptRef?.generation ?? hold?.generation ?? null;
+        if (evidence.attemptRef && evidence.attemptRef.attemptId !== attempt.attemptId) return { rejection: "attempt_mismatch" };
+        if (generation !== null && generation !== attempt.generation) return { lane: "stale", effectiveGeneration: generation };
+        return { lane: "current", effectiveGeneration: attempt.generation };
+      }
+      const cut = attempt.data.livenessSessionCut;
+      if (evidence.kind === "liveness" && cut?.generation === attempt.generation && (evidence.attemptRef?.generation ?? attempt.generation) === attempt.generation && (evidence.at < cut.at || (evidence.probeStartedAtMs ?? evidence.at) < cut.at)) {
+        return { rejection: "session_mismatch" };
+      }
+      const sessionProduced = SESSION_PRODUCED_KINDS.has(evidence.kind);
+      const ref2 = evidence.attemptRef;
+      if (ref2) {
+        if (ref2.attemptId !== attempt.attemptId) return { rejection: "attempt_mismatch" };
+        if (ref2.generation !== attempt.generation) return { lane: "stale", effectiveGeneration: ref2.generation };
+        if (sessionProduced && !sessionIdsEquivalent(evidence.sessionId, attempt.sessionId)) return { rejection: "session_mismatch" };
+        return { lane: "current", effectiveGeneration: ref2.generation };
+      }
+      if (!sessionProduced) return { lane: "current", effectiveGeneration: attempt.generation };
+      if (sessionIdsEquivalent(evidence.sessionId, attempt.sessionId)) return { lane: "current", effectiveGeneration: attempt.generation };
+      if (attempt.prevGeneration && sessionIdsEquivalent(evidence.sessionId, attempt.prevGeneration.sessionId)) {
+        return { lane: "stale", effectiveGeneration: attempt.generation - 1 };
+      }
+      return { rejection: "session_mismatch" };
+    }
+    function laneCandidates(lane, state2, kind) {
+      return TRANSITIONS.filter((rule) => rule.lane === lane && ruleAdmitsState(rule.from, state2) && rule.on.includes(kind));
+    }
+    function matchingRules(input) {
+      const lane = classifyLane(input.attempt, input.evidence, input.holds);
+      if ("rejection" in lane) return [];
+      const ctx = { ...input, effectiveGeneration: lane.effectiveGeneration };
+      const candidates = laneCandidates(lane.lane, input.attempt?.state ?? null, input.evidence.kind);
+      const specific = candidates.filter((rule) => rule.guard !== "otherwise" && (!rule.guard || GUARDS[rule.guard](ctx)));
+      if (specific.length > 0) return specific;
+      return candidates.filter((rule) => rule.guard === "otherwise");
+    }
+    function cloneAttempt(attempt) {
+      return {
+        ...attempt,
+        prevGeneration: attempt.prevGeneration ? { ...attempt.prevGeneration } : null,
+        coordinator: { ...attempt.coordinator },
+        terminal: attempt.terminal ? { ...attempt.terminal } : null,
+        data: { ...attempt.data, ...attempt.data.providerSuspension ? { providerSuspension: { ...attempt.data.providerSuspension } } : {}, ...attempt.data.gitSideEffect ? { gitSideEffect: { ...attempt.data.gitSideEffect } } : {} }
+      };
+    }
+    function holdId(attemptId, reason) {
+      return `${attemptId}:${reason}`;
+    }
+    function isMeshScope2(attempt) {
+      return attempt.scope !== "plain";
+    }
+    function hardCeilingExtendable(ctx) {
+      const a = ctx.attempt;
+      if (!a || !ctx.hardCeilingActive || a.suspension) return false;
+      const { hardCeilingMaxMs, hardCeilingExtendMs } = ctx.policy;
+      return hardCeilingMaxMs > 0 && hardCeilingExtendMs > 0 && ctx.nowMs < a.acceptedAt + hardCeilingMaxMs;
+    }
+    function resolveUntil(expr, draft) {
+      const { policy, nowMs: nowMs2, evidence } = draft.ctx;
+      const attempt = draft.attempt;
+      switch (expr) {
+        case "none":
+          return null;
+        case "await_delivery":
+          return nowMs2 + awaitDeliveryMs(policy);
+        case "await_consume":
+          return nowMs2 + consumeGraceFor(policy, attempt.consumeProfile);
+        case "await_turn":
+          return nowMs2 + policy.noTurnDeadlineMs;
+        case "liveness":
+          return nowMs2 + policy.livenessDeadlineMs;
+        case "hard_ceiling":
+          return nowMs2 + policy.hardCeilingMs;
+        case "weak_confirm":
+          return nowMs2 + weakConfirmMs(policy);
+        // After the nudge the re-opened wait is the short grace: the worker already had its long window.
+        case "await_report":
+          return nowMs2 + (reportMissingNudged(attempt) ? policy.reportMissingNudgeGraceMs : policy.awaitReportMs);
+        case "await_end":
+          return nowMs2 + policy.awaitEndMs;
+        case "unknown_grace":
+          return nowMs2 + unknownLivenessGraceMs(policy);
+        // H4 / R32u re-arm: the normal 3×tick cadence, except while `await_report`
+        // is open, where the probe backs off (see policy.ts livenessReArmMs).
+        case "liveness_reprobe":
+          return nowMs2 + livenessReArmMs(policy, awaitReportHeld(draft.ctx));
+        case "admission": {
+          const admission = admissionOf(draft.ctx);
+          if (admission?.kind !== "hold") return nowMs2;
+          const live = evidence.kind === "transcript_final" || evidence.kind === "turn_end" ? evidence.live : void 0;
+          return admissionHoldUntil(admission, live, evidence.at, policy, nowMs2);
+        }
+      }
+    }
+    function addHold(draft, hold) {
+      draft.holds.set(hold.holdId, hold);
+      draft.effects.push({ kind: "hold", hold });
+    }
+    function releaseHolds(draft, reasons, keep = []) {
+      const attempt = draft.attempt;
+      const released = [];
+      for (const [key7, hold] of draft.holds) {
+        if (keep.includes(hold.reason)) continue;
+        if (reasons === "*" || reasons.includes(hold.reason)) {
+          draft.holds.delete(key7);
+          released.push(hold.reason);
+        }
+      }
+      if (released.length > 0) {
+        draft.effects.push({ kind: "release_hold", attemptId: attempt.attemptId, reasons: reasons === "*" && keep.length === 0 ? "*" : released });
+      }
+    }
+    function notify(draft, kind, opts = {}) {
+      const attempt = draft.attempt;
+      if (!isMeshScope2(attempt)) return;
+      draft.effects.push({
+        kind: "notify_coordinator",
+        attemptId: attempt.attemptId,
+        generation: opts.generation ?? attempt.generation,
+        notify: kind,
+        taskId: attempt.taskId,
+        coordinatorDaemonId: attempt.coordinator.daemonId,
+        coordinatorSessionId: attempt.coordinator.sessionId,
+        ...opts.summary ? { summary: opts.summary } : {},
+        ...opts.textEventId ? { textEventId: opts.textEventId } : {}
+      });
+    }
+    function heldText(draft) {
+      const hold = expiredHold(draft.ctx);
+      if (!hold || !TEXT_CARRYING_HOLDS.includes(hold.reason)) return {};
+      const d = hold.data;
+      const summary = typeof d.summaryTopic === "string" && typeof d.summaryWriter === "string" && typeof d.summarySeq === "number" ? { topic: d.summaryTopic, writer: d.summaryWriter, seq: d.summarySeq } : void 0;
+      const textEventId = typeof d.textEventId === "string" && d.textEventId ? d.textEventId : void 0;
+      return { ...summary ? { summary } : {}, ...textEventId ? { textEventId } : {} };
+    }
+    function summaryOf(ev) {
+      if (ev.kind === "turn_end" || ev.kind === "transcript_final" || ev.kind === "worker_report") return ev.summary;
+      return void 0;
+    }
+    function recordedReportText(draft) {
+      const report = draft.attempt.data.report;
+      if (!report) return {};
+      return { ...report.summary ? { summary: report.summary } : {}, textEventId: report.eventId };
+    }
+    function claudeQuotaWaitNeedsWriterStop(draft, reason) {
+      const attempt = draft.attempt;
+      const ev = draft.ctx.evidence;
+      if (attempt.providerType !== "claude-cli" || reason !== "provider_usage_limit_exceeded") return false;
+      if (ev.kind !== "turn_end") return false;
+      if (ev.nativeOutcome === "failed" || ev.nativeMarker) return false;
+      return ev.observedBy === "claude_runtime_quota" || ev.observedBy === "cli_completion_flush";
+    }
+    function commit(draft, outcome, strength, reason, text13) {
+      const attempt = draft.attempt;
+      if (claudeQuotaWaitNeedsWriterStop(draft, reason) && attempt.scope === "mesh_queue") {
+        reclaim(draft, reason);
+        return;
+      }
+      if (isMeshScope2(attempt) && !attempt.data.writerStop?.confirmed && !settleIdleReportOwed(draft.ctx) && (reason === "hard_ceiling" || draft.ctx.evidence.kind === "cancel" || draft.ctx.evidence.kind === "operator_status" || draft.ctx.evidence.kind === "session_error" || draft.ctx.evidence.kind === "process_exit" || claudeQuotaWaitNeedsWriterStop(draft, reason))) {
+        beginWriterStop(draft, reason);
+        const stopSummary = text13 ? text13.summary : summaryOf(draft.ctx.evidence);
+        attempt.data.writerStop.terminal = {
+          outcome,
+          strength,
+          source: draft.ctx.evidence.source,
+          ...stopSummary ? { summary: stopSummary } : {},
+          textEventId: text13?.textEventId ?? draft.ctx.evidence.eventId
+        };
+        return;
+      }
+      const ev = draft.ctx.evidence;
+      const held = text13 ?? heldText(draft);
+      const summary = text13 ? text13.summary : summaryOf(ev) ?? held.summary;
+      attempt.state = outcome;
+      attempt.suspension = null;
+      const source2 = attempt.data.writerStop?.terminal?.source ?? ev.source;
+      attempt.terminal = { outcome, reason, source: source2, strength, at: ev.at, ...summary ? { summary } : {} };
+      draft.effects.push({
+        kind: "commit",
+        attemptId: attempt.attemptId,
+        generation: attempt.generation,
+        outcome,
+        strength,
+        reason,
+        source: source2,
+        ...summary ? { summary } : {}
+      });
+      releaseHolds(draft, "*");
+      const attemptOnly = reason === "superseded" && attempt.scope === "mesh_queue";
+      if (attemptOnly && attempt.data.writerStop?.confirmed && attempt.meshId && attempt.taskId) {
+        draft.effects.push({ kind: "queue_status", meshId: attempt.meshId, taskId: attempt.taskId, status: "pending", reason });
+      }
+      if (isMeshScope2(attempt) && attempt.meshId && attempt.taskId && !attemptOnly) {
+        draft.effects.push({ kind: "queue_status", meshId: attempt.meshId, taskId: attempt.taskId, status: outcome, reason });
+        draft.effects.push({ kind: "task_terminal", meshId: attempt.meshId, taskId: attempt.taskId, outcome });
+      }
+      draft.effects.push({ kind: "bus", event: { kind: "turn", phase: "committed", sessionId: attempt.sessionId, attemptId: attempt.attemptId, generation: attempt.generation, outcome, strength } });
+      if (!attemptOnly) notify(draft, outcome, { ...summary ? { summary } : {}, ...held.textEventId ? { textEventId: held.textEventId } : {} });
+      draft.effects.push({ kind: "release_attempt_ref", attemptId: attempt.attemptId, sessionId: attempt.sessionId });
+      draft.committed = true;
+    }
+    function reclaim(draft, reason) {
+      const attempt = draft.attempt;
+      if (attempt.scope === "plain") {
+        commit(draft, "failed", "genuine", reason);
+        return;
+      }
+      const refusal2 = draft.ctx.evidence;
+      if (attempt.scope === "mesh_direct" && attempt.state === "accepted" && attempt.deliveredAt === null && attempt.consumedAt === null && attempt.lastActivityAt === null && attempt.lastLiveness === null && attempt.redriveCount === 0 && attempt.reclaimCount === 0 && !attempt.data.writerStop && !attempt.data.report && refusal2.kind === "dispatch_failed" && refusal2.source === "dispatch" && refusal2.attemptRef?.attemptId === attempt.attemptId && refusal2.attemptRef.generation === attempt.generation && sessionIdsEquivalent(refusal2.sessionId, attempt.sessionId) && !refusal2.workerAbsent && refusal2.reason === "rejected_by_worker" && refusal2.refusalCode === "dispatch_not_started") {
+        commit(draft, "failed", "genuine", "dispatch_failed");
+        return;
+      }
+      if (!attempt.data.writerStop?.confirmed) {
+        beginWriterStop(draft, reason);
+        return;
+      }
+      const prevSession = attempt.sessionId;
+      const fromGeneration = attempt.generation;
+      if (attempt.scope === "mesh_direct") {
+        commit(draft, "failed", "genuine", reason);
+        return;
+      }
+      if (attempt.reclaimCount >= RECLAIM_BUDGET) {
+        commit(draft, "failed", "genuine", "reclaim_budget_exhausted");
+        return;
+      }
+      attempt.prevGeneration = { sessionId: prevSession, consumed: attempt.consumedAt !== null };
+      attempt.generation = fromGeneration + 1;
+      attempt.reclaimCount += 1;
+      attempt.state = "accepted";
+      attempt.suspension = null;
+      attempt.deliveredAt = null;
+      attempt.consumedAt = null;
+      attempt.weakSince = null;
+      attempt.redriveCount = 0;
+      attempt.livenessFailStreak = 0;
+      attempt.lastLiveness = null;
+      delete attempt.data.writerStop;
+      draft.effects.push({ kind: "reclaim", attemptId: attempt.attemptId, fromGeneration, toGeneration: attempt.generation, reason });
+      releaseHolds(draft, "*", ["hard_ceiling"]);
+      if (attempt.scope === "mesh_queue" && attempt.meshId && attempt.taskId) {
+        draft.effects.push({ kind: "queue_status", meshId: attempt.meshId, taskId: attempt.taskId, status: "pending", reason });
+      }
+      addHold(draft, {
+        holdId: holdId(attempt.attemptId, "await_delivery"),
+        attemptId: attempt.attemptId,
+        generation: attempt.generation,
+        reason: "await_delivery",
+        until: draft.ctx.nowMs + awaitDeliveryMs(draft.ctx.policy),
+        onExpire: "reclaim",
+        data: {},
+        createdAt: draft.ctx.nowMs
+      });
+    }
+    function requestWriterStop(draft) {
+      const a = draft.attempt, stop = a.data.writerStop;
+      draft.effects.push({
+        kind: "cancel_dispatch",
+        attemptId: a.attemptId,
+        generation: a.generation,
+        sessionId: a.sessionId,
+        messageId: a.messageId,
+        stopRequestId: stop.requestId
+      });
+      addHold(draft, {
+        holdId: holdId(a.attemptId, "liveness"),
+        attemptId: a.attemptId,
+        generation: a.generation,
+        reason: "liveness",
+        until: draft.ctx.nowMs + WRITER_STOP_RETRY_MS,
+        onExpire: "escalate",
+        data: {},
+        createdAt: draft.ctx.nowMs
+      });
+    }
+    function beginWriterStop(draft, reason) {
+      const a = draft.attempt;
+      if (a.data.writerStop) return;
+      a.state = "stopping";
+      a.data.writerStop = {
+        requestId: `${draft.ctx.evidence.eventId}:writer-stop`,
+        reason,
+        requestedAt: draft.ctx.nowMs,
+        tries: 1,
+        escalated: false
+      };
+      releaseHolds(draft, "*", reason === "hard_ceiling" ? [] : ["hard_ceiling"]);
+      requestWriterStop(draft);
+    }
+    function settleUnreachableWriter(draft, stop, by) {
+      stop.confirmed = true;
+      stop.settledBy = by;
+      if (stop.terminal && stop.terminal.outcome !== "failed") {
+        commit(draft, stop.terminal.outcome, stop.terminal.strength, stop.reason, stop.terminal);
+        return;
+      }
+      stop.terminal = { outcome: "failed", strength: "genuine", source: "scheduler" };
+      commit(draft, "failed", "genuine", "writer_unreachable", stop.terminal);
+    }
+    function reportHeldDuringStop(a) {
+      const report = a.data.report, stop = a.data.writerStop;
+      return report && stop && report.generation === a.generation && report.at >= stop.requestedAt ? report : null;
+    }
+    function adoptReportHeldDuringStop(a, stop) {
+      const report = reportHeldDuringStop(a);
+      if (!report) return;
+      if (stop.terminal && (stop.terminal.adoptSessionId || stop.terminal.source !== "scheduler")) return;
+      stop.reason = "worker_reported";
+      stop.terminal = {
+        outcome: report.outcome,
+        strength: "tool_report",
+        source: "worker_tool",
+        ...report.summary ? { summary: report.summary } : {},
+        textEventId: report.eventId
+      };
+    }
+    function reduceStopping(input) {
+      const a = cloneAttempt(input.attempt), ev = input.evidence;
+      a.data.writerStop = { ...a.data.writerStop };
+      const draft = {
+        attempt: a,
+        holds: new Map(input.holds.map((h) => [h.holdId, h])),
+        effects: [],
+        ctx: { ...input, effectiveGeneration: a.generation },
+        rule: TRANSITIONS[0],
+        committed: false
+      };
+      const stop = a.data.writerStop;
+      if (input.nowMs >= a.acceptedAt + input.policy.hardCeilingMs) {
+        stop.reason = "hard_ceiling";
+        stop.terminal = { outcome: "failed", strength: "genuine", source: "scheduler" };
+        releaseHolds(draft, ["hard_ceiling"]);
+      }
+      if (ev.kind === "cancel") {
+        stop.reason = ev.reason;
+        stop.terminal = { outcome: "cancelled", strength: "genuine", source: ev.source };
+      }
+      if (input.writerUnreachable && !input.stopConfirmed && ev.kind !== "cancel") {
+        adoptReportHeldDuringStop(a, stop);
+        settleUnreachableWriter(draft, stop, input.writerUnreachable);
+      } else if (input.stopConfirmed) {
+        stop.confirmed = true;
+        if (input.writerForced) stop.settledBy = "forced";
+        adoptReportHeldDuringStop(a, stop);
+        if (stop.terminal) {
+          if (stop.terminal.adoptSessionId) {
+            a.sessionId = stop.terminal.adoptSessionId;
+            a.consumedAt ??= stop.requestedAt;
+          }
+          commit(draft, stop.terminal.outcome, stop.terminal.strength, stop.reason, stop.terminal);
+        } else if (stop.reason === "hard_ceiling") commit(draft, "failed", "genuine", stop.reason);
+        else reclaim(draft, stop.reason);
+      } else if (ev.kind === "hold_expired" && holdIs(draft.ctx, "liveness") && (expiredHold(draft.ctx)?.until ?? Infinity) <= input.nowMs) {
+        releaseHolds(draft, ["liveness"]);
+        if (stop.tries < WRITER_STOP_MAX_TRIES) {
+          stop.tries++;
+          requestWriterStop(draft);
+        } else if (!stop.escalated) {
+          stop.escalated = true;
+          notify(draft, "no_progress");
+          draft.effects.push({ kind: "record", note: "writer_stop_unconfirmed_checkpoint_pending" });
+        }
+      } else if (ev.kind === "worker_report") ACTIONS.record_report(draft);
+      else draft.effects.push({ kind: "record", note: "writer_stop_checkpoint_pending" });
+      return { attempt: a, holds: [...draft.holds.values()], effects: draft.effects, verdict: "applied", rule: input.stopConfirmed ? "writer_settled" : input.writerUnreachable && a.data.writerStop?.confirmed ? "writer_unreachable_settled" : "WR" };
+    }
+    function bindLivenessSession(draft, sessionId, rebound = false) {
+      const a = draft.attempt;
+      if (rebound || !sessionIdsEquivalent(a.sessionId, sessionId)) {
+        a.lastLiveness = null;
+        a.livenessFailStreak = 0;
+        a.data.livenessObservation = void 0;
+        a.data.livenessSessionCut = {
+          generation: a.generation,
+          at: draft.ctx.nowMs,
+          revision: (a.data.livenessSessionCut?.revision ?? 0) + 1
+        };
+      }
+      a.sessionId = sessionId;
+    }
+    function resolveNote(note2, draft) {
+      if (note2 === "from_admission") {
+        const admission = admissionOf(draft.ctx);
+        return admission && admission.kind === "decline" ? `admission_declined:${admission.reason}` : "admission_declined";
+      }
+      if (note2 === "from_terminal_compare") {
+        const terminal = draft.attempt?.terminal;
+        const proposed = proposedOutcome(draft.ctx.evidence);
+        return terminal && proposed === terminal.outcome ? "duplicate" : "already_terminal";
+      }
+      return note2;
+    }
+    function proposedOutcome(ev) {
+      switch (ev.kind) {
+        case "turn_end":
+          return ev.afterFinalizationTimeout || ev.hollow ? "failed" : "completed";
+        case "transcript_final":
+        case "no_progress":
+          return "completed";
+        case "worker_report":
+          return ev.outcome;
+        case "session_error":
+          return "failed";
+        case "process_exit":
+          return "failed";
+        case "cancel":
+          return "cancelled";
+        case "operator_status":
+          return ev.status;
+        default:
+          return null;
+      }
+    }
+    function exitReclaimReason(state2) {
+      return state2 === "accepted" || state2 === "delivered" ? "session_exit_before_turn" : "session_exit";
+    }
+    function applyTemplate(template, draft) {
+      if (draft.committed) return;
+      const { evidence: ev, nowMs: nowMs2 } = draft.ctx;
+      switch (template.e) {
+        case "act":
+          ACTIONS[template.act](draft);
+          return;
+        case "hold": {
+          const attempt = draft.attempt;
+          if (template.meshOnly && !isMeshScope2(attempt)) return;
+          let reason;
+          const data = {};
+          if (template.reason === "from_admission") {
+            const admission = admissionOf(draft.ctx);
+            if (admission?.kind !== "hold") return;
+            reason = admission.holdReason;
+            data.evidenceId = ev.eventId;
+            data.decline = admission.reason;
+          } else {
+            reason = template.reason;
+          }
+          if (reason === "suspension_before_consumed" && ev.kind === "suspension") {
+            data.modal = ev.modal;
+            data.modalKey = ev.modalKey ?? null;
+            data.suspendedAt = ev.clockUnknown ? null : ev.at;
+            data.providerSetup = ev.providerSetup === true;
+          }
+          if (reason === "await_report" && ownerProbedQueueNativeCompletion(draft.ctx)) data.nativeProbeReportOnly = true;
+          if (TEXT_CARRYING_HOLDS.includes(reason)) {
+            data.textEventId = ev.eventId;
+            const opener = summaryOf(ev);
+            if (opener) {
+              data.summaryTopic = opener.topic;
+              data.summaryWriter = opener.writer;
+              data.summarySeq = opener.seq;
+            }
+          }
+          addHold(draft, {
+            holdId: holdId(attempt.attemptId, reason),
+            attemptId: attempt.attemptId,
+            generation: template.generationAgnostic ? null : attempt.generation,
+            reason,
+            until: resolveUntil(template.until, draft),
+            onExpire: template.onExpire,
+            data,
+            createdAt: nowMs2
+          });
+          return;
+        }
+        case "release": {
+          if (template.reasons === "expired_hold") {
+            if (ev.kind === "hold_expired") releaseHolds(draft, [ev.reason]);
+            return;
+          }
+          releaseHolds(draft, template.reasons);
+          return;
+        }
+        case "commit": {
+          let outcome;
+          if (template.outcome === "from_report") {
+            outcome = ev.outcome;
+          } else if (template.outcome === "from_recorded_report") {
+            outcome = draft.attempt.data.report.outcome;
+          } else if (template.outcome === "from_operator") {
+            outcome = ev.status;
+          } else {
+            outcome = template.outcome;
+          }
+          let reason;
+          if (template.reason === "from_cancel") reason = ev.reason;
+          else if (template.reason === "from_operator") reason = ev.reason;
+          else if (template.reason === "from_provider_failure") {
+            const failure8 = ev.providerFailure ?? "provider_error";
+            reason = failure8 === "provider_error" ? failure8 : `provider_${failure8}`;
+          } else if (template.reason === "from_session_error") {
+            const sev = ev;
+            const trusted = sev.source === "fsm_edge" || sev.source === "session_registry" || sev.source === "dispatch";
+            const cls = trusted ? sev.reason : void 0;
+            reason = cls === "auth_failed" ? "provider_auth_failed" : cls === "billing_failed" ? "provider_billing_failed" : "session_error";
+          } else reason = template.reason;
+          commit(draft, outcome, template.strength, reason, template.text === "recorded_report" ? recordedReportText(draft) : void 0);
+          return;
+        }
+        case "reclaim": {
+          let reason;
+          if (template.reason === "from_refusal") reason = `dispatch_refused_${ev.reason}`;
+          else if (template.reason === "from_exit_state") reason = exitReclaimReason(draft.attempt.state);
+          else reason = template.reason;
+          reclaim(draft, reason);
+          return;
+        }
+        case "notify": {
+          const attempt = draft.attempt;
+          if (template.when === "candidate_once") {
+            if (attempt.candidateNotifiedGeneration === attempt.generation) return;
+            attempt.candidateNotifiedGeneration = attempt.generation;
+          }
+          if (template.when === "suspension_reminder_due") {
+            const susp = attempt.data.providerSuspension;
+            if (!susp || !attempt.suspension) return;
+            const last = susp.lastReminderAt ?? susp.at ?? attempt.lastActivityAt ?? 0;
+            if ((susp.reminders ?? 0) >= MAX_SUSPENSION_REMINDERS || draft.ctx.nowMs - last < SUSPENSION_REMINDER_MS) {
+              draft.effects.push({ kind: "record", note: "suspension_reminder_not_due" });
+              return;
+            }
+            attempt.data.providerSuspension = { ...susp, reminders: (susp.reminders ?? 0) + 1, lastReminderAt: draft.ctx.nowMs };
+            notify(draft, attempt.suspension);
+            return;
+          }
+          if (template.when === "no_progress_due") {
+            if (attempt.lastNoProgressNoticeAt !== null) {
+              draft.effects.push({ kind: "record", note: "stall_notice_already_sent" });
+              return;
+            }
+            const stalled = ev;
+            if (stalled.stalledMs < draft.ctx.policy.stallWakeMs || STALL_BUSY_STATUSES.has(stalled.observedStatus)) {
+              draft.effects.push({ kind: "record", note: "stall_quiet" });
+              return;
+            }
+            ACTIONS.stamp_no_progress_notice(draft);
+          }
+          const kind = template.notify === "from_modal" ? ev.modal : template.notify === "from_suspension" ? attempt.suspension ?? "approval" : template.notify;
+          const summary = summaryOf(ev);
+          notify(draft, kind, {
+            ...template.generation === "evidence" && draft.ctx.effectiveGeneration !== null ? { generation: draft.ctx.effectiveGeneration } : {},
+            ...summary ? { summary } : {}
+          });
+          return;
+        }
+        case "adopt_prev_generation": {
+          const attempt = draft.attempt;
+          const prev = attempt.prevGeneration;
+          if (!sessionIdsEquivalent(attempt.sessionId, prev.sessionId)) {
+            const adopted2 = adoptedTerminal(ev);
+            beginWriterStop(draft, adopted2.reason);
+            attempt.data.writerStop.terminal = {
+              outcome: adopted2.outcome,
+              strength: adopted2.strength,
+              adoptSessionId: prev.sessionId,
+              source: ev.source,
+              summary: summaryOf(ev),
+              textEventId: ev.eventId
+            };
+            return;
+          }
+          attempt.sessionId = prev.sessionId;
+          attempt.consumedAt = attempt.consumedAt ?? ev.at;
+          const adopted = adoptedTerminal(ev);
+          commit(draft, adopted.outcome, adopted.strength, adopted.reason);
+          return;
+        }
+        case "bus": {
+          const attempt = draft.attempt;
+          draft.effects.push({ kind: "bus", event: { kind: "turn", phase: template.phase, sessionId: attempt.sessionId, attemptId: attempt.attemptId, generation: attempt.generation } });
+          return;
+        }
+        case "record":
+          draft.effects.push({ kind: "record", note: resolveNote(template.note, draft) });
+          return;
+        case "cancel_dispatch": {
+          const attempt = draft.attempt;
+          if (ev.kind === "cancel" && isMeshScope2(attempt)) return;
+          if (template.when === "not_intentional_cleanup" && ev.kind === "cancel" && ev.reason === "intentional_cleanup") return;
+          if (template.target === "evidence_session") {
+            draft.effects.push({ kind: "cancel_dispatch", attemptId: attempt.attemptId, generation: draft.ctx.effectiveGeneration ?? attempt.generation, sessionId: ev.sessionId });
+          } else {
+            draft.effects.push({ kind: "cancel_dispatch", attemptId: attempt.attemptId, generation: attempt.generation, sessionId: attempt.sessionId });
+          }
+          return;
+        }
+        case "redeliver": {
+          const attempt = draft.attempt;
+          draft.effects.push({ kind: "redeliver", attemptId: attempt.attemptId, generation: attempt.generation, messageId: attempt.messageId, sessionId: attempt.sessionId });
+          return;
+        }
+        case "probe": {
+          const attempt = draft.attempt;
+          draft.effects.push({ kind: "probe", attemptId: attempt.attemptId, sessionId: attempt.sessionId });
+          return;
+        }
+        case "reevaluate": {
+          const attempt = draft.attempt;
+          const hold = expiredHold(draft.ctx);
+          const evidenceId = typeof hold?.data.evidenceId === "string" ? hold.data.evidenceId : "";
+          draft.effects.push({ kind: "reevaluate", attemptId: attempt.attemptId, evidenceId, forceLiveFalse: true });
+          return;
+        }
+      }
+    }
+    function syncStallCeiling(draft, previousState) {
+      const attempt = draft.attempt;
+      const key7 = holdId(attempt.attemptId, "stall_ceiling");
+      const existing = draft.holds.get(key7);
+      const ms3 = draft.ctx.policy.stallReclaimMs;
+      if (attempt.state !== "generating" || !isMeshScope2(attempt) || attempt.data.writerStop || ms3 <= 0) {
+        if (existing) releaseHolds(draft, ["stall_ceiling"]);
+        return;
+      }
+      const kind = draft.ctx.evidence.kind;
+      const output = kind === "turn_started" || kind === "transcript_activity";
+      const entered = previousState !== "generating";
+      if (existing && !entered && !output) return;
+      const slack = Math.min(6e4, Math.floor(ms3 / 10));
+      if (existing && !entered && existing.until !== null && draft.ctx.nowMs + ms3 - existing.until < slack) return;
+      addHold(draft, {
+        holdId: key7,
+        attemptId: attempt.attemptId,
+        generation: attempt.generation,
+        reason: "stall_ceiling",
+        until: draft.ctx.nowMs + ms3,
+        onExpire: "reclaim",
+        data: {},
+        createdAt: draft.ctx.nowMs
+      });
+    }
+    function reduce(input) {
+      const { attempt, holds, evidence } = input;
+      const lane = classifyLane(attempt, evidence, holds);
+      if ("rejection" in lane) {
+        return { attempt, holds: [...holds], effects: [{ kind: "record", note: lane.rejection }], verdict: "rejected", rejection: lane.rejection };
+      }
+      if (attempt?.state === "stopping" && lane.lane === "current") return reduceStopping(input);
+      const matches = matchingRules(input);
+      const rule = matches[0];
+      if (!rule) {
+        const rejection = attempt && isTerminalTurnState(attempt.state) ? "already_terminal" : "illegal_transition";
+        return { attempt, holds: [...holds], effects: [{ kind: "record", note: rejection }], verdict: "rejected", rejection };
+      }
+      const draft = {
+        attempt: attempt ? cloneAttempt(attempt) : null,
+        holds: new Map(holds.map((h) => [h.holdId, h])),
+        effects: [],
+        ctx: { ...input, effectiveGeneration: lane.effectiveGeneration },
+        rule,
+        committed: false
+      };
+      for (const template of rule.effects) applyTemplate(template, draft);
+      if (rule.verdict === "applied" && draft.attempt && !draft.committed) {
+        const target2 = rule.to;
+        if (target2 !== "same" && target2 !== "outcome" && draft.attempt.state === (attempt?.state ?? draft.attempt.state)) {
+          draft.attempt.state = target2;
+        }
+        if (!draft.committed) syncStallCeiling(draft, attempt?.state);
+      }
+      return {
+        attempt: draft.attempt,
+        holds: [...draft.holds.values()],
+        effects: draft.effects,
+        verdict: rule.verdict,
+        rule: rule.id
+      };
+    }
+    function expireHolds(holds, nowMs2, ctx) {
+      return holds.filter((hold) => hold.until !== null && hold.until <= nowMs2).sort((a, b) => a.until - b.until || (a.holdId < b.holdId ? -1 : a.holdId > b.holdId ? 1 : 0)).map((hold) => ({
+        eventId: `hold_expired:${hold.holdId}:${hold.until}`,
+        at: nowMs2,
+        source: "scheduler",
+        sessionId: ctx.sessionIdFor(hold.attemptId),
+        ...hold.generation !== null ? { attemptRef: { attemptId: hold.attemptId, generation: hold.generation } } : {},
+        observedBy: ctx.observedBy,
+        kind: "hold_expired",
+        holdId: hold.holdId,
+        reason: hold.reason
+      }));
+    }
+    var SESSION_PRODUCED_KINDS;
+    var GUARDS;
+    var TEXT_CARRYING_HOLDS;
+    var REPORT_MISSING_NUDGE_TEXT;
+    var WRITER_STOP_RETRY_MS;
+    var WRITER_STOP_MAX_TRIES;
+    var STALL_BUSY_STATUSES;
+    var TERMINAL_NOTIFY_KINDS;
+    var ACTIONS;
+    var init_reducer = __esm2({
+      "src/mesh/turn-ledger/reducer.ts"() {
+        "use strict";
+        init_dist();
+        init_admission();
+        init_policy();
+        init_transitions();
+        init_types3();
+        init_reducer_attempt();
+        init_reducer_guard_ctx();
+        init_reclaim_reasons();
+        SESSION_PRODUCED_KINDS = /* @__PURE__ */ new Set([
+          "turn_started",
+          "suspension",
+          "suspension_resolved",
+          "turn_end",
+          "transcript_final",
+          "transcript_activity",
+          "no_progress",
+          "process_exit",
+          "session_error",
+          "worker_report",
+          "worker_progress",
+          "liveness"
+        ]);
+        GUARDS = {
+          unbound: (ctx) => !ctx.evidence.attemptRef && !ctx.evidence.taskId,
+          bound: (ctx) => !!ctx.evidence.attemptRef || !!ctx.evidence.taskId,
+          prev_generation_completion: (ctx) => {
+            const attempt = ctx.attempt;
+            if (!attempt || !attempt.prevGeneration || ctx.effectiveGeneration !== attempt.generation - 1) return false;
+            if (!sessionIdsEquivalent(ctx.evidence.sessionId, attempt.prevGeneration.sessionId)) return false;
+            const ev = ctx.evidence;
+            if (ev.kind === "worker_report") return true;
+            if (ev.kind === "turn_end") return ev.strength === "genuine" && !ev.hollow && !ev.providerFailure && ev.nativeOutcome !== "failed";
+            if (ev.kind === "transcript_final") return admitTranscriptFinal(ev, ctx.policy).kind === "strong" && !ownerProbedQueueNativeCompletion(ctx);
+            return false;
+          },
+          stale_session_distinct: (ctx) => !!ctx.attempt && !sessionIdsEquivalent(ctx.evidence.sessionId, ctx.attempt.sessionId),
+          reclaiming_refusal: (ctx) => ctx.evidence.kind === "delivery_refused" && RECLAIMING_SEND_REFUSALS.includes(ctx.evidence.reason),
+          stale_modal_resolution: (ctx) => ctx.evidence.kind === "suspension_resolved" && !!ctx.evidence.modalKey && !!ctx.attempt?.data.providerSuspension?.modalKey && ctx.evidence.modalKey !== ctx.attempt.data.providerSuspension.modalKey,
+          held_provider_setup: (ctx) => !(ctx.evidence.kind === "suspension_resolved" && ctx.evidence.modalKey && ctx.evidence.modalKey !== ctx.attempt?.data.providerSuspension?.modalKey) && ctx.attempt?.data.providerSuspension?.providerSetup === true && ctx.attempt.data.providerSuspension.generation === ctx.attempt.generation && ctx.attempt.data.providerSuspension.resolvedAt === null,
+          confirmed_provider_setup: (ctx) => ctx.evidence.kind === "suspension" && ctx.evidence.providerSetup === true && !!ctx.evidence.modalKey,
+          suspension_changed: (ctx) => ctx.evidence.kind === "suspension" && (ctx.attempt?.suspension !== ctx.evidence.modal || !!ctx.evidence.modalKey && ctx.attempt?.data.providerSuspension?.modalKey !== ctx.evidence.modalKey),
+          // Every idle-signal guard below yields to R9t once a report is recorded for
+          // this generation (`!reportedThisGeneration`): the report is the verdict.
+          end_genuine: (ctx) => {
+            const e = completionEnd(ctx);
+            return !!e && e.strength === "genuine" && !e.hollow && notHeld(ctx) && !reportAwaitedEnd(ctx) && !reportedThisGeneration(ctx);
+          },
+          end_report_awaited: (ctx) => reportAwaitedEnd(ctx) && notHeld(ctx) && !awaitReportHeld(ctx) && !reportedThisGeneration(ctx),
+          end_report_awaited_held: (ctx) => reportAwaitedEnd(ctx) && notHeld(ctx) && awaitReportHeld(ctx) && !reportedThisGeneration(ctx),
+          final_strong_report_awaited: (ctx) => ctx.evidence.kind === "transcript_final" && admissionOf(ctx)?.kind === "strong" && awaitReportHeld(ctx) && !reportedThisGeneration(ctx),
+          finished_after_report: finishedAfterReport,
+          end_provider_failure: (ctx) => {
+            const e = turnEnd(ctx);
+            return !!e && (!!e.providerFailure || e.nativeOutcome === "failed") && notHeld(ctx) && !reportedThisGeneration(ctx);
+          },
+          false_idle_resumed: (ctx) => (ctx.evidence.kind === "turn_started" || ctx.evidence.kind === "transcript_activity") && afterWeakSince(ctx) && awaitReportHeld(ctx),
+          end_weak: (ctx) => {
+            const e = completionEnd(ctx);
+            return !!e && e.strength === "weak" && !e.afterFinalizationTimeout && !e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx);
+          },
+          end_weak_after_timeout: (ctx) => {
+            const e = completionEnd(ctx);
+            return !!e && e.strength === "weak" && !!e.afterFinalizationTimeout && !e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx);
+          },
+          hollow_retry: (ctx) => {
+            const e = completionEnd(ctx);
+            return !!e && !!e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx) && ctx.attempt.hollowCount < ctx.attempt.maxTaskRetries;
+          },
+          hollow_exhausted: (ctx) => {
+            const e = completionEnd(ctx);
+            return !!e && !!e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx) && ctx.attempt.hollowCount >= ctx.attempt.maxTaskRetries;
+          },
+          final_strong: (ctx) => ctx.evidence.kind === "transcript_final" && admissionOf(ctx)?.kind === "strong" && !ownerProbedQueueNativeCompletion(ctx) && !reportedThisGeneration(ctx),
+          final_weak: (ctx) => finalWeak(ctx) && !ownerScrapedMeshFinal(ctx),
+          final_weak_probe: (ctx) => !reportedThisGeneration(ctx) && (finalWeak(ctx) && ownerScrapedMeshFinal(ctx) || ownerProbedQueueNativeCompletion(ctx)),
+          genuine_end_or_strong_final: (ctx) => GUARDS.end_genuine(ctx) || GUARDS.final_strong(ctx) && !awaitReportHeld(ctx),
+          weak_end_or_final: (ctx) => GUARDS.end_weak(ctx) || finalWeak(ctx) || ownerProbedQueueNativeCompletion(ctx) && !awaitReportHeld(ctx),
+          admission_hold: (ctx) => admissionOf(ctx)?.kind === "hold",
+          // A content decline (no native marker / no final assistant summary) yields
+          // to R9t once a report is recorded for this generation: the report already
+          // supplies the completion proof the scrape is missing (2026-09-25 — R16a
+          // was a dead end here, no reevaluate, so the attempt sat on the scrape's
+          // decline until the unrelated await_end hold expired ~1 min later).
+          admission_decline: (ctx) => admissionOf(ctx)?.kind === "decline" && !reportedThisGeneration(ctx),
+          after_weak_since: (ctx) => afterWeakSince(ctx) && !awaitReportHeld(ctx),
+          activity_keeps_state: (ctx) => {
+            const ev = ctx.evidence;
+            const state2 = ctx.attempt?.state;
+            if (ev.kind === "liveness") return ev.result === "alive";
+            if (ev.kind === "transcript_activity") return state2 === "consumed" || state2 === "generating" || state2 === "finalizing" && !afterWeakSince(ctx);
+            if (ev.kind === "turn_started") return state2 === "generating" || state2 === "finalizing" && !afterWeakSince(ctx);
+            return false;
+          },
+          liveness_unknown: (ctx) => ctx.evidence.kind === "liveness" && ctx.evidence.result === "unknown",
+          liveness_fatal: (ctx) => ctx.evidence.kind === "liveness" && (ctx.evidence.result === "dead" || ctx.evidence.result === "read_failed" && ctx.attempt.livenessFailStreak + 1 >= LIVENESS_FAIL_STREAK_LIMIT),
+          liveness_failed_nonfatal: (ctx) => ctx.evidence.kind === "liveness" && ctx.evidence.result === "read_failed" && ctx.attempt.livenessFailStreak + 1 < LIVENESS_FAIL_STREAK_LIMIT,
+          reported_terminal: (ctx) => ctx.attempt?.terminal?.strength === "tool_report",
+          provider_failure: (ctx) => ctx.evidence.kind === "process_exit" && !!ctx.evidence.providerFailure,
+          no_provider_failure: (ctx) => ctx.evidence.kind === "process_exit" && !ctx.evidence.providerFailure && !exitAfterReport(ctx),
+          exit_after_report: (ctx) => exitAfterReport(ctx),
+          holder_is_this_attempt: (ctx) => ctx.evidence.kind === "duplicate_dispatch_refusal" && ctx.evidence.holderAttemptId === ctx.attempt?.attemptId,
+          parked_suspension_observation: (ctx) => ctx.evidence.kind === "no_progress" && (ctx.evidence.observedStatus === "waiting_approval" || ctx.evidence.observedStatus === "waiting_choice") && !!ctx.attempt?.suspension && ctx.attempt.data.providerSuspension?.generation === ctx.attempt.generation && ctx.attempt.data.providerSuspension.resolvedAt === null,
+          final_present: (ctx) => ctx.evidence.kind === "no_progress" && ctx.evidence.finalAssistantPresent && !reportedThisGeneration(ctx),
+          hold_await_delivery: (ctx) => holdIs(ctx, "await_delivery"),
+          hold_await_consume_redrive: (ctx) => holdIs(ctx, "await_consume") && ctx.attempt.redriveCount < MAX_REDRIVES_PER_GENERATION,
+          hold_await_consume_exhausted: (ctx) => holdIs(ctx, "await_consume") && ctx.attempt.redriveCount >= MAX_REDRIVES_PER_GENERATION,
+          hold_await_turn: (ctx) => holdIs(ctx, "await_turn"),
+          hold_liveness: (ctx) => holdIs(ctx, "liveness"),
+          hold_hard_ceiling: (ctx) => holdIs(ctx, "hard_ceiling") && !hardCeilingExtendable(ctx),
+          hold_hard_ceiling_extend: (ctx) => holdIs(ctx, "hard_ceiling") && hardCeilingExtendable(ctx),
+          hold_suspension_before_consumed: (ctx) => holdIs(ctx, "suspension_before_consumed"),
+          hold_direct_report_missing: (ctx) => ctx.attempt?.scope === "mesh_direct" && holdIs(ctx, "weak_candidate", "await_report") && !correctionPending(ctx) && !reportedThisGeneration(ctx) && !reportMissingNudged(ctx.attempt),
+          hold_weak_candidate: (ctx) => holdIs(ctx, "weak_candidate") && ctx.attempt?.scope !== "mesh_direct" && !correctionPending(ctx) && freshAlive(ctx),
+          hold_admission: (ctx) => holdIs(ctx, "live_pending", "transcript_quiet"),
+          settle_idle_report_owed: settleIdleReportOwed,
+          hold_queue_report_missing: (ctx) => queueReportMissing(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !reportMissingNudged(ctx.attempt),
+          hold_report_missing_timeout: (ctx) => reportMissingNudged(ctx.attempt) && !reportedThisGeneration(ctx) && !correctionPending(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && (ctx.attempt?.scope === "mesh_direct" ? holdIs(ctx, "weak_candidate", "await_report") : queueReportMissing(ctx)),
+          hold_stall_ceiling: (ctx) => holdIs(ctx, "stall_ceiling") && ctx.attempt?.state === "generating" && !ctx.attempt.suspension && !ctx.backgroundWorkLive,
+          hold_stall_background_work: (ctx) => holdIs(ctx, "stall_ceiling") && ctx.attempt?.state === "generating" && !!ctx.backgroundWorkLive,
+          hold_await_report: (ctx) => holdIs(ctx, "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !queueReportMissing(ctx) && freshAlive(ctx),
+          hold_native_probe_report_only: (ctx) => holdIs(ctx, "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly === true && !correctionPending(ctx) && !reportedThisGeneration(ctx),
+          hold_end_unconfirmed_defer: (ctx) => endTimer(ctx) && !freshAlive(ctx) && unconfirmedEndDeferrals(ctx) < MAX_UNCONFIRMED_END_DEFERRALS,
+          hold_end_unconfirmed_exhausted: (ctx) => endTimer(ctx) && !freshAlive(ctx) && unconfirmedEndDeferrals(ctx) >= MAX_UNCONFIRMED_END_DEFERRALS && freshEndProbe(ctx),
+          hold_end_probe_missing: (ctx) => endTimer(ctx) && !freshEndProbe(ctx) && unconfirmedEndDeferrals(ctx) >= MAX_UNCONFIRMED_END_DEFERRALS,
+          hold_report_correction: (ctx) => holdIs(ctx, "report_correction") && !reportedThisGeneration(ctx),
+          hold_await_end: (ctx) => holdIs(ctx, "await_end") && reportedThisGeneration(ctx)
+        };
+        TEXT_CARRYING_HOLDS = ["weak_candidate", "await_report", "await_end"];
+        REPORT_MISSING_NUDGE_TEXT = "Your task looks finished but report_completion was not called. Call report_completion now with your result.";
+        WRITER_STOP_RETRY_MS = 3e4;
+        WRITER_STOP_MAX_TRIES = 3;
+        STALL_BUSY_STATUSES = /* @__PURE__ */ new Set(["generating", "starting", "waiting_approval", "waiting_choice"]);
+        TERMINAL_NOTIFY_KINDS = ["completed", "blocked", "failed", "cancelled", "stopped"];
+        ACTIONS = {
+          open_dispatch: (draft) => {
+            const ev = draft.ctx.evidence;
+            draft.attempt = newAttempt(ev, {
+              attemptId: ev.attemptRef?.attemptId ?? `${ev.scope}:${ev.eventId}`,
+              scope: ev.scope,
+              meshId: ev.meshId ?? null,
+              attemptNo: ev.attemptNo ?? 0,
+              nodeId: ev.nodeId ?? null,
+              providerType: ev.providerType ?? null,
+              dispatchNonce: ev.dispatchNonce ?? null,
+              messageId: ev.messageId,
+              consumeProfile: ev.consumeProfile ?? "default",
+              maxTaskRetries: ev.maxTaskRetries ?? DEFAULT_MAX_TASK_RETRIES,
+              coordinator: { daemonId: ev.coordinator?.daemonId ?? null, sessionId: ev.coordinator?.sessionId ?? null }
+            });
+          },
+          rebind_dispatch: (draft) => {
+            const ev = draft.ctx.evidence;
+            const attempt = draft.attempt;
+            bindLivenessSession(draft, ev.sessionId);
+            if (ev.nodeId) attempt.nodeId = ev.nodeId;
+            if (ev.providerType) attempt.providerType = ev.providerType;
+            if (ev.dispatchNonce !== void 0) attempt.dispatchNonce = ev.dispatchNonce;
+            attempt.messageId = ev.messageId;
+          },
+          open_plain: (draft) => {
+            const ev = draft.ctx.evidence;
+            draft.attempt = newAttempt(ev, { attemptId: `plain:${ev.sessionId}:${ev.eventId}`, scope: "plain" });
+          },
+          mark_delivered: (draft) => {
+            const attempt = draft.attempt;
+            const ev = draft.ctx.evidence;
+            attempt.deliveredAt = attempt.deliveredAt ?? ev.at;
+            bindLivenessSession(draft, ev.sessionId);
+            attempt.messageId = ev.messageId;
+          },
+          consume: (draft) => {
+            const attempt = draft.attempt;
+            const at = draft.ctx.evidence.at;
+            attempt.deliveredAt = attempt.deliveredAt ?? at;
+            attempt.consumedAt = attempt.consumedAt ?? at;
+            attempt.lastActivityAt = at;
+          },
+          apply_held_suspension: (draft) => {
+            const attempt = draft.attempt;
+            const held = draft.holds.get(holdId(attempt.attemptId, "suspension_before_consumed"));
+            if (!held) return;
+            const modal = held.data.modal === "choice" ? "choice" : "approval";
+            attempt.data.providerSuspension = { generation: attempt.generation, modalKey: typeof held.data.modalKey === "string" ? held.data.modalKey : null, providerSetup: held.data.providerSetup === true, at: held.data.suspendedAt === null ? null : Number(held.data.suspendedAt ?? held.createdAt), resolvedAt: null };
+            releaseHolds(draft, ["suspension_before_consumed"]);
+            attempt.state = "suspended";
+            attempt.suspension = modal;
+            draft.effects.push({ kind: "bus", event: { kind: "turn", phase: "suspended", sessionId: attempt.sessionId, attemptId: attempt.attemptId, generation: attempt.generation } });
+            notify(draft, modal);
+          },
+          suspend: (draft) => {
+            const attempt = draft.attempt;
+            const ev = draft.ctx.evidence;
+            attempt.suspension = ev.modal;
+            attempt.data.providerSuspension = { generation: attempt.generation, modalKey: ev.modalKey ?? null, providerSetup: ev.providerSetup === true, at: ev.clockUnknown ? null : ev.at, resolvedAt: null };
+            attempt.weakSince = null;
+          },
+          resume: (draft) => {
+            const attempt = draft.attempt;
+            attempt.suspension = null;
+            if (attempt.data.providerSuspension?.generation === attempt.generation) attempt.data.providerSuspension.resolvedAt = draft.ctx.evidence.at;
+          },
+          resume_by_activity: (draft) => {
+            const attempt = draft.attempt;
+            attempt.suspension = null;
+            if (attempt.data.providerSuspension?.generation === attempt.generation && attempt.data.providerSuspension.resolvedAt === null) attempt.data.providerSuspension.resolvedAt = draft.ctx.evidence.at;
+            attempt.lastActivityAt = activityAt(draft.ctx.evidence);
+            attempt.livenessFailStreak = 0;
+          },
+          weak_candidate: (draft) => {
+            const attempt = draft.attempt;
+            attempt.data.unconfirmedEndDeferral = void 0;
+            attempt.weakSince = draft.ctx.evidence.at;
+          },
+          clear_weak: (draft) => {
+            draft.attempt.weakSince = null;
+          },
+          await_report: (draft) => {
+            draft.attempt.data.unconfirmedEndDeferral = void 0;
+            draft.attempt.weakSince = draft.ctx.evidence.at;
+          },
+          false_idle: (draft) => {
+            const attempt = draft.attempt;
+            attempt.weakSince = null;
+            attempt.lastActivityAt = Math.max(attempt.lastActivityAt ?? 0, activityAt(draft.ctx.evidence));
+            attempt.livenessFailStreak = 0;
+            attempt.data = { ...attempt.data, unconfirmedEndDeferral: void 0, falseIdleCount: (attempt.data.falseIdleCount ?? 0) + 1 };
+          },
+          activity: (draft) => {
+            const attempt = draft.attempt;
+            const ev = draft.ctx.evidence;
+            attempt.lastActivityAt = Math.max(attempt.lastActivityAt ?? 0, activityAt(ev));
+            attempt.livenessFailStreak = 0;
+            if (ev.kind === "liveness") {
+              attempt.lastLiveness = ev.result;
+              attempt.data.livenessObservation = { generation: attempt.generation, sessionId: ev.sessionId, at: ev.at, probeStartedAt: ev.probeStartedAtMs ?? ev.at };
+            }
+          },
+          liveness_unknown: (draft) => {
+            draft.attempt.lastLiveness = "unknown";
+            const ev = draft.ctx.evidence;
+            draft.attempt.data.livenessObservation = { generation: draft.attempt.generation, sessionId: ev.sessionId, at: ev.at, probeStartedAt: ev.probeStartedAtMs ?? ev.at };
+          },
+          liveness_failure: (draft) => {
+            const attempt = draft.attempt;
+            attempt.livenessFailStreak += 1;
+            const ev = draft.ctx.evidence;
+            attempt.lastLiveness = ev.result;
+            attempt.data.livenessObservation = { generation: attempt.generation, sessionId: ev.sessionId, at: ev.at, probeStartedAt: ev.probeStartedAtMs ?? ev.at };
+          },
+          defer_unconfirmed_end: (draft) => {
+            const attempt = draft.attempt;
+            const hold = expiredHold(draft.ctx);
+            if (!hold) return;
+            const prior = attempt.data.unconfirmedEndDeferral;
+            const count3 = prior && prior.generation === attempt.generation && prior.requestedAt !== void 0 ? prior.count : 0;
+            attempt.data = { ...attempt.data, unconfirmedEndDeferral: { generation: attempt.generation, count: count3 + 1, requestedAt: draft.ctx.nowMs } };
+            addHold(draft, { ...hold, until: draft.ctx.nowMs + endProbeGraceMs(draft.ctx.policy), createdAt: draft.ctx.nowMs });
+          },
+          extend_hard_ceiling: (draft) => {
+            const hold = expiredHold(draft.ctx);
+            const attempt = draft.attempt;
+            if (!hold) return;
+            const { policy, nowMs: nowMs2 } = draft.ctx;
+            const until = Math.min(nowMs2 + policy.hardCeilingExtendMs, attempt.acceptedAt + policy.hardCeilingMaxMs);
+            attempt.data = { ...attempt.data, hardCeilingExtension: { count: (attempt.data.hardCeilingExtension?.count ?? 0) + 1, at: nowMs2 } };
+            addHold(draft, { ...hold, until, createdAt: nowMs2 });
+          },
+          rearm_stall_ceiling: (draft) => {
+            const hold = expiredHold(draft.ctx);
+            if (hold) addHold(draft, { ...hold, until: draft.ctx.nowMs + draft.ctx.policy.stallReclaimMs, createdAt: draft.ctx.nowMs });
+          },
+          nudge_for_report: (draft) => {
+            const attempt = draft.attempt;
+            const hold = expiredHold(draft.ctx);
+            if (!hold || reportMissingNudged(attempt)) return;
+            attempt.data = { ...attempt.data, reportMissingNudge: { generation: attempt.generation, count: 1, at: draft.ctx.nowMs } };
+            addHold(draft, { ...hold, until: draft.ctx.nowMs + draft.ctx.policy.reportMissingNudgeGraceMs, createdAt: draft.ctx.nowMs });
+            draft.effects.push({
+              kind: "nudge_worker",
+              attemptId: attempt.attemptId,
+              generation: attempt.generation,
+              sessionId: attempt.sessionId,
+              messageId: `report-nudge:${attempt.attemptId}:g${attempt.generation}`,
+              text: REPORT_MISSING_NUDGE_TEXT
+            });
+          },
+          open_report_correction: (draft) => {
+            const a = draft.attempt;
+            if (a.data.reportCorrection?.generation === a.generation || reportedThisGeneration(draft.ctx)) return;
+            const until = draft.ctx.nowMs + reportCorrectionMs(draft.ctx.policy);
+            a.data.reportCorrection = { generation: a.generation, until };
+            addHold(draft, { holdId: holdId(a.attemptId, "report_correction"), attemptId: a.attemptId, generation: a.generation, reason: "report_correction", until, onExpire: "commit", data: {}, createdAt: draft.ctx.nowMs });
+          },
+          worker_absent: (draft) => {
+            if (draft.ctx.evidence.workerAbsent) draft.attempt.livenessFailStreak += 1;
+          },
+          rebind_to_holder: (draft) => {
+            bindLivenessSession(draft, draft.ctx.evidence.holderSessionId);
+          },
+          rebind: (draft) => {
+            bindLivenessSession(draft, draft.ctx.evidence.toSessionId, true);
+          },
+          hollow: (draft) => {
+            draft.attempt.hollowCount += 1;
+          },
+          mark_notified: (draft) => {
+            const ev = draft.ctx.evidence;
+            if (TERMINAL_NOTIFY_KINDS.includes(ev.notify) && isTerminalTurnState(draft.attempt.state)) {
+              draft.attempt.notifiedAt = draft.attempt.notifiedAt ?? ev.at;
+            }
+          },
+          store_git: (draft) => {
+            const ev = draft.ctx.evidence;
+            draft.attempt.data = { ...draft.attempt.data, gitSideEffect: { dirty: ev.dirty, commitsSinceDispatch: ev.commitsSinceDispatch, attributable: ev.attributable, at: ev.at } };
+          },
+          redrive: (draft) => {
+            draft.attempt.redriveCount += 1;
+          },
+          stamp_no_progress_notice: (draft) => {
+            draft.attempt.lastNoProgressNoticeAt = draft.ctx.nowMs;
+          },
+          record_report: (draft) => {
+            const attempt = draft.attempt;
+            const ev = draft.ctx.evidence;
+            attempt.data = {
+              ...attempt.data,
+              report: { generation: attempt.generation, outcome: ev.outcome, eventId: ev.eventId, at: ev.at, ...ev.summary ? { summary: ev.summary } : {} }
+            };
+          }
+        };
+      }
+    });
+    function pointerLine(label2, taskId) {
+      const taskSuffix = taskId ? ` for task ${taskId}` : "";
+      return `[System] ${label2} is not yet available${taskSuffix} \u2014 call mesh_task_report once it replicates; do not poll repeatedly.`;
+    }
+    function resolve16(ref2, resolveRef, missing) {
+      if (!ref2) return null;
+      const text13 = resolveRef(ref2);
+      if (text13 === null) missing.push(ref2);
+      return text13;
+    }
+    function truncate(text13, maxChars, suffix) {
+      return text13.length > maxChars ? `${text13.slice(0, maxChars - suffix.length)}${suffix}` : text13;
+    }
+    function truncateAppend(text13, maxChars, suffix) {
+      return text13.length > maxChars ? `${text13.slice(0, maxChars)}${suffix}` : text13;
+    }
+    function formatMetadataSuffix(s2) {
+      const m = s2.completionMetadata;
+      const parts = [
+        s2.sessionId ? `session_id=${s2.sessionId}` : "",
+        s2.providerType ? `provider=${s2.providerType}` : "",
+        s2.providerSessionId ? `provider_session_id=${s2.providerSessionId}` : "",
+        m?.diagnosticReason ? `completion_diagnostic=${m.diagnosticReason}` : "",
+        m?.finalAssistantPresent !== void 0 ? `final_assistant=${String(m.finalAssistantPresent)}` : "",
+        m?.evidenceLevel && m.evidenceLevel !== "sufficient" ? `evidence_level=${m.evidenceLevel}` : "",
+        m?.summaryMayBeTruncated ? "final_summary=may_be_truncated" : ""
+      ].filter(Boolean);
+      return parts.length > 0 ? ` (${parts.join("; ")})` : "";
+    }
+    function appendStatusLine(text13, statusLine) {
+      return statusLine ? `${text13}
+${statusLine}` : text13;
+    }
+    function renderCompleted(input, missing) {
+      const s2 = input.scalars;
+      const nodeLabel = s2.nodeLabel;
+      const metadata = formatMetadataSuffix(s2);
+      if (s2.noProgressReconciled) {
+        return `[System] ${nodeLabel} already has completion evidence${metadata}. The no-progress monitor reconciled the terminal handoff and marked the session complete; wait for the queued completion event/status refresh before doing any manual transcript check.`;
+      }
+      if (s2.hollow) {
+        const { requeueCount, maxRetries, maxRetriesExhausted } = s2.hollow;
+        if (maxRetriesExhausted) {
+          return `[System] ${nodeLabel} returned an empty final response with insufficient evidence${metadata}. The bounded retry was already used (${requeueCount}/${maxRetries}), so the task failed through max_retries_exceeded instead of being recorded as completed. Inspect the provider failure/authentication state before retrying manually.`;
+        }
+        return `[System] ${nodeLabel} returned an empty final response with insufficient evidence${metadata}. The completion was rejected and the same task was requeued (${requeueCount}/${maxRetries}); it was NOT recorded as completed.`;
+      }
+      if (s2.forcedTimeoutNoResponse) {
+        return `[System] ${nodeLabel} was forcibly terminated WITHOUT a response${metadata}: the finalization wait expired with no final assistant answer, so the task was recorded as a forced termination (failed), NOT as a completion. Verify the actual state with mesh_read_chat / git status and re-dispatch the task if the work is still needed.`;
+      }
+      const weakCompletion = s2.strength === "weak";
+      const completionLead = s2.acceptedWithoutReport ? `[System] ${nodeLabel} went idle without calling report_completion and did not answer the nudge \u2014 accepted as completed WITHOUT a report${metadata}.` : weakCompletion ? `[System] ${nodeLabel} reported a possible completion (weak evidence) \u2014 awaiting confirmation${metadata}.` : `[System] ${nodeLabel} has completed its task and is now idle${metadata}.`;
+      const verifyTextNote = " Completion evidence is weak \u2014 verify via mesh_read_chat or git status before declaring the task done; the worker may still be mid-turn or parked on an approval/modal.";
+      const completionSummary = resolve16(input.refs.summary, input.resolveRef, missing);
+      if (completionSummary) {
+        const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
+        const surfaced = truncate(completionSummary, MESH_COMPLETION_SURFACE_MAX_CHARS, truncationSuffix);
+        const verifyNote = s2.reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done." : weakCompletion ? verifyTextNote : "";
+        const summaryLead = weakCompletion ? "Its summary is included below \u2014 treat it as a candidate result, not a confirmed final one;" : "Its final summary is included below \u2014 read it directly and only call mesh_read_chat if you need the full transcript.";
+        return `${completionLead} ${summaryLead}${verifyNote}
+
+--- ${nodeLabel} final summary ---
+${surfaced}`;
+      }
+      if (input.refs.summary) {
+        return `${completionLead} ${pointerLine(`${nodeLabel}'s final summary`, s2.taskId)}`;
+      }
+      const reviewNote = s2.reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done. Use mesh_read_chat once if needed, but do not poll repeatedly." : weakCompletion ? `${verifyTextNote} Use mesh_read_chat once if needed, but do not poll repeatedly.` : " Use mesh_read_chat once to review its final progress, but do not poll repeatedly.";
+      return `${completionLead} This completion came from the agent status event path;${reviewNote}`;
+    }
+    function renderApproval(input) {
+      const s2 = input.scalars;
+      const who = [s2.sessionId ? `session ${s2.sessionId}` : null, s2.taskId ? `task ${s2.taskId}` : null].filter(Boolean).join(", ");
+      const call2 = s2.sessionId && s2.nodeId ? ` (mesh_approve node_id=${s2.nodeId} session_id=${s2.sessionId})` : "";
+      return `[System] ${s2.nodeLabel}${who ? ` (${who})` : ""} is waiting for approval to proceed. You may use mesh_read_chat and mesh_approve${call2} to handle it.`;
+    }
+    function renderChoice(input, missing) {
+      const s2 = input.scalars;
+      const lines = [`[System] ${s2.nodeLabel} is asking a question and is waiting for your answer.`];
+      const questions = s2.questions ?? [];
+      if (questions.length > 0) {
+        for (const q2 of questions) {
+          if (q2.question) {
+            lines.push(`
+**${q2.header ? `${q2.header}: ` : ""}${q2.question}**${q2.multiSelect ? " (select one or more)" : ""}`);
+          }
+          q2.options.forEach((opt, i) => {
+            if (!opt.label) return;
+            lines.push(`  ${i + 1}. ${opt.label}${opt.description ? ` \u2014 ${opt.description}` : ""}`);
+          });
+        }
+      } else {
+        const modalMessage = resolve16(input.refs.summary, input.resolveRef, missing);
+        if (modalMessage) lines.push(`
+${modalMessage}`);
+      }
+      lines.push(
+        `
+Answer with mesh_answer_question(node_id, session_id${s2.promptId ? `, promptId: "${s2.promptId}"` : ""}, answers). Do NOT use mesh_approve \u2014 that only resolves yes/no consent modals, not a question. Use mesh_read_chat once if you need the full context first.`
+      );
+      return lines.join("\n");
+    }
+    function clipAuthDetail(text13) {
+      const flat = text13.replace(/\s+/g, " ").trim();
+      return flat.length > 200 ? `${flat.slice(0, 199)}\u2026` : flat;
+    }
+    function renderStopped(input, missing) {
+      const s2 = input.scalars;
+      const nodeLabel = s2.nodeLabel;
+      const metadata = formatMetadataSuffix(s2);
+      if (s2.stopReason === "auth_failed" || s2.stopReason === "billing_failed") {
+        const kind = s2.stopReason === "billing_failed" ? "billing/subscription" : "authentication";
+        const raw = resolve16(input.refs.error, input.resolveRef, missing) ?? resolve16(input.refs.summary, input.resolveRef, missing);
+        const detail = raw ? clipAuthDetail(redactCredentialString(raw).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]")) : null;
+        return `[System] ${nodeLabel} stopped because the provider reported a non-retryable ${kind} failure${metadata}. Automatic recovery was suppressed so the same rejected credential or entitlement does not waste retries.${detail ? ` ${detail}` : ""}`;
+      }
+      if (s2.stopReason === "usage_limit_exceeded") {
+        return `[System] ${nodeLabel} stopped because the provider reported a usage quota limit${metadata}. This attempt has no successful completion verdict. Check the provider quota/reset evidence before deciding whether to retry.`;
+      }
+      if (s2.stopReason === "quota_exceeded") {
+        const detail = resolve16(input.refs.error, input.resolveRef, missing) ?? resolve16(input.refs.summary, input.resolveRef, missing);
+        return `[System] ${nodeLabel} stopped because the provider's usage quota is exhausted${metadata}. This is not a billing or auth problem \u2014 it resets automatically at the next window boundary, and ADHDev will resume work on it once quota is available.${detail ? ` ${detail}` : ""}`;
+      }
+      if (s2.stopReason === "direct_not_redelivered") {
+        const cause = s2.directFailureCause ? ` (${s2.directFailureCause})` : "";
+        return `[System] ${nodeLabel}: direct dispatch${s2.taskId ? ` of task ${s2.taskId}` : ""} failed${cause}${metadata} \u2014 the attempt ended without a completion, and a mesh_send_task dispatch is never redelivered automatically. If the work is still needed, send it again with mesh_send_task (or enqueue it); use mesh_read_chat once if you need to inspect the worker first.`;
+      }
+      if (s2.stopReason === "report_missing_timeout") {
+        const lead = `[System] ${nodeLabel} went idle without calling report_completion and did not answer the nudge \u2014 failed (report_missing_timeout), NOT recorded as completed${metadata}.`;
+        const candidateSummary = resolve16(input.refs.summary, input.resolveRef, missing);
+        if (candidateSummary) {
+          const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
+          const surfaced = truncate(candidateSummary, MESH_COMPLETION_SURFACE_MAX_CHARS, truncationSuffix);
+          return `${lead} Its unconfirmed candidate output is included below \u2014 verify via mesh_read_chat or git status before deciding whether to accept or re-dispatch; a late report_completion still attaches as evidence without changing task state.
+
+--- ${nodeLabel} unconfirmed candidate output ---
+${surfaced}`;
+        }
+        if (input.refs.summary) {
+          return `${lead} ${pointerLine(`${nodeLabel}'s unconfirmed candidate output`, s2.taskId)} Verify via mesh_read_chat or git status before re-dispatching.`;
+        }
+        return `${lead} Verify via mesh_read_chat or git status before re-dispatching or deciding follow-up.`;
+      }
+      if (s2.stopReason === "recovery_context" && s2.recoveryContext && s2.recoveryContext.consecutiveNodeFailures > 0) {
+        const rc = s2.recoveryContext;
+        const parts = [
+          `[System] ${nodeLabel} has stopped unexpectedly${metadata}.`,
+          `
+
+**Recovery Context:**`,
+          `- Consecutive failures on this node: ${rc.consecutiveNodeFailures}`,
+          rc.taskAttemptCount > 0 ? `- This task has been attempted ${rc.taskAttemptCount} time(s)` : "",
+          `- Recommendation: ${rc.advice}`
+        ];
+        const lastTaskMessage = resolve16(input.refs.lastTaskMessage ?? input.refs.prompt, input.resolveRef, missing);
+        if (rc.retryRecommended && lastTaskMessage) {
+          parts.push(
+            `
+
+**Original task to retry:**`,
+            `> ${truncateAppend(lastTaskMessage, RECOVERY_PROMPT_TRUNCATE_CHARS, "...")}`,
+            `
+To retry: a queued task goes back through the queue \u2014 check \`mesh_view_queue\` (it may already be pending; auto-launch starts its session), else \`mesh_queue_requeue\`. Only a direct \`mesh_send_task\` dispatch is resent by hand: \`mesh_launch_session\`, then \`mesh_send_task\` with the original task.`
+          );
+        } else if (!rc.retryRecommended) {
+          parts.push(`
+Do NOT retry on this node. Consider reassigning to a different node or asking the user for guidance.`);
+        }
+        return parts.filter(Boolean).join("\n");
+      }
+      return `[System] ${nodeLabel} has stopped${metadata}. Use mesh_read_chat once if you need to inspect its last output.`;
+    }
+    function renderNoProgress(input) {
+      const s2 = input.scalars;
+      if (s2.writerCheckpointPending) return `[System] ${s2.nodeLabel}: worker stopping, checkpoint pending. The exact physical writer has not been confirmed quiescent after bounded stop attempts. Its task and worktree claim remain exclusive; do not dispatch a recovery writer or delete the worktree. Preserve the current worker's reports and dirty changes until an authenticated handoff or exact stop is confirmed.${s2.writerReportHeld ? " The worker already filed its report; the task ends with that report once the stop is confirmed, and is not run again." : ""}`;
+      if (s2.meshWorkerStall) {
+        const stalledSuffix = s2.stalledMs !== void 0 ? ` for ${Math.round(s2.stalledMs / 1e3)}s` : "";
+        const statusSuffix = s2.observedStatus ? ` (observed status: ${s2.observedStatus})` : "";
+        return `[System] ${s2.nodeLabel}: PTY output unchanged${stalledSuffix}${statusSuffix}. No screen output and no transcript growth for this long, and the provider is not showing a busy status. You get ONE stall notice per attempt; it is NOT a failure or auto-restart. Do this once: mesh_read_chat (compact=true) on that session. If it is idle with the task unfinished, re-send the task to it (mesh_send_task) or mesh_queue_requeue; if it waits on a human prompt, answer it; if it is finishing a long step, do nothing \u2014 its completion notice still arrives.`;
+      }
+      return `[System] ${s2.nodeLabel} is still reported as generating after a long interval. Wait for a completion/status notice (typed into this session, or attached as pendingCoordinatorEvents to every mesh tool response for an MCP-only coordinator \u2014 drained by get_pending_mesh_events); if the user explicitly asks for status, make one bounded status check and then wait again.`;
+    }
+    function renderProgress(input, missing) {
+      const s2 = input.scalars;
+      if (s2.hardCeilingExtended) {
+        const mins = Math.round(s2.hardCeilingExtended.ageMs / 6e4);
+        return `[System] ${s2.nodeLabel} is still running after ${mins} min and its PTY is still producing output \u2014 its time ceiling was extended (extension ${s2.hardCeilingExtended.count}). This is informational, NOT a completion or a failure; do not dispatch the task elsewhere and do not poll. Wait for its completion event.`;
+      }
+      const note2 = resolve16(input.refs.note, input.resolveRef, missing);
+      const taskId = s2.progressTaskId ?? s2.taskId ?? "";
+      if (note2 === null) return pointerLine(`${s2.nodeLabel}'s progress note`, taskId);
+      return `[System] ${s2.nodeLabel} progress on task ${taskId}: ${note2.trim()} \u2014 this is an informational mid-task update, NOT a completion. The task is still running; do not dispatch it elsewhere and do not poll. Wait for its completion event.`;
+    }
+    function renderWorktreeBootstrap(input, missing) {
+      const s2 = input.scalars;
+      if (s2.worktreeOutcome === "failed") {
+        const error = resolve16(input.refs.error, input.resolveRef, missing);
+        return `[System] ${s2.nodeLabel} worktree bootstrap failed${error ? `: ${error}` : "."}. Use \`mesh_retry_node_bootstrap\` to retry or inspect the node state.`;
+      }
+      const prefix = `[System] ${s2.nodeLabel} worktree bootstrap completed${s2.worktreePath ? ` at ${s2.worktreePath}` : ""}${s2.durationMs !== void 0 ? ` in ${Math.round(s2.durationMs / 1e3)}s` : ""}.`;
+      if (s2.worktreeHasQueuedTask) {
+        return `${prefix} The worktree is ready; a queued task targeting this node will auto-claim it \u2014 no manual \`mesh_launch_session\` needed.`;
+      }
+      return `${prefix} The worktree is ready. If a task is already queued for this worktree, auto-launch will claim it \u2014 no action needed. Launch a session manually only if you need one and none exists yet.`;
+    }
+    function renderRefine(input, missing) {
+      const s2 = input.scalars;
+      const nodeLabel = s2.nodeLabel;
+      if (s2.refineOutcome === "accepted") {
+        return `[System] Refinery accepted async job${s2.jobId ? ` ${s2.jobId}` : ""} for ${nodeLabel}. Completion/failure will be delivered as a terminal refine event; do not poll repeatedly.`;
+      }
+      if (s2.refineOutcome === "completed") {
+        const details2 = [
+          s2.jobId ? `job_id=${s2.jobId}` : "",
+          s2.refineBranch && s2.refineInto ? `${s2.refineBranch}\u2192${s2.refineInto}` : "",
+          s2.validationStatus ? `validation=${s2.validationStatus}` : "",
+          s2.patchEquivalenceStatus ? `patch_equivalence=${s2.patchEquivalenceStatus}` : "",
+          s2.mergeStatus ? `merge=${s2.mergeStatus}` : "",
+          s2.convergenceStatus ? `final_convergence=${s2.convergenceStatus}` : ""
+        ].filter(Boolean).join("; ");
+        const nextStep = s2.refineNextStep || "Continue from the updated mesh state.";
+        return `[System] Refinery async job for ${nodeLabel} completed successfully${details2 ? ` (${details2})` : ""}.
+Next step: ${nextStep}`;
+      }
+      const details = [
+        s2.jobId ? `job_id=${s2.jobId}` : "",
+        s2.refineCode ? `code=${s2.refineCode}` : "",
+        s2.validationStatus ? `validation=${s2.validationStatus}` : "",
+        s2.patchEquivalenceStatus ? `patch_equivalence=${s2.patchEquivalenceStatus}` : "",
+        s2.mergeStatus ? `merge=${s2.mergeStatus}` : "",
+        s2.convergenceStatus ? `convergence=${s2.convergenceStatus}` : "",
+        s2.refineBlockedReason ? `reason=${s2.refineBlockedReason}` : ""
+      ].filter(Boolean).join("; ");
+      const refineError = resolve16(input.refs.error, input.resolveRef, missing);
+      const parts = [
+        `[System] Refinery async job for ${nodeLabel} failed${details ? ` (${details})` : ""}${refineError ? `: ${refineError}` : "."}`,
+        s2.refineNextStep ? `Next step: ${s2.refineNextStep}` : "Review the terminal refine event/ledger before retrying."
+      ];
+      const failedNodes = s2.refineFailedNodes ?? [];
+      if (failedNodes.length > 0) {
+        parts.push("Per-node failures:");
+        for (const entry of failedNodes) {
+          const nodeId = entry.nodeId || "(unknown node)";
+          const codeStage = [entry.code ? `code=${entry.code}` : "", entry.stage ? `stage=${entry.stage}` : ""].filter(Boolean).join(", ");
+          const err2 = entry.error ? truncateAppend(entry.error, REFINE_NODE_ERROR_TRUNCATE_CHARS, "\u2026") : "";
+          parts.push(`- ${nodeId}${entry.convergence ? `: ${entry.convergence}` : ""}${codeStage ? ` (${codeStage})` : ""}${err2 ? ` \u2014 ${err2}` : ""}`);
+        }
+      }
+      return parts.join("\n");
+    }
+    function renderReportSubstitution(input, missing) {
+      const s2 = input.scalars;
+      const taskId = s2.reportTaskId ?? s2.taskId ?? "";
+      const outcome = s2.reportOutcome ?? "";
+      if (s2.reportHasSummary) {
+        const summary = resolve16(input.refs.report, input.resolveRef, missing);
+        if (summary !== null) {
+          return `[System] ${s2.nodeLabel} reported task ${taskId} as '${outcome}' via report_completion: ${summary}`;
+        }
+      }
+      const scraped = renderCompleted(input, missing);
+      return `[System] ${s2.nodeLabel} already reported task ${taskId} as '${outcome}' via report_completion; its verbatim summary is no longer held on this daemon. Screen-scraped text follows and may be truncated: ${scraped}`;
+    }
+    function renderCancelled(input) {
+      const s2 = input.scalars;
+      const reason = s2.cancelReason ? ` (${s2.cancelReason})` : "";
+      return `[System] ${s2.nodeLabel} task ${s2.taskId ?? ""} was cancelled${reason}`;
+    }
+    function renderLateCompletion(input, missing) {
+      const s2 = input.scalars;
+      const taskId = s2.taskId ?? "";
+      const priorGen = s2.priorGeneration !== void 0 ? `g${s2.priorGeneration}` : "a prior generation";
+      const lead = `[System] ${s2.nodeLabel} reported a late completion for task ${taskId} from a superseded attempt (generation ${priorGen}); the current attempt continues \u2014 review the summary below if you want to salvage it`;
+      const summary = resolve16(input.refs.summary, input.resolveRef, missing);
+      if (summary !== null) {
+        return `${lead}.
+
+--- superseded attempt summary ---
+${summary}`;
+      }
+      return `${lead}; ${pointerLine("the superseded summary", taskId)}`;
+    }
+    function renderApprovalResolved() {
+      return "";
+    }
+    function renderMeshEvent(input, missing) {
+      const s2 = input.scalars;
+      if (s2.worktreeOutcome) return renderWorktreeBootstrap(input, missing);
+      if (s2.refineOutcome) return renderRefine(input, missing);
+      if (s2.reportTaskId || s2.reportOutcome) return renderReportSubstitution(input, missing);
+      if (s2.progressTaskId !== void 0) return renderProgress(input, missing);
+      const missionTitle = resolve16(input.refs.missionTitle, input.resolveRef, missing);
+      if (missionTitle !== null) {
+        return `[System] ${s2.nodeLabel}: "${missionTitle}"`;
+      }
+      if (input.refs.missionTitle) {
+        return pointerLine("the mission title", s2.taskId);
+      }
+      return `[System] ${s2.nodeLabel} reported a mesh event${s2.taskId ? ` for task ${s2.taskId}` : ""}. Use mesh_status or mesh_read_chat once if you need details.`;
+    }
+    function renderTurnNotify(input) {
+      const missing = [];
+      const renderer = RENDERERS[input.notify];
+      const recovery2 = input.notify === "candidate" ? " Have the worker inspect any refusal and submit a corrected report_completion for this attempt. Retain quarantined reports for review; task success remains unconfirmed." : "";
+      const rendered = renderer(input, missing) + recovery2;
+      const text13 = input.notify === "approval_resolved" ? rendered : appendStatusLine(rendered, input.statusLine);
+      return { text: text13, kind: input.notify, contentRefsMissing: missing };
+    }
+    var MESH_COMPLETION_SURFACE_MAX_CHARS;
+    var RECOVERY_PROMPT_TRUNCATE_CHARS;
+    var REFINE_NODE_ERROR_TRUNCATE_CHARS;
+    var RENDERERS;
+    var init_format = __esm2({
+      "src/mesh/turn-ledger/format.ts"() {
+        "use strict";
+        init_credential_redactor();
+        MESH_COMPLETION_SURFACE_MAX_CHARS = 16e3;
+        RECOVERY_PROMPT_TRUNCATE_CHARS = 300;
+        REFINE_NODE_ERROR_TRUNCATE_CHARS = 200;
+        RENDERERS = {
+          blocked: (input, missing) => `[System] Worker task ${input.scalars.taskId ?? ""} reported blocked. External follow-up is required; do not automatically retry or close the mission.
+${resolve16(input.refs.summary, input.resolveRef, missing) ?? ""}`,
+          completed: renderCompleted,
+          failed: (input, missing) => renderStopped(input, missing),
+          cancelled: (input) => renderCancelled(input),
+          stopped: renderStopped,
+          approval: (input) => renderApproval(input),
+          choice: renderChoice,
+          approval_resolved: () => renderApprovalResolved(),
+          candidate: renderCompleted,
+          // weak/candidate shares the completed template's weak branch (strength:'weak')
+          no_progress: (input) => renderNoProgress(input),
+          progress: renderProgress,
+          late_completion: renderLateCompletion,
+          mesh_event: renderMeshEvent
+        };
+      }
+    });
+    function ready(view2) {
+      return view2.idle && !view2.modalParked;
+    }
+    function bestOf(views) {
+      return views.find(ready) ?? views.find((v) => !v.modalParked) ?? views[0] ?? null;
+    }
+    function routeNotice(input) {
+      const { coordinators, pastCeiling } = input;
+      const wanted = input.targetSessionId || null;
+      if (wanted) {
+        const target2 = coordinators.find((c) => sessionIdsEquivalent(c.sessionId, wanted));
+        if (target2) {
+          if (ready(target2)) return { kind: "deliver", sessionId: target2.sessionId, escalated: false };
+          if (!pastCeiling) return { kind: "wait", sessionId: target2.sessionId, waitFor: target2.modalParked ? "modal_cleared" : "input_ready" };
+          const sibling = coordinators.find((c) => c !== target2 && ready(c));
+          return { kind: "deliver", sessionId: sibling?.sessionId ?? target2.sessionId, escalated: true };
+        }
+        if (coordinators.length === 0) return { kind: "none" };
+        if (!pastCeiling) return { kind: "wait", sessionId: wanted, waitFor: "registered" };
+        const escalate2 = bestOf(coordinators);
+        return escalate2 ? { kind: "deliver", sessionId: escalate2.sessionId, escalated: true } : { kind: "none" };
+      }
+      if (coordinators.length === 0) return { kind: "none" };
+      const idle = coordinators.find(ready);
+      if (idle) return { kind: "deliver", sessionId: idle.sessionId, escalated: false };
+      if (!pastCeiling) {
+        const first = coordinators.find((c) => !c.modalParked);
+        return first ? { kind: "wait", sessionId: null, waitFor: "input_ready" } : { kind: "wait", sessionId: null, waitFor: "modal_cleared" };
+      }
+      const escalate = bestOf(coordinators);
+      return { kind: "deliver", sessionId: escalate.sessionId, escalated: true };
+    }
+    var init_routing = __esm2({
+      "src/mesh/turn-ledger/routing.ts"() {
+        "use strict";
+        init_dist();
+      }
+    });
+    function evaluateNotifySuppression(input) {
+      const { notify: notify2, attempt } = input;
+      if (!attempt) return null;
+      switch (notify2) {
+        case "approval":
+        case "choice": {
+          if (attempt.state !== "suspended") return "stale_suspension";
+          if (input.generation !== void 0 && input.generation !== null && input.generation !== attempt.generation) return "stale_suspension";
+          return null;
+        }
+        case "candidate":
+          return attempt.state === "finalizing" ? null : "candidate_superseded";
+        case "no_progress":
+        case "progress":
+          return isTerminalTurnState(attempt.state) ? "attempt_terminal" : null;
+        case "blocked":
+        case "completed":
+        case "failed":
+        case "cancelled":
+        case "stopped":
+        case "late_completion":
+        case "approval_resolved":
+        case "mesh_event":
+          return null;
+        default: {
+          const never = notify2;
+          void never;
+          return null;
+        }
+      }
+    }
+    function noticeWakeKey(input) {
+      if (!WAKE_ONCE_KINDS.has(input.notify) || !input.attemptId) return null;
+      return `${input.meshId}|${input.attemptId}|g${input.generation ?? "-"}|${input.notify}`;
+    }
+    function isHoldableNotice(notify2, forceInjectEvent) {
+      if (notify2 === "mesh_event") return !forceInjectEvent;
+      return HOLDABLE_KINDS.has(notify2);
+    }
+    var WAKE_ONCE_KINDS;
+    var HOLDABLE_KINDS;
+    var init_suppression = __esm2({
+      "src/mesh/turn-ledger/suppression.ts"() {
+        "use strict";
+        init_types3();
+        WAKE_ONCE_KINDS = /* @__PURE__ */ new Set([
+          "completed",
+          "failed",
+          "cancelled",
+          "stopped",
+          "blocked",
+          "late_completion"
+        ]);
+        HOLDABLE_KINDS = /* @__PURE__ */ new Set(["progress", "no_progress", "candidate"]);
+      }
+    });
+    function buildMeshWorkerRelayStamp(currentSettings, meshContext) {
+      if (!meshContext) return void 0;
+      const settings2 = currentSettings && typeof currentSettings === "object" ? currentSettings : {};
+      const stamp2 = {};
+      const meshId2 = readText(meshContext.meshId);
+      if (meshId2 && !readText(settings2.meshNodeFor)) stamp2.meshNodeFor = meshId2;
+      const nodeId = readText(meshContext.nodeId);
+      if (nodeId && !readText(settings2.meshNodeId)) stamp2.meshNodeId = nodeId;
+      const coordinatorDaemonId = readText(meshContext.coordinatorDaemonId);
+      if (coordinatorDaemonId && !readText(settings2.meshCoordinatorDaemonId)) {
+        stamp2.meshCoordinatorDaemonId = coordinatorDaemonId;
+      }
+      const coordinatorSessionId = readText(meshContext.coordinatorSessionId);
+      if (coordinatorSessionId && !readText(settings2.meshCoordinatorSessionId)) {
+        stamp2.meshCoordinatorSessionId = coordinatorSessionId;
+      }
+      if ((meshId2 || nodeId || coordinatorDaemonId || coordinatorSessionId) && settings2.launchedByCoordinator !== true) {
+        stamp2.launchedByCoordinator = true;
+      }
+      return Object.keys(stamp2).length > 0 ? stamp2 : void 0;
+    }
+    function resolveEventSessionId(event, fallback) {
+      return readText(event.targetSessionId) || readText(event.sessionId) || readText(event.instanceId) || readText(fallback);
+    }
+    function readRefineJobId(event) {
+      const metadata = readOptionalRecord2(event.metadataEvent) || event;
+      const result = readOptionalRecord2(metadata.result);
+      const refineJob = readOptionalRecord2(result?.refineJob);
+      return readText(metadata.jobId) || readText(refineJob?.jobId);
+    }
+    function readWorkerResultMetadata(event) {
+      return readOptionalRecord2(event.workerResult) || readOptionalRecord2(event.meshWorkerResult) || readOptionalRecord2(event.structuredResult);
+    }
+    function readMeshCompletionSummary(metadataEvent) {
+      const workerResult = readWorkerResultMetadata(metadataEvent);
+      const resultRecord = readOptionalRecord2(metadataEvent.result);
+      return readText(metadataEvent.finalSummary) || readText(workerResult?.summary) || readText(workerResult?.finalSummary) || readText(resultRecord?.summary) || readText(resultRecord?.finalSummary);
+    }
+    function truncateSurfacedPreview(text13) {
+      const truncationSuffix = "...[truncated]";
+      return text13.length > MESH_SURFACED_PREVIEW_MAX_CHARS ? `${text13.slice(0, MESH_SURFACED_PREVIEW_MAX_CHARS - truncationSuffix.length)}${truncationSuffix}` : text13;
+    }
+    function resolveMeshSurfacedSessionPreview2(metadataEvent) {
+      const summaryText = readMeshCompletionSummary(metadataEvent);
+      if (summaryText) {
+        return {
+          preview: truncateSurfacedPreview(summaryText),
+          role: "assistant",
+          receivedAt: readEventTimestampValue(metadataEvent.timestamp)
+        };
+      }
+      const lastPreview = readText(metadataEvent.lastMessagePreview);
+      const lastRole = readText(metadataEvent.lastMessageRole);
+      if (lastPreview && lastRole === "assistant") {
+        return {
+          preview: truncateSurfacedPreview(lastPreview),
+          role: "assistant",
+          receivedAt: readEventTimestampValue(metadataEvent.lastMessageAt) || readEventTimestampValue(metadataEvent.timestamp)
+        };
+      }
+      return void 0;
+    }
+    function readEventTimestampValue(value) {
+      if (typeof value === "number" && Number.isFinite(value)) return value;
+      if (typeof value === "string" && value.trim()) {
+        const parsed = Number(value);
+        if (Number.isFinite(parsed)) return parsed;
+        const dateMs = Date.parse(value);
+        if (Number.isFinite(dateMs)) return dateMs;
+      }
+      return 0;
+    }
+    function isMissingFinalAssistantDiagnostic(record8) {
+      const diag = readOptionalRecord2(record8?.completionDiagnostic);
+      return diag?.finalAssistantPresent === false || diag?.transcriptFinalAssistantPresent === false || diag?.blockReason === "missing_final_assistant";
+    }
+    function isFalseIdleCompletion(record8) {
+      return isMissingFinalAssistantDiagnostic(record8);
+    }
+    function isWeakCompletionEvidence(record8) {
+      if (!record8) return false;
+      const evidenceLevel = readText(record8.evidenceLevel);
+      if (evidenceLevel === "insufficient" || evidenceLevel === "weak") return true;
+      if (record8.reviewRecommended === true) return true;
+      return isMissingFinalAssistantDiagnostic(record8);
+    }
+    function isWeakCompletionMetadata(metadataEvent) {
+      return isWeakCompletionEvidence(metadataEvent);
+    }
+    function formatCompletionMetadata(event) {
+      const completionDiagnostic = event.completionDiagnostic && typeof event.completionDiagnostic === "object" ? event.completionDiagnostic : null;
+      const diagnosticReason = completionDiagnostic ? readText(completionDiagnostic.blockReason) || "present" : "";
+      const finalAssistantPresent = typeof completionDiagnostic?.finalAssistantPresent === "boolean" ? String(completionDiagnostic.finalAssistantPresent) : "";
+      const evidenceLevel = readText(event.evidenceLevel);
+      const summaryMayBeTruncated = completionDiagnostic?.finalSummaryMayBeTruncated === true;
+      const parts = [
+        readText(event.targetSessionId) ? `session_id=${readText(event.targetSessionId)}` : "",
+        readText(event.providerType) ? `provider=${readText(event.providerType)}` : "",
+        readText(event.providerSessionId) ? `provider_session_id=${readText(event.providerSessionId)}` : "",
+        diagnosticReason ? `completion_diagnostic=${diagnosticReason}` : "",
+        finalAssistantPresent ? `final_assistant=${finalAssistantPresent}` : "",
+        evidenceLevel && evidenceLevel !== "sufficient" ? `evidence_level=${evidenceLevel}` : "",
+        summaryMayBeTruncated ? "final_summary=may_be_truncated" : ""
+      ].filter(Boolean);
+      return parts.length > 0 ? ` (${parts.join("; ")})` : "";
+    }
+    function buildMeshSystemMessage(args) {
+      const metadata = formatCompletionMetadata(args.metadataEvent);
+      if (args.event === "agent:generating_completed") {
+        if (args.metadataEvent.source === "no_progress_reconciliation") {
+          return `[System] ${args.nodeLabel} already has completion evidence${metadata}. The no-progress monitor reconciled the terminal handoff and marked the session complete; wait for the queued completion event/status refresh before doing any manual transcript check.`;
+        }
+        const reviewRecommended = args.metadataEvent.reviewRecommended === true;
+        const hollowCompletion = readOptionalRecord2(args.metadataEvent.hollowCompletion) || readOptionalRecord2(readOptionalRecord2(args.metadataEvent.completionDiagnostic)?.hollowCompletion);
+        if (hollowCompletion?.detected === true) {
+          const requeueCount = typeof hollowCompletion.requeueCount === "number" ? hollowCompletion.requeueCount : 0;
+          const maxRetries = typeof hollowCompletion.maxRetries === "number" ? hollowCompletion.maxRetries : 1;
+          if (hollowCompletion.maxRetriesExhausted === true) {
+            return `[System] ${args.nodeLabel} returned an empty final response with insufficient evidence${metadata}. The bounded retry was already used (${requeueCount}/${maxRetries}), so the task failed through max_retries_exceeded instead of being recorded as completed. Inspect the provider failure/authentication state before retrying manually.`;
+          }
+          return `[System] ${args.nodeLabel} returned an empty final response with insufficient evidence${metadata}. The completion was rejected and the same task was requeued (${requeueCount}/${maxRetries}); it was NOT recorded as completed.`;
+        }
+        const timedOutNoResponse = args.metadataEvent.completionDiagnostic && typeof args.metadataEvent.completionDiagnostic === "object" && args.metadataEvent.completionDiagnostic.timedOutWithoutFinalAssistant === true;
+        if (timedOutNoResponse) {
+          return `[System] ${args.nodeLabel} was forcibly terminated WITHOUT a response${metadata}: the finalization wait expired with no final assistant answer, so the task was recorded as a forced termination (failed), NOT as a completion. Verify the actual state with mesh_read_chat / git status and re-dispatch the task if the work is still needed.`;
+        }
+        const weakCompletion = isWeakCompletionMetadata(args.metadataEvent);
+        const completionLead = weakCompletion ? `[System] ${args.nodeLabel} reported a possible completion (weak evidence) \u2014 awaiting confirmation${metadata}.` : `[System] ${args.nodeLabel} has completed its task and is now idle${metadata}.`;
+        const verifyTextNote = " Completion evidence is weak \u2014 verify via mesh_read_chat or git status before declaring the task done; the worker may still be mid-turn or parked on an approval/modal.";
+        const completionSummary = readMeshCompletionSummary(args.metadataEvent);
+        if (completionSummary) {
+          const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
+          const surfaced = completionSummary.length > MESH_COMPLETION_SURFACE_MAX_CHARS2 ? `${completionSummary.slice(0, MESH_COMPLETION_SURFACE_MAX_CHARS2 - truncationSuffix.length)}${truncationSuffix}` : completionSummary;
+          const verifyNote = reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done." : weakCompletion ? verifyTextNote : "";
+          const summaryLead = weakCompletion ? "Its summary is included below \u2014 treat it as a candidate result, not a confirmed final one;" : "Its final summary is included below \u2014 read it directly and only call mesh_read_chat if you need the full transcript.";
+          return `${completionLead} ${summaryLead}${verifyNote}
+
+--- ${args.nodeLabel} final summary ---
+${surfaced}`;
+        }
+        const reviewNote = reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done. Use mesh_read_chat once if needed, but do not poll repeatedly." : weakCompletion ? `${verifyTextNote} Use mesh_read_chat once if needed, but do not poll repeatedly.` : " Use mesh_read_chat once to review its final progress, but do not poll repeatedly.";
+        return `${completionLead} This completion came from the agent status event path;${reviewNote}`;
+      }
+      if (args.event === "agent:waiting_approval") {
+        return `[System] ${args.nodeLabel} is waiting for approval to proceed${metadata}. You may use mesh_read_chat and mesh_approve to handle it.`;
+      }
+      if (args.event === "agent:waiting_choice") {
+        const prompt = args.metadataEvent.interactivePrompt;
+        const promptId = readText(args.metadataEvent.promptId) || prompt && readText(prompt.promptId);
+        const lines = [
+          `[System] ${args.nodeLabel} is asking a question and is waiting for your answer${metadata}.`
+        ];
+        const questions = Array.isArray(prompt?.questions) ? prompt.questions : [];
+        if (questions.length > 0) {
+          for (const q2 of questions) {
+            const header = readText(q2.header);
+            const question = readText(q2.question);
+            const multiSelect = q2.multiSelect === true;
+            if (question) {
+              lines.push(`
+**${header ? `${header}: ` : ""}${question}**${multiSelect ? " (select one or more)" : ""}`);
+            }
+            const options = Array.isArray(q2.options) ? q2.options : [];
+            options.forEach((opt, i) => {
+              const record8 = opt && typeof opt === "object" ? opt : {};
+              const label2 = readText(record8.label);
+              if (!label2) return;
+              const description = readText(record8.description);
+              lines.push(`  ${i + 1}. ${label2}${description ? ` \u2014 ${description}` : ""}`);
+            });
+          }
+        } else {
+          const modalMessage = readText(args.metadataEvent.modalMessage);
+          if (modalMessage) lines.push(`
+${modalMessage}`);
+        }
+        lines.push(
+          `
+Answer with mesh_answer_question(node_id, session_id${promptId ? `, promptId: "${promptId}"` : ""}, answers). Do NOT use mesh_approve \u2014 that only resolves yes/no consent modals, not a question. Use mesh_read_chat once if you need the full context first.`
+        );
+        return lines.join("\n");
+      }
+      if (args.event === "agent:stopped") {
+        const failureDiagnostic = readOptionalRecord2(args.metadataEvent.completionDiagnostic);
+        const providerFailureReason = readText(failureDiagnostic?.reason) || readText(args.metadataEvent.errorReason);
+        if (providerFailureReason === "auth_failed" || providerFailureReason === "billing_failed") {
+          const kind = providerFailureReason === "billing_failed" ? "billing/subscription" : "authentication";
+          const detail = readText(failureDiagnostic?.errorMessage) || readText(args.metadataEvent.finalSummary);
+          return `[System] ${args.nodeLabel} stopped because the provider reported a non-retryable ${kind} failure${metadata}. Automatic recovery was suppressed so the same rejected credential or entitlement does not waste retries.${detail ? ` ${detail}` : ""}`;
+        }
+        if (providerFailureReason === "quota_exceeded") {
+          const detail = readText(failureDiagnostic?.errorMessage) || readText(args.metadataEvent.finalSummary);
+          return `[System] ${args.nodeLabel} stopped because the provider's usage quota is exhausted${metadata}. This is not a billing or auth problem \u2014 it resets automatically at the next window boundary, and ADHDev will resume work on it once quota is available.${detail ? ` ${detail}` : ""}`;
+        }
+        const rc = args.recoveryContext;
+        if (rc && rc.consecutiveNodeFailures > 0) {
+          const parts = [
+            `[System] ${args.nodeLabel} has stopped unexpectedly${metadata}.`,
+            `
+
+**Recovery Context:**`,
+            `- Consecutive failures on this node: ${rc.consecutiveNodeFailures}`,
+            rc.taskAttemptCount > 0 ? `- This task has been attempted ${rc.taskAttemptCount} time(s)` : "",
+            `- Recommendation: ${rc.advice}`
+          ];
+          if (rc.retryRecommended && rc.lastTaskMessage) {
+            parts.push(
+              `
+
+**Original task to retry:**`,
+              `> ${rc.lastTaskMessage.length > 300 ? rc.lastTaskMessage.slice(0, 300) + "..." : rc.lastTaskMessage}`,
+              `
+To retry: a queued task goes back through the queue \u2014 check \`mesh_view_queue\` (it may already be pending; auto-launch starts its session), else \`mesh_queue_requeue\`. Only a direct \`mesh_send_task\` dispatch is resent by hand: \`mesh_launch_session\`, then \`mesh_send_task\` with the original task.`
+            );
+          } else if (!rc.retryRecommended) {
+            parts.push(
+              `
+Do NOT retry on this node. Consider reassigning to a different node or asking the user for guidance.`
+            );
+          }
+          return parts.filter(Boolean).join("\n");
+        }
+        return `[System] ${args.nodeLabel} has stopped${metadata}. Use mesh_read_chat once if you need to inspect its last output.`;
+      }
+      if (args.event === "monitor:no_progress") {
+        if (args.metadataEvent.meshWorkerStall === true) {
+          const observedStatus = readText(args.metadataEvent.observedStatus);
+          const stalledMs = typeof args.metadataEvent.stalledMs === "number" ? args.metadataEvent.stalledMs : void 0;
+          const stalledSuffix = stalledMs !== void 0 ? ` for ${Math.round(stalledMs / 1e3)}s` : "";
+          const statusSuffix = observedStatus ? ` (observed status: ${observedStatus})` : "";
+          return `[System] ${args.nodeLabel}: PTY output unchanged${stalledSuffix}${statusSuffix}${metadata}. No screen output and no transcript growth for this long, and the provider is not showing a busy status. You get ONE stall notice per attempt; it is NOT a failure or auto-restart. Do this once: mesh_read_chat (compact=true) on that session. If it is idle with the task unfinished, re-send the task to it (mesh_send_task) or mesh_queue_requeue; if it waits on a human prompt, answer it; if it is finishing a long step, do nothing \u2014 its completion notice still arrives.`;
+        }
+        return `[System] ${args.nodeLabel} is still reported as generating after a long interval${metadata}. Wait for a completion/status notice (typed into this session, or attached as pendingCoordinatorEvents to every mesh tool response for an MCP-only coordinator \u2014 drained by get_pending_mesh_events); if the user explicitly asks for status, make one bounded status check and then wait again.`;
+      }
+      if (args.event === "worktree_bootstrap_complete") {
+        const worktreePath = readText(args.metadataEvent.worktreePath);
+        const durationMs = typeof args.metadataEvent.durationMs === "number" ? args.metadataEvent.durationMs : void 0;
+        const prefix = `[System] ${args.nodeLabel} worktree bootstrap completed${worktreePath ? ` at ${worktreePath}` : ""}${durationMs !== void 0 ? ` in ${Math.round(durationMs / 1e3)}s` : ""}.`;
+        if (args.worktreeHasQueuedTask) {
+          return `${prefix} The worktree is ready; a queued task targeting this node will auto-claim it \u2014 no manual \`mesh_launch_session\` needed.`;
+        }
+        return `${prefix} The worktree is ready. If a task is already queued for this worktree, auto-launch will claim it \u2014 no action needed. Launch a session manually only if you need one and none exists yet.`;
+      }
+      if (args.event === "worktree_bootstrap_failed") {
+        const error = readText(args.metadataEvent.error);
+        return `[System] ${args.nodeLabel} worktree bootstrap failed${error ? `: ${error}` : "."}. Use \`mesh_retry_node_bootstrap\` to retry or inspect the node state.`;
+      }
+      if (args.event === "clone_failed") {
+        const branch = readText(args.metadataEvent.branch);
+        const sourceNodeId = readText(args.metadataEvent.sourceNodeId);
+        const code = readText(args.metadataEvent.code);
+        const error = readText(args.metadataEvent.error);
+        const nodeLimit = readOptionalRecord2(args.metadataEvent.nodeLimit);
+        const maxNodes = typeof args.metadataEvent.maxNodes === "number" ? args.metadataEvent.maxNodes : typeof nodeLimit?.limit === "number" ? nodeLimit.limit : void 0;
+        const currentCount = typeof args.metadataEvent.currentCount === "number" ? args.metadataEvent.currentCount : typeof nodeLimit?.count === "number" ? nodeLimit.count : void 0;
+        const details = [
+          branch ? `branch=${branch}` : "",
+          sourceNodeId ? `source_node=${sourceNodeId}` : "",
+          code ? `code=${code}` : "",
+          maxNodes !== void 0 ? `maxNodes=${currentCount !== void 0 ? `${currentCount}/${maxNodes}` : String(maxNodes)}` : ""
+        ].filter(Boolean).join("; ");
+        return `[System] Worktree clone failed${details ? ` (${details})` : ""}${error ? `: ${error}` : "."} Next step: inspect with mesh_status; retry mesh_clone_node.`;
+      }
+      if (args.event === "refine:accepted") {
+        const jobId = readRefineJobId({ metadataEvent: args.metadataEvent });
+        return `[System] Refinery accepted async job${jobId ? ` ${jobId}` : ""} for ${args.nodeLabel}. Completion/failure will be delivered as a terminal refine event; do not poll repeatedly.`;
+      }
+      if (args.event === "refine:completed") {
+        const jobId = readRefineJobId({ metadataEvent: args.metadataEvent });
+        const result = readOptionalRecord2(args.metadataEvent.result);
+        const validationSummary = readOptionalRecord2(result?.validationSummary);
+        const patchEquivalence = readOptionalRecord2(result?.patchEquivalence);
+        const finalConvergence = readOptionalRecord2(result?.finalBranchConvergenceState);
+        const validationStatus = readText(validationSummary?.status);
+        const patchStatus = readText(patchEquivalence?.status) || (patchEquivalence?.equivalent === true ? "passed" : "");
+        const into = readText(result?.into);
+        const branch = readText(result?.branch);
+        const mergeStatus = result?.merged === true ? "merged" : readText(finalConvergence?.status);
+        const convergenceStatus = readText(finalConvergence?.status);
+        const nextStep = readText(result?.nextStep) || readText(finalConvergence?.nextStep) || "Continue from the updated mesh state.";
+        const details = [
+          jobId ? `job_id=${jobId}` : "",
+          branch && into ? `${branch}\u2192${into}` : "",
+          validationStatus ? `validation=${validationStatus}` : "",
+          patchStatus ? `patch_equivalence=${patchStatus}` : "",
+          mergeStatus ? `merge=${mergeStatus}` : "",
+          convergenceStatus ? `final_convergence=${convergenceStatus}` : ""
+        ].filter(Boolean).join("; ");
+        return `[System] Refinery async job for ${args.nodeLabel} completed successfully${details ? ` (${details})` : ""}.
+Next step: ${nextStep}`;
+      }
+      if (args.event === "refine:failed") {
+        const jobId = readRefineJobId({ metadataEvent: args.metadataEvent });
+        const result = readOptionalRecord2(args.metadataEvent.result);
+        const validationSummary = readOptionalRecord2(result?.validationSummary);
+        const patchEquivalence = readOptionalRecord2(result?.patchEquivalence);
+        const finalConvergence = readOptionalRecord2(result?.finalBranchConvergenceState);
+        const code = readText(result?.code);
+        const error = readText(result?.error);
+        const validationStatus = readText(validationSummary?.status);
+        const patchStatus = readText(patchEquivalence?.status) || (patchEquivalence?.equivalent === true ? "passed" : "");
+        const mergeStatus = result?.merged === true ? "merged" : finalConvergence?.merged === false ? "not_merged" : "";
+        const convergenceStatus = readText(result?.convergenceStatus) || readText(finalConvergence?.status);
+        const blockedReason = readText(result?.blockedReason);
+        const nextStep = readText(result?.nextStep) || readText(finalConvergence?.nextStep);
+        const details = [
+          jobId ? `job_id=${jobId}` : "",
+          code ? `code=${code}` : "",
+          validationStatus ? `validation=${validationStatus}` : "",
+          patchStatus ? `patch_equivalence=${patchStatus}` : "",
+          mergeStatus ? `merge=${mergeStatus}` : "",
+          convergenceStatus ? `convergence=${convergenceStatus}` : "",
+          blockedReason ? `reason=${blockedReason}` : ""
+        ].filter(Boolean).join("; ");
+        const parts = [
+          `[System] Refinery async job for ${args.nodeLabel} failed${details ? ` (${details})` : ""}${error ? `: ${error}` : "."}`,
+          nextStep ? `Next step: ${nextStep}` : "Review the terminal refine event/ledger before retrying."
+        ];
+        const batchResults = result?.batch === true && Array.isArray(result?.results) ? result.results : [];
+        const failedNodes = batchResults.filter((entry) => entry && entry.convergence !== "merged_to_main" && entry.convergence !== "skipped_patch_equivalent");
+        if (failedNodes.length > 0) {
+          parts.push("Per-node failures:");
+          for (const entry of failedNodes) {
+            const nodeId = readText(entry.nodeId) || "(unknown node)";
+            const nodeConvergence = readText(entry.convergence);
+            const nodeCode = readText(entry.code);
+            const nodeStage = readText(entry.stage);
+            const nodeError = readText(entry.error);
+            const codeStage = [nodeCode ? `code=${nodeCode}` : "", nodeStage ? `stage=${nodeStage}` : ""].filter(Boolean).join(", ");
+            parts.push(`- ${nodeId}${nodeConvergence ? `: ${nodeConvergence}` : ""}${codeStage ? ` (${codeStage})` : ""}${nodeError ? ` \u2014 ${nodeError.length > 200 ? `${nodeError.slice(0, 200)}\u2026` : nodeError}` : ""}`);
+          }
+        }
+        return parts.join("\n");
+      }
+      return "";
+    }
+    var MESH_SURFACED_PREVIEW_MAX_CHARS;
+    var MESH_COMPLETION_SURFACE_MAX_CHARS2;
+    var init_mesh_events_utils = __esm2({
+      "src/mesh/mesh-events-utils.ts"() {
+        "use strict";
+        init_dist();
+        MESH_SURFACED_PREVIEW_MAX_CHARS = 512;
+        MESH_COMPLETION_SURFACE_MAX_CHARS2 = 16e3;
+      }
+    });
+    function isMeshCoordinatorEvent(eventName) {
+      return typeof eventName === "string" && MESH_COORDINATOR_EVENTS.has(eventName);
+    }
+    function shouldForceInjectMeshEvent(eventName) {
+      return typeof eventName === "string" && MESH_FORCE_INJECT_EVENTS.has(eventName);
+    }
+    var MESH_COORDINATOR_EVENTS;
+    var MESH_FORCE_INJECT_EVENTS;
+    var init_mesh_event_classify = __esm2({
+      "src/mesh/mesh-event-classify.ts"() {
+        "use strict";
+        MESH_COORDINATOR_EVENTS = /* @__PURE__ */ new Set([
+          "agent:generating_started",
+          "agent:generating_completed",
+          "agent:waiting_approval",
+          // Silent LEVEL retraction. It is routed through the same provider-event
+          // pipeline as the assertion, but never creates a coordinator notification.
+          "agent:approval_resolved",
+          // A worker parked on an AskUserQuestion multi-choice prompt. DISTINCT from
+          // agent:waiting_approval (a yes/no tool-consent modal): a question is answered
+          // with mesh_answer_question, never mesh_approve (mission f1d25e11). Carries the
+          // full InteractivePrompt payload so the coordinator can render + answer.
+          "agent:waiting_choice",
+          "agent:stopped",
+          "agent:ready",
+          "monitor:no_progress",
+          // Raw lifecycle status edges feed advisory session health, never completion.
+          "worker:status_changed",
+          "refine:accepted",
+          "refine:completed",
+          "refine:failed",
+          "worktree_bootstrap_complete",
+          "worktree_bootstrap_failed",
+          "clone_failed",
+          // G3: mission-hygiene nudge. Emitted once when all of a mission's tasks first
+          // become terminal — a "consider closing this mission" hint for the coordinator.
+          // Purely informational: NOT force-injected (no blocked coordinator waits on it)
+          // and NOT an approval; it never drives a mission status transition on its own.
+          "mission_close_candidate"
+        ]);
+        MESH_FORCE_INJECT_EVENTS = /* @__PURE__ */ new Set([
+          "agent:generating_completed",
+          "agent:stopped",
+          "agent:waiting_approval",
+          // A worker's question (waiting_choice) is real-time and the coordinator may be
+          // generating when it arrives; force-inject it like approval so the busy coordinator
+          // learns it must answer (mesh_answer_question) rather than the nudge sitting in the
+          // adapter's outbound queue until the coordinator idles on its own (mission f1d25e11).
+          "agent:waiting_choice",
+          "refine:completed",
+          "refine:failed",
+          "worktree_bootstrap_complete",
+          "worktree_bootstrap_failed",
+          "clone_failed"
+        ]);
+      }
+    });
+    function createTurnDeliverCounters() {
+      return {
+        delivered: 0,
+        queued: 0,
+        duplicates: 0,
+        deferred: 0,
+        escalated: 0,
+        suppressed: 0,
+        noCoordinator: 0,
+        ackedElsewhere: 0,
+        refused: 0,
+        submitFailures: 0,
+        ingested: 0,
+        relayed: 0,
+        released: 0,
+        mcpRead: 0,
+        backlogDelivered: 0
+      };
+    }
+    function isRecord11(value) {
+      return !!value && typeof value === "object" && !Array.isArray(value);
+    }
+    function str5(value) {
+      return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
+    }
+    function isSelf(selfIds, daemonId) {
+      if (!daemonId) return false;
+      return selfIds.some((id4) => daemonIdsEquivalent5(id4, daemonId));
+    }
+    function jsonSafe(value) {
+      try {
+        return JSON.parse(JSON.stringify(value ?? null));
+      } catch {
+        return null;
+      }
+    }
+    function defaultNoticeEventId(notice, nowMs2) {
+      const meta2 = notice.metadataEvent ?? {};
+      const basis = JSON.stringify([
+        notice.meshId,
+        notice.event,
+        str5(meta2.taskId) ?? "",
+        notice.nodeId ?? "",
+        notice.targetCoordinatorSessionId ?? "",
+        notice.coordinatorMessage ?? "",
+        str5(meta2.jobId) ?? "",
+        str5(meta2.gateId) ?? "",
+        str5(meta2.promptId) ?? ""
+      ]);
+      const hash4 = (0, import_crypto7.createHash)("sha256").update(basis).digest("hex").slice(0, 24);
+      return `notice:${hash4}:${Math.floor(nowMs2 / NOTICE_DEDUPE_BUCKET_MS)}`;
+    }
+    function createCoordinatorNotifier(deps) {
+      const now = deps.now ?? (() => Date.now());
+      const log = deps.log ?? NOOP_LOG;
+      return {
+        notify(notice) {
+          const at = notice.queuedAt ?? now();
+          const eventId = notice.eventId ?? defaultNoticeEventId(notice, at);
+          const local = {
+            ...notice.nodeLabel ? { nodeLabel: notice.nodeLabel } : {},
+            ...notice.nodeId ? { nodeId: notice.nodeId } : {},
+            ...notice.workspace ? { workspace: notice.workspace } : {},
+            ...notice.coordinatorMessage ? { coordinatorMessage: notice.coordinatorMessage } : {},
+            ...notice.metadataEvent ? { metadataEvent: jsonSafe(notice.metadataEvent) } : {},
+            ...notice.worktreeHasQueuedTask ? { worktreeHasQueuedTask: true } : {},
+            queuedAt: at
+          };
+          const taskId = str5(notice.metadataEvent?.taskId);
+          const target2 = notice.targetCoordinatorDaemonId && !isSelf(deps.selfDaemonIds(), notice.targetCoordinatorDaemonId) ? notice.targetCoordinatorDaemonId : null;
+          const base = {
+            meshId: notice.meshId,
+            event: notice.event,
+            payload: local,
+            eventId,
+            at,
+            ...notice.targetCoordinatorSessionId ? { targetSessionId: notice.targetCoordinatorSessionId } : {},
+            ...taskId ? { taskId } : {}
+          };
+          if (!target2) {
+            const { inserted } = deps.ledger.notifyMeshEvent({ ...base, targetDaemonId: deps.ledger.selfDaemonId });
+            return { eventId, queued: inserted };
+          }
+          const handoffPayload = { event: notice.event, ...local };
+          const append = deps.appendHandoff ? deps.appendHandoff(notice.meshId, "mesh.notice", handoffPayload) : Promise.reject(new Error("no handoff writer"));
+          void append.then(
+            (ref2) => {
+              deps.ledger.notifyMeshEvent({ ...base, targetDaemonId: target2, ref: ref2 });
+            },
+            (error) => {
+              log.warn(`notice ${notice.event} for daemon ${target2} (mesh ${notice.meshId}) has no handoff text: ${error instanceof Error ? error.message : String(error)} \u2014 the coordinator gets a pointer line`);
+              deps.ledger.notifyMeshEvent({ ...base, targetDaemonId: target2 });
+            }
+          );
+          return { eventId, queued: true };
+        }
+      };
+    }
+    function createTurnIngestHandler(deps) {
+      const counters4 = deps.counters ?? createTurnDeliverCounters();
+      const log = deps.log ?? NOOP_LOG;
+      return (entry) => {
+        if (entry.own || !isRecord11(entry.payload)) return;
+        const p = entry.payload;
+        switch (entry.kind) {
+          case "turn.evidence": {
+            if (!isSelf(deps.selfDaemonIds(), str5(p.ownerDaemonId))) return;
+            const evidence = p.evidence;
+            if (!isTurnEvidence(evidence)) {
+              log.warn(`turn.ingest: evidence entry ${entry.writer}:${entry.seq} (mesh ${entry.meshId}) carries no valid evidence \u2014 skipped`);
+              return;
+            }
+            const result = deps.ledger.observe(evidence, { src: { writer: entry.writer, seq: entry.seq } });
+            if (result.verdict !== "duplicate") counters4.ingested++;
+            return;
+          }
+          case "turn.committed": {
+            const attemptId = str5(p.attemptId);
+            if (!attemptId || typeof p.generation !== "number") return;
+            deps.releaseAttemptRef?.({ attemptId, generation: p.generation });
+            counters4.released++;
+            return;
+          }
+          case "turn.notify": {
+            if (!isSelf(deps.selfDaemonIds(), str5(p.targetDaemonId))) return;
+            const eventId = str5(p.eventId);
+            if (!eventId || !isNotifyKind2(p.notify)) return;
+            const { inserted } = deps.ledger.notifyMeshEvent({
+              meshId: entry.meshId,
+              event: "relayed",
+              eventId: `${eventId}#relay`,
+              at: typeof p.at === "number" ? p.at : void 0,
+              notify: p.notify,
+              targetDaemonId: deps.ledger.selfDaemonId,
+              ...str5(p.targetSessionId) ? { targetSessionId: str5(p.targetSessionId) } : {},
+              ...str5(p.taskId) ? { taskId: str5(p.taskId) } : {},
+              ...str5(p.attemptId) ? { attemptId: str5(p.attemptId) } : {},
+              ...entry.ref && isSummaryRef(entry.ref) ? { ref: entry.ref } : {},
+              payload: { relayedFrom: entry.writer, relayedSeq: entry.seq }
+            });
+            if (inserted) counters4.relayed++;
+            return;
+          }
+          default:
+            return;
+        }
+      };
+    }
+    function localRef(slot) {
+      return { topic: LOCAL_TOPIC, writer: slot, seq: 0 };
+    }
+    function textOf(payload) {
+      if (!payload) return null;
+      return str5(payload.text) ?? str5(payload.summary) ?? str5(payload.coordinatorMessage) ?? null;
+    }
+    function stopReasonOf(attempt) {
+      if (isUnredeliveredDirectFailure(attempt)) return "direct_not_redelivered";
+      switch (attempt?.terminal?.reason) {
+        case "provider_auth_failed":
+          return "auth_failed";
+        case "provider_billing_failed":
+          return "billing_failed";
+        case "provider_usage_limit_exceeded":
+          return "usage_limit_exceeded";
+        case "report_missing_timeout":
+          return "report_missing_timeout";
+        default:
+          return "plain";
+      }
+    }
+    function nodeLabelFor(attempt, notice) {
+      const explicit = str5(notice?.nodeLabel);
+      if (explicit) return explicit;
+      if (attempt?.nodeId) return `Node '${attempt.nodeId}'`;
+      return attempt?.providerType ? `Worker (${attempt.providerType})` : "Worker";
+    }
+    function evidenceRowFor(ctx, notifyRow) {
+      if (!notifyRow) return null;
+      const textEventId = str5(notifyRow.payload?.textEventId);
+      if (textEventId) {
+        const opener = ctx.ledger.store.getEvent(textEventId);
+        if (opener) return opener;
+      }
+      const at = notifyRow.eventId.lastIndexOf("#notify:");
+      if (at <= 0) return null;
+      return ctx.ledger.store.getEvent(notifyRow.eventId.slice(0, at));
+    }
+    function renderNotice(ctx, meshId2, entry, row2) {
+      const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
+      const rowPayload = row2?.payload ?? {};
+      const local = isRecord11(rowPayload.local) ? rowPayload.local : {};
+      const localPayload2 = isRecord11(local.payload) ? local.payload : null;
+      const ref2 = isSummaryRef(rowPayload.ref) ? rowPayload.ref : void 0;
+      const handoff = ref2 && ctx.resolveHandoff ? ctx.resolveHandoff(ref2) : null;
+      const missing = ref2 && !handoff ? 1 : 0;
+      const event = str5(rowPayload.event) ?? null;
+      if (notify2 === "mesh_event") {
+        const source2 = localPayload2 && !str5(localPayload2.relayedFrom) ? localPayload2 : handoff;
+        const eventName = str5(source2?.event) ?? (event && event !== "relayed" ? event : null);
+        const nodeLabel = str5(source2?.nodeLabel) ?? "Mesh";
+        let text13 = str5(source2?.coordinatorMessage) ?? null;
+        if (!text13 && source2 && eventName) {
+          text13 = buildMeshSystemMessage({
+            event: eventName,
+            nodeLabel,
+            metadataEvent: isRecord11(source2.metadataEvent) ? source2.metadataEvent : {},
+            worktreeHasQueuedTask: source2.worktreeHasQueuedTask === true
+          }) || null;
+        }
+        if (!text13) {
+          text13 = missing ? `[System] A mesh notice${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""} is not yet available on this daemon \u2014 call mesh_task_report once it replicates; do not poll repeatedly.` : `[System] ${nodeLabel} reported a mesh event${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""}. Use mesh_status or mesh_read_chat once if you need details.`;
+        }
+        if (eventName && shouldForceInjectMeshEvent(eventName)) {
+          const line = ctx.statusLine?.(meshId2);
+          if (line) text13 = `${text13}
+
+${line}`;
+        }
+        return { text: text13, notify: notify2, event: eventName, missing };
+      }
+      const attemptId = str5(entry.attemptId);
+      const attempt = attemptId ? ctx.ledger.getAttempt(attemptId) : null;
+      const evidenceRow = evidenceRowFor(ctx, row2);
+      const envelope = evidenceRow && isRecord11(evidenceRow.payload.local) && isRecord11(evidenceRow.payload.local.envelope) ? evidenceRow.payload.local.envelope : null;
+      const notice = (isRecord11(envelope?.notice) ? envelope.notice : null) ?? (isRecord11(handoff?.notice) ? handoff.notice : null);
+      const localTexts = /* @__PURE__ */ new Map();
+      const localSummary = str5(envelope?.finalSummary) ?? textOf(handoff);
+      if (localSummary) localTexts.set("summary", localSummary);
+      const modalMessage = str5(notice?.modalMessage);
+      if (modalMessage) localTexts.set("modal", modalMessage);
+      const note2 = str5(notice?.note);
+      if (note2) localTexts.set("note", note2);
+      const stallEvidence = notify2 === "no_progress" && isRecord11(evidenceRow?.payload.evidence) && evidenceRow.payload.evidence.kind === "no_progress" ? evidenceRow.payload.evidence : null;
+      const reason = attempt?.terminal?.reason;
+      const renderKind = notify2 === "failed" && (reason === "finalization_timeout_no_response" || reason === "hollow_max_retries") ? "completed" : notify2;
+      const scalars = {
+        ...attempt?.state === "stopping" ? { writerCheckpointPending: true } : {},
+        ...attempt?.state === "stopping" && reportHeldDuringStop(attempt) ? { writerReportHeld: true } : {},
+        nodeLabel: nodeLabelFor(attempt, notice),
+        ...attempt?.taskId ? { taskId: attempt.taskId } : str5(entry.taskId) ? { taskId: str5(entry.taskId) } : {},
+        ...attempt ? { attemptId: attempt.attemptId, generation: attempt.generation, sessionId: attempt.sessionId } : {},
+        ...attempt?.nodeId ? { nodeId: attempt.nodeId } : {},
+        ...attempt?.providerType ? { providerType: attempt.providerType } : {},
+        ...str5(notice?.providerSessionId) ? { providerSessionId: str5(notice?.providerSessionId) } : {},
+        strength: notify2 === "candidate" || attempt?.terminal?.strength === "weak" ? "weak" : "genuine",
+        stopReason: stopReasonOf(attempt),
+        ...isUnredeliveredDirectFailure(attempt) ? { directFailureCause: attempt.terminal.reason } : {},
+        ...notice?.reviewRecommended === true ? { reviewRecommended: true } : {},
+        ...reason === "finalization_timeout_no_response" ? { forcedTimeoutNoResponse: true } : {},
+        ...notify2 === "completed" && reason === "report_missing_timeout" ? { acceptedWithoutReport: true } : {},
+        ...reason === "hollow_max_retries" && attempt ? { hollow: { requeueCount: attempt.hollowCount, maxRetries: attempt.maxTaskRetries, maxRetriesExhausted: true } } : {},
+        ...notify2 === "cancelled" && reason ? { cancelReason: reason } : {},
+        ...notify2 === "late_completion" && typeof row2?.generation === "number" ? { priorGeneration: row2.generation } : {},
+        ...str5(notice?.promptId) ? { promptId: str5(notice?.promptId) } : {},
+        ...Array.isArray(notice?.questions) ? { questions: notice.questions } : {},
+        ...notify2 === "progress" && attempt?.data.hardCeilingExtension ? { hardCeilingExtended: { count: attempt.data.hardCeilingExtension.count, ageMs: Math.max(0, attempt.data.hardCeilingExtension.at - attempt.acceptedAt) } } : {},
+        ...notify2 === "progress" && attempt?.taskId ? { progressTaskId: attempt.taskId } : {},
+        ...isRecord11(notice?.completionMetadata) ? { completionMetadata: notice.completionMetadata } : {},
+        ...typeof (notice?.stalledMs ?? stallEvidence?.stalledMs) === "number" ? { stalledMs: notice?.stalledMs ?? stallEvidence?.stalledMs, meshWorkerStall: true } : {},
+        ...str5(notice?.observedStatus ?? stallEvidence?.observedStatus) ? { observedStatus: str5(notice?.observedStatus ?? stallEvidence?.observedStatus) } : {}
+      };
+      const refs = {};
+      if (localTexts.has("summary")) refs.summary = localRef("summary");
+      else if (ref2) refs.summary = ref2;
+      if (notify2 === "choice" && !localTexts.has("summary") && localTexts.has("modal")) refs.summary = localRef("modal");
+      if (notify2 === "progress") refs.note = localTexts.has("note") ? localRef("note") : localTexts.has("summary") ? localRef("summary") : ref2;
+      const statusLine = STATUS_LINE_KINDS.has(notify2) ? ctx.statusLine?.(meshId2) ?? null : null;
+      const rendered = renderTurnNotify({
+        notify: renderKind,
+        scalars,
+        refs,
+        resolveRef: (r) => r.topic === LOCAL_TOPIC ? localTexts.get(r.writer) ?? null : textOf(ctx.resolveHandoff?.(r) ?? null),
+        statusLine
+      });
+      return { text: rendered.text, notify: notify2, event, missing: missing + rendered.contentRefsMissing.length };
+    }
+    function createDeliverEdgeWaiter(opts) {
+      const timers = opts.timers ?? REAL_TIMERS;
+      const recheckMs = opts.recheckMs ?? DEFAULT_TURN_POLICY.tickMs;
+      const waiters = /* @__PURE__ */ new Set();
+      return {
+        wait(meshId2, untilMs, signal) {
+          return new Promise((resolve83, reject) => {
+            if (signal.aborted) {
+              reject(signal.reason ?? new Error("aborted"));
+              return;
+            }
+            const delay3 = Math.max(0, Math.min(untilMs - opts.now(), recheckMs));
+            let done = false;
+            const waiter = {
+              meshId: meshId2,
+              fire: (v) => {
+                if (done) return;
+                done = true;
+                waiters.delete(waiter);
+                timers.clearTimeout(handle);
+                signal.removeEventListener("abort", onAbort);
+                resolve83(v);
+              }
+            };
+            const onAbort = () => {
+              if (done) return;
+              done = true;
+              waiters.delete(waiter);
+              timers.clearTimeout(handle);
+              reject(signal.reason ?? new Error("aborted"));
+            };
+            const handle = timers.setTimeout(() => waiter.fire(opts.now() >= untilMs ? "timeout" : "edge"), delay3);
+            signal.addEventListener("abort", onAbort, { once: true });
+            waiters.add(waiter);
+          });
+        },
+        wake(meshId2) {
+          for (const waiter of [...waiters]) {
+            if (!meshId2 || waiter.meshId === meshId2) waiter.fire("edge");
+          }
+        }
+      };
+    }
+    function sleepUntil(waiter, meshId2, untilMs, signal, now) {
+      const step = async () => {
+        while (now() < untilMs) {
+          await waiter.wait(meshId2, untilMs, signal);
+        }
+      };
+      return step();
+    }
+    function createTurnDeliverHandler(deps, handlerOpts = {}) {
+      const backlog = handlerOpts.mode === "backlog";
+      const policy = deps.policy ?? DEFAULT_TURN_POLICY;
+      const now = deps.now ?? (() => Date.now());
+      const counters4 = deps.counters ?? createTurnDeliverCounters();
+      const stats = deps.stats;
+      const coalesceMs = policy.coalesceWindowMs;
+      const log = deps.log ?? NOOP_LOG;
+      const run4 = async (entry, signal) => {
+        if (entry.kind !== "turn.notify" || !isRecord11(entry.payload)) return { outcome: "skipped", why: "not_notify" };
+        if (!entry.own) return { outcome: "skipped", why: "foreign" };
+        const p = entry.payload;
+        if (!isSelf(deps.selfDaemonIds(), str5(p.targetDaemonId))) return { outcome: "skipped", why: "not_addressed" };
+        const store5 = deps.ledger.store;
+        const isClaimed = () => store5.isDeliveryClaimed(entry.meshId, entry.writer, entry.seq);
+        if (isClaimed()) return { outcome: "skipped", why: "already_delivered" };
+        const row2 = (str5(p.eventId) ? store5.getEvent(str5(p.eventId)) : null) ?? store5.findPublishedEvent(entry.writer, entry.seq, entry.meshId);
+        const eventName = str5(row2?.payload.event);
+        if (eventName && deps.isControlEvent?.(eventName)) return { outcome: "skipped", why: "control" };
+        const notify2 = isNotifyKind2(p.notify) ? p.notify : "mesh_event";
+        const at = typeof p.at === "number" ? p.at : row2?.atMs ?? now();
+        const sessionForClaim = str5(p.targetSessionId) ?? "";
+        const attemptId = str5(p.attemptId);
+        const attempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
+        const wakeKey = noticeWakeKey({ meshId: entry.meshId, notify: notify2, attemptId: attemptId ?? attempt?.attemptId, generation: row2?.generation ?? attempt?.generation ?? null });
+        const suppression = isStageInternalNotice(entry.meshId, str5(p.taskId) ?? attempt?.taskId, notify2) ? "stage_internal" : evaluateNotifySuppression({ notify: notify2, attempt, generation: row2?.generation ?? null }) ?? (wakeKey && store5.hasWakeKey(entry.meshId, wakeKey, now() - NOTICE_BACKLOG_WINDOW_MS) ? "duplicate_wake" : null);
+        if (suppression) {
+          deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: sessionForClaim, outcome: `suppressed:${suppression}` });
+          counters4.suppressed++;
+          stats?.recordSuppressed(entry.meshId, notify2, suppression);
+          log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=suppressed:${suppression}`);
+          return { outcome: "suppressed", why: suppression };
+        }
+        let rendered = renderNotice(deps, entry.meshId, p, row2);
+        if (rendered.missing > 0 && now() < at + policy.quietWindowMs) {
+          if (backlog) return { outcome: "not_now" };
+          await sleepUntil(deps.waiter, entry.meshId, at + policy.quietWindowMs, signal, now);
+          rendered = renderNotice(deps, entry.meshId, p, row2);
+        }
+        if (!rendered.text.trim()) {
+          deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: sessionForClaim, outcome: "empty" });
+          return { outcome: "empty" };
+        }
+        if (!backlog && coalesceMs > 0 && isHoldableNotice(notify2, notify2 === "mesh_event" && !!rendered.event && shouldForceInjectMeshEvent(rendered.event))) {
+          const holdUntil = at + coalesceMs;
+          if (now() < holdUntil) {
+            await sleepUntil(deps.waiter, entry.meshId, holdUntil, signal, now);
+            if (isClaimed()) {
+              counters4.ackedElsewhere++;
+              return { outcome: "acked_elsewhere" };
+            }
+            const moved = evaluateNotifySuppression({ notify: notify2, attempt: attemptId ? deps.ledger.getAttempt(attemptId) : null, generation: row2?.generation ?? null });
+            if (moved) {
+              deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: sessionForClaim, outcome: `suppressed:${moved}` });
+              counters4.suppressed++;
+              stats?.recordSuppressed(entry.meshId, notify2, moved);
+              log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=suppressed:${moved} afterHold=true`);
+              return { outcome: "suppressed", why: moved };
+            }
+          }
+        }
+        const deadline = at + policy.deliveryCeilingMs;
+        const startedAt = now();
+        let deferredOnce = false;
+        let rounds = 0;
+        const refusedSessions = /* @__PURE__ */ new Set();
+        for (; ; ) {
+          if (isClaimed()) {
+            counters4.ackedElsewhere++;
+            log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=acked_elsewhere waitedMs=${now() - startedAt}`);
+            return { outcome: "acked_elsewhere" };
+          }
+          const coordinators = deps.coordinators(entry.meshId).filter((c) => !refusedSessions.has(c.sessionId));
+          const route = routeNotice({ targetSessionId: str5(p.targetSessionId) ?? null, coordinators, pastCeiling: !backlog && now() >= deadline });
+          if (backlog && route.kind !== "deliver") return { outcome: "not_now" };
+          if (route.kind === "none") {
+            counters4.noCoordinator++;
+            return { outcome: "no_coordinator" };
+          }
+          if (route.kind === "wait") {
+            if (!deferredOnce) {
+              deferredOnce = true;
+              counters4.deferred++;
+            }
+            await deps.waiter.wait(entry.meshId, deadline, signal);
+            continue;
+          }
+          const messageId = `notify:${entry.meshId}:${entry.writer}:${entry.seq}`;
+          const extras = backlog ? [] : gatherCoalesced(deps, entry, p, wakeKey);
+          const text13 = extras.length > 0 ? composeCoalesced(deps, entry.meshId, renderNotice({ ...deps, statusLine: void 0 }, entry.meshId, p, row2).text, notify2, rendered.event, extras) : rendered.text;
+          let outcome;
+          const submitMetadata = deps.submitInventory?.begin(entry, route.sessionId);
+          try {
+            const submit = submitMetadata && deps.port.submitNotice ? (msg) => deps.port.submitNotice(msg, submitMetadata.observe) : (msg) => deps.port.submit(msg);
+            outcome = await submit({
+              messageId,
+              sessionId: route.sessionId,
+              origin: "mesh",
+              policy: { mode: "queue" },
+              input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
+              createdAt: now()
+            });
+            submitMetadata?.outcome(outcome.kind);
+          } catch (error) {
+            submitMetadata?.failed();
+            counters4.submitFailures++;
+            throw error;
+          }
+          if (outcome.kind === "refused") {
+            rounds++;
+            if (RETRYABLE_REFUSALS2.has(outcome.reason)) {
+              refusedSessions.add(route.sessionId);
+              const hasRemainingCoordinator = deps.coordinators(entry.meshId).some((c) => !refusedSessions.has(c.sessionId));
+              if (hasRemainingCoordinator && rounds < MAX_SUBMIT_ROUNDS) {
+                continue;
+              }
+              if (outcome.reason !== "new_work_held") counters4.submitFailures++;
+              throw new Error(`notice ${messageId} refused (${outcome.reason}) by every coordinator of mesh ${entry.meshId}`);
+            }
+            deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: `refused:${outcome.reason}` });
+            counters4.refused++;
+            log.warn(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=refused:${outcome.reason} session=${route.sessionId}`);
+            return { outcome: "refused", reason: outcome.reason };
+          }
+          const claimed = deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...wakeKey ? { wakeKey } : {} });
+          if (!claimed) counters4.duplicates++;
+          for (const extra of extras) {
+            deps.ledger.claimDelivery({ writer: extra.writer, seq: extra.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...extra.wakeKey ? { wakeKey: extra.wakeKey } : {} });
+            stats?.recordDelivered(entry.meshId, extra.notify);
+          }
+          stats?.recordDelivered(entry.meshId, notify2);
+          if (outcome.kind === "delivered" || outcome.kind === "queued") stats?.recordWake(entry.meshId, extras.length);
+          if (outcome.kind === "delivered" && deps.onNoticeWritten) {
+            try {
+              deps.onNoticeWritten({ messageId, sessionId: route.sessionId, notify: notify2, claimEventIds: [entry, ...extras].map((n) => deliveryClaimId(entry.meshId, n.writer, n.seq)) });
+            } catch {
+            }
+          }
+          if (outcome.kind === "delivered") counters4.delivered++;
+          else if (outcome.kind === "queued") counters4.queued++;
+          else counters4.duplicates++;
+          if (route.escalated) counters4.escalated++;
+          const waitedMs = now() - startedAt;
+          log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2}${rendered.event ? ` event=${rendered.event}` : ""} outcome=${outcome.kind}${route.escalated ? " escalated=true" : ""}${extras.length ? ` coalesced=${extras.length}` : ""} session=${route.sessionId} waitedMs=${waitedMs}`);
+          return { outcome: outcome.kind, sessionId: route.sessionId, escalated: route.escalated, waitedMs };
+        }
+      };
+      return (entry, signal) => deps.submitInventory ? deps.submitInventory.handling(() => run4(entry, signal)) : run4(entry, signal);
+    }
+    function gatherCoalesced(deps, primary, primaryPayload, primaryWakeKey) {
+      const out = [];
+      const seenKeys = new Set(primaryWakeKey ? [primaryWakeKey] : []);
+      const targetOf = (v) => str5(v) ?? "";
+      const wantSession = targetOf(primaryPayload.targetSessionId);
+      let rows;
+      try {
+        rows = pendingNoticeRows(deps, primary.meshId, COALESCE_MAX_EXTRAS * 4 + 8);
+      } catch {
+        return out;
+      }
+      for (const row2 of rows) {
+        if (out.length >= COALESCE_MAX_EXTRAS) break;
+        if (!row2.srcWriter || row2.publishedSeq === null) continue;
+        if (row2.srcWriter === primary.writer && row2.publishedSeq === primary.seq) continue;
+        const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
+        if (!entry || targetOf(entry.targetSessionId) !== wantSession) continue;
+        if (deps.ledger.store.isDeliveryClaimed(primary.meshId, row2.srcWriter, row2.publishedSeq)) continue;
+        const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
+        const attemptId = str5(entry.attemptId);
+        const attempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
+        if (isStageInternalNotice(primary.meshId, str5(entry.taskId) ?? attempt?.taskId, notify2)) continue;
+        if (evaluateNotifySuppression({ notify: notify2, attempt, generation: row2.generation })) continue;
+        const wakeKey = noticeWakeKey({ meshId: primary.meshId, notify: notify2, attemptId: attemptId ?? attempt?.attemptId, generation: row2.generation ?? attempt?.generation ?? null });
+        if (wakeKey && (seenKeys.has(wakeKey) || deps.ledger.store.hasWakeKey(primary.meshId, wakeKey, (deps.now ?? Date.now)() - NOTICE_BACKLOG_WINDOW_MS))) continue;
+        const rendered = renderNotice({ ...deps, statusLine: void 0 }, primary.meshId, entry, row2);
+        if (rendered.missing > 0 || !rendered.text.trim()) continue;
+        if (wakeKey) seenKeys.add(wakeKey);
+        out.push({ writer: row2.srcWriter, seq: row2.publishedSeq, notify: notify2, event: rendered.event, text: rendered.text, wakeKey });
+      }
+      return out;
+    }
+    function clipExtra(text13, notify2) {
+      if (COALESCE_NEVER_CLIP.has(notify2)) return text13;
+      const points = Array.from(text13);
+      if (points.length <= COALESCE_EXTRA_CLIP_CHARS) return text13;
+      return `${points.slice(0, COALESCE_EXTRA_CLIP_CHARS).join("")}\u2026 (cut \u2014 read the task report or chat once if you need the rest)`;
+    }
+    function composeCoalesced(deps, meshId2, primaryText, primaryNotify, primaryEvent, extras) {
+      const wantsLine = (notify2, event) => STATUS_LINE_KINDS.has(notify2) || notify2 === "mesh_event" && !!event && shouldForceInjectMeshEvent(event);
+      const line = wantsLine(primaryNotify, primaryEvent) || extras.some((e) => wantsLine(e.notify, e.event)) ? deps.statusLine?.(meshId2) ?? null : null;
+      const parts = [primaryText, `[System] ${extras.length} more notice${extras.length === 1 ? "" : "s"} for this mesh arrived together with the one above:`, ...extras.map((e) => clipExtra(e.text, e.notify))];
+      if (line) parts.push(line);
+      return parts.join("\n\n");
+    }
+    function listRecentDeliveredNotices(ctx, sinceMs, limit = 200) {
+      const out = [];
+      for (const claim of ctx.ledger.store.listRecentDeliveryClaims(sinceMs, limit)) {
+        if (!TYPED_DELIVERY_OUTCOMES.has(str5(claim.payload.outcome) ?? "")) continue;
+        const coords = parseDeliveryClaimId(claim.eventId);
+        if (!coords) continue;
+        const row2 = ctx.ledger.store.findPublishedEvent(coords.writer, coords.seq, coords.meshId ?? claim.meshId);
+        const entry = row2 && isRecord11(row2.payload.entry) ? row2.payload.entry : null;
+        const meshId2 = row2?.meshId ?? claim.meshId;
+        if (!row2 || !entry || !meshId2) continue;
+        const rendered = renderNotice({ ledger: ctx.ledger, ...ctx.resolveHandoff ? { resolveHandoff: ctx.resolveHandoff } : {} }, meshId2, entry, row2);
+        if (!rendered.text.trim()) continue;
+        out.push({
+          claimEventId: claim.eventId,
+          meshId: meshId2,
+          event: rendered.event ?? rendered.notify,
+          taskId: str5(entry.taskId) ?? null,
+          deliveredAt: claim.recordedAt,
+          sessionId: str5(claim.payload.sessionId) ?? null,
+          text: rendered.text
+        });
+      }
+      return out;
+    }
+    function pendingNoticeRows(deps, meshId2, limit) {
+      const now = deps.now ?? (() => Date.now());
+      const selfIds = deps.selfDaemonIds();
+      return deps.ledger.store.listUndeliveredNotifies(meshId2, { sinceMs: now() - NOTICE_BACKLOG_WINDOW_MS, limit }).filter((row2) => {
+        const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
+        if (!entry || !isSelf(selfIds, str5(entry.targetDaemonId))) return false;
+        const event = str5(row2.payload.event);
+        return !(event && deps.isControlEvent?.(event));
+      });
+    }
+    function readCoordinatorNotices(deps, meshId2, opts = {}) {
+      const ack = opts.ack !== false;
+      const claimInformationalOnly = opts.claim === "informational";
+      const counters4 = deps.counters ?? createTurnDeliverCounters();
+      const out = [];
+      const surfacedKeys = /* @__PURE__ */ new Set();
+      for (const row2 of pendingNoticeRows(deps, meshId2, opts.limit ?? 200)) {
+        const writer = row2.srcWriter;
+        const seq2 = row2.publishedSeq;
+        if (!writer || seq2 === null) continue;
+        const entry = row2.payload.entry;
+        const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
+        const attemptId = str5(entry.attemptId);
+        const mcpAttempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
+        const wakeKey = noticeWakeKey({ meshId: meshId2, notify: notify2, attemptId: attemptId ?? mcpAttempt?.attemptId, generation: row2.generation ?? mcpAttempt?.generation ?? null });
+        const nowMs2 = (deps.now ?? (() => Date.now()))();
+        const suppression = isStageInternalNotice(meshId2, str5(entry.taskId) ?? mcpAttempt?.taskId, notify2) ? "stage_internal" : evaluateNotifySuppression({ notify: notify2, attempt: mcpAttempt, generation: row2.generation }) ?? (wakeKey && (surfacedKeys.has(wakeKey) || deps.ledger.store.hasWakeKey(meshId2, wakeKey, nowMs2 - NOTICE_BACKLOG_WINDOW_MS)) ? "duplicate_wake" : null);
+        if (suppression) {
+          if (ack) deps.ledger.claimDelivery({ writer, seq: seq2, meshId: meshId2, sessionId: str5(entry.targetSessionId) ?? "", outcome: `suppressed:${suppression}` });
+          if (ack) deps.stats?.recordSuppressed(meshId2, notify2, suppression);
+          continue;
+        }
+        const rendered = renderNotice(deps, meshId2, entry, row2);
+        if (wakeKey && rendered.text.trim()) surfacedKeys.add(wakeKey);
+        const leaveForCursor = claimInformationalOnly && !isHoldableNotice(notify2, notify2 === "mesh_event" && !!rendered.event && shouldForceInjectMeshEvent(rendered.event));
+        if (ack && !leaveForCursor) {
+          deps.ledger.claimDelivery({ writer, seq: seq2, meshId: meshId2, sessionId: opts.surfacedSessionId ?? str5(entry.targetSessionId) ?? "", outcome: "mcp_read", ...wakeKey && rendered.text.trim() ? { wakeKey } : {} });
+          if (rendered.text.trim()) deps.stats?.recordDelivered(meshId2, notify2);
+        }
+        if (!rendered.text.trim()) continue;
+        const local = isRecord11(row2.payload.local) && isRecord11(row2.payload.local.payload) ? row2.payload.local.payload : {};
+        out.push({
+          eventId: row2.eventId,
+          writer,
+          seq: seq2,
+          meshId: meshId2,
+          event: rendered.event ?? notify2,
+          notify: notify2,
+          nodeLabel: str5(local.nodeLabel) ?? "",
+          coordinatorMessage: rendered.text,
+          queuedAt: row2.atMs,
+          ...str5(entry.taskId) ? { taskId: str5(entry.taskId) } : {},
+          ...str5(local.nodeId) ? { nodeId: str5(local.nodeId) } : {},
+          ...str5(local.workspace) ? { workspace: str5(local.workspace) } : {},
+          ...str5(entry.targetSessionId) ? { targetCoordinatorSessionId: str5(entry.targetSessionId) } : {},
+          ...isRecord11(local.metadataEvent) ? { metadataEvent: local.metadataEvent } : {},
+          ...leaveForCursor ? { alsoInjected: true } : {}
+        });
+        counters4.mcpRead++;
+      }
+      if (ack && out.some((n) => !n.alsoInjected)) deps.waiter?.wake(meshId2);
+      return out;
+    }
+    async function deliverNoticeBacklog(deps, meshId2, signal) {
+      const handler = createTurnDeliverHandler(deps, { mode: "backlog" });
+      let delivered = 0;
+      for (const row2 of pendingNoticeRows(deps, meshId2, 100)) {
+        if (!row2.srcWriter || row2.publishedSeq === null) continue;
+        const result = await handler({ meshId: meshId2, writer: row2.srcWriter, seq: row2.publishedSeq, kind: "turn.notify", payload: row2.payload.entry, own: true }, signal);
+        if (result.outcome === "delivered" || result.outcome === "queued") delivered++;
+        if (result.outcome === "not_now" || result.outcome === "no_coordinator") break;
+      }
+      const counters4 = deps.counters;
+      if (counters4) counters4.backlogDelivered += delivered;
+      return delivered;
+    }
+    function listControlNotices(deps, meshId2, event) {
+      const now = deps.now ?? (() => Date.now());
+      const selfIds = deps.selfDaemonIds();
+      const notices = [];
+      for (const row2 of deps.ledger.store.listUndeliveredNotifies(meshId2, { sinceMs: now() - NOTICE_BACKLOG_WINDOW_MS, limit: 200 })) {
+        if (!row2.srcWriter || row2.publishedSeq === null) continue;
+        const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
+        if (!entry || !isSelf(selfIds, str5(entry.targetDaemonId))) continue;
+        const local = isRecord11(row2.payload.local) && isRecord11(row2.payload.local.payload) ? row2.payload.local.payload : null;
+        const ref2 = isSummaryRef(row2.payload.ref) ? row2.payload.ref : void 0;
+        const source2 = local && !str5(local.relayedFrom) ? local : ref2 ? deps.resolveHandoff?.(ref2) ?? null : null;
+        const name = str5(row2.payload.event) === "relayed" ? str5(source2?.event) : str5(row2.payload.event);
+        if (name !== event || !source2) continue;
+        notices.push({
+          writer: row2.srcWriter,
+          seq: row2.publishedSeq,
+          event: name,
+          ...str5(source2.nodeId) ? { nodeId: str5(source2.nodeId) } : {},
+          ...str5(source2.workspace) ? { workspace: str5(source2.workspace) } : {},
+          metadataEvent: isRecord11(source2.metadataEvent) ? source2.metadataEvent : {},
+          queuedAt: row2.atMs
+        });
+      }
+      return {
+        notices,
+        take: (notice) => deps.ledger.claimDelivery({ writer: notice.writer, seq: notice.seq, meshId: meshId2, sessionId: "", outcome: `control:${event}` })
+      };
+    }
+    function retractCoordinatorNotices(deps, meshId2, match) {
+      const now = deps.now ?? (() => Date.now());
+      let retracted = 0;
+      for (const row2 of deps.ledger.store.listUndeliveredNotifies(meshId2, { sinceMs: now() - NOTICE_BACKLOG_WINDOW_MS, limit: 500 })) {
+        if (!row2.srcWriter || row2.publishedSeq === null) continue;
+        const local = isRecord11(row2.payload.local) && isRecord11(row2.payload.local.payload) ? row2.payload.local.payload : null;
+        const event = str5(row2.payload.event);
+        if (!event || !local) continue;
+        if (!match(event, isRecord11(local.metadataEvent) ? local.metadataEvent : {})) continue;
+        if (deps.ledger.claimDelivery({ writer: row2.srcWriter, seq: row2.publishedSeq, meshId: meshId2, sessionId: "", outcome: "retracted" })) retracted++;
+      }
+      return retracted;
+    }
+    function bindMeshNoticeRuntime(runtime2) {
+      boundNoticeRuntime = runtime2;
+      if (runtime2) warnedUnbound = false;
+    }
+    function notifyMeshCoordinator(notice) {
+      const runtime2 = boundNoticeRuntime;
+      if (!runtime2) {
+        if (!warnedUnbound) {
+          warnedUnbound = true;
+          console.warn(`[MeshNotice] notice ${notice.event} for mesh ${notice.meshId} dropped: no turn-ledger notice runtime is bound (daemon not booted, or shutting down)`);
+        }
+        return false;
+      }
+      const queued = runtime2.notify(notice).queued;
+      const superseded = NOTICE_SUPERSEDES[notice.event];
+      const jobId = str5(notice.metadataEvent?.jobId);
+      if (superseded && jobId) {
+        try {
+          runtime2.retract(notice.meshId, (event, meta2) => superseded.includes(event) && str5(meta2.jobId) === jobId);
+        } catch {
+        }
+      }
+      return queued;
+    }
+    function retractDispatchBlockedNotices(meshId2, taskId) {
+      if (!meshId2 || !taskId) return 0;
+      const runtime2 = boundNoticeRuntime;
+      if (!runtime2) return 0;
+      return runtime2.retract(meshId2, (event, meta2) => event === "mesh:dispatch_blocked" && str5(meta2.taskId) === taskId);
+    }
+    var import_crypto7;
+    var NOOP_LOG;
+    var NOTICE_DEDUPE_BUCKET_MS;
+    var LOCAL_TOPIC;
+    var STATUS_LINE_KINDS;
+    var REAL_TIMERS;
+    var RETRYABLE_REFUSALS2;
+    var MAX_SUBMIT_ROUNDS;
+    var COALESCE_MAX_EXTRAS;
+    var COALESCE_EXTRA_CLIP_CHARS;
+    var COALESCE_NEVER_CLIP;
+    var TYPED_DELIVERY_OUTCOMES;
+    var NOTICE_BACKLOG_WINDOW_MS;
+    var boundNoticeRuntime;
+    var warnedUnbound;
+    var meshNoticeRuntime;
+    var NOTICE_SUPERSEDES;
+    var init_deliver = __esm2({
+      "src/mesh/turn-ledger/deliver.ts"() {
+        "use strict";
+        init_stage_notice_silence();
+        import_crypto7 = require("crypto");
+        init_dist();
+        init_policy();
+        init_store();
+        init_reducer();
+        init_format();
+        init_routing();
+        init_suppression();
+        init_mesh_events_utils();
+        init_mesh_event_classify();
+        NOOP_LOG = { info: () => {
+        }, warn: () => {
+        } };
+        NOTICE_DEDUPE_BUCKET_MS = 5 * 60 * 1e3;
+        LOCAL_TOPIC = "local";
+        STATUS_LINE_KINDS = /* @__PURE__ */ new Set(["completed", "blocked", "failed", "cancelled", "stopped", "approval", "choice", "late_completion"]);
+        REAL_TIMERS = {
+          setTimeout: (fn, ms3) => setTimeout(fn, ms3),
+          clearTimeout: (handle) => clearTimeout(handle)
+        };
+        RETRYABLE_REFUSALS2 = /* @__PURE__ */ new Set(["no_target", "session_exited", "send_in_flight", "not_ready", "internal_error", "bootstrap_pending", "new_work_held"]);
+        MAX_SUBMIT_ROUNDS = 3;
+        COALESCE_MAX_EXTRAS = 5;
+        COALESCE_EXTRA_CLIP_CHARS = 1500;
+        COALESCE_NEVER_CLIP = /* @__PURE__ */ new Set(["blocked", "failed", "stopped", "cancelled", "approval", "choice", "late_completion"]);
+        TYPED_DELIVERY_OUTCOMES = /* @__PURE__ */ new Set(["delivered", "queued"]);
+        NOTICE_BACKLOG_WINDOW_MS = 24 * 60 * 60 * 1e3;
+        boundNoticeRuntime = null;
+        warnedUnbound = false;
+        meshNoticeRuntime = {
+          current() {
+            return boundNoticeRuntime;
+          }
+        };
+        NOTICE_SUPERSEDES = {
+          "refine:completed": ["refine:accepted"],
+          "refine:failed": ["refine:accepted"]
+        };
+      }
+    });
+    function s(v) {
+      return typeof v === "string" && v.trim() ? v.trim() : "";
+    }
+    function meshEventTraceKey(ctx) {
+      const segs = [`task=${s(ctx.taskId) || "-"}`];
+      const eventId = s(ctx.eventId);
+      if (eventId) segs.push(`evt=${eventId}`);
+      segs.push(`sess=${s(ctx.sessionId) || "-"}`);
+      const nodeId = s(ctx.nodeId);
+      if (nodeId) segs.push(`node=${nodeId}`);
+      const meshId2 = s(ctx.meshId);
+      if (meshId2) segs.push(`mesh=${meshId2}`);
+      const event = s(ctx.event);
+      if (event) segs.push(`event=${event}`);
+      return segs.join(" ");
+    }
+    function traceMeshEventStage(stage, ctx, detail) {
+      LOG.info(CAT, `[stage:${stage}] ${meshEventTraceKey(ctx)}${detail ? ` \u2014 ${detail}` : ""}`);
+    }
+    function evictStaleDropStreaks(now) {
+      if (dropStreaks.size < EVICT_SCAN_AT_SIZE) return;
+      for (const [key7, streak] of dropStreaks) {
+        if (now - streak.lastWarnAt > STALE_AFTER_MS2) dropStreaks.delete(key7);
+      }
+    }
+    function dropStreakAnchor(ctx) {
+      const taskId = s(ctx.taskId);
+      if (taskId) return `task=${taskId}`;
+      const sessionId = s(ctx.sessionId);
+      if (sessionId) return `sess=${sessionId}`;
+      const nodeId = s(ctx.nodeId);
+      if (nodeId) return `node=${nodeId}`;
+      return "-";
+    }
+    function traceMeshEventDrop(reason, ctx, detail) {
+      const key7 = `${reason}\0${dropStreakAnchor(ctx)}`;
+      const now = Date.now();
+      evictStaleDropStreaks(now);
+      const existing = dropStreaks.get(key7);
+      const line = `[drop:${reason}] ${meshEventTraceKey(ctx)}${detail ? ` \u2014 ${detail}` : ""}`;
+      if (!existing) {
+        dropStreaks.set(key7, { countSinceFlush: 0, totalCount: 1, lastWarnAt: now });
+        LOG.warn(CAT, line);
+        return;
+      }
+      existing.totalCount++;
+      if (now - existing.lastWarnAt >= STREAK_FLUSH_MS) {
+        const repeats = existing.countSinceFlush;
+        existing.countSinceFlush = 0;
+        existing.lastWarnAt = now;
+        LOG.warn(CAT, `${line} (repeated ${repeats}x in the last ${Math.round(STREAK_FLUSH_MS / 6e4)}m, ${existing.totalCount} total this streak)`);
+        return;
+      }
+      existing.countSinceFlush++;
+      LOG.debug(CAT, line);
+    }
+    var CAT;
+    var STREAK_FLUSH_MS;
+    var STALE_AFTER_MS2;
+    var EVICT_SCAN_AT_SIZE;
+    var dropStreaks;
+    var init_mesh_event_trace = __esm2({
+      "src/shared/mesh-event-trace.ts"() {
+        "use strict";
+        init_logger();
+        CAT = "EvtTrace";
+        STREAK_FLUSH_MS = 5 * 60 * 1e3;
+        STALE_AFTER_MS2 = 30 * 60 * 1e3;
+        EVICT_SCAN_AT_SIZE = 500;
+        dropStreaks = /* @__PURE__ */ new Map();
+      }
+    });
+    function autoLaunchUnclaimedSpawnCount(task) {
+      const count3 = task.autoLaunchUnclaimedCount;
+      return typeof count3 === "number" && Number.isFinite(count3) && count3 > 0 ? count3 : 0;
+    }
+    function maybeParkSpawnCappedTask(meshId2, task, park, markSkip) {
+      const count3 = autoLaunchUnclaimedSpawnCount(task);
+      if (count3 < AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP) return false;
+      const parked = park(meshId2, task.id, { reason: SPAWN_CAP_PARK_REASON, allowUntargeted: true });
+      if (parked) {
+        LOG.warn("MeshQueue", `AUTOLAUNCH-SPAWN-CAP: task ${task.id} (mesh ${meshId2}) recorded ${count3} auto-launches with no successful claim (cap ${AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP}) \u2014 PARKED. No further sessions will be spawned for it; the coordinator is paged. mesh_queue_requeue unparks it and resets the budget.`);
+      }
+      markSkip(SPAWN_CAP_PARK_REASON);
+      return true;
+    }
+    var AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP;
+    var SPAWN_CAP_PARK_REASON;
+    var init_mesh_autolaunch_spawn_cap = __esm2({
+      "src/mesh/mesh-autolaunch-spawn-cap.ts"() {
+        "use strict";
+        init_logger();
+        AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP = 5;
+        SPAWN_CAP_PARK_REASON = "auto_launch_spawn_cap_parked";
+      }
+    });
+    function autoLaunchDispatchFailureCount(task) {
+      const count3 = task.autoLaunchDispatchFailedCount;
+      return typeof count3 === "number" && Number.isFinite(count3) && count3 > 0 ? count3 : 0;
+    }
+    function maybeParkDispatchFailureCappedTask(meshId2, task, park, markSkip) {
+      const count3 = autoLaunchDispatchFailureCount(task);
+      if (count3 < AUTO_LAUNCH_DISPATCH_FAILURE_CAP) return false;
+      const parked = park(meshId2, task.id, { reason: DISPATCH_FAILURE_CAP_PARK_REASON, allowUntargeted: true });
+      if (parked) {
+        LOG.warn("MeshQueue", `AUTOLAUNCH-DISPATCH-CAP: task ${task.id} (mesh ${meshId2}) recorded ${count3} launch dispatch failures inside this coordinator's own transport layer (cap ${AUTO_LAUNCH_DISPATCH_FAILURE_CAP}), with NO session ever created \u2014 PARKED. No further dispatch attempts will be made; the coordinator is paged. mesh_queue_requeue unparks it and resets the budget.`);
+      }
+      markSkip(DISPATCH_FAILURE_CAP_PARK_REASON);
+      return true;
+    }
+    function resolveDispatchFailureBackoffMs(failureCount, baseMs) {
+      const CAP_MS = 5 * 6e4;
+      const exponent = Math.max(0, Math.min(failureCount, 10));
+      return Math.min(CAP_MS, baseMs * 2 ** exponent);
+    }
+    function resolveCooldownUntilAfterDispatchFailure(meshId2, taskId, baseMs, getEntry, fallbackTask) {
+      const freshCount = autoLaunchDispatchFailureCount(getEntry(meshId2, taskId) ?? fallbackTask);
+      return Date.now() + resolveDispatchFailureBackoffMs(freshCount, baseMs);
+    }
+    var AUTO_LAUNCH_DISPATCH_FAILURE_CAP;
+    var DISPATCH_FAILURE_CAP_PARK_REASON;
+    var init_mesh_autolaunch_dispatch_cap = __esm2({
+      "src/mesh/mesh-autolaunch-dispatch-cap.ts"() {
+        "use strict";
+        init_logger();
+        AUTO_LAUNCH_DISPATCH_FAILURE_CAP = 10;
+        DISPATCH_FAILURE_CAP_PARK_REASON = "auto_launch_dispatch_failure_cap_parked";
+      }
+    });
+    function dispatchMessageId(task) {
+      return `task:${task.id}:n${task.dispatchNonce ?? 0}`;
+    }
+    function queueAttemptId(meshId2, taskId, attemptNo) {
+      return `mesh_queue:${meshId2}:${taskId}:${attemptNo}`;
+    }
+    function openOrResumeQueueAttempt(ledger, args) {
+      const latest = ledger.store.findLatestAttemptForTask(args.meshId, args.task.id);
+      if (latest && !latest.terminal) {
+        if (INJECTION_CLOSED_STATES.has(latest.state)) return { refused: latest };
+        const ref3 = { attemptId: latest.attemptId, generation: latest.generation };
+        rebindResumedAttempt(ledger, latest, ref3, args);
+        return { ref: ref3 };
+      }
+      const attemptNo = latest ? latest.attemptNo + 1 : 0;
+      const attemptId = queueAttemptId(args.meshId, args.task.id, attemptNo);
+      const coordinatorDaemonId = args.coordinatorDaemonId;
+      const coordinatorSessionId = typeof args.task.sourceCoordinatorSessionId === "string" ? args.task.sourceCoordinatorSessionId.trim() : "";
+      const ref2 = { attemptId, generation: 0 };
+      const baseEventId = `dispatch:${attemptId}`;
+      const at = args.now ?? Date.now();
+      let eventId = baseEventId;
+      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
+      const result = ledger.observe({
+        eventId,
+        at,
+        source: "dispatch",
+        sessionId: args.sessionId,
+        attemptRef: ref2,
+        // The attempt's task binding: R1's open_dispatch reads the envelope taskId
+        // (the queue_status / task_terminal effects key on it).
+        taskId: args.task.id,
+        observedBy: coordinatorDaemonId || "local",
+        kind: "dispatch_accepted",
+        scope: "mesh_queue",
+        messageId: dispatchMessageId(args.task),
+        meshId: args.meshId,
+        nodeId: args.nodeId,
+        providerType: args.providerType,
+        attemptNo,
+        ...typeof args.task.dispatchNonce === "number" ? { dispatchNonce: args.task.dispatchNonce } : {},
+        consumeProfile: args.consumeProfile,
+        maxTaskRetries: args.maxTaskRetries,
+        ...coordinatorDaemonId ? {
+          coordinator: {
+            daemonId: coordinatorDaemonId,
+            // The coordinator run id is not known on the claim path (contracts.ts
+            // notes the same gap for every emit site); the daemon id stands in.
+            coordinatorRunId: coordinatorDaemonId,
+            ...coordinatorSessionId ? { sessionId: coordinatorSessionId } : {}
+          }
+        } : {}
+      });
+      if (result.verdict === "rejected") throw new Error(`dispatch_accepted rejected (${result.rejection ?? "unknown"})`);
+      if (result.verdict !== "applied") throw new Error(`dispatch_accepted not applied (${result.verdict})`);
+      return { ref: ref2 };
+    }
+    function rebindResumedAttempt(ledger, latest, ref2, args) {
+      if (latest.state !== "accepted") return;
+      const nonce = typeof args.task.dispatchNonce === "number" ? args.task.dispatchNonce : null;
+      if (sessionIdsEquivalent(latest.sessionId, args.sessionId) && latest.providerType === args.providerType && meshNodeIdMatches7({ id: latest.nodeId ?? void 0 }, args.nodeId) && (nonce === null || latest.dispatchNonce === nonce)) return;
+      const baseEventId = `dispatch:${ref2.attemptId}:g${ref2.generation}:n${nonce ?? "x"}:${args.sessionId}`;
+      let eventId = baseEventId;
+      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
+      const result = ledger.observe({
+        eventId,
+        at: args.now ?? Date.now(),
+        source: "dispatch",
+        sessionId: args.sessionId,
+        attemptRef: ref2,
+        taskId: args.task.id,
+        observedBy: args.coordinatorDaemonId || "local",
+        kind: "dispatch_accepted",
+        scope: "mesh_queue",
+        messageId: dispatchMessageId(args.task),
+        meshId: args.meshId,
+        nodeId: args.nodeId,
+        providerType: args.providerType,
+        ...nonce !== null ? { dispatchNonce: nonce } : {}
+      });
+      if (result.verdict !== "applied") throw new Error(`resumed dispatch rebind not applied (${result.rejection ?? result.verdict})`);
+    }
+    var INJECTION_CLOSED_STATES;
+    var init_mesh_queue_dispatch_evidence = __esm2({
+      "src/mesh/mesh-queue-dispatch-evidence.ts"() {
+        "use strict";
+        init_dist();
+        INJECTION_CLOSED_STATES = /* @__PURE__ */ new Set(["consumed", "generating", "suspended", "finalizing", "stopping"]);
       }
     });
     function inBridgeReceiptTransaction(db3) {
@@ -52798,658 +56170,6 @@ ${error.message || ""}`;
       "src/mesh/worker-bridge-transaction.ts"() {
         "use strict";
         scopes = /* @__PURE__ */ new WeakMap();
-      }
-    });
-    function normalizeWorkerDeliveryId(raw) {
-      if (typeof raw !== "string") return void 0;
-      const id4 = raw.trim();
-      return /^[A-Za-z0-9_.:-]{8,128}$/.test(id4) ? id4 : void 0;
-    }
-    function deliveryKey(kind, credential, deliveryId) {
-      const bind = typeof credential.bind === "string" ? credential.bind.trim() : "";
-      const token = typeof credential.token === "string" ? credential.token.trim() : "";
-      const who = bind || token;
-      return who ? `${kind}\0${who}\0${deliveryId}` : void 0;
-    }
-    function recallWorkerDelivery(kind, credential, deliveryId, nowMs2 = Date.now()) {
-      if (!deliveryId) return void 0;
-      const key7 = deliveryKey(kind, credential, deliveryId);
-      if (!key7) return void 0;
-      const hit = remembered.get(key7);
-      if (!hit) return void 0;
-      if (nowMs2 - hit.atMs > WORKER_DELIVERY_REPLAY_TTL_MS) {
-        remembered.delete(key7);
-        return void 0;
-      }
-      return { ...hit.response, success: true };
-    }
-    function rememberWorkerDelivery(kind, credential, deliveryId, response, nowMs2 = Date.now()) {
-      if (!deliveryId || response?.success !== true) return;
-      const key7 = deliveryKey(kind, credential, deliveryId);
-      if (!key7) return;
-      remembered.delete(key7);
-      remembered.set(key7, { response, atMs: nowMs2 });
-      while (remembered.size > WORKER_DELIVERY_REPLAY_MAX_ENTRIES) {
-        const oldest = remembered.keys().next().value;
-        if (oldest === void 0) break;
-        remembered.delete(oldest);
-      }
-    }
-    var WORKER_DELIVERY_REPLAY_TTL_MS;
-    var WORKER_DELIVERY_REPLAY_MAX_ENTRIES;
-    var remembered;
-    var init_worker_report_idempotency = __esm2({
-      "src/mesh/worker-report-idempotency.ts"() {
-        "use strict";
-        WORKER_DELIVERY_REPLAY_TTL_MS = 2 * 60 * 60 * 1e3;
-        WORKER_DELIVERY_REPLAY_MAX_ENTRIES = 2e3;
-        remembered = /* @__PURE__ */ new Map();
-      }
-    });
-    var mesh_relay_result_exports = {};
-    __export2(mesh_relay_result_exports, {
-      MAX_RELAY_UNWRAP_DEPTH: () => MAX_RELAY_UNWRAP_DEPTH,
-      findMeshRelayAnswer: () => findMeshRelayAnswer,
-      unwrapMeshRelayResult: () => unwrapMeshRelayResult
-    });
-    function describe(raw) {
-      if (raw === null) return "null";
-      if (Array.isArray(raw)) return "an array";
-      if (typeof raw !== "object") return `a ${typeof raw}`;
-      const keys2 = Object.keys(raw).slice(0, 6);
-      return `an object without a boolean success (keys: ${keys2.length > 0 ? keys2.join(", ") : "none"})`;
-    }
-    function findMeshRelayAnswer(raw) {
-      let cursor = raw;
-      for (let depth = 0; depth <= MAX_RELAY_UNWRAP_DEPTH && cursor && typeof cursor === "object" && !Array.isArray(cursor); depth++) {
-        const rec8 = cursor;
-        if (typeof rec8.success === "boolean") return rec8;
-        if (depth === MAX_RELAY_UNWRAP_DEPTH) break;
-        if (rec8.result && typeof rec8.result === "object") {
-          cursor = rec8.result;
-          continue;
-        }
-        if (rec8.payload && typeof rec8.payload === "object") {
-          cursor = rec8.payload;
-          continue;
-        }
-        break;
-      }
-      return null;
-    }
-    function unwrapMeshRelayResult(raw, context2) {
-      const answer2 = findMeshRelayAnswer(raw);
-      if (answer2) return answer2;
-      const detail = `the ${context2.command} relay answer from ${context2.peerDaemonId ? context2.peerDaemonId.slice(0, 24) : "the remote daemon"} was ${describe(raw)}`;
-      LOG.warn("MeshRelay", `Malformed relay result: ${detail}`);
-      return {
-        success: false,
-        error: "relay_result_malformed",
-        detail,
-        command: context2.command,
-        ...context2.peerDaemonId ? { peerDaemonId: context2.peerDaemonId } : {}
-      };
-    }
-    var MAX_RELAY_UNWRAP_DEPTH;
-    var init_mesh_relay_result = __esm2({
-      "src/commands/mesh-relay-result.ts"() {
-        "use strict";
-        init_logger();
-        MAX_RELAY_UNWRAP_DEPTH = 4;
-      }
-    });
-    var BRIDGE_PROTOCOL;
-    var init_worker_bridge_protocol = __esm2({
-      "src/mesh/worker-bridge-protocol.ts"() {
-        "use strict";
-        BRIDGE_PROTOCOL = 1;
-      }
-    });
-    function setActiveTurnLedger(ledger) {
-      activeLedger = ledger;
-    }
-    function getActiveTurnLedger() {
-      return activeLedger;
-    }
-    var activeLedger;
-    var init_active_ledger = __esm2({
-      "src/mesh/turn-ledger/active-ledger.ts"() {
-        "use strict";
-        activeLedger = null;
-      }
-    });
-    async function git3(cwd, ...args) {
-      const env2 = gitChildEnv();
-      env2.GIT_CONFIG_NOSYSTEM = "1";
-      env2.GIT_CONFIG_GLOBAL = process.platform === "win32" ? "NUL" : "/dev/null";
-      env2.GIT_CONFIG_COUNT = "0";
-      return (await exec3("git", ["--no-replace-objects", "-c", "core.hooksPath=.git/disabled-hooks", ...args], {
-        cwd,
-        env: env2,
-        windowsHide: true,
-        timeout: 3e4,
-        maxBuffer: 8 * 1024 * 1024
-      })).stdout;
-    }
-    function createDetachedStageReviewerWorkspace(baseDir) {
-      return {
-        async release(path151) {
-          const base = await (0, import_promises6.realpath)(baseDir()).catch(() => void 0);
-          if (base && (0, import_node_path9.dirname)(path151) === base && /^review-[a-zA-Z0-9]+$/.test((0, import_node_path9.basename)(path151))) {
-            await (0, import_promises6.rm)(path151, { recursive: true, force: true });
-          }
-        },
-        async prepare({ sourceWorkspace, rootSha }) {
-          const base = baseDir();
-          await (0, import_promises6.mkdir)(base, { recursive: true, mode: 448 });
-          const root = await (0, import_promises6.mkdtemp)((0, import_node_path9.join)(await (0, import_promises6.realpath)(base), "review-"));
-          const release2 = () => (0, import_promises6.rm)(root, { recursive: true, force: true });
-          let repos = 0;
-          async function materialize(source2, target2, head) {
-            if (!pin2.test(head) || ++repos > 128 || await (0, import_promises6.realpath)(source2) !== source2 || await (0, import_promises6.realpath)((await git3(source2, "rev-parse", "--show-toplevel")).trim()) !== source2) {
-              throw new Error("review_detached_source");
-            }
-            const format = (await git3(source2, "rev-parse", "--show-object-format")).trim();
-            if (format !== "sha1" && format !== "sha256") throw new Error("review_detached_object_format");
-            const objects = await (0, import_promises6.realpath)((await git3(source2, "rev-parse", "--path-format=absolute", "--git-path", "objects")).trim());
-            if (/[\r\n]/.test(objects)) throw new Error("review_detached_objects");
-            await (0, import_promises6.mkdir)(target2, { recursive: true });
-            if (await (0, import_promises6.realpath)(target2) !== target2) throw new Error("review_detached_path");
-            await git3(target2, "init", "--quiet", "--template=", "--object-format=" + format);
-            await (0, import_promises6.writeFile)((0, import_node_path9.join)(target2, ".git/objects/info/alternates"), objects + "\n", { flag: "wx", mode: 384 });
-            await git3(target2, "checkout", "--quiet", "--detach", head);
-            const links = (await git3(target2, "ls-tree", "-r", "-z", head)).split("\0");
-            for (const entry of links) {
-              const match = /^160000 commit ([a-f0-9]+)\t(.+)$/s.exec(entry);
-              if (!match) continue;
-              const [_, sha8, path151] = match;
-              const nextSource = (0, import_node_path9.resolve)(source2, path151), nextTarget = (0, import_node_path9.resolve)(target2, path151);
-              if (!nextSource.startsWith(source2 + import_node_path9.sep) || !nextTarget.startsWith(target2 + import_node_path9.sep)) throw new Error("review_detached_link");
-              await materialize(nextSource, nextTarget, sha8);
-            }
-          }
-          try {
-            await materialize(await (0, import_promises6.realpath)(sourceWorkspace), root, rootSha);
-            return { path: root, headSha: rootSha, release: release2 };
-          } catch (error) {
-            await release2();
-            throw error;
-          }
-        }
-      };
-    }
-    var import_node_child_process15;
-    var import_promises6;
-    var import_node_path9;
-    var import_node_util10;
-    var exec3;
-    var pin2;
-    var init_stage_review_detached = __esm2({
-      "src/mesh/stage-review-detached.ts"() {
-        "use strict";
-        import_node_child_process15 = require("child_process");
-        import_promises6 = require("fs/promises");
-        import_node_path9 = require("path");
-        import_node_util10 = require("util");
-        init_git_locale();
-        exec3 = (0, import_node_util10.promisify)(import_node_child_process15.execFile);
-        pin2 = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
-      }
-    });
-    function isOwnerAssistantIngress(ingress) {
-      return ingress === ASSISTANT_LOCAL_INGRESS || ingress === ASSISTANT_REMOTE_OWNER_INGRESS;
-    }
-    var ASSISTANT_LOCAL_INGRESS;
-    var ASSISTANT_REMOTE_OWNER_INGRESS;
-    var init_decision_answer_ingress = __esm2({
-      "src/mesh/decision-answer-ingress.ts"() {
-        "use strict";
-        ASSISTANT_LOCAL_INGRESS = "assistant_local";
-        ASSISTANT_REMOTE_OWNER_INGRESS = "assistant_remote_owner";
-      }
-    });
-    function maxRounds(plan, state2) {
-      return plan.maxRevisions + (state2.extraRevisions ?? 0);
-    }
-    function stageRevisionsRun(state2) {
-      if (typeof state2.reviewRevisions === "number") return state2.reviewRevisions;
-      return Math.max(0, state2.round - (state2.phase === "revising" ? 0 : 1));
-    }
-    function stageCoordinatorGrantsUsed(state2) {
-      return state2.coordinatorGrants ?? state2.extraRevisions ?? 0;
-    }
-    function ownerGrants(state2) {
-      return state2.ownerGrantDecisionIds?.length ?? 0;
-    }
-    function stageRevisionCap(plan, state2) {
-      return plan.maxRevisions + STAGE_COORDINATOR_GRANTS_MAX + ownerGrants(state2);
-    }
-    function stageDecisionNeedsGrant(plan, state2, action2) {
-      const owner = ownerGrants(state2);
-      return action2 === "revise_once" ? stageRevisionsRun(state2) >= plan.maxRevisions + owner : state2.round >= plan.maxRevisions + 1 + owner;
-    }
-    function stageRoundCapStatus(plan, state2) {
-      const used2 = stageCoordinatorGrantsUsed(state2);
-      const left = used2 < STAGE_COORDINATOR_GRANTS_MAX;
-      return {
-        reviewRounds: state2.round,
-        revisionsRun: stageRevisionsRun(state2),
-        automaticRevisions: plan.maxRevisions,
-        coordinatorGrantsUsed: used2,
-        coordinatorGrantsMax: STAGE_COORDINATOR_GRANTS_MAX,
-        ownerGrants: ownerGrants(state2),
-        reviseOnceAllowed: left || !stageDecisionNeedsGrant(plan, state2, "revise_once"),
-        rereviewAllowed: left || !stageDecisionNeedsGrant(plan, state2, "rereview")
-      };
-    }
-    function stageDecideRefusal(taskId, plan, state2, action2, ownerDecisionId) {
-      if (ownerDecisionId) {
-        return state2.ownerGrantDecisionIds?.includes(ownerDecisionId) ? `stage_owner_decision_already_used: decision ${ownerDecisionId} already authorized a round on task ${taskId}; ask the owner again for another one.` : null;
-      }
-      const cap = stageRoundCapStatus(plan, state2);
-      if (action2 === "revise_once" ? cap.reviseOnceAllowed : cap.rereviewAllowed) return null;
-      return `stage_round_cap_reached: task ${taskId} already ran ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s) (automatic cap ${cap.automaticRevisions} revise round(s) + ${cap.coordinatorGrantsUsed}/${cap.coordinatorGrantsMax} coordinator-granted round used${cap.ownerGrants ? ` + ${cap.ownerGrants} owner-granted` : ""}). Do not grant another round yourself and do not enqueue separate fix or review tasks for it. Either accept or abandon it with mesh_task_stage_decide, or ask the owner: register a decision item (mesh_mission_upsert items_add [{kind: "decision", question, options, refs: [{kind: "task", value: "${taskId}"}]}]) and, once the owner has answered it, retry ${action2} with owner_decision_id set to that item id.`;
-    }
-    function enter(state2, phase, at) {
-      state2.phase = phase;
-      state2.phaseSince = at;
-    }
-    function block(state2, reason, at) {
-      state2.blockedReason = reason;
-      enter(state2, "done", at);
-      return { state: state2, effects: [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked", blockedReason: reason }] };
-    }
-    function recordGrant(state2, needsGrant, ownerDecisionId) {
-      const used2 = stageCoordinatorGrantsUsed(state2);
-      if (ownerDecisionId) {
-        state2.ownerGrantDecisionIds = [...state2.ownerGrantDecisionIds ?? [], ownerDecisionId];
-        state2.coordinatorGrants = used2;
-      } else {
-        state2.coordinatorGrants = used2 + (needsGrant ? 1 : 0);
-      }
-    }
-    function reduceStage(plan, prev, event) {
-      const state2 = clone(prev);
-      const noop = { state: prev, effects: [] };
-      if (state2.phase === "done" && event.kind !== "decide_revise_once" && event.kind !== "decide_rereview") return noop;
-      switch (event.kind) {
-        case "impl_completed": {
-          if (state2.phase !== "implementing" && state2.phase !== "revising") return noop;
-          if (event.attemptId) {
-            if (state2.handledAttemptIds?.includes(event.attemptId)) return noop;
-            state2.handledAttemptIds = [...state2.handledAttemptIds ?? [], event.attemptId].slice(-16);
-          }
-          if (!event.hasDiff && state2.round === 0) {
-            state2.selfCheck = void 0;
-            enter(state2, "done", event.at);
-            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
-          }
-          if (event.headSha) state2.stageHeads = [...state2.stageHeads, { round: state2.round + 1, rootSha: event.headSha }];
-          enter(state2, "self_checking", event.at);
-          return { state: state2, effects: [{ kind: "run_self_check" }] };
-        }
-        case "self_check_done": {
-          if (state2.phase !== "self_checking") return noop;
-          if (event.status === "failed") {
-            if (state2.selfCheckBounces >= STAGE_SELF_CHECK_MAX_BOUNCES) {
-              state2.selfCheck = "failed";
-              return block(state2, "self_check_failed", event.at);
-            }
-            state2.selfCheckBounces += 1;
-            state2.selfCheck = "failed";
-            enter(state2, "revising", event.at);
-            return { state: state2, effects: [{ kind: "send_revision", reason: "self_check", round: state2.round }] };
-          }
-          state2.selfCheck = event.status === "passed" ? "passed" : event.status;
-          state2.round += 1;
-          enter(state2, "awaiting_review", event.at);
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round, ...state2.reviewerSessionId ? { reuseSessionId: state2.reviewerSessionId } : {} }] };
-        }
-        case "review_started": {
-          if (state2.phase !== "awaiting_review") return noop;
-          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
-          enter(state2, "reviewing", event.at);
-          return { state: state2, effects: [] };
-        }
-        case "review_verdict": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          const { report } = event;
-          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
-          if (event.independenceUsed) state2.independenceUsed = event.independenceUsed;
-          state2.lastVerdict = report.verdict;
-          state2.reviewerFailures = 0;
-          const blocking = report.findings.filter((f) => isBlockingSeverity(f.severity));
-          const slim = (f) => ({ id: f.id, severity: f.severity, claim: f.claim });
-          if (report.verdict === "reject_approach") {
-            state2.openFindings = blocking.map(slim);
-            return block(state2, "review_rejected_approach", event.at);
-          }
-          if (report.verdict === "approve" || report.verdict === "approve_with_nits" || blocking.length === 0) {
-            state2.openFindingIds = [];
-            state2.openFindings = [];
-            state2.openNits = report.findings.filter((f) => !isBlockingSeverity(f.severity)).map(slim);
-            const resolved2 = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
-            state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved2;
-            enter(state2, "done", event.at);
-            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
-          }
-          const resolved = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
-          state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved;
-          state2.openFindingIds = blocking.map((f) => f.id);
-          state2.openFindings = blocking.map(slim);
-          if (state2.round > maxRounds(plan, state2) || stageRevisionsRun(state2) >= stageRevisionCap(plan, state2)) return block(state2, "review_unresolved", event.at);
-          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
-          enter(state2, "revising", event.at);
-          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
-        }
-        case "reviewer_unavailable": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          state2.reviewerFailures = (state2.reviewerFailures ?? 0) + 1;
-          if (state2.reviewerFailures >= 2) return block(state2, "review_unavailable", event.at);
-          enter(state2, "awaiting_review", event.at);
-          delete state2.reviewerSessionId;
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
-        }
-        case "reviewer_mutated_source": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          return block(state2, "reviewer_mutated_source", event.at);
-        }
-        case "reviewer_integrity_unverifiable": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          return block(state2, "reviewer_integrity_unverifiable", event.at);
-        }
-        case "review_input_failed": {
-          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
-          const r = block(state2, "review_unavailable", event.at);
-          r.state.blockedDetail = event.detail.slice(0, 300);
-          return r;
-        }
-        case "ceiling": {
-          return block(state2, "stage_pipeline_ceiling", event.at);
-        }
-        case "decide_revise_once": {
-          if (state2.phase !== "done" || !state2.blockedReason) return noop;
-          if (stageDecideRefusal("", plan, prev, "revise_once", event.ownerDecisionId)) return noop;
-          if (stageRevisionsRun(state2) >= stageRevisionCap(plan, state2) && !event.ownerDecisionId) return noop;
-          const needsGrant = stageDecisionNeedsGrant(plan, state2, "revise_once");
-          recordGrant(state2, needsGrant, event.ownerDecisionId);
-          if (needsGrant || event.ownerDecisionId) state2.extraRevisions = (state2.extraRevisions ?? 0) + 1;
-          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
-          state2.startedAt = event.at;
-          delete state2.blockedReason;
-          delete state2.blockedDetail;
-          state2.released = false;
-          enter(state2, "revising", event.at);
-          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
-        }
-        case "decide_rereview": {
-          if (state2.phase !== "done" || !state2.blockedReason) return noop;
-          if (stageDecideRefusal("", plan, prev, "rereview", event.ownerDecisionId)) return noop;
-          state2.reviewRevisions = stageRevisionsRun(state2);
-          recordGrant(state2, stageDecisionNeedsGrant(plan, state2, "rereview"), event.ownerDecisionId);
-          state2.startedAt = event.at;
-          delete state2.blockedReason;
-          delete state2.blockedDetail;
-          delete state2.reviewerSessionId;
-          state2.released = false;
-          state2.reviewerFailures = 0;
-          state2.round += 1;
-          enter(state2, "awaiting_review", event.at);
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
-        }
-        default:
-          return noop;
-      }
-    }
-    var clone;
-    var STAGE_COORDINATOR_GRANTS_MAX;
-    var init_stage_pipeline = __esm2({
-      "src/mesh/stage-pipeline.ts"() {
-        "use strict";
-        init_dist();
-        clone = (s2) => JSON.parse(JSON.stringify(s2));
-        STAGE_COORDINATOR_GRANTS_MAX = 1;
-      }
-    });
-    function isOwnerOriginAnswer(answer2) {
-      if (answer2.by !== "owner") return false;
-      if (OWNER_VIAS.has(answer2.via)) return true;
-      return answer2.via === "assistant" && isOwnerAssistantIngress(answer2.ingress);
-    }
-    function isStageRoundGrantLabel(label2) {
-      return STAGE_ROUND_GRANT_LABELS.has(label2.trim());
-    }
-    function ownerRoundGrantRefusal(store5, parent, decisionId2) {
-      const item = store5.missionItems().getItem(parent.meshId, decisionId2);
-      const answer2 = item?.decision?.answer;
-      const refusal2 = (why) => `stage_owner_authorization_required: decision ${decisionId2} ${why}. It must be a decision item answered by the owner (dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option (or exactly "${STAGE_ROUND_GRANT_OPTION_LABEL_KO}"), after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
-      if (!item || item.kind !== "decision") return refusal2("is not a decision item on this mesh");
-      if (item.state !== "answered" || !answer2) return refusal2("has not been answered yet");
-      if (!isOwnerOriginAnswer(answer2)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
-      if (parent.missionId && item.missionId !== parent.missionId) return refusal2("belongs to another mission");
-      if (!item.refs?.some((ref2) => ref2.kind === "task" && ref2.value === parent.id)) return refusal2("does not name this task");
-      const isGrant = isStageRoundGrantLabel;
-      const grantOptions = item.decision.options.filter((o) => isGrant(o.label));
-      const chosen = answer2.optionId ? item.decision.options.find((o) => o.id === answer2.optionId) : void 0;
-      if (grantOptions.length !== 1 || !chosen || chosen.id !== grantOptions[0].id) {
-        return refusal2(`was not answered with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option`);
-      }
-      const answeredAt = Date.parse(answer2.at);
-      const roundStartedAt = Date.parse(parent.stageState?.startedAt ?? "");
-      if (Number.isFinite(roundStartedAt) && (!Number.isFinite(answeredAt) || answeredAt < roundStartedAt)) {
-        return refusal2("was answered before the current review round started");
-      }
-      return null;
-    }
-    function isUndecidedStageBlock(row2) {
-      return row2.status === "blocked" && isStageParent(row2) && !!row2.stageState.released && !!row2.stageState.blockedReason;
-    }
-    function describeBlock(row2) {
-      const st = row2.stageState;
-      const cap = stageRoundCapStatus(row2.stagePlan, st);
-      return `${row2.id} is blocked (${st.blockedReason}) after ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s)`;
-    }
-    function mentions(message, id4) {
-      if (message.includes(id4)) return true;
-      const short2 = id4.slice(0, 8);
-      return short2.length === 8 && /^[0-9a-f]{8}$/i.test(short2) && new RegExp(`(^|[^0-9A-Za-z])${short2}($|[^0-9A-Za-z])`, "i").test(message);
-    }
-    function assertNoUndecidedStageSourceReference(meshId2, ref2) {
-      let blocked;
-      try {
-        blocked = MeshRuntimeStore.getInstance().getQueueEntries(meshId2, ["blocked"]).filter(isUndecidedStageBlock);
-      } catch {
-        return;
-      }
-      for (const row2 of blocked) {
-        const st = row2.stageState;
-        const artifacts = /* @__PURE__ */ new Set([...st.artifacts.diff, ...st.artifacts.selfCheck, ...st.artifacts.verdict]);
-        const hit = ref2.dependsOn.includes(row2.id) || ref2.inputArtifactIds.some((a) => artifacts.has(a)) || mentions(ref2.message, row2.id);
-        if (!hit) continue;
-        throw new Error(`stage_decision_pending: this task targets review-in-task task ${describeBlock(row2)}, waiting on your mesh_task_stage_decide. Do not enqueue separate fix, re-fix or re-review tasks for it: decide it with mesh_task_stage_decide (accept | abandon, or revise_once/rereview while its round cap allows), or ask the owner with a decision item. Once it is accepted or abandoned you may enqueue follow-up work.`);
-      }
-    }
-    function assertStageParentRequeueAllowed(meshId2, taskId) {
-      const row2 = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
-      if (!row2 || !isUndecidedStageBlock(row2)) return;
-      throw new Error(`stage_decision_pending: review-in-task task ${describeBlock(row2)}. A requeue would re-run it outside its review; decide it with mesh_task_stage_decide (accept | revise_once | rereview | abandon) instead.`);
-    }
-    var OWNER_VIAS;
-    var STAGE_ROUND_GRANT_OPTION_LABEL;
-    var STAGE_ROUND_GRANT_OPTION_LABEL_KO;
-    var STAGE_ROUND_GRANT_LABELS;
-    var init_stage_round_cap_guard = __esm2({
-      "src/mesh/stage-round-cap-guard.ts"() {
-        "use strict";
-        init_decision_answer_ingress();
-        init_mesh_runtime_store();
-        init_stage_pipeline();
-        init_stage_state();
-        OWNER_VIAS = /* @__PURE__ */ new Set(["dashboard", "cli", "push"]);
-        STAGE_ROUND_GRANT_OPTION_LABEL = "Grant one more round";
-        STAGE_ROUND_GRANT_OPTION_LABEL_KO = "\uD55C \uB77C\uC6B4\uB4DC \uB354 \uD5C8\uC6A9";
-        STAGE_ROUND_GRANT_LABELS = /* @__PURE__ */ new Set([STAGE_ROUND_GRANT_OPTION_LABEL, STAGE_ROUND_GRANT_OPTION_LABEL_KO]);
-      }
-    });
-    var mesh_host_ownership_exports = {};
-    __export2(mesh_host_ownership_exports, {
-      buildMeshHostRequiredFailure: () => buildMeshHostRequiredFailure,
-      createDefaultMeshHostMetadata: () => createDefaultMeshHostMetadata,
-      normalizeMeshDaemonRole: () => normalizeMeshDaemonRole,
-      requireMeshHostQueueOwner: () => requireMeshHostQueueOwner,
-      resolveMeshHostStatus: () => resolveMeshHostStatus
-    });
-    function readObject(value) {
-      return value && typeof value === "object" && !Array.isArray(value) ? value : null;
-    }
-    function normalizeMeshDaemonRole(value) {
-      return value === "host" || value === "member" ? value : void 0;
-    }
-    function resolveMeshHostStatus(mesh, opts) {
-      const meshRecord2 = readObject(mesh);
-      const raw = readObject(meshRecord2?.meshHost);
-      const fenced = raw?.handoffFence !== void 0;
-      const role = fenced ? "member" : normalizeMeshDaemonRole(raw?.role) ?? "host";
-      const pairing = readObject(raw?.pairing);
-      const normalized = {
-        role,
-        canOwnCoordinator: role === "host",
-        canOwnQueue: role === "host",
-        defaulted: !raw
-      };
-      let hostDaemonId2 = readString2(raw?.hostDaemonId);
-      let hostNodeId = readString2(raw?.hostNodeId);
-      const hostAddress = readString2(raw?.hostAddress);
-      let hostSynthesized = false;
-      const nodes = Array.isArray(meshRecord2?.nodes) ? meshRecord2.nodes : [];
-      const nodeDaemonIdOf = (node) => {
-        const record8 = readObject(node);
-        return readString2(record8?.daemonId) ?? readString2(record8?.daemon_id);
-      };
-      if (role === "host" && !hostDaemonId2) {
-        const declaredHostNode = nodes.find((n) => normalizeMeshDaemonRole(readObject(n)?.role) === "host");
-        if (declaredHostNode) {
-          const declaredDaemonId = nodeDaemonIdOf(declaredHostNode);
-          if (declaredDaemonId) {
-            hostDaemonId2 = declaredDaemonId;
-            if (!hostNodeId) hostNodeId = readString2(readObject(declaredHostNode)?.id);
-          }
-        }
-      }
-      const localDaemonId = readString2(opts?.localDaemonId);
-      const hasForeignDaemonNode = localDaemonId ? nodes.some((n) => {
-        const nodeDaemonId = nodeDaemonIdOf(n);
-        return nodeDaemonId ? !daemonIdsEquivalent5(nodeDaemonId, localDaemonId) : false;
-      }) : false;
-      if (role === "host" && !hostDaemonId2 && !hostNodeId && localDaemonId && !hasForeignDaemonNode) {
-        hostDaemonId2 = localDaemonId;
-        hostSynthesized = true;
-        const selfNode = nodes.find((n) => {
-          const nodeDaemonId = nodeDaemonIdOf(n);
-          return nodeDaemonId ? daemonIdsEquivalent5(nodeDaemonId, localDaemonId) : false;
-        });
-        const selfNodeId = readString2(readObject(selfNode)?.id);
-        if (selfNodeId) hostNodeId = selfNodeId;
-      }
-      if (hostDaemonId2) normalized.hostDaemonId = hostDaemonId2;
-      if (hostNodeId) normalized.hostNodeId = hostNodeId;
-      if (hostSynthesized) normalized.hostSynthesized = true;
-      if (hostAddress) normalized.hostAddress = hostAddress;
-      const rawEpoch = raw?.hostEpoch;
-      if (typeof rawEpoch === "number" && Number.isSafeInteger(rawEpoch) && rawEpoch > 0) normalized.hostEpoch = rawEpoch;
-      const handedOff = readObject(raw?.handedOffTo);
-      if (handedOff && typeof handedOff.daemonId === "string" && typeof handedOff.epoch === "number") {
-        normalized.handedOffTo = {
-          daemonId: handedOff.daemonId,
-          epoch: handedOff.epoch,
-          handoffId: typeof handedOff.handoffId === "string" ? handedOff.handoffId : "",
-          at: typeof handedOff.at === "number" ? handedOff.at : 0,
-          retainUntil: typeof handedOff.retainUntil === "number" ? handedOff.retainUntil : 0
-        };
-      }
-      if (pairing) {
-        const status = pairing.status === "pairing" || pairing.status === "paired" || pairing.status === "rejected" || pairing.status === "revoked" ? pairing.status : "not_configured";
-        normalized.pairing = {
-          status,
-          ...readString2(pairing.tokenId) ? { tokenId: readString2(pairing.tokenId) } : {},
-          ...readString2(pairing.joinedAt) ? { joinedAt: readString2(pairing.joinedAt) } : {},
-          ...readString2(pairing.lastPairedAt) ? { lastPairedAt: readString2(pairing.lastPairedAt) } : {},
-          ...readString2(pairing.lastRejectedAt) ? { lastRejectedAt: readString2(pairing.lastRejectedAt) } : {},
-          ...readString2(pairing.expiresAt) ? { expiresAt: readString2(pairing.expiresAt) } : {}
-        };
-      }
-      return normalized;
-    }
-    function buildMeshHostRequiredFailure(mesh, operation) {
-      const meshHost = resolveMeshHostStatus(mesh);
-      return {
-        success: false,
-        code: "mesh_host_required",
-        error: `Mesh Host daemon required for ${operation}; member daemons must pair with the host and cannot own coordinator/queue mutations.`,
-        meshHost
-      };
-    }
-    function requireMeshHostQueueOwner(opts) {
-      if (opts?.handedOff) {
-        throw Object.assign(new Error("mesh_host_handed_off: this daemon handed the mesh host role to another daemon; its host-owned data is read-only."), { code: "mesh_host_handed_off" });
-      }
-      if (opts?.ownerRole === "member") {
-        throw new Error("Mesh Host daemon required to mutate mesh queue; member daemons must use the host-owned queue.");
-      }
-    }
-    function createDefaultMeshHostMetadata() {
-      return {
-        role: "host",
-        pairing: { status: "not_configured" }
-      };
-    }
-    var init_mesh_host_ownership = __esm2({
-      "src/mesh/mesh-host-ownership.ts"() {
-        "use strict";
-        init_dist();
-      }
-    });
-    function isManagedStageChild(meshId2, row2) {
-      if (!isStageChild(row2)) return false;
-      const parent = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, row2.parentTaskId);
-      return !!parent && !TERMINAL.has(parent.status);
-    }
-    function assertNotStageChild(meshId2, taskId) {
-      const row2 = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
-      if (isManagedStageChild(meshId2, row2)) throw new Error(`stage_child_managed: task '${taskId}' is a review stage of '${row2.parentTaskId}'; use mesh_task_stage_decide on the parent`);
-    }
-    var TERMINAL;
-    var init_stage_guards = __esm2({
-      "src/mesh/stage-guards.ts"() {
-        "use strict";
-        init_mesh_runtime_store();
-        init_stage_state();
-        TERMINAL = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled"]);
-      }
-    });
-    function key(meshId2, taskId) {
-      return `${meshId2}::${taskId}`;
-    }
-    function beginTaskDispatchInFlight(meshId2, taskId) {
-      if (!meshId2 || !taskId) return false;
-      const k = key(meshId2, taskId);
-      if (inFlight.has(k)) return false;
-      inFlight.add(k);
-      return true;
-    }
-    function isTaskDispatchInFlight(meshId2, taskId) {
-      if (!meshId2 || !taskId) return false;
-      return inFlight.has(key(meshId2, taskId));
-    }
-    function endTaskDispatchInFlight(meshId2, taskId) {
-      if (!meshId2 || !taskId) return;
-      inFlight.delete(key(meshId2, taskId));
-    }
-    var inFlight;
-    var init_mesh_task_inflight = __esm2({
-      "src/mesh/mesh-task-inflight.ts"() {
-        "use strict";
-        inFlight = /* @__PURE__ */ new Set();
       }
     });
     function isSupportedMeshCoordinatorConfigFormat(format) {
@@ -54752,7 +57472,7 @@ ${pattern}
         return null;
       }
     }
-    var import_crypto7;
+    var import_crypto8;
     var import_fs20;
     var path35;
     var MANAGED_COPY_MANIFEST;
@@ -54761,12 +57481,12 @@ ${pattern}
     var init_managed_home_copy = __esm2({
       "src/mesh/managed-home-copy.ts"() {
         "use strict";
-        import_crypto7 = require("crypto");
+        import_crypto8 = require("crypto");
         import_fs20 = require("fs");
         path35 = __toESM2(require("path"));
         init_logger();
         MANAGED_COPY_MANIFEST = ".adhdev-managed-copies.json";
-        sha = (buf) => (0, import_crypto7.createHash)("sha256").update(buf).digest("hex");
+        sha = (buf) => (0, import_crypto8.createHash)("sha256").update(buf).digest("hex");
         ManagedHomeCopies = class {
           constructor(home, label2) {
             this.home = home;
@@ -55482,6 +58202,1255 @@ ${pattern}
         ];
       }
     });
+    function setActiveTurnLedger(ledger) {
+      activeLedger = ledger;
+    }
+    function getActiveTurnLedger() {
+      return activeLedger;
+    }
+    var activeLedger;
+    var init_active_ledger = __esm2({
+      "src/mesh/turn-ledger/active-ledger.ts"() {
+        "use strict";
+        activeLedger = null;
+      }
+    });
+    var mesh_queue_attempt_guard_exports = {};
+    __export2(mesh_queue_attempt_guard_exports, {
+      CLAIM_REFUSAL_BACKOFF_BASE_MS: () => CLAIM_REFUSAL_BACKOFF_BASE_MS,
+      CLAIM_REFUSAL_BACKOFF_MAX_MS: () => CLAIM_REFUSAL_BACKOFF_MAX_MS,
+      findInjectionClosedQueueAttempt: () => findInjectionClosedQueueAttempt,
+      findOpenQueueAttempt: () => findOpenQueueAttempt,
+      rebindRefusedClaimToOpenAttempt: () => rebindRefusedClaimToOpenAttempt,
+      requeueRefusalResponse: () => requeueRefusalResponse,
+      resolveTaskDeliveryEvidence: () => resolveTaskDeliveryEvidence,
+      retireOpenQueueAttemptForRequeue: () => retireOpenQueueAttemptForRequeue
+    });
+    function findOpenQueueAttempt(turns, meshId2, taskId) {
+      const latest = turns.findLatestAttemptForTask(meshId2, taskId);
+      return latest && !latest.terminal && latest.scope === "mesh_queue" ? latest : null;
+    }
+    function findInjectionClosedQueueAttempt(turns, meshId2, taskId) {
+      const open = findOpenQueueAttempt(turns, meshId2, taskId);
+      return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
+    }
+    function attemptShowsDelivery(attempt, instruction) {
+      if (instruction && attempt.terminal?.reason === "operator_cancel") return true;
+      if (attempt.consumedAt !== null) return true;
+      if (instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed")) return true;
+      if (attempt.deliveredAt !== null) return true;
+      return false;
+    }
+    function classifyDeliveryEvidence(attempts, instruction) {
+      if (instruction && attempts.some((attempt) => attempt.terminal?.reason === "operator_cancel")) return "stopped";
+      if (attempts.some((attempt) => attempt.consumedAt !== null || instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed"))) return "consumed";
+      if (attempts.some((attempt) => attempt.deliveredAt !== null)) return "delivered";
+      return "never_dispatched";
+    }
+    function resolveTaskDeliveryEvidence(meshId2, taskId, instruction) {
+      const lastEdit = instruction?.revisionHistory?.reduce(
+        (at, rev) => rev.before.message !== instruction.message ? rev.at : at,
+        void 0
+      );
+      const inferredHistoryBoundary = lastEdit ? Date.parse(lastEdit) || 0 : 0;
+      const explicitBoundary = instruction?.instructionUpdatedAt ?? 0;
+      const requeuedAt = instruction?.requeuedAt ? Date.parse(instruction.requeuedAt) || 0 : 0;
+      const stampedBoundary = explicitBoundary > 0 ? explicitBoundary : inferredHistoryBoundary > 0 && !(requeuedAt > inferredHistoryBoundary) ? inferredHistoryBoundary : 0;
+      try {
+        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId);
+        if (stampedBoundary > 0) {
+          return classifyDeliveryEvidence(
+            attempts.filter((attempt) => attempt.acceptedAt >= stampedBoundary),
+            instruction
+          );
+        }
+        if (instruction && requeuedAt > 0) {
+          const priorDelivery = attempts.some(
+            (attempt) => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction)
+          );
+          if (priorDelivery) {
+            const afterRequeue = attempts.filter((attempt) => attempt.acceptedAt >= requeuedAt);
+            if (afterRequeue.some((attempt) => attemptShowsDelivery(attempt, instruction))) {
+              return classifyDeliveryEvidence(afterRequeue, instruction);
+            }
+            return "unknown";
+          }
+        }
+        return classifyDeliveryEvidence(attempts, instruction);
+      } catch {
+        return "unknown";
+      }
+    }
+    function retireOpenQueueAttemptForRequeue(meshId2, taskId, opts) {
+      const store5 = MeshRuntimeStore.getInstance();
+      const open = findOpenQueueAttempt(store5.turnStore(), meshId2, taskId);
+      if (!open) return { kind: "none" };
+      if (open.state === "stopping" || !opts.force && INJECTION_CLOSED_STATES.has(open.state)) return { kind: "refused", attempt: open, reason: "attempt_open" };
+      const ledger = getActiveTurnLedger();
+      if (!ledger) return { kind: "refused", attempt: open, reason: "no_ledger" };
+      if (open.ownerDaemonId && !daemonIdsEquivalent5(open.ownerDaemonId, ledger.selfDaemonId)) {
+        return { kind: "refused", attempt: open, reason: "not_owner", detail: `owned by ${open.ownerDaemonId}` };
+      }
+      const at = Date.now();
+      const result = ledger.observe({
+        eventId: `requeue_supersede:${open.attemptId}:g${open.generation}:${at}`,
+        at,
+        source: opts.force ? "operator" : "scheduler",
+        sessionId: open.sessionId,
+        observedBy: ledger.selfDaemonId,
+        attemptRef: { attemptId: open.attemptId, generation: open.generation },
+        kind: "cancel",
+        reason: "superseded"
+      });
+      if (result.verdict !== "applied" || !result.attempt?.terminal) {
+        return { kind: "refused", attempt: open, reason: "cancel_not_applied", detail: `${result.verdict}${result.rejection ? ` (${result.rejection})` : ""}` };
+      }
+      afterBridgeCommit(store5.db, () => expireWorkerTaskTokensForAttempt(meshId2, taskId, open.attemptId));
+      LOG.info("MeshQueue", `Requeue of task ${taskId} (mesh ${meshId2}) retired its open attempt ${open.attemptId} g${open.generation} (${open.state} on ${open.sessionId}) \u2014 the next claim opens a fresh attempt`);
+      return { kind: "closed", attempt: open };
+    }
+    function requeueRefusalResponse(taskId, refusal2, task) {
+      const { attempt, reason } = refusal2;
+      const why = reason === "attempt_open" ? attempt.state === "stopping" ? "unknown, cannot prove dead: the owning host has not confirmed session absence or writer quiescence. Ownership remains retained." : "Pass force:true to request verified retirement and requeue, or cancel and re-enqueue." : reason === "not_owner" ? `The attempt is owned by daemon ${attempt.ownerDaemonId}; requeue it there.` : reason === "no_ledger" ? "No turn ledger is active on this daemon to retire it." : `The turn ledger did not apply the retirement${refusal2.detail ? ` (${refusal2.detail})` : ""}.`;
+      return {
+        success: false,
+        error: `Task '${taskId}' was not requeued: its turn attempt ${attempt.attemptId} is still ${attempt.state} on session ${attempt.sessionId} (${reason}). ${why}`,
+        code: "requeue_refused_attempt_open",
+        refusalReason: reason,
+        attemptId: attempt.attemptId,
+        attemptState: attempt.state,
+        task
+      };
+    }
+    function rebindRefusedClaimToOpenAttempt(meshId2, taskId, attempt, now = Date.now()) {
+      const store5 = MeshRuntimeStore.getInstance();
+      return store5.transaction(() => {
+        const entry = store5.findQueueEntryById(meshId2, taskId);
+        if (!entry || entry.status !== "assigned") return entry;
+        entry.assignedSessionId = attempt.sessionId;
+        if (attempt.nodeId) entry.assignedNodeId = attempt.nodeId;
+        else delete entry.assignedNodeId;
+        if (attempt.providerType) entry.assignedProviderType = attempt.providerType;
+        delete entry.assignedModel;
+        delete entry.assignedTranscriptProfile;
+        entry.attemptId = attempt.attemptId;
+        entry.dispatchNonce = Math.max(0, (entry.dispatchNonce || 0) - 1);
+        entry.dispatchTimestamp = new Date(attempt.deliveredAt ?? attempt.acceptedAt).toISOString();
+        const refusals = (entry.claimRefusedCount || 0) + 1;
+        entry.claimRefusedCount = refusals;
+        const backoffMs = Math.min(CLAIM_REFUSAL_BACKOFF_BASE_MS * Math.pow(2, refusals - 1), CLAIM_REFUSAL_BACKOFF_MAX_MS);
+        entry.notBefore = new Date(now + backoffMs).toISOString();
+        store5.updateQueueEntry(entry);
+        return entry;
+      });
+    }
+    var CLAIM_REFUSAL_BACKOFF_BASE_MS;
+    var CLAIM_REFUSAL_BACKOFF_MAX_MS;
+    var init_mesh_queue_attempt_guard = __esm2({
+      "src/mesh/mesh-queue-attempt-guard.ts"() {
+        "use strict";
+        init_logger();
+        init_mesh_runtime_store();
+        init_mesh_queue_dispatch_evidence();
+        init_worker_bridge_transaction();
+        init_worker_mcp_isolation();
+        init_dist();
+        init_active_ledger();
+        CLAIM_REFUSAL_BACKOFF_BASE_MS = 2e3;
+        CLAIM_REFUSAL_BACKOFF_MAX_MS = 6e4;
+      }
+    });
+    function noteTargetPinCleared(reason) {
+      targetPinClearedByReason[reason] = (targetPinClearedByReason[reason] ?? 0) + 1;
+    }
+    function resolveParkAutoUnpinMs(env2 = process.env) {
+      const raw = env2.ADHDEV_PARK_AUTO_UNPIN_MS;
+      if (raw === void 0 || raw.trim() === "") return PARK_AUTO_UNPIN_MS;
+      const n = Number(raw);
+      return Number.isFinite(n) && n >= 0 ? n : PARK_AUTO_UNPIN_MS;
+    }
+    function parkReasonIsAutoUnpinnable(reason) {
+      const r = readText(reason);
+      return r === PARK_REASON_PIN_EXPIRED || r.startsWith("owner_hard_pin_unavailable:");
+    }
+    function taskIsParked(task) {
+      return !!readText(task?.parked?.reason);
+    }
+    function buildParkingRecord(task, reason, nowIso = (/* @__PURE__ */ new Date()).toISOString()) {
+      return {
+        reason,
+        parkedAt: nowIso,
+        // Mirror the ORIGINAL address. `targetSessionId` also stays on the row
+        // (that is what keeps the row unclaimable), but a later re-target
+        // overwrites it — this copy is what still answers "who was this delta
+        // written for?" after the coordinator has moved it.
+        ...readText(task.targetSessionId) ? { targetSessionId: task.targetSessionId } : {},
+        ...readText(task.targetNodeId) ? { targetNodeId: task.targetNodeId } : {}
+      };
+    }
+    function parkedAgeMs(task, nowMs2 = Date.now()) {
+      const parkedAt = readText(task.parked?.parkedAt);
+      if (!parkedAt) return null;
+      const parsed = Date.parse(parkedAt);
+      return Number.isFinite(parsed) ? nowMs2 - parsed : null;
+    }
+    function parkedTaskRetentionExpired(task, nowMs2 = Date.now(), retentionMs = PARKED_TASK_RETENTION_MS) {
+      if (!taskIsParked(task)) return false;
+      const age = parkedAgeMs(task, nowMs2);
+      return age !== null && age >= retentionMs;
+    }
+    function notifyCoordinatorOfParkedTaskDropped(meshId2, task) {
+      const taskId = task.id;
+      const addressee = readText(task.parked?.targetSessionId);
+      const hours = Math.round(PARKED_TASK_RETENTION_MS / 36e5);
+      const parkCause = task.parked?.reason === SPAWN_CAP_PARK_REASON ? "it exhausted its auto-launch spawn budget: every session launched for it failed to claim it (a launch/claim mismatch), so launching was stopped to break the loop" : task.parked?.reason === DISPATCH_FAILURE_CAP_PARK_REASON ? "it exhausted its auto-launch dispatch-failure budget: every launch attempt for it died inside the coordinator's own transport layer before a session was ever created, so launching was stopped to break the loop" : `its delta was addressed to session '${addressee || "(unknown)"}' and that pin went stale`;
+      const evidence = task.parked?.reason === SPAWN_CAP_PARK_REASON || task.parked?.reason === DISPATCH_FAILURE_CAP_PARK_REASON ? "never_dispatched" : resolveTaskDeliveryEvidence(meshId2, taskId, task);
+      const deliveryClosing = evidence === "stopped" ? `An operator cancellation is recorded for this instruction \u2014 do NOT re-enqueue or re-send it. The failed row is the audit record; clear leftovers with mesh_queue_cancel if needed.` : evidence === "consumed" ? `Delivery evidence shows this instruction was already acted on \u2014 do NOT re-enqueue or re-send it (that would duplicate execution). Confirm with mesh_read_chat / mesh_read_terminal; the failed row remains as the audit record.` : evidence === "delivered" ? `The message was handed to the session transport but turn start was unconfirmed \u2014 do NOT blindly re-enqueue. Verify with mesh_read_chat / mesh_read_terminal before deciding whether a fresh enqueue is still needed.` : evidence === "unknown" ? `Delivery records for the current instruction could not be verified safely \u2014 do NOT re-enqueue or cancel based on an assumed miss. Inspect mesh_read_chat / mesh_read_terminal and the failed row before acting.` : `The instruction it carried was never delivered to anyone. If it still matters, re-enqueue it (mesh_enqueue_task) against a live session; the failed row remains in the queue as the audit record.`;
+      const coordinatorMessage = `[System] A PARKED mesh task was dropped after ${hours}h with no coordinator decision.
+Task ${taskId} was parked because ${parkCause}. It was held \u2014 claimable by nobody \u2014 waiting for you to re-target, rewrite, or cancel it. That never happened, so it is now marked FAILED (${PARK_RETENTION_EXPIRED_REASON}) and any dependent tasks have been unblocked.
+${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue \u2014 parked rows are surfaced there from the moment they park.`;
+      const nodeLabel = readText(task.targetNodeId) || readText(task.parked?.targetNodeId) || meshId2;
+      try {
+        const targetCoordinatorDaemonId = readText(getMachineId());
+        const targetCoordinatorSessionId = readText(task.sourceCoordinatorSessionId);
+        notifyMeshCoordinator({
+          event: "mesh:dispatch_blocked",
+          meshId: meshId2,
+          nodeLabel,
+          metadataEvent: {
+            source: "mesh_parked_task_retention_expired",
+            taskId,
+            reason: PARK_RETENTION_EXPIRED_REASON,
+            ...addressee ? { parkedTargetSessionId: addressee } : {},
+            coordinatorMessage
+          },
+          coordinatorMessage,
+          queuedAt: Date.now(),
+          ...targetCoordinatorDaemonId ? { targetCoordinatorDaemonId } : {},
+          ...targetCoordinatorSessionId ? { targetCoordinatorSessionId } : {}
+        });
+      } catch (e) {
+        LOG.warn("MeshQueue", `Failed to surface parked-task retention drop for task ${taskId} (mesh ${meshId2}): ${e?.message || e}`);
+      }
+    }
+    function notifyCoordinatorOfParkedTaskUnpinned(meshId2, task, boundMs) {
+      const taskId = task.id;
+      const addressee = readText(task.parked?.targetSessionId);
+      const minutes2 = Math.round(boundMs / 6e4);
+      const coordinatorMessage = `[System] Task ${taskId} was pinned to a session that never took it for ${minutes2} min; unpinned so another worker can take it.`;
+      const nodeLabel = readText(task.targetNodeId) || readText(task.parked?.targetNodeId) || meshId2;
+      try {
+        const targetCoordinatorDaemonId = readText(getMachineId());
+        const targetCoordinatorSessionId = readText(task.sourceCoordinatorSessionId);
+        notifyMeshCoordinator({
+          event: "mesh:dispatch_blocked",
+          meshId: meshId2,
+          nodeLabel,
+          metadataEvent: {
+            source: "mesh_parked_task_auto_unpin",
+            taskId,
+            reason: PARK_AUTO_UNPIN_REASON,
+            ...addressee ? { parkedTargetSessionId: addressee } : {},
+            coordinatorMessage
+          },
+          coordinatorMessage,
+          queuedAt: Date.now(),
+          ...targetCoordinatorDaemonId ? { targetCoordinatorDaemonId } : {},
+          ...targetCoordinatorSessionId ? { targetCoordinatorSessionId } : {}
+        });
+      } catch (e) {
+        LOG.warn("MeshQueue", `Failed to surface parked-task auto-unpin for task ${taskId} (mesh ${meshId2}): ${e?.message || e}`);
+      }
+    }
+    function parkExpiredTargetPin(meshId2, task, verdict, ttlMs, park) {
+      if (!verdict.expired) return false;
+      const parked = park(meshId2, task.id, PARK_REASON_PIN_EXPIRED);
+      if (parked) {
+        noteTargetPinCleared(PARK_REASON_PIN_EXPIRED);
+        traceMeshEventDrop("target_session_pin_expired", {
+          taskId: task.id,
+          sessionId: readText(task.targetSessionId),
+          nodeId: readText(task.targetNodeId),
+          meshId: meshId2,
+          event: "agent:ready"
+        }, `unproductive ${Math.round((verdict.ageMs ?? 0) / 1e3)}s \u2265 ttl ${Math.round(ttlMs / 1e3)}s \u2192 task PARKED (held for the coordinator, NOT re-homed)`);
+      }
+      return true;
+    }
+    function settleParkedQueueTask(meshId2, task, markSkip, sweep, unpin, nowMs2 = Date.now()) {
+      const swept = sweep(meshId2, task.id);
+      if (swept) {
+        notifyCoordinatorOfParkedTaskDropped(meshId2, task);
+        return "swept";
+      }
+      const boundMs = resolveParkAutoUnpinMs();
+      if (unpin && boundMs > 0 && parkReasonIsAutoUnpinnable(task.parked?.reason)) {
+        const age = parkedAgeMs(task, nowMs2);
+        if (age !== null && age >= boundMs && unpin(meshId2, task.id)) {
+          notifyCoordinatorOfParkedTaskUnpinned(meshId2, task, boundMs);
+          return "unpinned";
+        }
+      }
+      const parkedReason = task.parked?.reason;
+      markSkip(
+        parkedReason === SPAWN_CAP_PARK_REASON ? SPAWN_CAP_PARK_REASON : parkedReason === DISPATCH_FAILURE_CAP_PARK_REASON ? DISPATCH_FAILURE_CAP_PARK_REASON : PARKED_SKIP_REASON
+      );
+      return "held";
+    }
+    function logTaskParked(meshId2, taskId, reason, targetSessionId) {
+      LOG.warn("MeshQueue", `PIN-PARKING: task ${taskId} (mesh ${meshId2}) PARKED (${reason})${targetSessionId ? ` \u2014 original addressee session ${targetSessionId}` : ""}; it is unclaimable while parked.`);
+    }
+    var targetPinClearedByReason;
+    var PARKED_TASK_RETENTION_MS;
+    var PARK_AUTO_UNPIN_MS;
+    var PARK_AUTO_UNPIN_REASON;
+    var PARK_REASON_PIN_EXPIRED;
+    var PARKED_SKIP_REASON;
+    var PARK_RETENTION_EXPIRED_REASON;
+    var init_mesh_task_parking = __esm2({
+      "src/mesh/mesh-task-parking.ts"() {
+        "use strict";
+        init_logger();
+        init_deliver();
+        init_mesh_event_trace();
+        init_config();
+        init_mesh_autolaunch_spawn_cap();
+        init_mesh_autolaunch_dispatch_cap();
+        init_mesh_queue_attempt_guard();
+        init_dist();
+        targetPinClearedByReason = {};
+        PARKED_TASK_RETENTION_MS = 24 * 60 * 6e4;
+        PARK_AUTO_UNPIN_MS = 20 * 6e4;
+        PARK_AUTO_UNPIN_REASON = "park_auto_unpin";
+        PARK_REASON_PIN_EXPIRED = "target_session_pin_expired_parked";
+        PARKED_SKIP_REASON = "target_session_pin_parked";
+        PARK_RETENTION_EXPIRED_REASON = "parked_task_retention_expired";
+      }
+    });
+    function preferEligible2(eligible, preferences, key7) {
+      const rank = (value) => {
+        const i = preferences?.indexOf(key7(value)) ?? -1;
+        return i < 0 ? Number.MAX_SAFE_INTEGER : i;
+      };
+      return [...eligible].sort((a, b) => rank(a) - rank(b));
+    }
+    function normalizeRoutingPreferences(value) {
+      if (!value || typeof value !== "object" || Array.isArray(value) || Object.keys(value).some((k) => k !== "nodeIds" && k !== "providers")) throw new Error("invalid_routing_preferences");
+      const result = {};
+      for (const key7 of ["nodeIds", "providers"]) {
+        const entries3 = value[key7];
+        if (entries3 === void 0) continue;
+        if (!Array.isArray(entries3) || entries3.length > 64 || entries3.some((x) => typeof x !== "string" || !x.trim())) throw new Error("invalid_routing_preferences");
+        result[key7] = [...new Set(entries3.map((x) => x.trim()))];
+      }
+      return result;
+    }
+    function blockedRevisionWriterSettled(store5, attempt, activity2) {
+      const terminal = attempt.terminal;
+      const report = attempt.data.report;
+      if (attempt.state !== "blocked" || terminal?.outcome !== "blocked" || terminal.reason !== "worker_reported" || !["tool_report", "genuine"].includes(terminal.strength) || (report ? report.generation !== attempt.generation || report.outcome !== "blocked" : terminal.source !== "worker_tool")) return false;
+      const stop = attempt.data.writerStop;
+      const runtime2 = activity2?.(attempt.sessionId);
+      if (runtime2 === "GENERATING" || stop && (!stop.confirmed || stop.settledBy) || !stop?.confirmed && runtime2 !== "IDLE_CONFIRMED") return false;
+      return !sessionStopPending(store5.db, attempt.sessionId) && !store5.turnStore().findOpenAttemptForSession(attempt.sessionId);
+    }
+    function reviewRoutingRefusal(task, source2, provider, context2, active = [], claimingSessionId, artifactStore, writerStore) {
+      if (!task.review) return void 0;
+      if (!task.readonly && task.taskMode !== "live_debug_readonly") return "review_requires_readonly";
+      if (!source2?.assignedProviderType || !provider) return "review_independence_required";
+      if (reviewIndependenceOf(task.review) === "different_provider") {
+        if (provider === source2.assignedProviderType) return "review_independence_required";
+      } else if (claimingSessionId && source2.assignedSessionId && claimingSessionId === source2.assignedSessionId) {
+        return "review_independence_required";
+      }
+      if (artifactStore && source2.stageState) {
+        try {
+          validateStageReviewRetainedGrants(artifactStore, source2, task.inputArtifactIds ?? []);
+        } catch {
+          return "review_input_unavailable";
+        }
+      }
+      if (task.reviewerWorkspace && !source2.stageReviewInput) return void 0;
+      const stageSource = isStageParent(source2) && source2.status === "assigned" && (source2.stageState.phase === "awaiting_review" || source2.stageState.phase === "reviewing");
+      const scope2 = stageSource ? currentStageReviewScope(source2, task) : source2.ownedPaths && currentPhysicalScope(source2.ownershipScope, source2.ownedPaths);
+      if (source2.status !== "completed" && !stageSource || !scope2 || !context2 || context2.machineId !== scope2.machineId || context2.repoIdentity && context2.repoIdentity !== scope2.repoIdentity) return "review_input_unavailable";
+      try {
+        if (import_node_fs12.realpathSync.native(context2.workspace) !== scope2.worktree) return "review_input_unavailable";
+      } catch {
+        return "review_input_unavailable";
+      }
+      if (stageSource && source2.attemptId && writerStore && !stageReviewWriterSettled(writerStore, source2, context2.reviewWriterActivity)) return "review_input_busy";
+      if (reviewInputBusy(source2, scope2, active, stageSource, writerStore, context2.reviewWriterActivity)) return "review_input_busy";
+      return void 0;
+    }
+    function reviewInputBusy(source2, scope2, active, stageSource, store5, activity2) {
+      return active.some((writer) => {
+        if (stageSource && writer.id === source2.id) return false;
+        if (writer.status !== "assigned" && !pendingLaunchReservation(writer) || writer.readonly || writer.taskMode === "live_debug_readonly") return false;
+        const settled = () => store5 && stageReviewWriterSettled(store5, writer, activity2);
+        if (pinnedMeshNodeIdMatches(writer.assignedNodeId, scope2.nodeId)) return !settled();
+        const paths = writer.ownedPaths ?? { paths: [{ path: "", subtree: true }] };
+        const writerScope = currentPhysicalScope(writer.ownershipScope, paths);
+        const crossCheckout = (!!writer.light || !!(writer.assignedNodeId ?? writer.autoLaunch?.nodeId)) && resolvePathOwnershipGate(source2.meshId) !== "mesh_wide";
+        if (crossCheckout && !writerScope && !writer.ownershipScope) return false;
+        return comparePhysicalOwnership(stageSource ? { paths: [] } : source2.ownedPaths ?? { paths: [] }, scope2, paths, writerScope).physicalConflict && !settled();
+      });
+    }
+    function stageReviewWriterSettled(store5, row2, activity2) {
+      const st = row2.stageState;
+      if (row2.status !== "assigned" || !isStageParent(row2) || !st || st.released || st.phase !== "awaiting_review" && st.phase !== "reviewing" || !row2.attemptId || !row2.assignedNodeId || !row2.assignedSessionId || !row2.assignedProviderType) return false;
+      try {
+        const node = getMesh(row2.meshId)?.nodes?.find((n) => meshNodeIdMatches7({ id: n.id }, row2.assignedNodeId));
+        if (row2.ownershipScope && (!row2.ownedPaths || !node?.workspace || import_node_fs12.realpathSync.native(node.workspace) !== row2.ownershipScope.worktree || !currentPhysicalScope(row2.ownershipScope, row2.ownedPaths))) return false;
+        const turns = store5.turnStore();
+        const attempt = turns.findLatestAttemptForTask(row2.meshId, row2.id);
+        if (!node?.daemonId || !attempt || attempt.scope !== "mesh_queue" || attempt.attemptId !== row2.attemptId || !attempt.nodeId || !meshNodeIdMatches7({ id: attempt.nodeId }, row2.assignedNodeId) || !sessionIdsEquivalent(attempt.sessionId, row2.assignedSessionId) || attempt.providerType !== row2.assignedProviderType || !daemonIdsEquivalent5(attempt.ownerDaemonId, node.daemonId) || attempt.dispatchNonce !== (row2.dispatchNonce ?? null)) return false;
+        const recovered2 = row2.stageReviewRecoveries?.at(-1)?.blockedRevisionAttempt;
+        if (recovered2?.id === attempt.attemptId && recovered2.generation === attempt.generation) {
+          return blockedRevisionWriterSettled(store5, attempt, activity2) && !turns.listOpenAttempts({ meshId: row2.meshId }).some((open) => open.taskId === row2.id);
+        }
+        if (st.handledAttemptIds?.at(-1) !== row2.attemptId || attempt.state !== "completed" || attempt.terminal?.outcome !== "completed") return false;
+        const stop = attempt.data.writerStop;
+        if (stop && (!stop.confirmed || stop.settledBy)) return false;
+        const report = attempt.data.report;
+        const reported = report?.generation === attempt.generation && report.outcome === "completed" || attempt.terminal.strength === "tool_report" && attempt.terminal.source === "worker_tool" && attempt.terminal.reason === "worker_reported";
+        const observedEnd = attempt.terminal.strength === "genuine" && ["turn_end", "transcript_final"].includes(attempt.terminal.reason);
+        const runtime2 = activity2?.(row2.assignedSessionId);
+        if (runtime2 === "GENERATING" || !observedEnd && !(reported && (stop?.confirmed || runtime2 === "IDLE_CONFIRMED"))) return false;
+        if (sessionStopPending(store5.db, row2.assignedSessionId) || turns.findOpenAttemptForSession(row2.assignedSessionId)) return false;
+        return !turns.listOpenAttempts({ meshId: row2.meshId }).some((open) => open.taskId === row2.id);
+      } catch {
+        return false;
+      }
+    }
+    function pendingLaunchReservation(task, now = Date.now()) {
+      const al = task.autoLaunch;
+      if (task.status !== "pending" || taskIsParked(task) || !al || !al.nodeId || !al.providerType || al.status !== "started" && al.status !== "completed") return false;
+      const age = now - Date.parse(al.updatedAt);
+      return age >= -5e3 && age < 9e4;
+    }
+    var import_node_fs12;
+    var CAPACITY_OCCUPYING_STATUSES;
+    var init_mesh_task_routing_contract = __esm2({
+      "src/mesh/mesh-task-routing-contract.ts"() {
+        "use strict";
+        init_dist();
+        init_mesh_config();
+        init_mesh_session_stop_fence();
+        init_mesh_pinned_node_identity();
+        import_node_fs12 = require("fs");
+        init_mesh_physical_ownership();
+        init_dist();
+        init_stage_review_input();
+        init_stage_state();
+        init_mesh_path_ownership_gate();
+        init_mesh_task_parking();
+        CAPACITY_OCCUPYING_STATUSES = ["assigned", "pending"];
+      }
+    });
+    function lightClaimAllows(candidate, sessionId, sessionLightWorkspaceId) {
+      if (!candidate.light) return !sessionLightWorkspaceId;
+      if (!sessionLightWorkspaceId) return false;
+      return !!candidate.targetSessionId && sessionIdsEquivalent(candidate.targetSessionId, sessionId) && candidate.lightWorkspaceId === sessionLightWorkspaceId;
+    }
+    var init_light_claim_rule = __esm2({
+      "src/mesh/light-claim-rule.ts"() {
+        "use strict";
+        init_dist();
+      }
+    });
+    function noteReviewRefusal(taskId, refusal2, nowMs2 = Date.now()) {
+      if (refusal2 === "review_independence_required") {
+        if (!since.has(taskId)) since.set(taskId, nowMs2);
+      } else since.delete(taskId);
+    }
+    function independenceRefusalExceeded(taskId, nowMs2, windowMs = STAGE_INDEPENDENCE_FALLBACK_MS2) {
+      const t = since.get(taskId);
+      return t !== void 0 && nowMs2 - t >= windowMs;
+    }
+    var since;
+    var init_stage_independence = __esm2({
+      "src/mesh/stage-independence.ts"() {
+        "use strict";
+        init_dist();
+        since = /* @__PURE__ */ new Map();
+      }
+    });
+    function checkoutOfWriter(entry) {
+      if (entry.light) return { light: entry.lightWorkspaceId ?? entry.id ?? "light" };
+      const nodeId = entry.assignedNodeId || entry.autoLaunch?.nodeId;
+      return nodeId ? { nodeId } : void 0;
+    }
+    function checkoutOfCandidate(entry, nodeId) {
+      if (entry.light) return { light: entry.lightWorkspaceId ?? entry.id ?? "light" };
+      const node = nodeId || entry.assignedNodeId || entry.targetNodeId;
+      return node ? { nodeId: node } : void 0;
+    }
+    function sharesCheckout(candidate, other) {
+      if (!other) return true;
+      if (!candidate) return false;
+      if (candidate.light || other.light) return !!candidate.light && candidate.light === other.light;
+      return !!candidate.nodeId && !!other.nodeId && meshNodeIdMatches7({ id: other.nodeId }, candidate.nodeId);
+    }
+    var init_mesh_checkout_identity = __esm2({
+      "src/mesh/mesh-checkout-identity.ts"() {
+        "use strict";
+        init_dist();
+      }
+    });
+    function queueTaskShortTitle(task) {
+      return (task.message || "").trim().split("\n")[0].slice(0, 100);
+    }
+    function holdActiveWriters(task, queue) {
+      return queue.filter((other) => other.id !== task.id && (other.status !== "pending" || pendingLaunchReservation(other)));
+    }
+    function pushLogicalOverlaps(overlaps2, task, other, blockingPaths) {
+      for (const owned of task.ownedPaths.paths) for (const blocking of blockingPaths.paths) {
+        if (findOwnershipConflicts2({ paths: [owned] }, [{ taskId: other.id, paths: { paths: [blocking] } }]).length) {
+          overlaps2.push({ taskId: other.id, ownedPath: owned.path + (owned.subtree ? "/**" : ""), blockingPath: blocking.path + (blocking.subtree ? "/**" : "") });
+        }
+      }
+    }
+    function queueHoldContext(task, reason, queue, nodeId, prospectiveScope) {
+      const active = holdActiveWriters(task, queue);
+      const pathGate = resolvePathOwnershipGate(task.meshId);
+      const overlaps2 = [];
+      let explained;
+      if (reason === "owned_paths_conflict" && task.ownedPaths) {
+        for (const other of active) {
+          const isReadonly = other.readonly || other.taskMode === "live_debug_readonly";
+          const blockingScope = isReadonly ? other.reviewInputScope : other.ownershipScope;
+          const blockingPaths = isReadonly && blockingScope ? { paths: blockingScope.declaration } : other.ownedPaths;
+          if (!blockingPaths || isReadonly && !blockingScope) continue;
+          const candidateScope = prospectiveScope ?? currentPhysicalScope(task.ownershipScope, task.ownedPaths);
+          const otherScope = currentPhysicalScope(blockingScope, blockingPaths);
+          const otherCheckout = isReadonly && blockingScope ? { nodeId: blockingScope.nodeId } : checkoutOfWriter(other);
+          const candidateCheckout = checkoutOfCandidate(task, nodeId);
+          const wide = pathGate === "mesh_wide" && !candidateCheckout?.light && !otherCheckout?.light;
+          if (!wide && !sharesCheckout(candidateCheckout, otherCheckout)) {
+            if (!candidateScope || !otherScope) continue;
+            const crossKind = explainPhysicalOverlap(task.ownedPaths, candidateScope, blockingPaths, otherScope).kind;
+            if (crossKind === "none" || crossKind === "missing_scope") continue;
+          }
+          const physical = comparePhysicalOwnership(task.ownedPaths, candidateScope, blockingPaths, otherScope);
+          if (!physical.physicalConflict) continue;
+          const reasonForPair = explainPhysicalOverlap(task.ownedPaths, candidateScope, blockingPaths, otherScope);
+          if (!explained) explained = { taskId: other.id, reason: reasonForPair };
+          if (!physical.logicalOverlap) overlaps2.push({ taskId: other.id, ownedPath: "physical_workspace_or_shared_resource", blockingPath: "physical_workspace_or_shared_resource" });
+          pushLogicalOverlaps(overlaps2, task, other, blockingPaths);
+        }
+      }
+      if (reason === "owned_paths_conflict") {
+        const blockingTaskIds2 = [...new Set(overlaps2.map((pair) => pair.taskId))].sort();
+        if (!blockingTaskIds2.length) {
+          return { blockingTaskIds: [], detail: { message: UNKNOWN_BLOCKER_NO_EVIDENCE } };
+        }
+        const detail = { overlappingPaths: overlaps2 };
+        if (explained?.reason.kind === "missing_scope") {
+          detail.unknownField = "ownershipScope";
+          const blocker = active.find((other) => other.id === explained.taskId);
+          if (blocker?.ownershipScope && explained.reason.side === "a") {
+            detail.resolution = `this task has no host-attested ownershipScope for the node checkout yet, so it cannot be shown isolated from assigned task ${explained.taskId} and waits behind it. It is attested when it is claimed on a node of this host (declare owned_paths and a phase so it can be); otherwise it waits until that task is completed, failed, or cancelled.`;
+          } else if (blocker?.ownershipScope) {
+            detail.resolution = `assigned task ${explained.taskId} has an ownershipScope, but this host can no longer re-verify it (its worktree moved or was removed, or its owned_paths changed since it was attested), so it counts as an unknown writer. It stays closed until that task is completed, failed, or cancelled.`;
+          } else {
+            detail.resolution = `assigned task ${explained.taskId} has no host-attested ownershipScope, so it counts as an unknown writer and every other write task waits behind it. If it declared owned_paths and runs on a node of this host, attach the proof without stopping it: mesh_queue_revise task_id=${explained.taskId} patch={attestActiveOwnership:true} with its current expected_revision. Otherwise it stays closed until that task is completed, failed, or cancelled.`;
+          }
+        } else if (explained?.reason.kind === "resource" || explained?.reason.kind === "worktree") {
+          detail.canonicalResource = explained.reason.path;
+          detail.resolution = `resolves when task ${explained.taskId} is no longer assigned or its attested resources no longer include this path.`;
+        }
+        return { blockingTaskIds: blockingTaskIds2, detail };
+      }
+      const blockingTaskIds = reason === "dependencies_unsatisfied" ? (task.dependsOn || []).filter((id4) => !queue.some((other) => other.id === id4 && other.status === "completed")) : reason === "node_busy_with_active_assignment" || reason === "node_has_active_assignment" ? active.filter((other) => !other.readonly && other.taskMode !== "live_debug_readonly" && nodeId && meshNodeIdMatches7({ id: other.assignedNodeId }, nodeId)).map((other) => other.id) : [];
+      return { blockingTaskIds, detail: overlaps2.length ? { overlappingPaths: overlaps2 } : {} };
+    }
+    function ownershipUnprovenResolution(message) {
+      if (/ownedPaths/.test(message)) {
+        return "This write task declares no owned_paths, so it cannot be proven isolated and waits behind every active writer. Revise it with mesh_queue_revise (patch: ownedPaths + phase) to let it run beside isolated work; readonly tasks are not affected.";
+      }
+      if (/source_phase_path_forbidden|ownership_symlink_escape/.test(message)) {
+        return `${message} - the declared path cannot be owned from a source checkout; narrow owned_paths or run it as an integration task.`;
+      }
+      if (/remote_attestation_pending/.test(message)) {
+        return "Waiting for the machine that holds this checkout to attest it; the task is claimed on the next attempt. Nothing to do.";
+      }
+      if (/remote_attestation_/.test(message)) {
+        return `${message} - the machine that holds this checkout could not attest it (offline, older daemon, or not a git worktree root there). It is asked again automatically; update that machine if it keeps failing.`;
+      }
+      return `${message} - the host could not attest the node checkout this task would write in; check the node workspace is a git worktree root on this machine.`;
+    }
+    function isUnclaimableAsDeclared(hold) {
+      return hold?.reason === "ownership_unproven" && /source_phase_path_forbidden|ownership_symlink_escape/.test(String(hold.detail?.resolution ?? ""));
+    }
+    function setQueueTaskHold(task, reason, context2, now = Date.now()) {
+      if (task.status !== "pending") return;
+      const blockers = [...new Set(context2.blockingTaskIds)].sort();
+      const same = task.hold?.reason === reason && JSON.stringify(task.hold.blockingTaskIds) === JSON.stringify(blockers);
+      task.hold = { reason, since: same ? task.hold.since : new Date(now).toISOString(), blockingTaskIds: blockers, detail: context2.detail };
+      if (!same) delete task.holdNoticeId;
+    }
+    function queueTaskHoldView(task, queue, now = Date.now()) {
+      if (task.status !== "pending" || !task.hold) return void 0;
+      return {
+        ...task.hold,
+        ageMs: Math.max(0, now - Date.parse(task.hold.since)) || 0,
+        blockingTasks: task.hold.blockingTaskIds.map((taskId) => ({ taskId, title: queueTaskShortTitle(queue.find((other) => other.id === taskId) || { message: taskId }) }))
+      };
+    }
+    var QUEUE_HOLD_NOTICE_AFTER_MS;
+    var UNKNOWN_BLOCKER_NO_EVIDENCE;
+    var init_mesh_queue_hold = __esm2({
+      "src/mesh/mesh-queue-hold.ts"() {
+        "use strict";
+        init_mesh_physical_ownership();
+        init_dist();
+        init_mesh_task_routing_contract();
+        init_mesh_path_ownership_gate();
+        init_mesh_checkout_identity();
+        QUEUE_HOLD_NOTICE_AFTER_MS = 3 * 6e4;
+        UNKNOWN_BLOCKER_NO_EVIDENCE = "unknown_blocker_no_evidence";
+      }
+    });
+    function normalizeWorkerDeliveryId(raw) {
+      if (typeof raw !== "string") return void 0;
+      const id4 = raw.trim();
+      return /^[A-Za-z0-9_.:-]{8,128}$/.test(id4) ? id4 : void 0;
+    }
+    function deliveryKey(kind, credential, deliveryId) {
+      const bind = typeof credential.bind === "string" ? credential.bind.trim() : "";
+      const token = typeof credential.token === "string" ? credential.token.trim() : "";
+      const who = bind || token;
+      return who ? `${kind}\0${who}\0${deliveryId}` : void 0;
+    }
+    function recallWorkerDelivery(kind, credential, deliveryId, nowMs2 = Date.now()) {
+      if (!deliveryId) return void 0;
+      const key7 = deliveryKey(kind, credential, deliveryId);
+      if (!key7) return void 0;
+      const hit = remembered.get(key7);
+      if (!hit) return void 0;
+      if (nowMs2 - hit.atMs > WORKER_DELIVERY_REPLAY_TTL_MS) {
+        remembered.delete(key7);
+        return void 0;
+      }
+      return { ...hit.response, success: true };
+    }
+    function rememberWorkerDelivery(kind, credential, deliveryId, response, nowMs2 = Date.now()) {
+      if (!deliveryId || response?.success !== true) return;
+      const key7 = deliveryKey(kind, credential, deliveryId);
+      if (!key7) return;
+      remembered.delete(key7);
+      remembered.set(key7, { response, atMs: nowMs2 });
+      while (remembered.size > WORKER_DELIVERY_REPLAY_MAX_ENTRIES) {
+        const oldest = remembered.keys().next().value;
+        if (oldest === void 0) break;
+        remembered.delete(oldest);
+      }
+    }
+    var WORKER_DELIVERY_REPLAY_TTL_MS;
+    var WORKER_DELIVERY_REPLAY_MAX_ENTRIES;
+    var remembered;
+    var init_worker_report_idempotency = __esm2({
+      "src/mesh/worker-report-idempotency.ts"() {
+        "use strict";
+        WORKER_DELIVERY_REPLAY_TTL_MS = 2 * 60 * 60 * 1e3;
+        WORKER_DELIVERY_REPLAY_MAX_ENTRIES = 2e3;
+        remembered = /* @__PURE__ */ new Map();
+      }
+    });
+    var mesh_relay_result_exports = {};
+    __export2(mesh_relay_result_exports, {
+      MAX_RELAY_UNWRAP_DEPTH: () => MAX_RELAY_UNWRAP_DEPTH,
+      findMeshRelayAnswer: () => findMeshRelayAnswer,
+      unwrapMeshRelayResult: () => unwrapMeshRelayResult
+    });
+    function describe(raw) {
+      if (raw === null) return "null";
+      if (Array.isArray(raw)) return "an array";
+      if (typeof raw !== "object") return `a ${typeof raw}`;
+      const keys2 = Object.keys(raw).slice(0, 6);
+      return `an object without a boolean success (keys: ${keys2.length > 0 ? keys2.join(", ") : "none"})`;
+    }
+    function findMeshRelayAnswer(raw) {
+      let cursor = raw;
+      for (let depth = 0; depth <= MAX_RELAY_UNWRAP_DEPTH && cursor && typeof cursor === "object" && !Array.isArray(cursor); depth++) {
+        const rec8 = cursor;
+        if (typeof rec8.success === "boolean") return rec8;
+        if (depth === MAX_RELAY_UNWRAP_DEPTH) break;
+        if (rec8.result && typeof rec8.result === "object") {
+          cursor = rec8.result;
+          continue;
+        }
+        if (rec8.payload && typeof rec8.payload === "object") {
+          cursor = rec8.payload;
+          continue;
+        }
+        break;
+      }
+      return null;
+    }
+    function unwrapMeshRelayResult(raw, context2) {
+      const answer2 = findMeshRelayAnswer(raw);
+      if (answer2) return answer2;
+      const detail = `the ${context2.command} relay answer from ${context2.peerDaemonId ? context2.peerDaemonId.slice(0, 24) : "the remote daemon"} was ${describe(raw)}`;
+      LOG.warn("MeshRelay", `Malformed relay result: ${detail}`);
+      return {
+        success: false,
+        error: "relay_result_malformed",
+        detail,
+        command: context2.command,
+        ...context2.peerDaemonId ? { peerDaemonId: context2.peerDaemonId } : {}
+      };
+    }
+    var MAX_RELAY_UNWRAP_DEPTH;
+    var init_mesh_relay_result = __esm2({
+      "src/commands/mesh-relay-result.ts"() {
+        "use strict";
+        init_logger();
+        MAX_RELAY_UNWRAP_DEPTH = 4;
+      }
+    });
+    var BRIDGE_PROTOCOL;
+    var init_worker_bridge_protocol = __esm2({
+      "src/mesh/worker-bridge-protocol.ts"() {
+        "use strict";
+        BRIDGE_PROTOCOL = 1;
+      }
+    });
+    async function git3(cwd, ...args) {
+      const env2 = gitChildEnv();
+      env2.GIT_CONFIG_NOSYSTEM = "1";
+      env2.GIT_CONFIG_GLOBAL = process.platform === "win32" ? "NUL" : "/dev/null";
+      env2.GIT_CONFIG_COUNT = "0";
+      return (await exec3("git", ["--no-replace-objects", "-c", "core.hooksPath=.git/disabled-hooks", ...args], {
+        cwd,
+        env: env2,
+        windowsHide: true,
+        timeout: 3e4,
+        maxBuffer: 8 * 1024 * 1024
+      })).stdout;
+    }
+    function createDetachedStageReviewerWorkspace(baseDir) {
+      return {
+        async release(path151) {
+          const base = await (0, import_promises6.realpath)(baseDir()).catch(() => void 0);
+          if (base && (0, import_node_path9.dirname)(path151) === base && /^review-[a-zA-Z0-9]+$/.test((0, import_node_path9.basename)(path151))) {
+            await (0, import_promises6.rm)(path151, { recursive: true, force: true });
+          }
+        },
+        async prepare({ sourceWorkspace, rootSha }) {
+          const base = baseDir();
+          await (0, import_promises6.mkdir)(base, { recursive: true, mode: 448 });
+          const root = await (0, import_promises6.mkdtemp)((0, import_node_path9.join)(await (0, import_promises6.realpath)(base), "review-"));
+          const release2 = () => (0, import_promises6.rm)(root, { recursive: true, force: true });
+          let repos = 0;
+          async function materialize(source2, target2, head) {
+            if (!pin2.test(head) || ++repos > 128 || await (0, import_promises6.realpath)(source2) !== source2 || await (0, import_promises6.realpath)((await git3(source2, "rev-parse", "--show-toplevel")).trim()) !== source2) {
+              throw new Error("review_detached_source");
+            }
+            const format = (await git3(source2, "rev-parse", "--show-object-format")).trim();
+            if (format !== "sha1" && format !== "sha256") throw new Error("review_detached_object_format");
+            const objects = await (0, import_promises6.realpath)((await git3(source2, "rev-parse", "--path-format=absolute", "--git-path", "objects")).trim());
+            if (/[\r\n]/.test(objects)) throw new Error("review_detached_objects");
+            await (0, import_promises6.mkdir)(target2, { recursive: true });
+            if (await (0, import_promises6.realpath)(target2) !== target2) throw new Error("review_detached_path");
+            await git3(target2, "init", "--quiet", "--template=", "--object-format=" + format);
+            await (0, import_promises6.writeFile)((0, import_node_path9.join)(target2, ".git/objects/info/alternates"), objects + "\n", { flag: "wx", mode: 384 });
+            await git3(target2, "checkout", "--quiet", "--detach", head);
+            const links = (await git3(target2, "ls-tree", "-r", "-z", head)).split("\0");
+            for (const entry of links) {
+              const match = /^160000 commit ([a-f0-9]+)\t(.+)$/s.exec(entry);
+              if (!match) continue;
+              const [_, sha8, path151] = match;
+              const nextSource = (0, import_node_path9.resolve)(source2, path151), nextTarget = (0, import_node_path9.resolve)(target2, path151);
+              if (!nextSource.startsWith(source2 + import_node_path9.sep) || !nextTarget.startsWith(target2 + import_node_path9.sep)) throw new Error("review_detached_link");
+              await materialize(nextSource, nextTarget, sha8);
+            }
+          }
+          try {
+            await materialize(await (0, import_promises6.realpath)(sourceWorkspace), root, rootSha);
+            return { path: root, headSha: rootSha, release: release2 };
+          } catch (error) {
+            await release2();
+            throw error;
+          }
+        }
+      };
+    }
+    var import_node_child_process15;
+    var import_promises6;
+    var import_node_path9;
+    var import_node_util10;
+    var exec3;
+    var pin2;
+    var init_stage_review_detached = __esm2({
+      "src/mesh/stage-review-detached.ts"() {
+        "use strict";
+        import_node_child_process15 = require("child_process");
+        import_promises6 = require("fs/promises");
+        import_node_path9 = require("path");
+        import_node_util10 = require("util");
+        init_git_locale();
+        exec3 = (0, import_node_util10.promisify)(import_node_child_process15.execFile);
+        pin2 = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
+      }
+    });
+    function isOwnerAssistantIngress(ingress) {
+      return ingress === ASSISTANT_LOCAL_INGRESS || ingress === ASSISTANT_REMOTE_OWNER_INGRESS;
+    }
+    var ASSISTANT_LOCAL_INGRESS;
+    var ASSISTANT_REMOTE_OWNER_INGRESS;
+    var init_decision_answer_ingress = __esm2({
+      "src/mesh/decision-answer-ingress.ts"() {
+        "use strict";
+        ASSISTANT_LOCAL_INGRESS = "assistant_local";
+        ASSISTANT_REMOTE_OWNER_INGRESS = "assistant_remote_owner";
+      }
+    });
+    function maxRounds(plan, state2) {
+      return plan.maxRevisions + (state2.extraRevisions ?? 0);
+    }
+    function stageRevisionsRun(state2) {
+      if (typeof state2.reviewRevisions === "number") return state2.reviewRevisions;
+      return Math.max(0, state2.round - (state2.phase === "revising" ? 0 : 1));
+    }
+    function stageCoordinatorGrantsUsed(state2) {
+      return state2.coordinatorGrants ?? state2.extraRevisions ?? 0;
+    }
+    function ownerGrants(state2) {
+      return state2.ownerGrantDecisionIds?.length ?? 0;
+    }
+    function stageRevisionCap(plan, state2) {
+      return plan.maxRevisions + STAGE_COORDINATOR_GRANTS_MAX + ownerGrants(state2);
+    }
+    function stageDecisionNeedsGrant(plan, state2, action2) {
+      const owner = ownerGrants(state2);
+      return action2 === "revise_once" ? stageRevisionsRun(state2) >= plan.maxRevisions + owner : state2.round >= plan.maxRevisions + 1 + owner;
+    }
+    function stageRoundCapStatus(plan, state2) {
+      const used2 = stageCoordinatorGrantsUsed(state2);
+      const left = used2 < STAGE_COORDINATOR_GRANTS_MAX;
+      return {
+        reviewRounds: state2.round,
+        revisionsRun: stageRevisionsRun(state2),
+        automaticRevisions: plan.maxRevisions,
+        coordinatorGrantsUsed: used2,
+        coordinatorGrantsMax: STAGE_COORDINATOR_GRANTS_MAX,
+        ownerGrants: ownerGrants(state2),
+        reviseOnceAllowed: left || !stageDecisionNeedsGrant(plan, state2, "revise_once"),
+        rereviewAllowed: left || !stageDecisionNeedsGrant(plan, state2, "rereview")
+      };
+    }
+    function stageDecideRefusal(taskId, plan, state2, action2, ownerDecisionId) {
+      if (ownerDecisionId) {
+        return state2.ownerGrantDecisionIds?.includes(ownerDecisionId) ? `stage_owner_decision_already_used: decision ${ownerDecisionId} already authorized a round on task ${taskId}; ask the owner again for another one.` : null;
+      }
+      const cap = stageRoundCapStatus(plan, state2);
+      if (action2 === "revise_once" ? cap.reviseOnceAllowed : cap.rereviewAllowed) return null;
+      return `stage_round_cap_reached: task ${taskId} already ran ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s) (automatic cap ${cap.automaticRevisions} revise round(s) + ${cap.coordinatorGrantsUsed}/${cap.coordinatorGrantsMax} coordinator-granted round used${cap.ownerGrants ? ` + ${cap.ownerGrants} owner-granted` : ""}). Do not grant another round yourself and do not enqueue separate fix or review tasks for it. Either accept or abandon it with mesh_task_stage_decide, or ask the owner: register a decision item (mesh_mission_upsert items_add [{kind: "decision", question, options, refs: [{kind: "task", value: "${taskId}"}]}]) and, once the owner has answered it, retry ${action2} with owner_decision_id set to that item id.`;
+    }
+    function enter(state2, phase, at) {
+      state2.phase = phase;
+      state2.phaseSince = at;
+    }
+    function block(state2, reason, at) {
+      state2.blockedReason = reason;
+      enter(state2, "done", at);
+      return { state: state2, effects: [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked", blockedReason: reason }] };
+    }
+    function recordGrant(state2, needsGrant, ownerDecisionId) {
+      const used2 = stageCoordinatorGrantsUsed(state2);
+      if (ownerDecisionId) {
+        state2.ownerGrantDecisionIds = [...state2.ownerGrantDecisionIds ?? [], ownerDecisionId];
+        state2.coordinatorGrants = used2;
+      } else {
+        state2.coordinatorGrants = used2 + (needsGrant ? 1 : 0);
+      }
+    }
+    function reduceStage(plan, prev, event) {
+      const state2 = clone(prev);
+      const noop = { state: prev, effects: [] };
+      if (state2.phase === "done" && event.kind !== "decide_revise_once" && event.kind !== "decide_rereview") return noop;
+      switch (event.kind) {
+        case "impl_completed": {
+          if (state2.phase !== "implementing" && state2.phase !== "revising") return noop;
+          if (event.attemptId) {
+            if (state2.handledAttemptIds?.includes(event.attemptId)) return noop;
+            state2.handledAttemptIds = [...state2.handledAttemptIds ?? [], event.attemptId].slice(-16);
+          }
+          if (!event.hasDiff && state2.round === 0) {
+            state2.selfCheck = void 0;
+            enter(state2, "done", event.at);
+            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
+          }
+          if (event.headSha) state2.stageHeads = [...state2.stageHeads, { round: state2.round + 1, rootSha: event.headSha }];
+          enter(state2, "self_checking", event.at);
+          return { state: state2, effects: [{ kind: "run_self_check" }] };
+        }
+        case "self_check_done": {
+          if (state2.phase !== "self_checking") return noop;
+          if (event.status === "failed") {
+            if (state2.selfCheckBounces >= STAGE_SELF_CHECK_MAX_BOUNCES) {
+              state2.selfCheck = "failed";
+              return block(state2, "self_check_failed", event.at);
+            }
+            state2.selfCheckBounces += 1;
+            state2.selfCheck = "failed";
+            enter(state2, "revising", event.at);
+            return { state: state2, effects: [{ kind: "send_revision", reason: "self_check", round: state2.round }] };
+          }
+          state2.selfCheck = event.status === "passed" ? "passed" : event.status;
+          state2.round += 1;
+          enter(state2, "awaiting_review", event.at);
+          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round, ...state2.reviewerSessionId ? { reuseSessionId: state2.reviewerSessionId } : {} }] };
+        }
+        case "review_started": {
+          if (state2.phase !== "awaiting_review") return noop;
+          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
+          enter(state2, "reviewing", event.at);
+          return { state: state2, effects: [] };
+        }
+        case "review_verdict": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          const { report } = event;
+          if (event.reviewerSessionId) state2.reviewerSessionId = event.reviewerSessionId;
+          if (event.independenceUsed) state2.independenceUsed = event.independenceUsed;
+          state2.lastVerdict = report.verdict;
+          state2.reviewerFailures = 0;
+          const blocking = report.findings.filter((f) => isBlockingSeverity(f.severity));
+          const slim = (f) => ({ id: f.id, severity: f.severity, claim: f.claim });
+          if (report.verdict === "reject_approach") {
+            state2.openFindings = blocking.map(slim);
+            return block(state2, "review_rejected_approach", event.at);
+          }
+          if (report.verdict === "approve" || report.verdict === "approve_with_nits" || blocking.length === 0) {
+            state2.openFindingIds = [];
+            state2.openFindings = [];
+            state2.openNits = report.findings.filter((f) => !isBlockingSeverity(f.severity)).map(slim);
+            const resolved2 = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
+            state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved2;
+            enter(state2, "done", event.at);
+            return { state: state2, effects: [{ kind: "release", status: "completed" }] };
+          }
+          const resolved = (report.priorFindings ?? []).filter((p) => p.status === "resolved" || p.status === "dispute_accepted").length;
+          state2.findingsFixed = (state2.findingsFixed ?? 0) + resolved;
+          state2.openFindingIds = blocking.map((f) => f.id);
+          state2.openFindings = blocking.map(slim);
+          if (state2.round > maxRounds(plan, state2) || stageRevisionsRun(state2) >= stageRevisionCap(plan, state2)) return block(state2, "review_unresolved", event.at);
+          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+          enter(state2, "revising", event.at);
+          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
+        }
+        case "reviewer_unavailable": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          state2.reviewerFailures = (state2.reviewerFailures ?? 0) + 1;
+          if (state2.reviewerFailures >= 2) return block(state2, "review_unavailable", event.at);
+          enter(state2, "awaiting_review", event.at);
+          delete state2.reviewerSessionId;
+          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
+        }
+        case "reviewer_mutated_source": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          return block(state2, "reviewer_mutated_source", event.at);
+        }
+        case "reviewer_integrity_unverifiable": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          return block(state2, "reviewer_integrity_unverifiable", event.at);
+        }
+        case "review_input_failed": {
+          if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          const r = block(state2, "review_unavailable", event.at);
+          r.state.blockedDetail = event.detail.slice(0, 300);
+          return r;
+        }
+        case "ceiling": {
+          return block(state2, "stage_pipeline_ceiling", event.at);
+        }
+        case "decide_revise_once": {
+          if (state2.phase !== "done" || !state2.blockedReason) return noop;
+          if (stageDecideRefusal("", plan, prev, "revise_once", event.ownerDecisionId)) return noop;
+          if (stageRevisionsRun(state2) >= stageRevisionCap(plan, state2) && !event.ownerDecisionId) return noop;
+          const needsGrant = stageDecisionNeedsGrant(plan, state2, "revise_once");
+          recordGrant(state2, needsGrant, event.ownerDecisionId);
+          if (needsGrant || event.ownerDecisionId) state2.extraRevisions = (state2.extraRevisions ?? 0) + 1;
+          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+          state2.startedAt = event.at;
+          delete state2.blockedReason;
+          delete state2.blockedDetail;
+          state2.released = false;
+          enter(state2, "revising", event.at);
+          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
+        }
+        case "decide_rereview": {
+          if (state2.phase !== "done" || !state2.blockedReason) return noop;
+          if (stageDecideRefusal("", plan, prev, "rereview", event.ownerDecisionId)) return noop;
+          state2.reviewRevisions = stageRevisionsRun(state2);
+          recordGrant(state2, stageDecisionNeedsGrant(plan, state2, "rereview"), event.ownerDecisionId);
+          state2.startedAt = event.at;
+          delete state2.blockedReason;
+          delete state2.blockedDetail;
+          delete state2.reviewerSessionId;
+          state2.released = false;
+          state2.reviewerFailures = 0;
+          state2.round += 1;
+          enter(state2, "awaiting_review", event.at);
+          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
+        }
+        default:
+          return noop;
+      }
+    }
+    var clone;
+    var STAGE_COORDINATOR_GRANTS_MAX;
+    var init_stage_pipeline = __esm2({
+      "src/mesh/stage-pipeline.ts"() {
+        "use strict";
+        init_dist();
+        clone = (s2) => JSON.parse(JSON.stringify(s2));
+        STAGE_COORDINATOR_GRANTS_MAX = 1;
+      }
+    });
+    function isOwnerOriginAnswer(answer2) {
+      if (answer2.by !== "owner") return false;
+      if (OWNER_VIAS.has(answer2.via)) return true;
+      return answer2.via === "assistant" && isOwnerAssistantIngress(answer2.ingress);
+    }
+    function isStageRoundGrantLabel(label2) {
+      return STAGE_ROUND_GRANT_LABELS.has(label2.trim());
+    }
+    function ownerRoundGrantRefusal(store5, parent, decisionId2) {
+      const item = store5.missionItems().getItem(parent.meshId, decisionId2);
+      const answer2 = item?.decision?.answer;
+      const refusal2 = (why) => `stage_owner_authorization_required: decision ${decisionId2} ${why}. It must be a decision item answered by the owner (dashboard, CLI, push, or the owner's assistant) with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option (or exactly "${STAGE_ROUND_GRANT_OPTION_LABEL_KO}"), after the current round started, whose refs include {kind: "task", value: "${parent.id}"}.`;
+      if (!item || item.kind !== "decision") return refusal2("is not a decision item on this mesh");
+      if (item.state !== "answered" || !answer2) return refusal2("has not been answered yet");
+      if (!isOwnerOriginAnswer(answer2)) return refusal2(`was answered by ${answer2.by} via ${answer2.via}, not by the owner`);
+      if (parent.missionId && item.missionId !== parent.missionId) return refusal2("belongs to another mission");
+      if (!item.refs?.some((ref2) => ref2.kind === "task" && ref2.value === parent.id)) return refusal2("does not name this task");
+      const isGrant = isStageRoundGrantLabel;
+      const grantOptions = item.decision.options.filter((o) => isGrant(o.label));
+      const chosen = answer2.optionId ? item.decision.options.find((o) => o.id === answer2.optionId) : void 0;
+      if (grantOptions.length !== 1 || !chosen || chosen.id !== grantOptions[0].id) {
+        return refusal2(`was not answered with the "${STAGE_ROUND_GRANT_OPTION_LABEL}" option`);
+      }
+      const answeredAt = Date.parse(answer2.at);
+      const roundStartedAt = Date.parse(parent.stageState?.startedAt ?? "");
+      if (Number.isFinite(roundStartedAt) && (!Number.isFinite(answeredAt) || answeredAt < roundStartedAt)) {
+        return refusal2("was answered before the current review round started");
+      }
+      return null;
+    }
+    function isUndecidedStageBlock(row2) {
+      return row2.status === "blocked" && isStageParent(row2) && !!row2.stageState.released && !!row2.stageState.blockedReason;
+    }
+    function describeBlock(row2) {
+      const st = row2.stageState;
+      const cap = stageRoundCapStatus(row2.stagePlan, st);
+      return `${row2.id} is blocked (${st.blockedReason}) after ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s)`;
+    }
+    function mentions(message, id4) {
+      if (message.includes(id4)) return true;
+      const short2 = id4.slice(0, 8);
+      return short2.length === 8 && /^[0-9a-f]{8}$/i.test(short2) && new RegExp(`(^|[^0-9A-Za-z])${short2}($|[^0-9A-Za-z])`, "i").test(message);
+    }
+    function assertNoUndecidedStageSourceReference(meshId2, ref2) {
+      let blocked;
+      try {
+        blocked = MeshRuntimeStore.getInstance().getQueueEntries(meshId2, ["blocked"]).filter(isUndecidedStageBlock);
+      } catch {
+        return;
+      }
+      for (const row2 of blocked) {
+        const st = row2.stageState;
+        const artifacts = /* @__PURE__ */ new Set([...st.artifacts.diff, ...st.artifacts.selfCheck, ...st.artifacts.verdict]);
+        const hit = ref2.dependsOn.includes(row2.id) || ref2.inputArtifactIds.some((a) => artifacts.has(a)) || mentions(ref2.message, row2.id);
+        if (!hit) continue;
+        throw new Error(`stage_decision_pending: this task targets review-in-task task ${describeBlock(row2)}, waiting on your mesh_task_stage_decide. Do not enqueue separate fix, re-fix or re-review tasks for it: decide it with mesh_task_stage_decide (accept | abandon, or revise_once/rereview while its round cap allows), or ask the owner with a decision item. Once it is accepted or abandoned you may enqueue follow-up work.`);
+      }
+    }
+    function assertStageParentRequeueAllowed(meshId2, taskId) {
+      const row2 = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
+      if (!row2 || !isUndecidedStageBlock(row2)) return;
+      throw new Error(`stage_decision_pending: review-in-task task ${describeBlock(row2)}. A requeue would re-run it outside its review; decide it with mesh_task_stage_decide (accept | revise_once | rereview | abandon) instead.`);
+    }
+    var OWNER_VIAS;
+    var STAGE_ROUND_GRANT_OPTION_LABEL;
+    var STAGE_ROUND_GRANT_OPTION_LABEL_KO;
+    var STAGE_ROUND_GRANT_LABELS;
+    var init_stage_round_cap_guard = __esm2({
+      "src/mesh/stage-round-cap-guard.ts"() {
+        "use strict";
+        init_decision_answer_ingress();
+        init_mesh_runtime_store();
+        init_stage_pipeline();
+        init_stage_state();
+        OWNER_VIAS = /* @__PURE__ */ new Set(["dashboard", "cli", "push"]);
+        STAGE_ROUND_GRANT_OPTION_LABEL = "Grant one more round";
+        STAGE_ROUND_GRANT_OPTION_LABEL_KO = "\uD55C \uB77C\uC6B4\uB4DC \uB354 \uD5C8\uC6A9";
+        STAGE_ROUND_GRANT_LABELS = /* @__PURE__ */ new Set([STAGE_ROUND_GRANT_OPTION_LABEL, STAGE_ROUND_GRANT_OPTION_LABEL_KO]);
+      }
+    });
+    var mesh_host_ownership_exports = {};
+    __export2(mesh_host_ownership_exports, {
+      buildMeshHostRequiredFailure: () => buildMeshHostRequiredFailure,
+      createDefaultMeshHostMetadata: () => createDefaultMeshHostMetadata,
+      normalizeMeshDaemonRole: () => normalizeMeshDaemonRole,
+      requireMeshHostQueueOwner: () => requireMeshHostQueueOwner,
+      resolveMeshHostStatus: () => resolveMeshHostStatus
+    });
+    function readObject(value) {
+      return value && typeof value === "object" && !Array.isArray(value) ? value : null;
+    }
+    function normalizeMeshDaemonRole(value) {
+      return value === "host" || value === "member" ? value : void 0;
+    }
+    function resolveMeshHostStatus(mesh, opts) {
+      const meshRecord2 = readObject(mesh);
+      const raw = readObject(meshRecord2?.meshHost);
+      const fenced = raw?.handoffFence !== void 0;
+      const role = fenced ? "member" : normalizeMeshDaemonRole(raw?.role) ?? "host";
+      const pairing = readObject(raw?.pairing);
+      const normalized = {
+        role,
+        canOwnCoordinator: role === "host",
+        canOwnQueue: role === "host",
+        defaulted: !raw
+      };
+      let hostDaemonId2 = readString2(raw?.hostDaemonId);
+      let hostNodeId = readString2(raw?.hostNodeId);
+      const hostAddress = readString2(raw?.hostAddress);
+      let hostSynthesized = false;
+      const nodes = Array.isArray(meshRecord2?.nodes) ? meshRecord2.nodes : [];
+      const nodeDaemonIdOf = (node) => {
+        const record8 = readObject(node);
+        return readString2(record8?.daemonId) ?? readString2(record8?.daemon_id);
+      };
+      if (role === "host" && !hostDaemonId2) {
+        const declaredHostNode = nodes.find((n) => normalizeMeshDaemonRole(readObject(n)?.role) === "host");
+        if (declaredHostNode) {
+          const declaredDaemonId = nodeDaemonIdOf(declaredHostNode);
+          if (declaredDaemonId) {
+            hostDaemonId2 = declaredDaemonId;
+            if (!hostNodeId) hostNodeId = readString2(readObject(declaredHostNode)?.id);
+          }
+        }
+      }
+      const localDaemonId = readString2(opts?.localDaemonId);
+      const hasForeignDaemonNode = localDaemonId ? nodes.some((n) => {
+        const nodeDaemonId = nodeDaemonIdOf(n);
+        return nodeDaemonId ? !daemonIdsEquivalent5(nodeDaemonId, localDaemonId) : false;
+      }) : false;
+      if (role === "host" && !hostDaemonId2 && !hostNodeId && localDaemonId && !hasForeignDaemonNode) {
+        hostDaemonId2 = localDaemonId;
+        hostSynthesized = true;
+        const selfNode = nodes.find((n) => {
+          const nodeDaemonId = nodeDaemonIdOf(n);
+          return nodeDaemonId ? daemonIdsEquivalent5(nodeDaemonId, localDaemonId) : false;
+        });
+        const selfNodeId = readString2(readObject(selfNode)?.id);
+        if (selfNodeId) hostNodeId = selfNodeId;
+      }
+      if (hostDaemonId2) normalized.hostDaemonId = hostDaemonId2;
+      if (hostNodeId) normalized.hostNodeId = hostNodeId;
+      if (hostSynthesized) normalized.hostSynthesized = true;
+      if (hostAddress) normalized.hostAddress = hostAddress;
+      const rawEpoch = raw?.hostEpoch;
+      if (typeof rawEpoch === "number" && Number.isSafeInteger(rawEpoch) && rawEpoch > 0) normalized.hostEpoch = rawEpoch;
+      const handedOff = readObject(raw?.handedOffTo);
+      if (handedOff && typeof handedOff.daemonId === "string" && typeof handedOff.epoch === "number") {
+        normalized.handedOffTo = {
+          daemonId: handedOff.daemonId,
+          epoch: handedOff.epoch,
+          handoffId: typeof handedOff.handoffId === "string" ? handedOff.handoffId : "",
+          at: typeof handedOff.at === "number" ? handedOff.at : 0,
+          retainUntil: typeof handedOff.retainUntil === "number" ? handedOff.retainUntil : 0
+        };
+      }
+      if (pairing) {
+        const status = pairing.status === "pairing" || pairing.status === "paired" || pairing.status === "rejected" || pairing.status === "revoked" ? pairing.status : "not_configured";
+        normalized.pairing = {
+          status,
+          ...readString2(pairing.tokenId) ? { tokenId: readString2(pairing.tokenId) } : {},
+          ...readString2(pairing.joinedAt) ? { joinedAt: readString2(pairing.joinedAt) } : {},
+          ...readString2(pairing.lastPairedAt) ? { lastPairedAt: readString2(pairing.lastPairedAt) } : {},
+          ...readString2(pairing.lastRejectedAt) ? { lastRejectedAt: readString2(pairing.lastRejectedAt) } : {},
+          ...readString2(pairing.expiresAt) ? { expiresAt: readString2(pairing.expiresAt) } : {}
+        };
+      }
+      return normalized;
+    }
+    function buildMeshHostRequiredFailure(mesh, operation) {
+      const meshHost = resolveMeshHostStatus(mesh);
+      return {
+        success: false,
+        code: "mesh_host_required",
+        error: `Mesh Host daemon required for ${operation}; member daemons must pair with the host and cannot own coordinator/queue mutations.`,
+        meshHost
+      };
+    }
+    function requireMeshHostQueueOwner(opts) {
+      if (opts?.handedOff) {
+        throw Object.assign(new Error("mesh_host_handed_off: this daemon handed the mesh host role to another daemon; its host-owned data is read-only."), { code: "mesh_host_handed_off" });
+      }
+      if (opts?.ownerRole === "member") {
+        throw new Error("Mesh Host daemon required to mutate mesh queue; member daemons must use the host-owned queue.");
+      }
+    }
+    function createDefaultMeshHostMetadata() {
+      return {
+        role: "host",
+        pairing: { status: "not_configured" }
+      };
+    }
+    var init_mesh_host_ownership = __esm2({
+      "src/mesh/mesh-host-ownership.ts"() {
+        "use strict";
+        init_dist();
+      }
+    });
+    function isManagedStageChild(meshId2, row2) {
+      if (!isStageChild(row2)) return false;
+      const parent = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, row2.parentTaskId);
+      return !!parent && !TERMINAL2.has(parent.status);
+    }
+    function assertNotStageChild(meshId2, taskId) {
+      const row2 = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
+      if (isManagedStageChild(meshId2, row2)) throw new Error(`stage_child_managed: task '${taskId}' is a review stage of '${row2.parentTaskId}'; use mesh_task_stage_decide on the parent`);
+    }
+    var TERMINAL2;
+    var init_stage_guards = __esm2({
+      "src/mesh/stage-guards.ts"() {
+        "use strict";
+        init_mesh_runtime_store();
+        init_stage_state();
+        TERMINAL2 = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled"]);
+      }
+    });
+    function key(meshId2, taskId) {
+      return `${meshId2}::${taskId}`;
+    }
+    function beginTaskDispatchInFlight(meshId2, taskId) {
+      if (!meshId2 || !taskId) return false;
+      const k = key(meshId2, taskId);
+      if (inFlight.has(k)) return false;
+      inFlight.add(k);
+      return true;
+    }
+    function isTaskDispatchInFlight(meshId2, taskId) {
+      if (!meshId2 || !taskId) return false;
+      return inFlight.has(key(meshId2, taskId));
+    }
+    function endTaskDispatchInFlight(meshId2, taskId) {
+      if (!meshId2 || !taskId) return;
+      inFlight.delete(key(meshId2, taskId));
+    }
+    var inFlight;
+    var init_mesh_task_inflight = __esm2({
+      "src/mesh/mesh-task-inflight.ts"() {
+        "use strict";
+        inFlight = /* @__PURE__ */ new Set();
+      }
+    });
     var worker_mailbox_exports = {};
     __export2(worker_mailbox_exports, {
       MAILBOX_MAX_PENDING_PER_TASK: () => MAILBOX_MAX_PENDING_PER_TASK,
@@ -55520,7 +59489,7 @@ ${pattern}
           detail: `task ${taskId} already holds ${list6.length} undelivered message(s) \u2014 it is not reading its tool responses`
         };
       }
-      const message = { id: (0, import_crypto8.randomUUID)(), meshId: meshId2, taskId, text: text13, mintedAtMs: Date.now() };
+      const message = { id: (0, import_crypto9.randomUUID)(), meshId: meshId2, taskId, text: text13, mintedAtMs: Date.now() };
       list6.push(message);
       PENDING.set(key7, list6);
       return { ok: true, id: message.id, pending: list6.length };
@@ -55579,14 +59548,14 @@ ${pattern}
 ${lines.join("\n")}
 `;
     }
-    var import_crypto8;
+    var import_crypto9;
     var MAILBOX_TEXT_MAX_CHARS;
     var MAILBOX_MAX_PENDING_PER_TASK;
     var PENDING;
     var init_worker_mailbox = __esm2({
       "src/mesh/worker-mailbox.ts"() {
         "use strict";
-        import_crypto8 = require("crypto");
+        import_crypto9 = require("crypto");
         MAILBOX_TEXT_MAX_CHARS = 2e3;
         MAILBOX_MAX_PENDING_PER_TASK = 20;
         PENDING = /* @__PURE__ */ new Map();
@@ -55729,7 +59698,7 @@ ${rendered.join("\n\n")}`,
     async function stopLightWorkerSession(meshId2, taskId, onlyStatus) {
       try {
         const task = MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, taskId);
-        if (!task?.light || onlyStatus && !(TERMINAL2.has(task.status) && onlyStatus.includes(task.status))) return false;
+        if (!task?.light || onlyStatus && !(TERMINAL3.has(task.status) && onlyStatus.includes(task.status))) return false;
         const sessionId = task.targetSessionId || task.assignedSessionId;
         if (!sessionId || !lightSessionStopper) return false;
         await lightSessionStopper({ meshId: meshId2, taskId, sessionId });
@@ -55740,14 +59709,14 @@ ${rendered.join("\n\n")}`,
       }
     }
     var lightSessionStopper;
-    var TERMINAL2;
+    var TERMINAL3;
     var init_light_session_stop = __esm2({
       "src/mesh/light-session-stop.ts"() {
         "use strict";
         init_logger();
         init_mesh_runtime_store();
         lightSessionStopper = null;
-        TERMINAL2 = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled"]);
+        TERMINAL3 = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled"]);
       }
     });
     function setStageHookTarget(next) {
@@ -56261,3974 +60230,6 @@ ${rendered.join("\n\n")}`,
           "prune"
         ]);
         GIT_STASH_READONLY_SUBCOMMANDS = /* @__PURE__ */ new Set(["list", "show"]);
-      }
-    });
-    function setStageNoticeLookup(fn) {
-      lookup = fn;
-    }
-    function isStageInternalNotice(meshId2, taskId, notify2) {
-      if (!lookup || !taskId) return false;
-      let kind;
-      try {
-        kind = lookup(meshId2, taskId);
-      } catch {
-        return false;
-      }
-      if (kind === "child") return CHILD_SILENT.has(notify2);
-      if (kind === "held_parent") return PARENT_SILENT.has(notify2);
-      return false;
-    }
-    var lookup;
-    var CHILD_SILENT;
-    var PARENT_SILENT;
-    var init_stage_notice_silence = __esm2({
-      "src/mesh/stage-notice-silence.ts"() {
-        "use strict";
-        lookup = null;
-        CHILD_SILENT = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled", "stopped", "late_completion", "progress", "no_progress", "candidate"]);
-        PARENT_SILENT = /* @__PURE__ */ new Set(["completed", "late_completion", "candidate"]);
-      }
-    });
-    function evaluateTerminalAdmission(input) {
-      if (input.activeModalPresent) return { admit: false, reason: "active_modal" };
-      if (input.providerObservedStatus !== void 0 && input.providerObservedStatus.trim().toLowerCase() !== "idle") {
-        return { admit: false, reason: "session_not_idle" };
-      }
-      if (input.nativeMarkerScoped) return { admit: true, evidenceLevel: "strong", reason: "native_turn_terminal_marker" };
-      if (input.selfAttributing) return { admit: true, evidenceLevel: "strong", reason: "self_attributing_summary" };
-      if (input.nativeReadHappened) return { admit: false, reason: "native_marker_absent" };
-      if (input.trailingActivityCount > 0) return { admit: false, reason: "trailing_tool_activity" };
-      if (!input.finalAssistantPresent) return { admit: false, reason: "no_final_assistant_summary" };
-      if (isTranscriptGrowing(input.newestActivityAtMs, input.observedAtMs, input.quietWindowMs)) {
-        return { admit: false, reason: "transcript_growing" };
-      }
-      return { admit: true, evidenceLevel: "weak", reason: "message_shape_fallback" };
-    }
-    function isTranscriptGrowing(newestActivityAtMs, observedAtMs, quietWindowMs) {
-      return typeof newestActivityAtMs === "number" && Number.isFinite(newestActivityAtMs) && observedAtMs - newestActivityAtMs < quietWindowMs;
-    }
-    function holdReasonForDecline(reason) {
-      switch (reason) {
-        case "active_modal":
-        case "session_not_idle":
-        case "trailing_tool_activity":
-          return "live_pending";
-        case "transcript_growing":
-          return "transcript_quiet";
-        case "native_marker_absent":
-        case "no_final_assistant_summary":
-          return null;
-      }
-    }
-    function fromVerdict(verdict) {
-      if (verdict.admit) return { kind: verdict.evidenceLevel };
-      const holdReason = holdReasonForDecline(verdict.reason);
-      return holdReason ? { kind: "hold", reason: verdict.reason, holdReason } : { kind: "decline", reason: verdict.reason };
-    }
-    function admitTranscriptFinal(ev, policy) {
-      if (ev.nativeMarker?.outcome === "failed") return { kind: "decline", reason: "native_marker_absent" };
-      return fromVerdict(evaluateTerminalAdmission({
-        activeModalPresent: ev.live.modal,
-        providerObservedStatus: ev.live.adapterPending ? "generating" : "idle",
-        nativeReadHappened: ev.nativeRead,
-        nativeMarkerScoped: ev.nativeMarker !== void 0,
-        selfAttributing: ev.selfAttributing,
-        trailingActivityCount: ev.live.trailingTool ? 1 : 0,
-        finalAssistantPresent: ev.summary !== void 0 || ev.messageAt !== void 0,
-        newestActivityAtMs: ev.live.newestActivityAt,
-        observedAtMs: ev.at,
-        quietWindowMs: policy.quietWindowMs
-      }));
-    }
-    function admitTurnEnd(ev, policy) {
-      const live = ev.live;
-      if (live) {
-        if (live.modal) return { kind: "hold", reason: "active_modal", holdReason: "live_pending" };
-        if (live.adapterPending) return { kind: "hold", reason: "session_not_idle", holdReason: "live_pending" };
-        if (live.trailingTool) return { kind: "hold", reason: "trailing_tool_activity", holdReason: "live_pending" };
-        if (isTranscriptGrowing(live.newestActivityAt, ev.at, policy.quietWindowMs)) {
-          return { kind: "hold", reason: "transcript_growing", holdReason: "transcript_quiet" };
-        }
-      }
-      return { kind: ev.strength === "genuine" ? "strong" : "weak" };
-    }
-    function admissionHoldUntil(admission, live, observedAtMs, policy, nowMs2) {
-      const ttl = holdTtlMs(policy);
-      if (admission.holdReason === "transcript_quiet" && live && typeof live.newestActivityAt === "number") {
-        const remaining2 = live.newestActivityAt + policy.quietWindowMs - observedAtMs;
-        return nowMs2 + Math.min(Math.max(0, remaining2), ttl);
-      }
-      return nowMs2 + ttl;
-    }
-    var init_admission = __esm2({
-      "src/mesh/turn-ledger/admission.ts"() {
-        "use strict";
-        init_policy();
-      }
-    });
-    function ruleAdmitsState(from, state2) {
-      if (state2 === null) return from === "none";
-      if (from === "none") return false;
-      if (from === "any") return true;
-      if (from === "nonterminal") return NONTERMINAL.includes(state2);
-      if (from === "terminal") return TERMINAL3.includes(state2);
-      return from.includes(state2);
-    }
-    var A2;
-    var D;
-    var C;
-    var G;
-    var S;
-    var F;
-    var ALL_KINDS;
-    var AWAITS;
-    var livenessExtend;
-    var weakCandidate;
-    var awaitReport;
-    var TRANSITIONS;
-    var NONTERMINAL;
-    var TERMINAL3;
-    var init_transitions = __esm2({
-      "src/mesh/turn-ledger/transitions.ts"() {
-        "use strict";
-        init_dist();
-        A2 = "accepted";
-        D = "delivered";
-        C = "consumed";
-        G = "generating";
-        S = "suspended";
-        F = "finalizing";
-        ALL_KINDS = TURN_EVIDENCE_KINDS2;
-        AWAITS = ["await_delivery", "await_consume", "await_turn"];
-        livenessExtend = { e: "hold", reason: "liveness", until: "liveness", onExpire: "escalate" };
-        weakCandidate = [
-          { e: "act", act: "weak_candidate" },
-          { e: "hold", reason: "weak_candidate", until: "weak_confirm", onExpire: "commit" },
-          { e: "notify", notify: "candidate", when: "candidate_once" }
-        ];
-        awaitReport = [
-          { e: "act", act: "await_report" },
-          { e: "release", reasons: ["weak_candidate"] },
-          { e: "hold", reason: "await_report", until: "await_report", onExpire: "commit", meshOnly: true }
-        ];
-        TRANSITIONS = [
-          { id: "WR", lane: "current", from: ["stopping"], on: ALL_KINDS.filter((k) => k !== "coordinator_ack"), to: "same", verdict: "applied", effects: [
-            { e: "record", note: "writer_stop_checkpoint_pending" }
-          ] },
-          // ── lane none: no attempt resolved ──────────────────────────────────
-          { id: "R1", lane: "none", from: "none", on: ["dispatch_accepted"], to: A2, verdict: "applied", effects: [
-            { e: "act", act: "open_dispatch" },
-            { e: "hold", reason: "await_delivery", until: "await_delivery", onExpire: "reclaim", meshOnly: true },
-            { e: "hold", reason: "hard_ceiling", until: "hard_ceiling", onExpire: "escalate", meshOnly: true, generationAgnostic: true }
-          ] },
-          // A resumed attempt (back at `accepted` after a reclaim) re-dispatched to another
-          // session or provider takes that dispatch's identity: the exact writer stop
-          // proves a writer by provider + nonce, and a stale pair can never match it
-          // (live 2026-11-06: a cursor-cli attempt redelivered to antigravity-cli refused
-          // every stop as foreign_or_unbound_writer).
-          { id: "R1r", lane: "current", from: [A2], on: ["dispatch_accepted"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "rebind_dispatch" }
-          ] },
-          { id: "R0a", lane: "none", from: "none", on: ["turn_started"], guard: "unbound", to: G, verdict: "applied", effects: [
-            { e: "act", act: "open_plain" },
-            { e: "act", act: "consume" },
-            { e: "bus", phase: "started" }
-          ] },
-          { id: "R0b", lane: "none", from: "none", on: ["turn_started"], guard: "bound", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "no_attempt" }
-          ] },
-          { id: "R0", lane: "none", from: "none", on: ALL_KINDS.filter((k) => k !== "dispatch_accepted" && k !== "turn_started"), to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "no_attempt" }
-          ] },
-          // ── lane stale: another generation (owner revision 2026-09-23) ──────
-          // g has no turn_started yet (accepted/delivered): adopt g−1's genuine
-          // completion — commit it, cancel g's dispatch, one notice.
-          { id: "R27a", lane: "stale", from: [A2, D], on: ["turn_end", "worker_report", "transcript_final"], guard: "prev_generation_completion", to: "outcome", verdict: "applied", effects: [
-            { e: "adopt_prev_generation" }
-          ] },
-          // g is running (or already terminal): never mutate g; record g−1's verdict
-          // and tell the coordinator, who decides whether to salvage g−1's work.
-          { id: "R27", lane: "stale", from: [C, G, S, F, "completed", "blocked", "failed", "cancelled"], on: ["turn_end", "worker_report", "transcript_final"], guard: "prev_generation_completion", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "late_completion_prev_generation" },
-            { e: "notify", notify: "late_completion", generation: "evidence" }
-          ] },
-          { id: "R28a", lane: "stale", from: "any", on: ["turn_started"], guard: "stale_session_distinct", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "stale_generation" },
-            { e: "cancel_dispatch", target: "evidence_session" }
-          ] },
-          { id: "R28", lane: "stale", from: "any", on: ALL_KINDS, guard: "otherwise", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "stale_generation" }
-          ] },
-          // ── dispatch / delivery ─────────────────────────────────────────────
-          { id: "R2s", lane: "current", from: [A2, D], on: ["delivered"], guard: "held_provider_setup", to: D, verdict: "applied", effects: [
-            { e: "act", act: "mark_delivered" },
-            { e: "release", reasons: AWAITS }
-          ] },
-          { id: "R2", lane: "current", from: [A2, D], on: ["delivered"], guard: "otherwise", to: D, verdict: "applied", effects: [
-            { e: "act", act: "mark_delivered" },
-            { e: "release", reasons: ["await_delivery"] },
-            { e: "hold", reason: "await_consume", until: "await_consume", onExpire: "redeliver", meshOnly: true },
-            { e: "hold", reason: "await_turn", until: "await_turn", onExpire: "reclaim", meshOnly: true }
-          ] },
-          { id: "R2a", lane: "current", from: [C, G, S, F], on: ["delivered"], to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "late_delivery_ack" }
-          ] },
-          { id: "R3", lane: "current", from: [A2, D], on: ["delivery_refused"], guard: "reclaiming_refusal", to: A2, verdict: "applied", effects: [
-            { e: "reclaim", reason: "from_refusal" }
-          ] },
-          { id: "R3a", lane: "current", from: [A2, D], on: ["delivery_refused"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "delivery_refused_retryable" }
-          ] },
-          { id: "R24", lane: "current", from: [A2, D], on: ["dispatch_failed"], to: A2, verdict: "applied", effects: [
-            { e: "act", act: "worker_absent" },
-            { e: "reclaim", reason: "dispatch_failed" }
-          ] },
-          { id: "R25", lane: "current", from: [A2, D], on: ["duplicate_dispatch_refusal"], guard: "holder_is_this_attempt", to: C, verdict: "applied", effects: [
-            { e: "act", act: "rebind_to_holder" },
-            { e: "act", act: "consume" },
-            { e: "release", reasons: AWAITS },
-            livenessExtend
-          ] },
-          { id: "R25a", lane: "current", from: [A2, D], on: ["duplicate_dispatch_refusal"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "foreign_holder" }
-          ] },
-          { id: "R26", lane: "current", from: "nonterminal", on: ["session_rebound"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "rebind" }
-          ] },
-          // ── turn start / suspension ─────────────────────────────────────────
-          { id: "R4", lane: "current", from: [A2, D, C], on: ["turn_started"], to: G, verdict: "applied", effects: [
-            { e: "act", act: "consume" },
-            { e: "release", reasons: AWAITS },
-            livenessExtend,
-            { e: "bus", phase: "started" },
-            { e: "act", act: "apply_held_suspension" }
-          ] },
-          // Confirmed provider setup is a human gate before consumption, not a lost delivery.
-          { id: "R5s", lane: "current", from: [A2, D], on: ["suspension"], guard: "confirmed_provider_setup", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "suspend" },
-            { e: "release", reasons: AWAITS },
-            { e: "hold", reason: "suspension_before_consumed", until: "none", onExpire: "release" },
-            { e: "bus", phase: "suspended" },
-            { e: "notify", notify: "from_modal" }
-          ] },
-          { id: "R5", lane: "current", from: [A2, D], on: ["suspension"], guard: "otherwise", to: "same", verdict: "applied", effects: [
-            { e: "hold", reason: "suspension_before_consumed", until: "none", onExpire: "release" }
-          ] },
-          { id: "R5stale", lane: "current", from: [A2, D, S], on: ["suspension_resolved"], guard: "stale_modal_resolution", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "stale_modal_resolution" }
-          ] },
-          { id: "R5bs", lane: "current", from: [A2, D], on: ["suspension_resolved"], guard: "held_provider_setup", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: ["suspension_before_consumed"] },
-            { e: "act", act: "resume" },
-            { e: "hold", reason: "await_consume", until: "await_consume", onExpire: "redeliver", meshOnly: true },
-            { e: "hold", reason: "await_turn", until: "await_turn", onExpire: "reclaim", meshOnly: true }
-          ] },
-          { id: "R5b", lane: "current", from: [A2, D], on: ["suspension_resolved"], guard: "otherwise", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: ["suspension_before_consumed"] }
-          ] },
-          { id: "R6", lane: "current", from: [C, G, F], on: ["suspension"], to: S, verdict: "applied", effects: [
-            { e: "act", act: "suspend" },
-            { e: "release", reasons: ["weak_candidate", "live_pending", "transcript_quiet", "await_report"] },
-            { e: "bus", phase: "suspended" },
-            { e: "notify", notify: "from_modal" }
-          ] },
-          { id: "R6s", lane: "current", from: [S], on: ["suspension"], guard: "suspension_changed", to: S, verdict: "applied", effects: [
-            { e: "act", act: "suspend" },
-            { e: "bus", phase: "suspended" },
-            { e: "notify", notify: "from_modal" }
-          ] },
-          { id: "R6d", lane: "current", from: [S], on: ["suspension"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "duplicate_suspension" }
-          ] },
-          { id: "R7", lane: "current", from: [S], on: ["suspension_resolved"], guard: "otherwise", to: G, verdict: "applied", effects: [
-            { e: "act", act: "resume" },
-            { e: "bus", phase: "resumed" },
-            { e: "notify", notify: "approval_resolved" }
-          ] },
-          { id: "R8", lane: "current", from: [S], on: ["turn_started", "transcript_activity"], to: G, verdict: "applied", effects: [
-            { e: "act", act: "resume_by_activity" },
-            { e: "release", reasons: ["live_pending", "transcript_quiet", "weak_candidate"] },
-            livenessExtend,
-            { e: "bus", phase: "resumed" }
-          ] },
-          // ── turn end ────────────────────────────────────────────────────────
-          { id: "R9", lane: "current", from: [C, G, S], on: ["turn_end"], guard: "end_genuine", to: "completed", verdict: "applied", effects: [
-            { e: "commit", outcome: "completed", strength: "genuine", reason: "turn_end" }
-          ] },
-          // R9f (2026-10-06 preview incident, task ec7017b3): the worker's daemon
-          // stamped the end `providerFailure` — the turn's whole reply was a provider
-          // auth/billing banner ("Login expired · Please run /login"). Without this
-          // rule the idle edge went R9r → await_report → R13r and committed
-          // task_completed / weak_end_confirmed for a task that never started. It is a
-          // provider failure, exactly as R20f treats the same verdict at process exit:
-          // failed, no reclaim (a re-dispatch to the same expired login would burn a
-          // retry), and the coordinator notice names the auth failure. Every other
-          // turn_end guard excludes a stamped end (reducer.ts completionEnd).
-          { id: "R9f", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "end_provider_failure", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "genuine", reason: "from_provider_failure" }
-          ] },
-          { id: "R10", lane: "current", from: [C, G, S], on: ["turn_end"], guard: "end_weak", to: F, verdict: "applied", effects: weakCandidate },
-          { id: "R10a", lane: "current", from: [F], on: ["turn_end", "transcript_final"], guard: "weak_end_or_final", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "duplicate_weak_end" }
-          ] },
-          { id: "R11", lane: "current", from: [F], on: ["turn_end", "transcript_final"], guard: "genuine_end_or_strong_final", to: "completed", verdict: "applied", effects: [
-            { e: "commit", outcome: "completed", strength: "genuine", reason: "transcript_final" }
-          ] },
-          { id: "R12", lane: "current", from: [F], on: ["turn_started", "transcript_activity"], guard: "after_weak_since", to: G, verdict: "applied", effects: [
-            { e: "act", act: "clear_weak" },
-            { e: "act", act: "activity" },
-            { e: "release", reasons: ["weak_candidate"] },
-            livenessExtend
-          ] },
-          { id: "R13b", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "end_weak_after_timeout", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "weak", reason: "finalization_timeout_no_response" }
-          ] },
-          { id: "R14", lane: "current", from: [C, G, S], on: ["transcript_final"], guard: "final_strong", to: "completed", verdict: "applied", effects: [
-            { e: "commit", outcome: "completed", strength: "genuine", reason: "transcript_final" }
-          ] },
-          { id: "R15", lane: "current", from: [C, G, S], on: ["transcript_final"], guard: "final_weak", to: F, verdict: "applied", effects: weakCandidate },
-          // R15p (2026-10-08 preview, task 205e5dfa): a weak transcript_final the
-          // OWNER scraped (coordinator_probe / mcp_probe) on a mesh attempt is not the
-          // worker daemon's verdict — the worker emits its own turn_end, and its
-          // completion gate deliberately withholds it while the turn is not over (a
-          // `sleep 150 &` background job holds it up to 5 min, completion-engine
-          // `background_task_active`). Under R15 the scrape committed weak 12 s later
-          // (R13a), 84 s into a 4-minute task; the worker's report then landed late.
-          // A scrape alone therefore waits like an idle end that awaits the report:
-          // the report commits it (R17), the worker's busy edge cancels it (R12r),
-          // the worker's own end commits (R11) or keeps waiting (R9d), and expiry
-          // commits weak (R13r). A strong native completed marker scraped for a
-          // mesh_queue worker also waits here: it proves the provider turn ended,
-          // not that the task is complete. Its hold may expire without a success;
-          // the accepted report or a separate worker verdict retains authority.
-          // Worker-side weak evidence keeps R15/R10.
-          { id: "R15p", lane: "current", from: [C, G, S], on: ["transcript_final"], guard: "final_weak_probe", to: F, verdict: "applied", effects: awaitReport },
-          // R16 stays live-pending-only even once a report is recorded (guard has no
-          // `!reportedThisGeneration`): a hold admission (modal/adapter-pending/
-          // trailing-tool/transcript-growing) is genuine ongoing activity, and R16's
-          // reevaluate re-observes the same evidence once it clears, landing on R9t.
-          // R16a is content-decline-only (guard excludes reportedThisGeneration,
-          // 2026-09-25): a decline has no reevaluate, so once a report is on file
-          // R9t's `finished_after_report` claims the decline branch instead — the
-          // report already supplies the completion proof the scrape is missing.
-          // Before this fix a report-recorded decline sat on R16a (a dead end) until
-          // the unrelated await_end hold expired ~1 min later (live rc.45 run 14).
-          { id: "R16", lane: "current", from: [C, G, S, F], on: ["turn_end", "transcript_final"], guard: "admission_hold", to: "same", verdict: "applied", effects: [
-            { e: "hold", reason: "from_admission", until: "admission", onExpire: "reevaluate" }
-          ] },
-          { id: "R16a", lane: "current", from: [C, G, S, F], on: ["transcript_final"], guard: "admission_decline", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "from_admission" }
-          ] },
-          { id: "R33", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "hollow_retry", to: A2, verdict: "applied", effects: [
-            { e: "act", act: "hollow" },
-            { e: "reclaim", reason: "hollow_completion" }
-          ] },
-          // ── report-awaiting end (live rc.40, 2026-09-24) ───────────────────
-          // The worker holds a live worker-MCP bind (the worker daemon stamps
-          // `reportExpected` on its turn_end), so its structured report is the
-          // primary completion evidence (design §F2) and a genuine FSM idle edge is
-          // only corroboration: a Bash tool call (`sleep 240`) showed an idle screen
-          // 37 s into a 4-minute turn and R9 committed it genuine. R9r opens an
-          // `await_report` hold instead of committing; R17 commits on the report,
-          // R12r cancels the candidate when the worker goes busy again (false idle),
-          // R13d/R13q preserve report-missing attempts on expiry. Sessions with no
-          // bind never set `reportExpected` and keep R9 exactly.
-          { id: "R9r", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "end_report_awaited", to: F, verdict: "applied", effects: awaitReport },
-          { id: "R9d", lane: "current", from: [F], on: ["turn_end"], guard: "end_report_awaited_held", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "await_report_duplicate_end" }
-          ] },
-          { id: "R11d", lane: "current", from: [F], on: ["transcript_final"], guard: "final_strong_report_awaited", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "await_report_transcript_final" }
-          ] },
-          { id: "R12r", lane: "current", from: [F], on: ["turn_started", "transcript_activity"], guard: "false_idle_resumed", to: G, verdict: "applied", effects: [
-            { e: "act", act: "false_idle" },
-            { e: "release", reasons: ["await_report"] },
-            livenessExtend,
-            { e: "bus", phase: "resumed" },
-            { e: "record", note: "false_idle_worker_resumed" }
-          ] },
-          { id: "R33f", lane: "current", from: [C, G, S, F], on: ["turn_end"], guard: "hollow_exhausted", to: "failed", verdict: "applied", effects: [
-            { e: "act", act: "hollow" },
-            { e: "commit", outcome: "failed", strength: "genuine", reason: "hollow_max_retries" }
-          ] },
-          // ── worker MCP (F2): the report is the primary completion evidence ──
-          // Before the turn started, after the idle edge (await_report / weak
-          // candidate): the report commits at once.
-          { id: "R17", lane: "current", from: [A2, D, F], on: ["worker_report"], to: "outcome", verdict: "applied", effects: [
-            { e: "commit", outcome: "from_report", strength: "tool_report", reason: "worker_reported" }
-          ] },
-          // ── report before the idle edge (live rc.44 run 12, 2026-09-25) ────
-          // The report arrived while the session is still generating (the worker is
-          // printing its last message, or the FSM has not shown idle yet). It is the
-          // verdict, so it is recorded on the attempt (generation-scoped) and a short
-          // `await_end` hold waits for the idle edge as corroboration: R9t commits
-          // the report on the next idle signal — turn_end (any admission incl. a
-          // content decline), transcript_final (ditto), or no_progress with a final
-          // message — instead of R9r opening a second await_report window; R13t
-          // commits it when the hold expires, so a session whose FSM never shows the
-          // idle edge again does not wait for liveness / hard_ceiling. Before this
-          // rule the report never reached the reducer and the idle end re-opened
-          // await_report — 10 min, then committed WEAK.
-          // A live-pending HOLD admission (modal/adapter-pending/trailing-tool/
-          // transcript-growing) is genuine ongoing activity, not idle corroboration —
-          // finished_after_report excludes it, so that case still yields to R16 and
-          // re-reduces once the hold clears (see R16's comment). A content DECLINE
-          // (native marker absent / no final assistant summary) is different: the
-          // scrape just failed to find the completion proof the report already
-          // supplies, so R9t claims it too (2026-09-25, live rc.45 run 14 — R16a had
-          // no reevaluate, so a report-recorded decline sat dead until the unrelated
-          // await_end hold expired ~1 min later instead of committing immediately).
-          { id: "R17g", lane: "current", from: [C, G, S], on: ["worker_report"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "record_report" },
-            { e: "hold", reason: "await_end", until: "await_end", onExpire: "commit", meshOnly: true },
-            { e: "record", note: "report_awaits_end" }
-          ] },
-          { id: "R9t", lane: "current", from: [C, G, S, F], on: ["turn_end", "transcript_final", "no_progress"], guard: "finished_after_report", to: "outcome", verdict: "applied", effects: [
-            { e: "commit", outcome: "from_recorded_report", strength: "tool_report", reason: "worker_reported", text: "recorded_report" }
-          ] },
-          { id: "R13t", lane: "current", from: [C, G, S, F], on: ["hold_expired"], guard: "hold_await_end", to: "outcome", verdict: "applied", effects: [
-            { e: "commit", outcome: "from_recorded_report", strength: "tool_report", reason: "worker_reported", text: "recorded_report" }
-          ] },
-          { id: "R17ps", lane: "current", from: [A2, D], on: ["worker_progress"], to: C, verdict: "applied", effects: [
-            { e: "act", act: "consume" },
-            { e: "release", reasons: AWAITS },
-            livenessExtend,
-            { e: "act", act: "apply_held_suspension" },
-            { e: "bus", phase: "progress" }
-          ] },
-          { id: "R17p", lane: "current", from: [C, G, S, F], on: ["worker_progress"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "activity" },
-            livenessExtend,
-            { e: "bus", phase: "progress" }
-          ] },
-          // ── terminal attempts ───────────────────────────────────────────────
-          { id: "R18", lane: "current", from: "terminal", on: ["turn_end", "transcript_final", "no_progress"], guard: "reported_terminal", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "after_report" }
-          ] },
-          { id: "R19", lane: "current", from: "terminal", on: TERMINAL_CLASS_EVIDENCE_KINDS, guard: "otherwise", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "from_terminal_compare" }
-          ] },
-          { id: "R34", lane: "current", from: "any", on: ["coordinator_ack"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "mark_notified" }
-          ] },
-          // ── session end / errors / operator ─────────────────────────────────
-          // A worker that reported, then exited before the idle edge (the host stopped it a second
-          // after its report; live rc.73, 2026-11-06, light task 3d89e9d3): the exit is a stronger
-          // end than the idle edge the await_end hold was waiting for, so the recorded report
-          // commits now — the hold's own expiry (R13t) would have committed it, but the reclaim
-          // below used to discard it and re-run finished work until reclaim_budget_exhausted.
-          { id: "R20r", lane: "current", from: [C, G, S, F], on: ["process_exit"], guard: "exit_after_report", to: "outcome", verdict: "applied", effects: [
-            { e: "commit", outcome: "from_recorded_report", strength: "tool_report", reason: "worker_reported", text: "recorded_report" }
-          ] },
-          { id: "R20", lane: "current", from: "nonterminal", on: ["process_exit"], guard: "no_provider_failure", to: A2, verdict: "applied", effects: [
-            { e: "reclaim", reason: "from_exit_state" }
-          ] },
-          { id: "R20f", lane: "current", from: "nonterminal", on: ["process_exit"], guard: "provider_failure", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "genuine", reason: "from_provider_failure" }
-          ] },
-          { id: "R21", lane: "current", from: "nonterminal", on: ["session_error"], to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "genuine", reason: "from_session_error" }
-          ] },
-          { id: "R22", lane: "current", from: "nonterminal", on: ["cancel"], to: "cancelled", verdict: "applied", effects: [
-            { e: "cancel_dispatch", target: "current", when: "not_intentional_cleanup" },
-            { e: "commit", outcome: "cancelled", strength: "operator", reason: "from_cancel" }
-          ] },
-          // A session-pinned follow-up needs the IDLE session whose queue attempt only owes its
-          // report (R9r/R13q retain such an attempt indefinitely; the one-open-attempt-per-session
-          // index then blocks the follow-up — live 2026-11-07). The scheduler settles it WITHOUT
-          // stopping the writer (R23 would): the worker session is the one the follow-up targets.
-          { id: "R23s", lane: "current", from: [F], on: ["operator_status"], guard: "settle_idle_report_owed", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "operator", reason: "from_operator" }
-          ] },
-          { id: "R23", lane: "current", from: "nonterminal", on: ["operator_status"], guard: "otherwise", to: "outcome", verdict: "applied", effects: [
-            { e: "commit", outcome: "from_operator", strength: "operator", reason: "from_operator" }
-          ] },
-          { id: "R17c", lane: "current", from: "nonterminal", on: ["worker_report_correction_requested"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "open_report_correction" }
-          ] },
-          // ── progress / liveness ─────────────────────────────────────────────
-          { id: "R29", lane: "current", from: [C, G], on: ["no_progress"], guard: "final_present", to: F, verdict: "applied", effects: weakCandidate },
-          // A watchdog tick that finds the worker still parked on its prompt: one bounded reminder approval notice
-          // per SUSPENSION_REMINDER_MS (reducer `suspension_reminder_due`); otherwise only recorded.
-          { id: "R30p", lane: "current", from: [S], on: ["no_progress"], guard: "parked_suspension_observation", to: "same", verdict: "applied", effects: [
-            { e: "notify", notify: "from_suspension", when: "suspension_reminder_due" }
-          ] },
-          { id: "R30", lane: "current", from: [C, G, S, F], on: ["no_progress"], guard: "otherwise", to: "same", verdict: "applied", effects: [
-            { e: "notify", notify: "no_progress", when: "no_progress_due" }
-          ] },
-          { id: "R31", lane: "current", from: [C, G, S, F], on: ["liveness"], guard: "liveness_fatal", to: A2, verdict: "applied", effects: [
-            { e: "act", act: "liveness_failure" },
-            { e: "reclaim", reason: "session_dead" }
-          ] },
-          { id: "R31a", lane: "current", from: [C, G, S, F], on: ["liveness"], guard: "liveness_failed_nonfatal", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "liveness_failure" }
-          ] },
-          { id: "R32", lane: "current", from: [C, G, S, F], on: ["liveness", "transcript_activity", "turn_started"], guard: "activity_keeps_state", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "activity" },
-            livenessExtend
-          ] },
-          { id: "R32u", lane: "current", from: [C, G, S, F], on: ["liveness"], guard: "liveness_unknown", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "liveness_unknown" },
-            { e: "hold", reason: "liveness", until: "liveness_reprobe", onExpire: "escalate" }
-          ] },
-          { id: "R35", lane: "current", from: [C, G, S, F], on: ["git_side_effect"], to: "same", verdict: "applied", effects: [
-            { e: "act", act: "store_git" }
-          ] },
-          // ── hold expiry ─────────────────────────────────────────────────────
-          { id: "H1", lane: "current", from: [A2], on: ["hold_expired"], guard: "hold_await_delivery", to: A2, verdict: "applied", effects: [
-            { e: "reclaim", reason: "assigned_stranded_dispatch_unconfirmed" }
-          ] },
-          { id: "H2", lane: "current", from: [D], on: ["hold_expired"], guard: "hold_await_consume_redrive", to: D, verdict: "applied", effects: [
-            { e: "act", act: "redrive" },
-            { e: "redeliver" },
-            { e: "hold", reason: "await_consume", until: "await_consume", onExpire: "redeliver", meshOnly: true }
-          ] },
-          { id: "H2r", lane: "current", from: [D], on: ["hold_expired"], guard: "hold_await_consume_exhausted", to: A2, verdict: "applied", effects: [
-            { e: "reclaim", reason: "delivered_not_consumed_redrive" }
-          ] },
-          { id: "H3", lane: "current", from: [D], on: ["hold_expired"], guard: "hold_await_turn", to: A2, verdict: "applied", effects: [
-            { e: "reclaim", reason: "delivered_no_turn_deadline" }
-          ] },
-          { id: "H4", lane: "current", from: [C, G, S, F], on: ["hold_expired"], guard: "hold_liveness", to: "same", verdict: "applied", effects: [
-            { e: "probe" },
-            { e: "hold", reason: "liveness", until: "liveness_reprobe", onExpire: "escalate" }
-          ] },
-          // A generating worker produced no output for stallReclaimMs: reclaim it (writer stop, requeue
-          // within RECLAIM_BUDGET) instead of waiting for the hard ceiling. A parked approval is the
-          // owner's turn, never a stall (the hold is released on suspension; the guard double-checks).
-          { id: "H8", lane: "current", from: [G], on: ["hold_expired"], guard: "hold_stall_ceiling", to: A2, verdict: "applied", effects: [
-            { e: "reclaim", reason: "stalled_no_output" }
-          ] },
-          { id: "H8b", lane: "current", from: [G], on: ["hold_expired"], guard: "hold_stall_background_work", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "rearm_stall_ceiling" },
-            { e: "record", note: "stall_ceiling_background_work_live" }
-          ] },
-          // The ceiling expired while the worker's PTY is still producing output (ledger-computed
-          // `hardCeilingActive`) and the attempt is below hardCeilingMaxMs: extend once per expiry and
-          // tell the coordinator, instead of failing a visibly running long build (H5 below).
-          { id: "H5x", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_hard_ceiling_extend", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "extend_hard_ceiling" },
-            { e: "notify", notify: "progress" },
-            { e: "record", note: "hard_ceiling_extended" }
-          ] },
-          { id: "H5", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_hard_ceiling", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "genuine", reason: "hard_ceiling" }
-          ] },
-          { id: "H6", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_suspension_before_consumed", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: "expired_hold" }
-          ] },
-          { id: "H7", lane: "current", from: [C, G, S, F], on: ["hold_expired"], guard: "hold_admission", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: "expired_hold" },
-            { e: "reevaluate" }
-          ] },
-          // A direct worker's idle/liveness observation cannot certify task success.
-          // Keep the exact attempt open for a genuine report; release this timer so a
-          // retry does not spin or extend the hard ceiling. Existing liveness and
-          // hard-ceiling holds still bound a worker that cannot recover its report.
-          { id: "R13d", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_direct_report_missing", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: "expired_hold" },
-            { e: "record", note: "direct_completion_report_missing" },
-            { e: "notify", notify: "candidate", when: "candidate_once" },
-            // Nudge once and re-arm the same hold for a short grace (R13m fails on the next expiry without claiming completion).
-            { e: "act", act: "nudge_for_report" }
-          ] },
-          // Queue/plain fallback still requires a fresh probe; missing probes have a bounded timeout.
-          { id: "R13a", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_weak_candidate", to: "completed", verdict: "applied", effects: [
-            { e: "commit", outcome: "completed", strength: "weak", reason: "weak_end_confirmed" }
-          ] },
-          { id: "R13n", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_native_probe_report_only", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: "expired_hold" },
-            { e: "record", note: "native_probe_await_report_expired" }
-          ] },
-          // A queue worker that owes a report retains its exact attempt and writer.
-          // A timer plus an idle/alive probe proves no task verdict (7aa0a33b).
-          { id: "R13q", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_queue_report_missing", to: "same", verdict: "applied", effects: [
-            { e: "release", reasons: "expired_hold" },
-            { e: "record", note: "queue_completion_report_missing" },
-            { e: "notify", notify: "candidate", when: "candidate_once" },
-            { e: "act", act: "nudge_for_report" }
-          ] },
-          // R13m: the nudged worker still filed no report. Stop waiting forever without claiming
-          // success: fail the attempt with `report_missing_timeout`, preserving any held candidate
-          // summary and releasing active holds/leases. A late report_completion is still recorded as
-          // non-state-changing evidence by the late-report grace (worker-report-late.ts).
-          { id: "R13m", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_report_missing_timeout", to: "failed", verdict: "applied", effects: [
-            { e: "release", reasons: "expired_hold" },
-            { e: "record", note: "report_missing_timeout" },
-            { e: "commit", outcome: "failed", strength: "weak", reason: "report_missing_timeout" }
-          ] },
-          { id: "R13r", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_await_report", to: "completed", verdict: "applied", effects: [
-            { e: "commit", outcome: "completed", strength: "weak", reason: "weak_end_confirmed" }
-          ] },
-          { id: "R13u", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_end_unconfirmed_defer", to: "same", verdict: "applied", effects: [
-            { e: "act", act: "defer_unconfirmed_end" },
-            { e: "probe" }
-          ] },
-          { id: "R13x", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_end_unconfirmed_exhausted", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "weak", reason: "weak_end_liveness_unconfirmed" }
-          ] },
-          { id: "R13z", lane: "current", from: [F], on: ["hold_expired"], guard: "hold_end_probe_missing", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "weak", reason: "weak_end_probe_unobserved" }
-          ] },
-          { id: "R13c", lane: "current", from: "nonterminal", on: ["hold_expired"], guard: "hold_report_correction", to: "failed", verdict: "applied", effects: [
-            { e: "commit", outcome: "failed", strength: "weak", reason: "report_correction_expired" }
-          ] },
-          { id: "H0", lane: "current", from: "any", on: ["hold_expired"], guard: "otherwise", to: "same", verdict: "recorded", effects: [
-            { e: "record", note: "hold_stale" }
-          ] }
-        ];
-        NONTERMINAL = [A2, D, C, G, S, F];
-        TERMINAL3 = ["completed", "blocked", "failed", "cancelled"];
-      }
-    });
-    function isTerminalTurnState(state2) {
-      return TERMINAL_TURN_STATES.includes(state2);
-    }
-    var TERMINAL_TURN_STATES;
-    var init_types3 = __esm2({
-      "src/mesh/turn-ledger/types.ts"() {
-        "use strict";
-        TERMINAL_TURN_STATES = ["completed", "blocked", "failed", "cancelled"];
-      }
-    });
-    function newAttempt(ev, fields) {
-      return {
-        meshId: null,
-        taskId: ev.taskId ?? null,
-        attemptNo: 0,
-        sessionId: ev.sessionId,
-        nodeId: null,
-        providerType: null,
-        ownerDaemonId: ev.observedBy,
-        generation: ev.attemptRef?.generation ?? 0,
-        prevGeneration: null,
-        dispatchNonce: null,
-        messageId: null,
-        consumeProfile: "default",
-        maxTaskRetries: DEFAULT_MAX_TASK_RETRIES,
-        state: "accepted",
-        suspension: null,
-        redriveCount: 0,
-        reclaimCount: 0,
-        hollowCount: 0,
-        livenessFailStreak: 0,
-        lastLiveness: null,
-        coordinator: { daemonId: null, sessionId: null },
-        acceptedAt: ev.at,
-        deliveredAt: null,
-        consumedAt: null,
-        lastActivityAt: null,
-        weakSince: null,
-        candidateNotifiedGeneration: null,
-        lastNoProgressNoticeAt: null,
-        notifiedAt: null,
-        terminal: null,
-        data: {},
-        ...fields
-      };
-    }
-    function adoptedTerminal(ev) {
-      if (ev.kind === "worker_report") {
-        return { outcome: ev.outcome, strength: "tool_report", reason: "worker_reported" };
-      }
-      if (ev.kind === "transcript_final") return { outcome: "completed", strength: "genuine", reason: "transcript_final" };
-      return { outcome: "completed", strength: "genuine", reason: "turn_end" };
-    }
-    var init_reducer_attempt = __esm2({
-      "src/mesh/turn-ledger/reducer-attempt.ts"() {
-        "use strict";
-        init_policy();
-      }
-    });
-    function admissionOf(ctx) {
-      const ev = ctx.evidence;
-      if (ev.kind === "transcript_final") return admitTranscriptFinal(ev, ctx.policy);
-      if (ev.kind === "turn_end") return admitTurnEnd(ev, ctx.policy);
-      return null;
-    }
-    function expiredHold(ctx) {
-      const ev = ctx.evidence;
-      if (ev.kind !== "hold_expired") return void 0;
-      const hold = ctx.holds.find((h) => h.holdId === ev.holdId);
-      if (!hold || hold.reason !== ev.reason || ctx.attempt && hold.attemptId !== ctx.attempt.attemptId) return void 0;
-      return hold;
-    }
-    function holdIs(ctx, ...reasons) {
-      const hold = expiredHold(ctx);
-      return !!hold && reasons.includes(hold.reason);
-    }
-    function activityAt(ev) {
-      return ev.kind === "transcript_activity" ? ev.newestActivityAt : ev.at;
-    }
-    function afterWeakSince(ctx) {
-      const since2 = ctx.attempt?.weakSince;
-      return since2 !== null && since2 !== void 0 && activityAt(ctx.evidence) > since2;
-    }
-    function turnEnd(ctx) {
-      return ctx.evidence.kind === "turn_end" ? ctx.evidence : null;
-    }
-    function completionEnd(ctx) {
-      const e = turnEnd(ctx);
-      return e && !e.providerFailure && e.nativeOutcome !== "failed" ? e : null;
-    }
-    function notHeld(ctx) {
-      return admissionOf(ctx)?.kind !== "hold";
-    }
-    function reportAwaitedEnd(ctx) {
-      const e = completionEnd(ctx);
-      return !!e && e.strength === "genuine" && !e.hollow && e.reportExpected === true && !!ctx.attempt && isMeshScope(ctx.attempt);
-    }
-    function reportedThisGeneration(ctx) {
-      const attempt = ctx.attempt;
-      return !!attempt && attempt.data.report?.generation === attempt.generation;
-    }
-    function exitAfterReport(ctx) {
-      const attempt = ctx.attempt;
-      return ctx.evidence.kind === "process_exit" && !ctx.evidence.providerFailure && reportedThisGeneration(ctx) && ctx.holds.some((h) => h.reason === "await_end" && (!attempt || h.attemptId === attempt.attemptId));
-    }
-    function finishedAfterReport(ctx) {
-      if (!reportedThisGeneration(ctx)) return false;
-      const ev = ctx.evidence;
-      if (ev.kind === "turn_end" || ev.kind === "transcript_final") {
-        const admission = admissionOf(ctx);
-        return admission?.kind === "strong" || admission?.kind === "weak" || admission?.kind === "decline";
-      }
-      return ev.kind === "no_progress" && ev.finalAssistantPresent;
-    }
-    function finalWeak(ctx) {
-      return ctx.evidence.kind === "transcript_final" && admissionOf(ctx)?.kind === "weak" && !reportedThisGeneration(ctx);
-    }
-    function ownerScrapedMeshFinal(ctx) {
-      return ctx.evidence.kind === "transcript_final" && OWNER_SCRAPE_SOURCES.has(ctx.evidence.source) && !!ctx.attempt && isMeshScope(ctx.attempt);
-    }
-    function ownerProbedQueueNativeCompletion(ctx) {
-      const ev = ctx.evidence;
-      return ev.kind === "transcript_final" && ev.nativeRead && ev.nativeMarker?.outcome === "completed" && OWNER_SCRAPE_SOURCES.has(ev.source) && ctx.attempt?.scope === "mesh_queue" && admissionOf(ctx)?.kind === "strong";
-    }
-    function awaitReportHeld(ctx) {
-      const attempt = ctx.attempt;
-      return !!attempt && ctx.holds.some((h) => h.reason === "await_report" && h.attemptId === attempt.attemptId);
-    }
-    function freshEndProbe(ctx) {
-      const a = ctx.attempt;
-      const o = a?.data.livenessObservation;
-      const request2 = a?.data.unconfirmedEndDeferral;
-      const boundary = request2?.generation === a?.generation && request2?.requestedAt !== void 0 ? request2.requestedAt : expiredHold(ctx)?.createdAt;
-      const cut = a?.data.livenessSessionCut;
-      const since2 = Math.max(boundary ?? 0, cut && cut.generation === a?.generation ? cut.at : 0);
-      return !!a && !!o && o.generation === a.generation && !!o.sessionId && sessionIdsEquivalent(o.sessionId, a.sessionId) && boundary !== void 0 && o.probeStartedAt >= since2 && o.at >= since2 && o.at <= ctx.nowMs && ctx.nowMs - o.at <= endProbeGraceMs(ctx.policy);
-    }
-    function correctionPending(ctx) {
-      const r = ctx.attempt?.data.reportCorrection;
-      return r?.generation === ctx.attempt?.generation && !reportedThisGeneration(ctx);
-    }
-    function settleIdleReportOwed(ctx) {
-      const e = ctx.evidence;
-      return e.kind === "operator_status" && e.source === "scheduler" && e.eventId.startsWith(PINNED_FOLLOWUP_SETTLE_EVENT_PREFIX) && ctx.attempt?.scope === "mesh_queue" && ctx.attempt.state === "finalizing" && !ctx.attempt.data.writerStop && !reportedThisGeneration(ctx);
-    }
-    function queueReportMissing(ctx) {
-      return ctx.attempt?.scope === "mesh_queue" && holdIs(ctx, "await_report") && !reportedThisGeneration(ctx);
-    }
-    function reportMissingNudged(a) {
-      const n = a?.data.reportMissingNudge;
-      return !!a && !!n && n.generation === a.generation && n.count >= 1;
-    }
-    function endTimer(ctx) {
-      return holdIs(ctx, "weak_candidate", "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !queueReportMissing(ctx);
-    }
-    function freshAlive(ctx) {
-      return freshEndProbe(ctx) && ctx.attempt?.lastLiveness === "alive";
-    }
-    function unconfirmedEndDeferrals(ctx) {
-      const d = ctx.attempt?.data.unconfirmedEndDeferral;
-      return d && d.generation === ctx.attempt.generation && d.requestedAt !== void 0 ? d.count : 0;
-    }
-    var isMeshScope;
-    var OWNER_SCRAPE_SOURCES;
-    var PINNED_FOLLOWUP_SETTLE_EVENT_PREFIX;
-    var init_reducer_guard_ctx = __esm2({
-      "src/mesh/turn-ledger/reducer-guard-ctx.ts"() {
-        "use strict";
-        init_dist();
-        init_admission();
-        init_policy();
-        isMeshScope = (attempt) => attempt.scope !== "plain";
-        OWNER_SCRAPE_SOURCES = /* @__PURE__ */ new Set(["coordinator_probe", "mcp_probe"]);
-        PINNED_FOLLOWUP_SETTLE_EVENT_PREFIX = "pinned_followup_supersede:";
-      }
-    });
-    function isReclaimTurnReason(reason) {
-      return !!reason && RECLAIM_TURN_REASONS.includes(reason);
-    }
-    function isUnredeliveredDirectFailure(attempt) {
-      return !!attempt && attempt.scope === "mesh_direct" && attempt.terminal?.outcome === "failed" && isReclaimTurnReason(attempt.terminal.reason);
-    }
-    var RECLAIM_TURN_REASONS;
-    var init_reclaim_reasons = __esm2({
-      "src/mesh/turn-ledger/reclaim-reasons.ts"() {
-        "use strict";
-        RECLAIM_TURN_REASONS = [
-          "dispatch_refused_session_exited",
-          "dispatch_refused_no_target",
-          "dispatch_refused_unsupported_input",
-          "dispatch_failed",
-          "session_exit",
-          "session_exit_before_turn",
-          "session_dead",
-          "hollow_completion",
-          "assigned_stranded_dispatch_unconfirmed",
-          "delivered_not_consumed_redrive",
-          "delivered_no_turn_deadline",
-          "stalled_no_output"
-        ];
-      }
-    });
-    function classifyLane(attempt, evidence, holds = []) {
-      if (!attempt) return { lane: "none", effectiveGeneration: null };
-      if (evidence.kind === "hold_expired") {
-        const hold = holds.find((h) => h.holdId === evidence.holdId);
-        const generation = evidence.attemptRef?.generation ?? hold?.generation ?? null;
-        if (evidence.attemptRef && evidence.attemptRef.attemptId !== attempt.attemptId) return { rejection: "attempt_mismatch" };
-        if (generation !== null && generation !== attempt.generation) return { lane: "stale", effectiveGeneration: generation };
-        return { lane: "current", effectiveGeneration: attempt.generation };
-      }
-      const cut = attempt.data.livenessSessionCut;
-      if (evidence.kind === "liveness" && cut?.generation === attempt.generation && (evidence.attemptRef?.generation ?? attempt.generation) === attempt.generation && (evidence.at < cut.at || (evidence.probeStartedAtMs ?? evidence.at) < cut.at)) {
-        return { rejection: "session_mismatch" };
-      }
-      const sessionProduced = SESSION_PRODUCED_KINDS.has(evidence.kind);
-      const ref2 = evidence.attemptRef;
-      if (ref2) {
-        if (ref2.attemptId !== attempt.attemptId) return { rejection: "attempt_mismatch" };
-        if (ref2.generation !== attempt.generation) return { lane: "stale", effectiveGeneration: ref2.generation };
-        if (sessionProduced && !sessionIdsEquivalent(evidence.sessionId, attempt.sessionId)) return { rejection: "session_mismatch" };
-        return { lane: "current", effectiveGeneration: ref2.generation };
-      }
-      if (!sessionProduced) return { lane: "current", effectiveGeneration: attempt.generation };
-      if (sessionIdsEquivalent(evidence.sessionId, attempt.sessionId)) return { lane: "current", effectiveGeneration: attempt.generation };
-      if (attempt.prevGeneration && sessionIdsEquivalent(evidence.sessionId, attempt.prevGeneration.sessionId)) {
-        return { lane: "stale", effectiveGeneration: attempt.generation - 1 };
-      }
-      return { rejection: "session_mismatch" };
-    }
-    function laneCandidates(lane, state2, kind) {
-      return TRANSITIONS.filter((rule) => rule.lane === lane && ruleAdmitsState(rule.from, state2) && rule.on.includes(kind));
-    }
-    function matchingRules(input) {
-      const lane = classifyLane(input.attempt, input.evidence, input.holds);
-      if ("rejection" in lane) return [];
-      const ctx = { ...input, effectiveGeneration: lane.effectiveGeneration };
-      const candidates = laneCandidates(lane.lane, input.attempt?.state ?? null, input.evidence.kind);
-      const specific = candidates.filter((rule) => rule.guard !== "otherwise" && (!rule.guard || GUARDS[rule.guard](ctx)));
-      if (specific.length > 0) return specific;
-      return candidates.filter((rule) => rule.guard === "otherwise");
-    }
-    function cloneAttempt(attempt) {
-      return {
-        ...attempt,
-        prevGeneration: attempt.prevGeneration ? { ...attempt.prevGeneration } : null,
-        coordinator: { ...attempt.coordinator },
-        terminal: attempt.terminal ? { ...attempt.terminal } : null,
-        data: { ...attempt.data, ...attempt.data.providerSuspension ? { providerSuspension: { ...attempt.data.providerSuspension } } : {}, ...attempt.data.gitSideEffect ? { gitSideEffect: { ...attempt.data.gitSideEffect } } : {} }
-      };
-    }
-    function holdId(attemptId, reason) {
-      return `${attemptId}:${reason}`;
-    }
-    function isMeshScope2(attempt) {
-      return attempt.scope !== "plain";
-    }
-    function hardCeilingExtendable(ctx) {
-      const a = ctx.attempt;
-      if (!a || !ctx.hardCeilingActive || a.suspension) return false;
-      const { hardCeilingMaxMs, hardCeilingExtendMs } = ctx.policy;
-      return hardCeilingMaxMs > 0 && hardCeilingExtendMs > 0 && ctx.nowMs < a.acceptedAt + hardCeilingMaxMs;
-    }
-    function resolveUntil(expr, draft) {
-      const { policy, nowMs: nowMs2, evidence } = draft.ctx;
-      const attempt = draft.attempt;
-      switch (expr) {
-        case "none":
-          return null;
-        case "await_delivery":
-          return nowMs2 + awaitDeliveryMs(policy);
-        case "await_consume":
-          return nowMs2 + consumeGraceFor(policy, attempt.consumeProfile);
-        case "await_turn":
-          return nowMs2 + policy.noTurnDeadlineMs;
-        case "liveness":
-          return nowMs2 + policy.livenessDeadlineMs;
-        case "hard_ceiling":
-          return nowMs2 + policy.hardCeilingMs;
-        case "weak_confirm":
-          return nowMs2 + weakConfirmMs(policy);
-        // After the nudge the re-opened wait is the short grace: the worker already had its long window.
-        case "await_report":
-          return nowMs2 + (reportMissingNudged(attempt) ? policy.reportMissingNudgeGraceMs : policy.awaitReportMs);
-        case "await_end":
-          return nowMs2 + policy.awaitEndMs;
-        case "unknown_grace":
-          return nowMs2 + unknownLivenessGraceMs(policy);
-        // H4 / R32u re-arm: the normal 3×tick cadence, except while `await_report`
-        // is open, where the probe backs off (see policy.ts livenessReArmMs).
-        case "liveness_reprobe":
-          return nowMs2 + livenessReArmMs(policy, awaitReportHeld(draft.ctx));
-        case "admission": {
-          const admission = admissionOf(draft.ctx);
-          if (admission?.kind !== "hold") return nowMs2;
-          const live = evidence.kind === "transcript_final" || evidence.kind === "turn_end" ? evidence.live : void 0;
-          return admissionHoldUntil(admission, live, evidence.at, policy, nowMs2);
-        }
-      }
-    }
-    function addHold(draft, hold) {
-      draft.holds.set(hold.holdId, hold);
-      draft.effects.push({ kind: "hold", hold });
-    }
-    function releaseHolds(draft, reasons, keep = []) {
-      const attempt = draft.attempt;
-      const released = [];
-      for (const [key7, hold] of draft.holds) {
-        if (keep.includes(hold.reason)) continue;
-        if (reasons === "*" || reasons.includes(hold.reason)) {
-          draft.holds.delete(key7);
-          released.push(hold.reason);
-        }
-      }
-      if (released.length > 0) {
-        draft.effects.push({ kind: "release_hold", attemptId: attempt.attemptId, reasons: reasons === "*" && keep.length === 0 ? "*" : released });
-      }
-    }
-    function notify(draft, kind, opts = {}) {
-      const attempt = draft.attempt;
-      if (!isMeshScope2(attempt)) return;
-      draft.effects.push({
-        kind: "notify_coordinator",
-        attemptId: attempt.attemptId,
-        generation: opts.generation ?? attempt.generation,
-        notify: kind,
-        taskId: attempt.taskId,
-        coordinatorDaemonId: attempt.coordinator.daemonId,
-        coordinatorSessionId: attempt.coordinator.sessionId,
-        ...opts.summary ? { summary: opts.summary } : {},
-        ...opts.textEventId ? { textEventId: opts.textEventId } : {}
-      });
-    }
-    function heldText(draft) {
-      const hold = expiredHold(draft.ctx);
-      if (!hold || !TEXT_CARRYING_HOLDS.includes(hold.reason)) return {};
-      const d = hold.data;
-      const summary = typeof d.summaryTopic === "string" && typeof d.summaryWriter === "string" && typeof d.summarySeq === "number" ? { topic: d.summaryTopic, writer: d.summaryWriter, seq: d.summarySeq } : void 0;
-      const textEventId = typeof d.textEventId === "string" && d.textEventId ? d.textEventId : void 0;
-      return { ...summary ? { summary } : {}, ...textEventId ? { textEventId } : {} };
-    }
-    function summaryOf(ev) {
-      if (ev.kind === "turn_end" || ev.kind === "transcript_final" || ev.kind === "worker_report") return ev.summary;
-      return void 0;
-    }
-    function recordedReportText(draft) {
-      const report = draft.attempt.data.report;
-      if (!report) return {};
-      return { ...report.summary ? { summary: report.summary } : {}, textEventId: report.eventId };
-    }
-    function claudeQuotaWaitNeedsWriterStop(draft, reason) {
-      const attempt = draft.attempt;
-      const ev = draft.ctx.evidence;
-      if (attempt.providerType !== "claude-cli" || reason !== "provider_usage_limit_exceeded") return false;
-      if (ev.kind !== "turn_end") return false;
-      if (ev.nativeOutcome === "failed" || ev.nativeMarker) return false;
-      return ev.observedBy === "claude_runtime_quota" || ev.observedBy === "cli_completion_flush";
-    }
-    function commit(draft, outcome, strength, reason, text13) {
-      const attempt = draft.attempt;
-      if (claudeQuotaWaitNeedsWriterStop(draft, reason) && attempt.scope === "mesh_queue") {
-        reclaim(draft, reason);
-        return;
-      }
-      if (isMeshScope2(attempt) && !attempt.data.writerStop?.confirmed && !settleIdleReportOwed(draft.ctx) && (reason === "hard_ceiling" || draft.ctx.evidence.kind === "cancel" || draft.ctx.evidence.kind === "operator_status" || draft.ctx.evidence.kind === "session_error" || draft.ctx.evidence.kind === "process_exit" || claudeQuotaWaitNeedsWriterStop(draft, reason))) {
-        beginWriterStop(draft, reason);
-        const stopSummary = text13 ? text13.summary : summaryOf(draft.ctx.evidence);
-        attempt.data.writerStop.terminal = {
-          outcome,
-          strength,
-          source: draft.ctx.evidence.source,
-          ...stopSummary ? { summary: stopSummary } : {},
-          textEventId: text13?.textEventId ?? draft.ctx.evidence.eventId
-        };
-        return;
-      }
-      const ev = draft.ctx.evidence;
-      const held = text13 ?? heldText(draft);
-      const summary = text13 ? text13.summary : summaryOf(ev) ?? held.summary;
-      attempt.state = outcome;
-      attempt.suspension = null;
-      const source2 = attempt.data.writerStop?.terminal?.source ?? ev.source;
-      attempt.terminal = { outcome, reason, source: source2, strength, at: ev.at, ...summary ? { summary } : {} };
-      draft.effects.push({
-        kind: "commit",
-        attemptId: attempt.attemptId,
-        generation: attempt.generation,
-        outcome,
-        strength,
-        reason,
-        source: source2,
-        ...summary ? { summary } : {}
-      });
-      releaseHolds(draft, "*");
-      const attemptOnly = reason === "superseded" && attempt.scope === "mesh_queue";
-      if (attemptOnly && attempt.data.writerStop?.confirmed && attempt.meshId && attempt.taskId) {
-        draft.effects.push({ kind: "queue_status", meshId: attempt.meshId, taskId: attempt.taskId, status: "pending", reason });
-      }
-      if (isMeshScope2(attempt) && attempt.meshId && attempt.taskId && !attemptOnly) {
-        draft.effects.push({ kind: "queue_status", meshId: attempt.meshId, taskId: attempt.taskId, status: outcome, reason });
-        draft.effects.push({ kind: "task_terminal", meshId: attempt.meshId, taskId: attempt.taskId, outcome });
-      }
-      draft.effects.push({ kind: "bus", event: { kind: "turn", phase: "committed", sessionId: attempt.sessionId, attemptId: attempt.attemptId, generation: attempt.generation, outcome, strength } });
-      if (!attemptOnly) notify(draft, outcome, { ...summary ? { summary } : {}, ...held.textEventId ? { textEventId: held.textEventId } : {} });
-      draft.effects.push({ kind: "release_attempt_ref", attemptId: attempt.attemptId, sessionId: attempt.sessionId });
-      draft.committed = true;
-    }
-    function reclaim(draft, reason) {
-      const attempt = draft.attempt;
-      if (attempt.scope === "plain") {
-        commit(draft, "failed", "genuine", reason);
-        return;
-      }
-      const refusal2 = draft.ctx.evidence;
-      if (attempt.scope === "mesh_direct" && attempt.state === "accepted" && attempt.deliveredAt === null && attempt.consumedAt === null && attempt.lastActivityAt === null && attempt.lastLiveness === null && attempt.redriveCount === 0 && attempt.reclaimCount === 0 && !attempt.data.writerStop && !attempt.data.report && refusal2.kind === "dispatch_failed" && refusal2.source === "dispatch" && refusal2.attemptRef?.attemptId === attempt.attemptId && refusal2.attemptRef.generation === attempt.generation && sessionIdsEquivalent(refusal2.sessionId, attempt.sessionId) && !refusal2.workerAbsent && refusal2.reason === "rejected_by_worker" && refusal2.refusalCode === "dispatch_not_started") {
-        commit(draft, "failed", "genuine", "dispatch_failed");
-        return;
-      }
-      if (!attempt.data.writerStop?.confirmed) {
-        beginWriterStop(draft, reason);
-        return;
-      }
-      const prevSession = attempt.sessionId;
-      const fromGeneration = attempt.generation;
-      if (attempt.scope === "mesh_direct") {
-        commit(draft, "failed", "genuine", reason);
-        return;
-      }
-      if (attempt.reclaimCount >= RECLAIM_BUDGET) {
-        commit(draft, "failed", "genuine", "reclaim_budget_exhausted");
-        return;
-      }
-      attempt.prevGeneration = { sessionId: prevSession, consumed: attempt.consumedAt !== null };
-      attempt.generation = fromGeneration + 1;
-      attempt.reclaimCount += 1;
-      attempt.state = "accepted";
-      attempt.suspension = null;
-      attempt.deliveredAt = null;
-      attempt.consumedAt = null;
-      attempt.weakSince = null;
-      attempt.redriveCount = 0;
-      attempt.livenessFailStreak = 0;
-      attempt.lastLiveness = null;
-      delete attempt.data.writerStop;
-      draft.effects.push({ kind: "reclaim", attemptId: attempt.attemptId, fromGeneration, toGeneration: attempt.generation, reason });
-      releaseHolds(draft, "*", ["hard_ceiling"]);
-      if (attempt.scope === "mesh_queue" && attempt.meshId && attempt.taskId) {
-        draft.effects.push({ kind: "queue_status", meshId: attempt.meshId, taskId: attempt.taskId, status: "pending", reason });
-      }
-      addHold(draft, {
-        holdId: holdId(attempt.attemptId, "await_delivery"),
-        attemptId: attempt.attemptId,
-        generation: attempt.generation,
-        reason: "await_delivery",
-        until: draft.ctx.nowMs + awaitDeliveryMs(draft.ctx.policy),
-        onExpire: "reclaim",
-        data: {},
-        createdAt: draft.ctx.nowMs
-      });
-    }
-    function requestWriterStop(draft) {
-      const a = draft.attempt, stop = a.data.writerStop;
-      draft.effects.push({
-        kind: "cancel_dispatch",
-        attemptId: a.attemptId,
-        generation: a.generation,
-        sessionId: a.sessionId,
-        messageId: a.messageId,
-        stopRequestId: stop.requestId
-      });
-      addHold(draft, {
-        holdId: holdId(a.attemptId, "liveness"),
-        attemptId: a.attemptId,
-        generation: a.generation,
-        reason: "liveness",
-        until: draft.ctx.nowMs + WRITER_STOP_RETRY_MS,
-        onExpire: "escalate",
-        data: {},
-        createdAt: draft.ctx.nowMs
-      });
-    }
-    function beginWriterStop(draft, reason) {
-      const a = draft.attempt;
-      if (a.data.writerStop) return;
-      a.state = "stopping";
-      a.data.writerStop = {
-        requestId: `${draft.ctx.evidence.eventId}:writer-stop`,
-        reason,
-        requestedAt: draft.ctx.nowMs,
-        tries: 1,
-        escalated: false
-      };
-      releaseHolds(draft, "*", reason === "hard_ceiling" ? [] : ["hard_ceiling"]);
-      requestWriterStop(draft);
-    }
-    function settleUnreachableWriter(draft, stop, by) {
-      stop.confirmed = true;
-      stop.settledBy = by;
-      if (stop.terminal && stop.terminal.outcome !== "failed") {
-        commit(draft, stop.terminal.outcome, stop.terminal.strength, stop.reason, stop.terminal);
-        return;
-      }
-      stop.terminal = { outcome: "failed", strength: "genuine", source: "scheduler" };
-      commit(draft, "failed", "genuine", "writer_unreachable", stop.terminal);
-    }
-    function reportHeldDuringStop(a) {
-      const report = a.data.report, stop = a.data.writerStop;
-      return report && stop && report.generation === a.generation && report.at >= stop.requestedAt ? report : null;
-    }
-    function adoptReportHeldDuringStop(a, stop) {
-      const report = reportHeldDuringStop(a);
-      if (!report) return;
-      if (stop.terminal && (stop.terminal.adoptSessionId || stop.terminal.source !== "scheduler")) return;
-      stop.reason = "worker_reported";
-      stop.terminal = {
-        outcome: report.outcome,
-        strength: "tool_report",
-        source: "worker_tool",
-        ...report.summary ? { summary: report.summary } : {},
-        textEventId: report.eventId
-      };
-    }
-    function reduceStopping(input) {
-      const a = cloneAttempt(input.attempt), ev = input.evidence;
-      a.data.writerStop = { ...a.data.writerStop };
-      const draft = {
-        attempt: a,
-        holds: new Map(input.holds.map((h) => [h.holdId, h])),
-        effects: [],
-        ctx: { ...input, effectiveGeneration: a.generation },
-        rule: TRANSITIONS[0],
-        committed: false
-      };
-      const stop = a.data.writerStop;
-      if (input.nowMs >= a.acceptedAt + input.policy.hardCeilingMs) {
-        stop.reason = "hard_ceiling";
-        stop.terminal = { outcome: "failed", strength: "genuine", source: "scheduler" };
-        releaseHolds(draft, ["hard_ceiling"]);
-      }
-      if (ev.kind === "cancel") {
-        stop.reason = ev.reason;
-        stop.terminal = { outcome: "cancelled", strength: "genuine", source: ev.source };
-      }
-      if (input.writerUnreachable && !input.stopConfirmed && ev.kind !== "cancel") {
-        adoptReportHeldDuringStop(a, stop);
-        settleUnreachableWriter(draft, stop, input.writerUnreachable);
-      } else if (input.stopConfirmed) {
-        stop.confirmed = true;
-        if (input.writerForced) stop.settledBy = "forced";
-        adoptReportHeldDuringStop(a, stop);
-        if (stop.terminal) {
-          if (stop.terminal.adoptSessionId) {
-            a.sessionId = stop.terminal.adoptSessionId;
-            a.consumedAt ??= stop.requestedAt;
-          }
-          commit(draft, stop.terminal.outcome, stop.terminal.strength, stop.reason, stop.terminal);
-        } else if (stop.reason === "hard_ceiling") commit(draft, "failed", "genuine", stop.reason);
-        else reclaim(draft, stop.reason);
-      } else if (ev.kind === "hold_expired" && holdIs(draft.ctx, "liveness") && (expiredHold(draft.ctx)?.until ?? Infinity) <= input.nowMs) {
-        releaseHolds(draft, ["liveness"]);
-        if (stop.tries < WRITER_STOP_MAX_TRIES) {
-          stop.tries++;
-          requestWriterStop(draft);
-        } else if (!stop.escalated) {
-          stop.escalated = true;
-          notify(draft, "no_progress");
-          draft.effects.push({ kind: "record", note: "writer_stop_unconfirmed_checkpoint_pending" });
-        }
-      } else if (ev.kind === "worker_report") ACTIONS.record_report(draft);
-      else draft.effects.push({ kind: "record", note: "writer_stop_checkpoint_pending" });
-      return { attempt: a, holds: [...draft.holds.values()], effects: draft.effects, verdict: "applied", rule: input.stopConfirmed ? "writer_settled" : input.writerUnreachable && a.data.writerStop?.confirmed ? "writer_unreachable_settled" : "WR" };
-    }
-    function bindLivenessSession(draft, sessionId, rebound = false) {
-      const a = draft.attempt;
-      if (rebound || !sessionIdsEquivalent(a.sessionId, sessionId)) {
-        a.lastLiveness = null;
-        a.livenessFailStreak = 0;
-        a.data.livenessObservation = void 0;
-        a.data.livenessSessionCut = {
-          generation: a.generation,
-          at: draft.ctx.nowMs,
-          revision: (a.data.livenessSessionCut?.revision ?? 0) + 1
-        };
-      }
-      a.sessionId = sessionId;
-    }
-    function resolveNote(note2, draft) {
-      if (note2 === "from_admission") {
-        const admission = admissionOf(draft.ctx);
-        return admission && admission.kind === "decline" ? `admission_declined:${admission.reason}` : "admission_declined";
-      }
-      if (note2 === "from_terminal_compare") {
-        const terminal = draft.attempt?.terminal;
-        const proposed = proposedOutcome(draft.ctx.evidence);
-        return terminal && proposed === terminal.outcome ? "duplicate" : "already_terminal";
-      }
-      return note2;
-    }
-    function proposedOutcome(ev) {
-      switch (ev.kind) {
-        case "turn_end":
-          return ev.afterFinalizationTimeout || ev.hollow ? "failed" : "completed";
-        case "transcript_final":
-        case "no_progress":
-          return "completed";
-        case "worker_report":
-          return ev.outcome;
-        case "session_error":
-          return "failed";
-        case "process_exit":
-          return "failed";
-        case "cancel":
-          return "cancelled";
-        case "operator_status":
-          return ev.status;
-        default:
-          return null;
-      }
-    }
-    function exitReclaimReason(state2) {
-      return state2 === "accepted" || state2 === "delivered" ? "session_exit_before_turn" : "session_exit";
-    }
-    function applyTemplate(template, draft) {
-      if (draft.committed) return;
-      const { evidence: ev, nowMs: nowMs2 } = draft.ctx;
-      switch (template.e) {
-        case "act":
-          ACTIONS[template.act](draft);
-          return;
-        case "hold": {
-          const attempt = draft.attempt;
-          if (template.meshOnly && !isMeshScope2(attempt)) return;
-          let reason;
-          const data = {};
-          if (template.reason === "from_admission") {
-            const admission = admissionOf(draft.ctx);
-            if (admission?.kind !== "hold") return;
-            reason = admission.holdReason;
-            data.evidenceId = ev.eventId;
-            data.decline = admission.reason;
-          } else {
-            reason = template.reason;
-          }
-          if (reason === "suspension_before_consumed" && ev.kind === "suspension") {
-            data.modal = ev.modal;
-            data.modalKey = ev.modalKey ?? null;
-            data.suspendedAt = ev.clockUnknown ? null : ev.at;
-            data.providerSetup = ev.providerSetup === true;
-          }
-          if (reason === "await_report" && ownerProbedQueueNativeCompletion(draft.ctx)) data.nativeProbeReportOnly = true;
-          if (TEXT_CARRYING_HOLDS.includes(reason)) {
-            data.textEventId = ev.eventId;
-            const opener = summaryOf(ev);
-            if (opener) {
-              data.summaryTopic = opener.topic;
-              data.summaryWriter = opener.writer;
-              data.summarySeq = opener.seq;
-            }
-          }
-          addHold(draft, {
-            holdId: holdId(attempt.attemptId, reason),
-            attemptId: attempt.attemptId,
-            generation: template.generationAgnostic ? null : attempt.generation,
-            reason,
-            until: resolveUntil(template.until, draft),
-            onExpire: template.onExpire,
-            data,
-            createdAt: nowMs2
-          });
-          return;
-        }
-        case "release": {
-          if (template.reasons === "expired_hold") {
-            if (ev.kind === "hold_expired") releaseHolds(draft, [ev.reason]);
-            return;
-          }
-          releaseHolds(draft, template.reasons);
-          return;
-        }
-        case "commit": {
-          let outcome;
-          if (template.outcome === "from_report") {
-            outcome = ev.outcome;
-          } else if (template.outcome === "from_recorded_report") {
-            outcome = draft.attempt.data.report.outcome;
-          } else if (template.outcome === "from_operator") {
-            outcome = ev.status;
-          } else {
-            outcome = template.outcome;
-          }
-          let reason;
-          if (template.reason === "from_cancel") reason = ev.reason;
-          else if (template.reason === "from_operator") reason = ev.reason;
-          else if (template.reason === "from_provider_failure") {
-            const failure8 = ev.providerFailure ?? "provider_error";
-            reason = failure8 === "provider_error" ? failure8 : `provider_${failure8}`;
-          } else if (template.reason === "from_session_error") {
-            const sev = ev;
-            const trusted = sev.source === "fsm_edge" || sev.source === "session_registry" || sev.source === "dispatch";
-            const cls = trusted ? sev.reason : void 0;
-            reason = cls === "auth_failed" ? "provider_auth_failed" : cls === "billing_failed" ? "provider_billing_failed" : "session_error";
-          } else reason = template.reason;
-          commit(draft, outcome, template.strength, reason, template.text === "recorded_report" ? recordedReportText(draft) : void 0);
-          return;
-        }
-        case "reclaim": {
-          let reason;
-          if (template.reason === "from_refusal") reason = `dispatch_refused_${ev.reason}`;
-          else if (template.reason === "from_exit_state") reason = exitReclaimReason(draft.attempt.state);
-          else reason = template.reason;
-          reclaim(draft, reason);
-          return;
-        }
-        case "notify": {
-          const attempt = draft.attempt;
-          if (template.when === "candidate_once") {
-            if (attempt.candidateNotifiedGeneration === attempt.generation) return;
-            attempt.candidateNotifiedGeneration = attempt.generation;
-          }
-          if (template.when === "suspension_reminder_due") {
-            const susp = attempt.data.providerSuspension;
-            if (!susp || !attempt.suspension) return;
-            const last = susp.lastReminderAt ?? susp.at ?? attempt.lastActivityAt ?? 0;
-            if ((susp.reminders ?? 0) >= MAX_SUSPENSION_REMINDERS || draft.ctx.nowMs - last < SUSPENSION_REMINDER_MS) {
-              draft.effects.push({ kind: "record", note: "suspension_reminder_not_due" });
-              return;
-            }
-            attempt.data.providerSuspension = { ...susp, reminders: (susp.reminders ?? 0) + 1, lastReminderAt: draft.ctx.nowMs };
-            notify(draft, attempt.suspension);
-            return;
-          }
-          if (template.when === "no_progress_due") {
-            if (attempt.lastNoProgressNoticeAt !== null) {
-              draft.effects.push({ kind: "record", note: "stall_notice_already_sent" });
-              return;
-            }
-            const stalled = ev;
-            if (stalled.stalledMs < draft.ctx.policy.stallWakeMs || STALL_BUSY_STATUSES.has(stalled.observedStatus)) {
-              draft.effects.push({ kind: "record", note: "stall_quiet" });
-              return;
-            }
-            ACTIONS.stamp_no_progress_notice(draft);
-          }
-          const kind = template.notify === "from_modal" ? ev.modal : template.notify === "from_suspension" ? attempt.suspension ?? "approval" : template.notify;
-          const summary = summaryOf(ev);
-          notify(draft, kind, {
-            ...template.generation === "evidence" && draft.ctx.effectiveGeneration !== null ? { generation: draft.ctx.effectiveGeneration } : {},
-            ...summary ? { summary } : {}
-          });
-          return;
-        }
-        case "adopt_prev_generation": {
-          const attempt = draft.attempt;
-          const prev = attempt.prevGeneration;
-          if (!sessionIdsEquivalent(attempt.sessionId, prev.sessionId)) {
-            const adopted2 = adoptedTerminal(ev);
-            beginWriterStop(draft, adopted2.reason);
-            attempt.data.writerStop.terminal = {
-              outcome: adopted2.outcome,
-              strength: adopted2.strength,
-              adoptSessionId: prev.sessionId,
-              source: ev.source,
-              summary: summaryOf(ev),
-              textEventId: ev.eventId
-            };
-            return;
-          }
-          attempt.sessionId = prev.sessionId;
-          attempt.consumedAt = attempt.consumedAt ?? ev.at;
-          const adopted = adoptedTerminal(ev);
-          commit(draft, adopted.outcome, adopted.strength, adopted.reason);
-          return;
-        }
-        case "bus": {
-          const attempt = draft.attempt;
-          draft.effects.push({ kind: "bus", event: { kind: "turn", phase: template.phase, sessionId: attempt.sessionId, attemptId: attempt.attemptId, generation: attempt.generation } });
-          return;
-        }
-        case "record":
-          draft.effects.push({ kind: "record", note: resolveNote(template.note, draft) });
-          return;
-        case "cancel_dispatch": {
-          const attempt = draft.attempt;
-          if (ev.kind === "cancel" && isMeshScope2(attempt)) return;
-          if (template.when === "not_intentional_cleanup" && ev.kind === "cancel" && ev.reason === "intentional_cleanup") return;
-          if (template.target === "evidence_session") {
-            draft.effects.push({ kind: "cancel_dispatch", attemptId: attempt.attemptId, generation: draft.ctx.effectiveGeneration ?? attempt.generation, sessionId: ev.sessionId });
-          } else {
-            draft.effects.push({ kind: "cancel_dispatch", attemptId: attempt.attemptId, generation: attempt.generation, sessionId: attempt.sessionId });
-          }
-          return;
-        }
-        case "redeliver": {
-          const attempt = draft.attempt;
-          draft.effects.push({ kind: "redeliver", attemptId: attempt.attemptId, generation: attempt.generation, messageId: attempt.messageId, sessionId: attempt.sessionId });
-          return;
-        }
-        case "probe": {
-          const attempt = draft.attempt;
-          draft.effects.push({ kind: "probe", attemptId: attempt.attemptId, sessionId: attempt.sessionId });
-          return;
-        }
-        case "reevaluate": {
-          const attempt = draft.attempt;
-          const hold = expiredHold(draft.ctx);
-          const evidenceId = typeof hold?.data.evidenceId === "string" ? hold.data.evidenceId : "";
-          draft.effects.push({ kind: "reevaluate", attemptId: attempt.attemptId, evidenceId, forceLiveFalse: true });
-          return;
-        }
-      }
-    }
-    function syncStallCeiling(draft, previousState) {
-      const attempt = draft.attempt;
-      const key7 = holdId(attempt.attemptId, "stall_ceiling");
-      const existing = draft.holds.get(key7);
-      const ms3 = draft.ctx.policy.stallReclaimMs;
-      if (attempt.state !== "generating" || !isMeshScope2(attempt) || attempt.data.writerStop || ms3 <= 0) {
-        if (existing) releaseHolds(draft, ["stall_ceiling"]);
-        return;
-      }
-      const kind = draft.ctx.evidence.kind;
-      const output = kind === "turn_started" || kind === "transcript_activity";
-      const entered = previousState !== "generating";
-      if (existing && !entered && !output) return;
-      const slack = Math.min(6e4, Math.floor(ms3 / 10));
-      if (existing && !entered && existing.until !== null && draft.ctx.nowMs + ms3 - existing.until < slack) return;
-      addHold(draft, {
-        holdId: key7,
-        attemptId: attempt.attemptId,
-        generation: attempt.generation,
-        reason: "stall_ceiling",
-        until: draft.ctx.nowMs + ms3,
-        onExpire: "reclaim",
-        data: {},
-        createdAt: draft.ctx.nowMs
-      });
-    }
-    function reduce(input) {
-      const { attempt, holds, evidence } = input;
-      const lane = classifyLane(attempt, evidence, holds);
-      if ("rejection" in lane) {
-        return { attempt, holds: [...holds], effects: [{ kind: "record", note: lane.rejection }], verdict: "rejected", rejection: lane.rejection };
-      }
-      if (attempt?.state === "stopping" && lane.lane === "current") return reduceStopping(input);
-      const matches = matchingRules(input);
-      const rule = matches[0];
-      if (!rule) {
-        const rejection = attempt && isTerminalTurnState(attempt.state) ? "already_terminal" : "illegal_transition";
-        return { attempt, holds: [...holds], effects: [{ kind: "record", note: rejection }], verdict: "rejected", rejection };
-      }
-      const draft = {
-        attempt: attempt ? cloneAttempt(attempt) : null,
-        holds: new Map(holds.map((h) => [h.holdId, h])),
-        effects: [],
-        ctx: { ...input, effectiveGeneration: lane.effectiveGeneration },
-        rule,
-        committed: false
-      };
-      for (const template of rule.effects) applyTemplate(template, draft);
-      if (rule.verdict === "applied" && draft.attempt && !draft.committed) {
-        const target2 = rule.to;
-        if (target2 !== "same" && target2 !== "outcome" && draft.attempt.state === (attempt?.state ?? draft.attempt.state)) {
-          draft.attempt.state = target2;
-        }
-        if (!draft.committed) syncStallCeiling(draft, attempt?.state);
-      }
-      return {
-        attempt: draft.attempt,
-        holds: [...draft.holds.values()],
-        effects: draft.effects,
-        verdict: rule.verdict,
-        rule: rule.id
-      };
-    }
-    function expireHolds(holds, nowMs2, ctx) {
-      return holds.filter((hold) => hold.until !== null && hold.until <= nowMs2).sort((a, b) => a.until - b.until || (a.holdId < b.holdId ? -1 : a.holdId > b.holdId ? 1 : 0)).map((hold) => ({
-        eventId: `hold_expired:${hold.holdId}:${hold.until}`,
-        at: nowMs2,
-        source: "scheduler",
-        sessionId: ctx.sessionIdFor(hold.attemptId),
-        ...hold.generation !== null ? { attemptRef: { attemptId: hold.attemptId, generation: hold.generation } } : {},
-        observedBy: ctx.observedBy,
-        kind: "hold_expired",
-        holdId: hold.holdId,
-        reason: hold.reason
-      }));
-    }
-    var SESSION_PRODUCED_KINDS;
-    var GUARDS;
-    var TEXT_CARRYING_HOLDS;
-    var REPORT_MISSING_NUDGE_TEXT;
-    var WRITER_STOP_RETRY_MS;
-    var WRITER_STOP_MAX_TRIES;
-    var STALL_BUSY_STATUSES;
-    var TERMINAL_NOTIFY_KINDS;
-    var ACTIONS;
-    var init_reducer = __esm2({
-      "src/mesh/turn-ledger/reducer.ts"() {
-        "use strict";
-        init_dist();
-        init_admission();
-        init_policy();
-        init_transitions();
-        init_types3();
-        init_reducer_attempt();
-        init_reducer_guard_ctx();
-        init_reclaim_reasons();
-        SESSION_PRODUCED_KINDS = /* @__PURE__ */ new Set([
-          "turn_started",
-          "suspension",
-          "suspension_resolved",
-          "turn_end",
-          "transcript_final",
-          "transcript_activity",
-          "no_progress",
-          "process_exit",
-          "session_error",
-          "worker_report",
-          "worker_progress",
-          "liveness"
-        ]);
-        GUARDS = {
-          unbound: (ctx) => !ctx.evidence.attemptRef && !ctx.evidence.taskId,
-          bound: (ctx) => !!ctx.evidence.attemptRef || !!ctx.evidence.taskId,
-          prev_generation_completion: (ctx) => {
-            const attempt = ctx.attempt;
-            if (!attempt || !attempt.prevGeneration || ctx.effectiveGeneration !== attempt.generation - 1) return false;
-            if (!sessionIdsEquivalent(ctx.evidence.sessionId, attempt.prevGeneration.sessionId)) return false;
-            const ev = ctx.evidence;
-            if (ev.kind === "worker_report") return true;
-            if (ev.kind === "turn_end") return ev.strength === "genuine" && !ev.hollow && !ev.providerFailure && ev.nativeOutcome !== "failed";
-            if (ev.kind === "transcript_final") return admitTranscriptFinal(ev, ctx.policy).kind === "strong" && !ownerProbedQueueNativeCompletion(ctx);
-            return false;
-          },
-          stale_session_distinct: (ctx) => !!ctx.attempt && !sessionIdsEquivalent(ctx.evidence.sessionId, ctx.attempt.sessionId),
-          reclaiming_refusal: (ctx) => ctx.evidence.kind === "delivery_refused" && RECLAIMING_SEND_REFUSALS.includes(ctx.evidence.reason),
-          stale_modal_resolution: (ctx) => ctx.evidence.kind === "suspension_resolved" && !!ctx.evidence.modalKey && !!ctx.attempt?.data.providerSuspension?.modalKey && ctx.evidence.modalKey !== ctx.attempt.data.providerSuspension.modalKey,
-          held_provider_setup: (ctx) => !(ctx.evidence.kind === "suspension_resolved" && ctx.evidence.modalKey && ctx.evidence.modalKey !== ctx.attempt?.data.providerSuspension?.modalKey) && ctx.attempt?.data.providerSuspension?.providerSetup === true && ctx.attempt.data.providerSuspension.generation === ctx.attempt.generation && ctx.attempt.data.providerSuspension.resolvedAt === null,
-          confirmed_provider_setup: (ctx) => ctx.evidence.kind === "suspension" && ctx.evidence.providerSetup === true && !!ctx.evidence.modalKey,
-          suspension_changed: (ctx) => ctx.evidence.kind === "suspension" && (ctx.attempt?.suspension !== ctx.evidence.modal || !!ctx.evidence.modalKey && ctx.attempt?.data.providerSuspension?.modalKey !== ctx.evidence.modalKey),
-          // Every idle-signal guard below yields to R9t once a report is recorded for
-          // this generation (`!reportedThisGeneration`): the report is the verdict.
-          end_genuine: (ctx) => {
-            const e = completionEnd(ctx);
-            return !!e && e.strength === "genuine" && !e.hollow && notHeld(ctx) && !reportAwaitedEnd(ctx) && !reportedThisGeneration(ctx);
-          },
-          end_report_awaited: (ctx) => reportAwaitedEnd(ctx) && notHeld(ctx) && !awaitReportHeld(ctx) && !reportedThisGeneration(ctx),
-          end_report_awaited_held: (ctx) => reportAwaitedEnd(ctx) && notHeld(ctx) && awaitReportHeld(ctx) && !reportedThisGeneration(ctx),
-          final_strong_report_awaited: (ctx) => ctx.evidence.kind === "transcript_final" && admissionOf(ctx)?.kind === "strong" && awaitReportHeld(ctx) && !reportedThisGeneration(ctx),
-          finished_after_report: finishedAfterReport,
-          end_provider_failure: (ctx) => {
-            const e = turnEnd(ctx);
-            return !!e && (!!e.providerFailure || e.nativeOutcome === "failed") && notHeld(ctx) && !reportedThisGeneration(ctx);
-          },
-          false_idle_resumed: (ctx) => (ctx.evidence.kind === "turn_started" || ctx.evidence.kind === "transcript_activity") && afterWeakSince(ctx) && awaitReportHeld(ctx),
-          end_weak: (ctx) => {
-            const e = completionEnd(ctx);
-            return !!e && e.strength === "weak" && !e.afterFinalizationTimeout && !e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx);
-          },
-          end_weak_after_timeout: (ctx) => {
-            const e = completionEnd(ctx);
-            return !!e && e.strength === "weak" && !!e.afterFinalizationTimeout && !e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx);
-          },
-          hollow_retry: (ctx) => {
-            const e = completionEnd(ctx);
-            return !!e && !!e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx) && ctx.attempt.hollowCount < ctx.attempt.maxTaskRetries;
-          },
-          hollow_exhausted: (ctx) => {
-            const e = completionEnd(ctx);
-            return !!e && !!e.hollow && notHeld(ctx) && !reportedThisGeneration(ctx) && ctx.attempt.hollowCount >= ctx.attempt.maxTaskRetries;
-          },
-          final_strong: (ctx) => ctx.evidence.kind === "transcript_final" && admissionOf(ctx)?.kind === "strong" && !ownerProbedQueueNativeCompletion(ctx) && !reportedThisGeneration(ctx),
-          final_weak: (ctx) => finalWeak(ctx) && !ownerScrapedMeshFinal(ctx),
-          final_weak_probe: (ctx) => !reportedThisGeneration(ctx) && (finalWeak(ctx) && ownerScrapedMeshFinal(ctx) || ownerProbedQueueNativeCompletion(ctx)),
-          genuine_end_or_strong_final: (ctx) => GUARDS.end_genuine(ctx) || GUARDS.final_strong(ctx) && !awaitReportHeld(ctx),
-          weak_end_or_final: (ctx) => GUARDS.end_weak(ctx) || finalWeak(ctx) || ownerProbedQueueNativeCompletion(ctx) && !awaitReportHeld(ctx),
-          admission_hold: (ctx) => admissionOf(ctx)?.kind === "hold",
-          // A content decline (no native marker / no final assistant summary) yields
-          // to R9t once a report is recorded for this generation: the report already
-          // supplies the completion proof the scrape is missing (2026-09-25 — R16a
-          // was a dead end here, no reevaluate, so the attempt sat on the scrape's
-          // decline until the unrelated await_end hold expired ~1 min later).
-          admission_decline: (ctx) => admissionOf(ctx)?.kind === "decline" && !reportedThisGeneration(ctx),
-          after_weak_since: (ctx) => afterWeakSince(ctx) && !awaitReportHeld(ctx),
-          activity_keeps_state: (ctx) => {
-            const ev = ctx.evidence;
-            const state2 = ctx.attempt?.state;
-            if (ev.kind === "liveness") return ev.result === "alive";
-            if (ev.kind === "transcript_activity") return state2 === "consumed" || state2 === "generating" || state2 === "finalizing" && !afterWeakSince(ctx);
-            if (ev.kind === "turn_started") return state2 === "generating" || state2 === "finalizing" && !afterWeakSince(ctx);
-            return false;
-          },
-          liveness_unknown: (ctx) => ctx.evidence.kind === "liveness" && ctx.evidence.result === "unknown",
-          liveness_fatal: (ctx) => ctx.evidence.kind === "liveness" && (ctx.evidence.result === "dead" || ctx.evidence.result === "read_failed" && ctx.attempt.livenessFailStreak + 1 >= LIVENESS_FAIL_STREAK_LIMIT),
-          liveness_failed_nonfatal: (ctx) => ctx.evidence.kind === "liveness" && ctx.evidence.result === "read_failed" && ctx.attempt.livenessFailStreak + 1 < LIVENESS_FAIL_STREAK_LIMIT,
-          reported_terminal: (ctx) => ctx.attempt?.terminal?.strength === "tool_report",
-          provider_failure: (ctx) => ctx.evidence.kind === "process_exit" && !!ctx.evidence.providerFailure,
-          no_provider_failure: (ctx) => ctx.evidence.kind === "process_exit" && !ctx.evidence.providerFailure && !exitAfterReport(ctx),
-          exit_after_report: (ctx) => exitAfterReport(ctx),
-          holder_is_this_attempt: (ctx) => ctx.evidence.kind === "duplicate_dispatch_refusal" && ctx.evidence.holderAttemptId === ctx.attempt?.attemptId,
-          parked_suspension_observation: (ctx) => ctx.evidence.kind === "no_progress" && (ctx.evidence.observedStatus === "waiting_approval" || ctx.evidence.observedStatus === "waiting_choice") && !!ctx.attempt?.suspension && ctx.attempt.data.providerSuspension?.generation === ctx.attempt.generation && ctx.attempt.data.providerSuspension.resolvedAt === null,
-          final_present: (ctx) => ctx.evidence.kind === "no_progress" && ctx.evidence.finalAssistantPresent && !reportedThisGeneration(ctx),
-          hold_await_delivery: (ctx) => holdIs(ctx, "await_delivery"),
-          hold_await_consume_redrive: (ctx) => holdIs(ctx, "await_consume") && ctx.attempt.redriveCount < MAX_REDRIVES_PER_GENERATION,
-          hold_await_consume_exhausted: (ctx) => holdIs(ctx, "await_consume") && ctx.attempt.redriveCount >= MAX_REDRIVES_PER_GENERATION,
-          hold_await_turn: (ctx) => holdIs(ctx, "await_turn"),
-          hold_liveness: (ctx) => holdIs(ctx, "liveness"),
-          hold_hard_ceiling: (ctx) => holdIs(ctx, "hard_ceiling") && !hardCeilingExtendable(ctx),
-          hold_hard_ceiling_extend: (ctx) => holdIs(ctx, "hard_ceiling") && hardCeilingExtendable(ctx),
-          hold_suspension_before_consumed: (ctx) => holdIs(ctx, "suspension_before_consumed"),
-          hold_direct_report_missing: (ctx) => ctx.attempt?.scope === "mesh_direct" && holdIs(ctx, "weak_candidate", "await_report") && !correctionPending(ctx) && !reportedThisGeneration(ctx) && !reportMissingNudged(ctx.attempt),
-          hold_weak_candidate: (ctx) => holdIs(ctx, "weak_candidate") && ctx.attempt?.scope !== "mesh_direct" && !correctionPending(ctx) && freshAlive(ctx),
-          hold_admission: (ctx) => holdIs(ctx, "live_pending", "transcript_quiet"),
-          settle_idle_report_owed: settleIdleReportOwed,
-          hold_queue_report_missing: (ctx) => queueReportMissing(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !reportMissingNudged(ctx.attempt),
-          hold_report_missing_timeout: (ctx) => reportMissingNudged(ctx.attempt) && !reportedThisGeneration(ctx) && !correctionPending(ctx) && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && (ctx.attempt?.scope === "mesh_direct" ? holdIs(ctx, "weak_candidate", "await_report") : queueReportMissing(ctx)),
-          hold_stall_ceiling: (ctx) => holdIs(ctx, "stall_ceiling") && ctx.attempt?.state === "generating" && !ctx.attempt.suspension && !ctx.backgroundWorkLive,
-          hold_stall_background_work: (ctx) => holdIs(ctx, "stall_ceiling") && ctx.attempt?.state === "generating" && !!ctx.backgroundWorkLive,
-          hold_await_report: (ctx) => holdIs(ctx, "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly !== true && !correctionPending(ctx) && !queueReportMissing(ctx) && freshAlive(ctx),
-          hold_native_probe_report_only: (ctx) => holdIs(ctx, "await_report") && ctx.attempt?.scope !== "mesh_direct" && expiredHold(ctx)?.data.nativeProbeReportOnly === true && !correctionPending(ctx) && !reportedThisGeneration(ctx),
-          hold_end_unconfirmed_defer: (ctx) => endTimer(ctx) && !freshAlive(ctx) && unconfirmedEndDeferrals(ctx) < MAX_UNCONFIRMED_END_DEFERRALS,
-          hold_end_unconfirmed_exhausted: (ctx) => endTimer(ctx) && !freshAlive(ctx) && unconfirmedEndDeferrals(ctx) >= MAX_UNCONFIRMED_END_DEFERRALS && freshEndProbe(ctx),
-          hold_end_probe_missing: (ctx) => endTimer(ctx) && !freshEndProbe(ctx) && unconfirmedEndDeferrals(ctx) >= MAX_UNCONFIRMED_END_DEFERRALS,
-          hold_report_correction: (ctx) => holdIs(ctx, "report_correction") && !reportedThisGeneration(ctx),
-          hold_await_end: (ctx) => holdIs(ctx, "await_end") && reportedThisGeneration(ctx)
-        };
-        TEXT_CARRYING_HOLDS = ["weak_candidate", "await_report", "await_end"];
-        REPORT_MISSING_NUDGE_TEXT = "Your task looks finished but report_completion was not called. Call report_completion now with your result.";
-        WRITER_STOP_RETRY_MS = 3e4;
-        WRITER_STOP_MAX_TRIES = 3;
-        STALL_BUSY_STATUSES = /* @__PURE__ */ new Set(["generating", "starting", "waiting_approval", "waiting_choice"]);
-        TERMINAL_NOTIFY_KINDS = ["completed", "blocked", "failed", "cancelled", "stopped"];
-        ACTIONS = {
-          open_dispatch: (draft) => {
-            const ev = draft.ctx.evidence;
-            draft.attempt = newAttempt(ev, {
-              attemptId: ev.attemptRef?.attemptId ?? `${ev.scope}:${ev.eventId}`,
-              scope: ev.scope,
-              meshId: ev.meshId ?? null,
-              attemptNo: ev.attemptNo ?? 0,
-              nodeId: ev.nodeId ?? null,
-              providerType: ev.providerType ?? null,
-              dispatchNonce: ev.dispatchNonce ?? null,
-              messageId: ev.messageId,
-              consumeProfile: ev.consumeProfile ?? "default",
-              maxTaskRetries: ev.maxTaskRetries ?? DEFAULT_MAX_TASK_RETRIES,
-              coordinator: { daemonId: ev.coordinator?.daemonId ?? null, sessionId: ev.coordinator?.sessionId ?? null }
-            });
-          },
-          rebind_dispatch: (draft) => {
-            const ev = draft.ctx.evidence;
-            const attempt = draft.attempt;
-            bindLivenessSession(draft, ev.sessionId);
-            if (ev.nodeId) attempt.nodeId = ev.nodeId;
-            if (ev.providerType) attempt.providerType = ev.providerType;
-            if (ev.dispatchNonce !== void 0) attempt.dispatchNonce = ev.dispatchNonce;
-            attempt.messageId = ev.messageId;
-          },
-          open_plain: (draft) => {
-            const ev = draft.ctx.evidence;
-            draft.attempt = newAttempt(ev, { attemptId: `plain:${ev.sessionId}:${ev.eventId}`, scope: "plain" });
-          },
-          mark_delivered: (draft) => {
-            const attempt = draft.attempt;
-            const ev = draft.ctx.evidence;
-            attempt.deliveredAt = attempt.deliveredAt ?? ev.at;
-            bindLivenessSession(draft, ev.sessionId);
-            attempt.messageId = ev.messageId;
-          },
-          consume: (draft) => {
-            const attempt = draft.attempt;
-            const at = draft.ctx.evidence.at;
-            attempt.deliveredAt = attempt.deliveredAt ?? at;
-            attempt.consumedAt = attempt.consumedAt ?? at;
-            attempt.lastActivityAt = at;
-          },
-          apply_held_suspension: (draft) => {
-            const attempt = draft.attempt;
-            const held = draft.holds.get(holdId(attempt.attemptId, "suspension_before_consumed"));
-            if (!held) return;
-            const modal = held.data.modal === "choice" ? "choice" : "approval";
-            attempt.data.providerSuspension = { generation: attempt.generation, modalKey: typeof held.data.modalKey === "string" ? held.data.modalKey : null, providerSetup: held.data.providerSetup === true, at: held.data.suspendedAt === null ? null : Number(held.data.suspendedAt ?? held.createdAt), resolvedAt: null };
-            releaseHolds(draft, ["suspension_before_consumed"]);
-            attempt.state = "suspended";
-            attempt.suspension = modal;
-            draft.effects.push({ kind: "bus", event: { kind: "turn", phase: "suspended", sessionId: attempt.sessionId, attemptId: attempt.attemptId, generation: attempt.generation } });
-            notify(draft, modal);
-          },
-          suspend: (draft) => {
-            const attempt = draft.attempt;
-            const ev = draft.ctx.evidence;
-            attempt.suspension = ev.modal;
-            attempt.data.providerSuspension = { generation: attempt.generation, modalKey: ev.modalKey ?? null, providerSetup: ev.providerSetup === true, at: ev.clockUnknown ? null : ev.at, resolvedAt: null };
-            attempt.weakSince = null;
-          },
-          resume: (draft) => {
-            const attempt = draft.attempt;
-            attempt.suspension = null;
-            if (attempt.data.providerSuspension?.generation === attempt.generation) attempt.data.providerSuspension.resolvedAt = draft.ctx.evidence.at;
-          },
-          resume_by_activity: (draft) => {
-            const attempt = draft.attempt;
-            attempt.suspension = null;
-            if (attempt.data.providerSuspension?.generation === attempt.generation && attempt.data.providerSuspension.resolvedAt === null) attempt.data.providerSuspension.resolvedAt = draft.ctx.evidence.at;
-            attempt.lastActivityAt = activityAt(draft.ctx.evidence);
-            attempt.livenessFailStreak = 0;
-          },
-          weak_candidate: (draft) => {
-            const attempt = draft.attempt;
-            attempt.data.unconfirmedEndDeferral = void 0;
-            attempt.weakSince = draft.ctx.evidence.at;
-          },
-          clear_weak: (draft) => {
-            draft.attempt.weakSince = null;
-          },
-          await_report: (draft) => {
-            draft.attempt.data.unconfirmedEndDeferral = void 0;
-            draft.attempt.weakSince = draft.ctx.evidence.at;
-          },
-          false_idle: (draft) => {
-            const attempt = draft.attempt;
-            attempt.weakSince = null;
-            attempt.lastActivityAt = Math.max(attempt.lastActivityAt ?? 0, activityAt(draft.ctx.evidence));
-            attempt.livenessFailStreak = 0;
-            attempt.data = { ...attempt.data, unconfirmedEndDeferral: void 0, falseIdleCount: (attempt.data.falseIdleCount ?? 0) + 1 };
-          },
-          activity: (draft) => {
-            const attempt = draft.attempt;
-            const ev = draft.ctx.evidence;
-            attempt.lastActivityAt = Math.max(attempt.lastActivityAt ?? 0, activityAt(ev));
-            attempt.livenessFailStreak = 0;
-            if (ev.kind === "liveness") {
-              attempt.lastLiveness = ev.result;
-              attempt.data.livenessObservation = { generation: attempt.generation, sessionId: ev.sessionId, at: ev.at, probeStartedAt: ev.probeStartedAtMs ?? ev.at };
-            }
-          },
-          liveness_unknown: (draft) => {
-            draft.attempt.lastLiveness = "unknown";
-            const ev = draft.ctx.evidence;
-            draft.attempt.data.livenessObservation = { generation: draft.attempt.generation, sessionId: ev.sessionId, at: ev.at, probeStartedAt: ev.probeStartedAtMs ?? ev.at };
-          },
-          liveness_failure: (draft) => {
-            const attempt = draft.attempt;
-            attempt.livenessFailStreak += 1;
-            const ev = draft.ctx.evidence;
-            attempt.lastLiveness = ev.result;
-            attempt.data.livenessObservation = { generation: attempt.generation, sessionId: ev.sessionId, at: ev.at, probeStartedAt: ev.probeStartedAtMs ?? ev.at };
-          },
-          defer_unconfirmed_end: (draft) => {
-            const attempt = draft.attempt;
-            const hold = expiredHold(draft.ctx);
-            if (!hold) return;
-            const prior = attempt.data.unconfirmedEndDeferral;
-            const count3 = prior && prior.generation === attempt.generation && prior.requestedAt !== void 0 ? prior.count : 0;
-            attempt.data = { ...attempt.data, unconfirmedEndDeferral: { generation: attempt.generation, count: count3 + 1, requestedAt: draft.ctx.nowMs } };
-            addHold(draft, { ...hold, until: draft.ctx.nowMs + endProbeGraceMs(draft.ctx.policy), createdAt: draft.ctx.nowMs });
-          },
-          extend_hard_ceiling: (draft) => {
-            const hold = expiredHold(draft.ctx);
-            const attempt = draft.attempt;
-            if (!hold) return;
-            const { policy, nowMs: nowMs2 } = draft.ctx;
-            const until = Math.min(nowMs2 + policy.hardCeilingExtendMs, attempt.acceptedAt + policy.hardCeilingMaxMs);
-            attempt.data = { ...attempt.data, hardCeilingExtension: { count: (attempt.data.hardCeilingExtension?.count ?? 0) + 1, at: nowMs2 } };
-            addHold(draft, { ...hold, until, createdAt: nowMs2 });
-          },
-          rearm_stall_ceiling: (draft) => {
-            const hold = expiredHold(draft.ctx);
-            if (hold) addHold(draft, { ...hold, until: draft.ctx.nowMs + draft.ctx.policy.stallReclaimMs, createdAt: draft.ctx.nowMs });
-          },
-          nudge_for_report: (draft) => {
-            const attempt = draft.attempt;
-            const hold = expiredHold(draft.ctx);
-            if (!hold || reportMissingNudged(attempt)) return;
-            attempt.data = { ...attempt.data, reportMissingNudge: { generation: attempt.generation, count: 1, at: draft.ctx.nowMs } };
-            addHold(draft, { ...hold, until: draft.ctx.nowMs + draft.ctx.policy.reportMissingNudgeGraceMs, createdAt: draft.ctx.nowMs });
-            draft.effects.push({
-              kind: "nudge_worker",
-              attemptId: attempt.attemptId,
-              generation: attempt.generation,
-              sessionId: attempt.sessionId,
-              messageId: `report-nudge:${attempt.attemptId}:g${attempt.generation}`,
-              text: REPORT_MISSING_NUDGE_TEXT
-            });
-          },
-          open_report_correction: (draft) => {
-            const a = draft.attempt;
-            if (a.data.reportCorrection?.generation === a.generation || reportedThisGeneration(draft.ctx)) return;
-            const until = draft.ctx.nowMs + reportCorrectionMs(draft.ctx.policy);
-            a.data.reportCorrection = { generation: a.generation, until };
-            addHold(draft, { holdId: holdId(a.attemptId, "report_correction"), attemptId: a.attemptId, generation: a.generation, reason: "report_correction", until, onExpire: "commit", data: {}, createdAt: draft.ctx.nowMs });
-          },
-          worker_absent: (draft) => {
-            if (draft.ctx.evidence.workerAbsent) draft.attempt.livenessFailStreak += 1;
-          },
-          rebind_to_holder: (draft) => {
-            bindLivenessSession(draft, draft.ctx.evidence.holderSessionId);
-          },
-          rebind: (draft) => {
-            bindLivenessSession(draft, draft.ctx.evidence.toSessionId, true);
-          },
-          hollow: (draft) => {
-            draft.attempt.hollowCount += 1;
-          },
-          mark_notified: (draft) => {
-            const ev = draft.ctx.evidence;
-            if (TERMINAL_NOTIFY_KINDS.includes(ev.notify) && isTerminalTurnState(draft.attempt.state)) {
-              draft.attempt.notifiedAt = draft.attempt.notifiedAt ?? ev.at;
-            }
-          },
-          store_git: (draft) => {
-            const ev = draft.ctx.evidence;
-            draft.attempt.data = { ...draft.attempt.data, gitSideEffect: { dirty: ev.dirty, commitsSinceDispatch: ev.commitsSinceDispatch, attributable: ev.attributable, at: ev.at } };
-          },
-          redrive: (draft) => {
-            draft.attempt.redriveCount += 1;
-          },
-          stamp_no_progress_notice: (draft) => {
-            draft.attempt.lastNoProgressNoticeAt = draft.ctx.nowMs;
-          },
-          record_report: (draft) => {
-            const attempt = draft.attempt;
-            const ev = draft.ctx.evidence;
-            attempt.data = {
-              ...attempt.data,
-              report: { generation: attempt.generation, outcome: ev.outcome, eventId: ev.eventId, at: ev.at, ...ev.summary ? { summary: ev.summary } : {} }
-            };
-          }
-        };
-      }
-    });
-    function pointerLine(label2, taskId) {
-      const taskSuffix = taskId ? ` for task ${taskId}` : "";
-      return `[System] ${label2} is not yet available${taskSuffix} \u2014 call mesh_task_report once it replicates; do not poll repeatedly.`;
-    }
-    function resolve22(ref2, resolveRef, missing) {
-      if (!ref2) return null;
-      const text13 = resolveRef(ref2);
-      if (text13 === null) missing.push(ref2);
-      return text13;
-    }
-    function truncate(text13, maxChars, suffix) {
-      return text13.length > maxChars ? `${text13.slice(0, maxChars - suffix.length)}${suffix}` : text13;
-    }
-    function truncateAppend(text13, maxChars, suffix) {
-      return text13.length > maxChars ? `${text13.slice(0, maxChars)}${suffix}` : text13;
-    }
-    function formatMetadataSuffix(s2) {
-      const m = s2.completionMetadata;
-      const parts = [
-        s2.sessionId ? `session_id=${s2.sessionId}` : "",
-        s2.providerType ? `provider=${s2.providerType}` : "",
-        s2.providerSessionId ? `provider_session_id=${s2.providerSessionId}` : "",
-        m?.diagnosticReason ? `completion_diagnostic=${m.diagnosticReason}` : "",
-        m?.finalAssistantPresent !== void 0 ? `final_assistant=${String(m.finalAssistantPresent)}` : "",
-        m?.evidenceLevel && m.evidenceLevel !== "sufficient" ? `evidence_level=${m.evidenceLevel}` : "",
-        m?.summaryMayBeTruncated ? "final_summary=may_be_truncated" : ""
-      ].filter(Boolean);
-      return parts.length > 0 ? ` (${parts.join("; ")})` : "";
-    }
-    function appendStatusLine(text13, statusLine) {
-      return statusLine ? `${text13}
-${statusLine}` : text13;
-    }
-    function renderCompleted(input, missing) {
-      const s2 = input.scalars;
-      const nodeLabel = s2.nodeLabel;
-      const metadata = formatMetadataSuffix(s2);
-      if (s2.noProgressReconciled) {
-        return `[System] ${nodeLabel} already has completion evidence${metadata}. The no-progress monitor reconciled the terminal handoff and marked the session complete; wait for the queued completion event/status refresh before doing any manual transcript check.`;
-      }
-      if (s2.hollow) {
-        const { requeueCount, maxRetries, maxRetriesExhausted } = s2.hollow;
-        if (maxRetriesExhausted) {
-          return `[System] ${nodeLabel} returned an empty final response with insufficient evidence${metadata}. The bounded retry was already used (${requeueCount}/${maxRetries}), so the task failed through max_retries_exceeded instead of being recorded as completed. Inspect the provider failure/authentication state before retrying manually.`;
-        }
-        return `[System] ${nodeLabel} returned an empty final response with insufficient evidence${metadata}. The completion was rejected and the same task was requeued (${requeueCount}/${maxRetries}); it was NOT recorded as completed.`;
-      }
-      if (s2.forcedTimeoutNoResponse) {
-        return `[System] ${nodeLabel} was forcibly terminated WITHOUT a response${metadata}: the finalization wait expired with no final assistant answer, so the task was recorded as a forced termination (failed), NOT as a completion. Verify the actual state with mesh_read_chat / git status and re-dispatch the task if the work is still needed.`;
-      }
-      const weakCompletion = s2.strength === "weak";
-      const completionLead = s2.acceptedWithoutReport ? `[System] ${nodeLabel} went idle without calling report_completion and did not answer the nudge \u2014 accepted as completed WITHOUT a report${metadata}.` : weakCompletion ? `[System] ${nodeLabel} reported a possible completion (weak evidence) \u2014 awaiting confirmation${metadata}.` : `[System] ${nodeLabel} has completed its task and is now idle${metadata}.`;
-      const verifyTextNote = " Completion evidence is weak \u2014 verify via mesh_read_chat or git status before declaring the task done; the worker may still be mid-turn or parked on an approval/modal.";
-      const completionSummary = resolve22(input.refs.summary, input.resolveRef, missing);
-      if (completionSummary) {
-        const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
-        const surfaced = truncate(completionSummary, MESH_COMPLETION_SURFACE_MAX_CHARS, truncationSuffix);
-        const verifyNote = s2.reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done." : weakCompletion ? verifyTextNote : "";
-        const summaryLead = weakCompletion ? "Its summary is included below \u2014 treat it as a candidate result, not a confirmed final one;" : "Its final summary is included below \u2014 read it directly and only call mesh_read_chat if you need the full transcript.";
-        return `${completionLead} ${summaryLead}${verifyNote}
-
---- ${nodeLabel} final summary ---
-${surfaced}`;
-      }
-      if (input.refs.summary) {
-        return `${completionLead} ${pointerLine(`${nodeLabel}'s final summary`, s2.taskId)}`;
-      }
-      const reviewNote = s2.reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done. Use mesh_read_chat once if needed, but do not poll repeatedly." : weakCompletion ? `${verifyTextNote} Use mesh_read_chat once if needed, but do not poll repeatedly.` : " Use mesh_read_chat once to review its final progress, but do not poll repeatedly.";
-      return `${completionLead} This completion came from the agent status event path;${reviewNote}`;
-    }
-    function renderApproval(input) {
-      const s2 = input.scalars;
-      const who = [s2.sessionId ? `session ${s2.sessionId}` : null, s2.taskId ? `task ${s2.taskId}` : null].filter(Boolean).join(", ");
-      const call2 = s2.sessionId && s2.nodeId ? ` (mesh_approve node_id=${s2.nodeId} session_id=${s2.sessionId})` : "";
-      return `[System] ${s2.nodeLabel}${who ? ` (${who})` : ""} is waiting for approval to proceed. You may use mesh_read_chat and mesh_approve${call2} to handle it.`;
-    }
-    function renderChoice(input, missing) {
-      const s2 = input.scalars;
-      const lines = [`[System] ${s2.nodeLabel} is asking a question and is waiting for your answer.`];
-      const questions = s2.questions ?? [];
-      if (questions.length > 0) {
-        for (const q2 of questions) {
-          if (q2.question) {
-            lines.push(`
-**${q2.header ? `${q2.header}: ` : ""}${q2.question}**${q2.multiSelect ? " (select one or more)" : ""}`);
-          }
-          q2.options.forEach((opt, i) => {
-            if (!opt.label) return;
-            lines.push(`  ${i + 1}. ${opt.label}${opt.description ? ` \u2014 ${opt.description}` : ""}`);
-          });
-        }
-      } else {
-        const modalMessage = resolve22(input.refs.summary, input.resolveRef, missing);
-        if (modalMessage) lines.push(`
-${modalMessage}`);
-      }
-      lines.push(
-        `
-Answer with mesh_answer_question(node_id, session_id${s2.promptId ? `, promptId: "${s2.promptId}"` : ""}, answers). Do NOT use mesh_approve \u2014 that only resolves yes/no consent modals, not a question. Use mesh_read_chat once if you need the full context first.`
-      );
-      return lines.join("\n");
-    }
-    function clipAuthDetail(text13) {
-      const flat = text13.replace(/\s+/g, " ").trim();
-      return flat.length > 200 ? `${flat.slice(0, 199)}\u2026` : flat;
-    }
-    function renderStopped(input, missing) {
-      const s2 = input.scalars;
-      const nodeLabel = s2.nodeLabel;
-      const metadata = formatMetadataSuffix(s2);
-      if (s2.stopReason === "auth_failed" || s2.stopReason === "billing_failed") {
-        const kind = s2.stopReason === "billing_failed" ? "billing/subscription" : "authentication";
-        const raw = resolve22(input.refs.error, input.resolveRef, missing) ?? resolve22(input.refs.summary, input.resolveRef, missing);
-        const detail = raw ? clipAuthDetail(redactCredentialString(raw).replace(/[\w.+-]+@[\w-]+(\.[\w-]+)+/g, "[email]")) : null;
-        return `[System] ${nodeLabel} stopped because the provider reported a non-retryable ${kind} failure${metadata}. Automatic recovery was suppressed so the same rejected credential or entitlement does not waste retries.${detail ? ` ${detail}` : ""}`;
-      }
-      if (s2.stopReason === "usage_limit_exceeded") {
-        return `[System] ${nodeLabel} stopped because the provider reported a usage quota limit${metadata}. This attempt has no successful completion verdict. Check the provider quota/reset evidence before deciding whether to retry.`;
-      }
-      if (s2.stopReason === "quota_exceeded") {
-        const detail = resolve22(input.refs.error, input.resolveRef, missing) ?? resolve22(input.refs.summary, input.resolveRef, missing);
-        return `[System] ${nodeLabel} stopped because the provider's usage quota is exhausted${metadata}. This is not a billing or auth problem \u2014 it resets automatically at the next window boundary, and ADHDev will resume work on it once quota is available.${detail ? ` ${detail}` : ""}`;
-      }
-      if (s2.stopReason === "direct_not_redelivered") {
-        const cause = s2.directFailureCause ? ` (${s2.directFailureCause})` : "";
-        return `[System] ${nodeLabel}: direct dispatch${s2.taskId ? ` of task ${s2.taskId}` : ""} failed${cause}${metadata} \u2014 the attempt ended without a completion, and a mesh_send_task dispatch is never redelivered automatically. If the work is still needed, send it again with mesh_send_task (or enqueue it); use mesh_read_chat once if you need to inspect the worker first.`;
-      }
-      if (s2.stopReason === "report_missing_timeout") {
-        const lead = `[System] ${nodeLabel} went idle without calling report_completion and did not answer the nudge \u2014 failed (report_missing_timeout), NOT recorded as completed${metadata}.`;
-        const candidateSummary = resolve22(input.refs.summary, input.resolveRef, missing);
-        if (candidateSummary) {
-          const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
-          const surfaced = truncate(candidateSummary, MESH_COMPLETION_SURFACE_MAX_CHARS, truncationSuffix);
-          return `${lead} Its unconfirmed candidate output is included below \u2014 verify via mesh_read_chat or git status before deciding whether to accept or re-dispatch; a late report_completion still attaches as evidence without changing task state.
-
---- ${nodeLabel} unconfirmed candidate output ---
-${surfaced}`;
-        }
-        if (input.refs.summary) {
-          return `${lead} ${pointerLine(`${nodeLabel}'s unconfirmed candidate output`, s2.taskId)} Verify via mesh_read_chat or git status before re-dispatching.`;
-        }
-        return `${lead} Verify via mesh_read_chat or git status before re-dispatching or deciding follow-up.`;
-      }
-      if (s2.stopReason === "recovery_context" && s2.recoveryContext && s2.recoveryContext.consecutiveNodeFailures > 0) {
-        const rc = s2.recoveryContext;
-        const parts = [
-          `[System] ${nodeLabel} has stopped unexpectedly${metadata}.`,
-          `
-
-**Recovery Context:**`,
-          `- Consecutive failures on this node: ${rc.consecutiveNodeFailures}`,
-          rc.taskAttemptCount > 0 ? `- This task has been attempted ${rc.taskAttemptCount} time(s)` : "",
-          `- Recommendation: ${rc.advice}`
-        ];
-        const lastTaskMessage = resolve22(input.refs.lastTaskMessage ?? input.refs.prompt, input.resolveRef, missing);
-        if (rc.retryRecommended && lastTaskMessage) {
-          parts.push(
-            `
-
-**Original task to retry:**`,
-            `> ${truncateAppend(lastTaskMessage, RECOVERY_PROMPT_TRUNCATE_CHARS, "...")}`,
-            `
-To retry: a queued task goes back through the queue \u2014 check \`mesh_view_queue\` (it may already be pending; auto-launch starts its session), else \`mesh_queue_requeue\`. Only a direct \`mesh_send_task\` dispatch is resent by hand: \`mesh_launch_session\`, then \`mesh_send_task\` with the original task.`
-          );
-        } else if (!rc.retryRecommended) {
-          parts.push(`
-Do NOT retry on this node. Consider reassigning to a different node or asking the user for guidance.`);
-        }
-        return parts.filter(Boolean).join("\n");
-      }
-      return `[System] ${nodeLabel} has stopped${metadata}. Use mesh_read_chat once if you need to inspect its last output.`;
-    }
-    function renderNoProgress(input) {
-      const s2 = input.scalars;
-      if (s2.writerCheckpointPending) return `[System] ${s2.nodeLabel}: worker stopping, checkpoint pending. The exact physical writer has not been confirmed quiescent after bounded stop attempts. Its task and worktree claim remain exclusive; do not dispatch a recovery writer or delete the worktree. Preserve the current worker's reports and dirty changes until an authenticated handoff or exact stop is confirmed.${s2.writerReportHeld ? " The worker already filed its report; the task ends with that report once the stop is confirmed, and is not run again." : ""}`;
-      if (s2.meshWorkerStall) {
-        const stalledSuffix = s2.stalledMs !== void 0 ? ` for ${Math.round(s2.stalledMs / 1e3)}s` : "";
-        const statusSuffix = s2.observedStatus ? ` (observed status: ${s2.observedStatus})` : "";
-        return `[System] ${s2.nodeLabel}: PTY output unchanged${stalledSuffix}${statusSuffix}. No screen output and no transcript growth for this long, and the provider is not showing a busy status. You get ONE stall notice per attempt; it is NOT a failure or auto-restart. Do this once: mesh_read_chat (compact=true) on that session. If it is idle with the task unfinished, re-send the task to it (mesh_send_task) or mesh_queue_requeue; if it waits on a human prompt, answer it; if it is finishing a long step, do nothing \u2014 its completion notice still arrives.`;
-      }
-      return `[System] ${s2.nodeLabel} is still reported as generating after a long interval. Wait for a completion/status notice (typed into this session, or attached as pendingCoordinatorEvents to every mesh tool response for an MCP-only coordinator \u2014 drained by get_pending_mesh_events); if the user explicitly asks for status, make one bounded status check and then wait again.`;
-    }
-    function renderProgress(input, missing) {
-      const s2 = input.scalars;
-      if (s2.hardCeilingExtended) {
-        const mins = Math.round(s2.hardCeilingExtended.ageMs / 6e4);
-        return `[System] ${s2.nodeLabel} is still running after ${mins} min and its PTY is still producing output \u2014 its time ceiling was extended (extension ${s2.hardCeilingExtended.count}). This is informational, NOT a completion or a failure; do not dispatch the task elsewhere and do not poll. Wait for its completion event.`;
-      }
-      const note2 = resolve22(input.refs.note, input.resolveRef, missing);
-      const taskId = s2.progressTaskId ?? s2.taskId ?? "";
-      if (note2 === null) return pointerLine(`${s2.nodeLabel}'s progress note`, taskId);
-      return `[System] ${s2.nodeLabel} progress on task ${taskId}: ${note2.trim()} \u2014 this is an informational mid-task update, NOT a completion. The task is still running; do not dispatch it elsewhere and do not poll. Wait for its completion event.`;
-    }
-    function renderWorktreeBootstrap(input, missing) {
-      const s2 = input.scalars;
-      if (s2.worktreeOutcome === "failed") {
-        const error = resolve22(input.refs.error, input.resolveRef, missing);
-        return `[System] ${s2.nodeLabel} worktree bootstrap failed${error ? `: ${error}` : "."}. Use \`mesh_retry_node_bootstrap\` to retry or inspect the node state.`;
-      }
-      const prefix = `[System] ${s2.nodeLabel} worktree bootstrap completed${s2.worktreePath ? ` at ${s2.worktreePath}` : ""}${s2.durationMs !== void 0 ? ` in ${Math.round(s2.durationMs / 1e3)}s` : ""}.`;
-      if (s2.worktreeHasQueuedTask) {
-        return `${prefix} The worktree is ready; a queued task targeting this node will auto-claim it \u2014 no manual \`mesh_launch_session\` needed.`;
-      }
-      return `${prefix} The worktree is ready. If a task is already queued for this worktree, auto-launch will claim it \u2014 no action needed. Launch a session manually only if you need one and none exists yet.`;
-    }
-    function renderRefine(input, missing) {
-      const s2 = input.scalars;
-      const nodeLabel = s2.nodeLabel;
-      if (s2.refineOutcome === "accepted") {
-        return `[System] Refinery accepted async job${s2.jobId ? ` ${s2.jobId}` : ""} for ${nodeLabel}. Completion/failure will be delivered as a terminal refine event; do not poll repeatedly.`;
-      }
-      if (s2.refineOutcome === "completed") {
-        const details2 = [
-          s2.jobId ? `job_id=${s2.jobId}` : "",
-          s2.refineBranch && s2.refineInto ? `${s2.refineBranch}\u2192${s2.refineInto}` : "",
-          s2.validationStatus ? `validation=${s2.validationStatus}` : "",
-          s2.patchEquivalenceStatus ? `patch_equivalence=${s2.patchEquivalenceStatus}` : "",
-          s2.mergeStatus ? `merge=${s2.mergeStatus}` : "",
-          s2.convergenceStatus ? `final_convergence=${s2.convergenceStatus}` : ""
-        ].filter(Boolean).join("; ");
-        const nextStep = s2.refineNextStep || "Continue from the updated mesh state.";
-        return `[System] Refinery async job for ${nodeLabel} completed successfully${details2 ? ` (${details2})` : ""}.
-Next step: ${nextStep}`;
-      }
-      const details = [
-        s2.jobId ? `job_id=${s2.jobId}` : "",
-        s2.refineCode ? `code=${s2.refineCode}` : "",
-        s2.validationStatus ? `validation=${s2.validationStatus}` : "",
-        s2.patchEquivalenceStatus ? `patch_equivalence=${s2.patchEquivalenceStatus}` : "",
-        s2.mergeStatus ? `merge=${s2.mergeStatus}` : "",
-        s2.convergenceStatus ? `convergence=${s2.convergenceStatus}` : "",
-        s2.refineBlockedReason ? `reason=${s2.refineBlockedReason}` : ""
-      ].filter(Boolean).join("; ");
-      const refineError = resolve22(input.refs.error, input.resolveRef, missing);
-      const parts = [
-        `[System] Refinery async job for ${nodeLabel} failed${details ? ` (${details})` : ""}${refineError ? `: ${refineError}` : "."}`,
-        s2.refineNextStep ? `Next step: ${s2.refineNextStep}` : "Review the terminal refine event/ledger before retrying."
-      ];
-      const failedNodes = s2.refineFailedNodes ?? [];
-      if (failedNodes.length > 0) {
-        parts.push("Per-node failures:");
-        for (const entry of failedNodes) {
-          const nodeId = entry.nodeId || "(unknown node)";
-          const codeStage = [entry.code ? `code=${entry.code}` : "", entry.stage ? `stage=${entry.stage}` : ""].filter(Boolean).join(", ");
-          const err2 = entry.error ? truncateAppend(entry.error, REFINE_NODE_ERROR_TRUNCATE_CHARS, "\u2026") : "";
-          parts.push(`- ${nodeId}${entry.convergence ? `: ${entry.convergence}` : ""}${codeStage ? ` (${codeStage})` : ""}${err2 ? ` \u2014 ${err2}` : ""}`);
-        }
-      }
-      return parts.join("\n");
-    }
-    function renderReportSubstitution(input, missing) {
-      const s2 = input.scalars;
-      const taskId = s2.reportTaskId ?? s2.taskId ?? "";
-      const outcome = s2.reportOutcome ?? "";
-      if (s2.reportHasSummary) {
-        const summary = resolve22(input.refs.report, input.resolveRef, missing);
-        if (summary !== null) {
-          return `[System] ${s2.nodeLabel} reported task ${taskId} as '${outcome}' via report_completion: ${summary}`;
-        }
-      }
-      const scraped = renderCompleted(input, missing);
-      return `[System] ${s2.nodeLabel} already reported task ${taskId} as '${outcome}' via report_completion; its verbatim summary is no longer held on this daemon. Screen-scraped text follows and may be truncated: ${scraped}`;
-    }
-    function renderCancelled(input) {
-      const s2 = input.scalars;
-      const reason = s2.cancelReason ? ` (${s2.cancelReason})` : "";
-      return `[System] ${s2.nodeLabel} task ${s2.taskId ?? ""} was cancelled${reason}`;
-    }
-    function renderLateCompletion(input, missing) {
-      const s2 = input.scalars;
-      const taskId = s2.taskId ?? "";
-      const priorGen = s2.priorGeneration !== void 0 ? `g${s2.priorGeneration}` : "a prior generation";
-      const lead = `[System] ${s2.nodeLabel} reported a late completion for task ${taskId} from a superseded attempt (generation ${priorGen}); the current attempt continues \u2014 review the summary below if you want to salvage it`;
-      const summary = resolve22(input.refs.summary, input.resolveRef, missing);
-      if (summary !== null) {
-        return `${lead}.
-
---- superseded attempt summary ---
-${summary}`;
-      }
-      return `${lead}; ${pointerLine("the superseded summary", taskId)}`;
-    }
-    function renderApprovalResolved() {
-      return "";
-    }
-    function renderMeshEvent(input, missing) {
-      const s2 = input.scalars;
-      if (s2.worktreeOutcome) return renderWorktreeBootstrap(input, missing);
-      if (s2.refineOutcome) return renderRefine(input, missing);
-      if (s2.reportTaskId || s2.reportOutcome) return renderReportSubstitution(input, missing);
-      if (s2.progressTaskId !== void 0) return renderProgress(input, missing);
-      const missionTitle = resolve22(input.refs.missionTitle, input.resolveRef, missing);
-      if (missionTitle !== null) {
-        return `[System] ${s2.nodeLabel}: "${missionTitle}"`;
-      }
-      if (input.refs.missionTitle) {
-        return pointerLine("the mission title", s2.taskId);
-      }
-      return `[System] ${s2.nodeLabel} reported a mesh event${s2.taskId ? ` for task ${s2.taskId}` : ""}. Use mesh_status or mesh_read_chat once if you need details.`;
-    }
-    function renderTurnNotify(input) {
-      const missing = [];
-      const renderer = RENDERERS[input.notify];
-      const recovery2 = input.notify === "candidate" ? " Have the worker inspect any refusal and submit a corrected report_completion for this attempt. Retain quarantined reports for review; task success remains unconfirmed." : "";
-      const rendered = renderer(input, missing) + recovery2;
-      const text13 = input.notify === "approval_resolved" ? rendered : appendStatusLine(rendered, input.statusLine);
-      return { text: text13, kind: input.notify, contentRefsMissing: missing };
-    }
-    var MESH_COMPLETION_SURFACE_MAX_CHARS;
-    var RECOVERY_PROMPT_TRUNCATE_CHARS;
-    var REFINE_NODE_ERROR_TRUNCATE_CHARS;
-    var RENDERERS;
-    var init_format = __esm2({
-      "src/mesh/turn-ledger/format.ts"() {
-        "use strict";
-        init_credential_redactor();
-        MESH_COMPLETION_SURFACE_MAX_CHARS = 16e3;
-        RECOVERY_PROMPT_TRUNCATE_CHARS = 300;
-        REFINE_NODE_ERROR_TRUNCATE_CHARS = 200;
-        RENDERERS = {
-          blocked: (input, missing) => `[System] Worker task ${input.scalars.taskId ?? ""} reported blocked. External follow-up is required; do not automatically retry or close the mission.
-${resolve22(input.refs.summary, input.resolveRef, missing) ?? ""}`,
-          completed: renderCompleted,
-          failed: (input, missing) => renderStopped(input, missing),
-          cancelled: (input) => renderCancelled(input),
-          stopped: renderStopped,
-          approval: (input) => renderApproval(input),
-          choice: renderChoice,
-          approval_resolved: () => renderApprovalResolved(),
-          candidate: renderCompleted,
-          // weak/candidate shares the completed template's weak branch (strength:'weak')
-          no_progress: (input) => renderNoProgress(input),
-          progress: renderProgress,
-          late_completion: renderLateCompletion,
-          mesh_event: renderMeshEvent
-        };
-      }
-    });
-    function ready(view2) {
-      return view2.idle && !view2.modalParked;
-    }
-    function bestOf(views) {
-      return views.find(ready) ?? views.find((v) => !v.modalParked) ?? views[0] ?? null;
-    }
-    function routeNotice(input) {
-      const { coordinators, pastCeiling } = input;
-      const wanted = input.targetSessionId || null;
-      if (wanted) {
-        const target2 = coordinators.find((c) => sessionIdsEquivalent(c.sessionId, wanted));
-        if (target2) {
-          if (ready(target2)) return { kind: "deliver", sessionId: target2.sessionId, escalated: false };
-          if (!pastCeiling) return { kind: "wait", sessionId: target2.sessionId, waitFor: target2.modalParked ? "modal_cleared" : "input_ready" };
-          const sibling = coordinators.find((c) => c !== target2 && ready(c));
-          return { kind: "deliver", sessionId: sibling?.sessionId ?? target2.sessionId, escalated: true };
-        }
-        if (coordinators.length === 0) return { kind: "none" };
-        if (!pastCeiling) return { kind: "wait", sessionId: wanted, waitFor: "registered" };
-        const escalate2 = bestOf(coordinators);
-        return escalate2 ? { kind: "deliver", sessionId: escalate2.sessionId, escalated: true } : { kind: "none" };
-      }
-      if (coordinators.length === 0) return { kind: "none" };
-      const idle = coordinators.find(ready);
-      if (idle) return { kind: "deliver", sessionId: idle.sessionId, escalated: false };
-      if (!pastCeiling) {
-        const first = coordinators.find((c) => !c.modalParked);
-        return first ? { kind: "wait", sessionId: null, waitFor: "input_ready" } : { kind: "wait", sessionId: null, waitFor: "modal_cleared" };
-      }
-      const escalate = bestOf(coordinators);
-      return { kind: "deliver", sessionId: escalate.sessionId, escalated: true };
-    }
-    var init_routing = __esm2({
-      "src/mesh/turn-ledger/routing.ts"() {
-        "use strict";
-        init_dist();
-      }
-    });
-    function evaluateNotifySuppression(input) {
-      const { notify: notify2, attempt } = input;
-      if (!attempt) return null;
-      switch (notify2) {
-        case "approval":
-        case "choice": {
-          if (attempt.state !== "suspended") return "stale_suspension";
-          if (input.generation !== void 0 && input.generation !== null && input.generation !== attempt.generation) return "stale_suspension";
-          return null;
-        }
-        case "candidate":
-          return attempt.state === "finalizing" ? null : "candidate_superseded";
-        case "no_progress":
-        case "progress":
-          return isTerminalTurnState(attempt.state) ? "attempt_terminal" : null;
-        case "blocked":
-        case "completed":
-        case "failed":
-        case "cancelled":
-        case "stopped":
-        case "late_completion":
-        case "approval_resolved":
-        case "mesh_event":
-          return null;
-        default: {
-          const never = notify2;
-          void never;
-          return null;
-        }
-      }
-    }
-    function noticeWakeKey(input) {
-      if (!WAKE_ONCE_KINDS.has(input.notify) || !input.attemptId) return null;
-      return `${input.meshId}|${input.attemptId}|g${input.generation ?? "-"}|${input.notify}`;
-    }
-    function isHoldableNotice(notify2, forceInjectEvent) {
-      if (notify2 === "mesh_event") return !forceInjectEvent;
-      return HOLDABLE_KINDS.has(notify2);
-    }
-    var WAKE_ONCE_KINDS;
-    var HOLDABLE_KINDS;
-    var init_suppression = __esm2({
-      "src/mesh/turn-ledger/suppression.ts"() {
-        "use strict";
-        init_types3();
-        WAKE_ONCE_KINDS = /* @__PURE__ */ new Set([
-          "completed",
-          "failed",
-          "cancelled",
-          "stopped",
-          "blocked",
-          "late_completion"
-        ]);
-        HOLDABLE_KINDS = /* @__PURE__ */ new Set(["progress", "no_progress", "candidate"]);
-      }
-    });
-    function buildMeshWorkerRelayStamp(currentSettings, meshContext) {
-      if (!meshContext) return void 0;
-      const settings2 = currentSettings && typeof currentSettings === "object" ? currentSettings : {};
-      const stamp2 = {};
-      const meshId2 = readText(meshContext.meshId);
-      if (meshId2 && !readText(settings2.meshNodeFor)) stamp2.meshNodeFor = meshId2;
-      const nodeId = readText(meshContext.nodeId);
-      if (nodeId && !readText(settings2.meshNodeId)) stamp2.meshNodeId = nodeId;
-      const coordinatorDaemonId = readText(meshContext.coordinatorDaemonId);
-      if (coordinatorDaemonId && !readText(settings2.meshCoordinatorDaemonId)) {
-        stamp2.meshCoordinatorDaemonId = coordinatorDaemonId;
-      }
-      const coordinatorSessionId = readText(meshContext.coordinatorSessionId);
-      if (coordinatorSessionId && !readText(settings2.meshCoordinatorSessionId)) {
-        stamp2.meshCoordinatorSessionId = coordinatorSessionId;
-      }
-      if ((meshId2 || nodeId || coordinatorDaemonId || coordinatorSessionId) && settings2.launchedByCoordinator !== true) {
-        stamp2.launchedByCoordinator = true;
-      }
-      return Object.keys(stamp2).length > 0 ? stamp2 : void 0;
-    }
-    function resolveEventSessionId(event, fallback) {
-      return readText(event.targetSessionId) || readText(event.sessionId) || readText(event.instanceId) || readText(fallback);
-    }
-    function readRefineJobId(event) {
-      const metadata = readOptionalRecord2(event.metadataEvent) || event;
-      const result = readOptionalRecord2(metadata.result);
-      const refineJob = readOptionalRecord2(result?.refineJob);
-      return readText(metadata.jobId) || readText(refineJob?.jobId);
-    }
-    function readWorkerResultMetadata(event) {
-      return readOptionalRecord2(event.workerResult) || readOptionalRecord2(event.meshWorkerResult) || readOptionalRecord2(event.structuredResult);
-    }
-    function readMeshCompletionSummary(metadataEvent) {
-      const workerResult = readWorkerResultMetadata(metadataEvent);
-      const resultRecord = readOptionalRecord2(metadataEvent.result);
-      return readText(metadataEvent.finalSummary) || readText(workerResult?.summary) || readText(workerResult?.finalSummary) || readText(resultRecord?.summary) || readText(resultRecord?.finalSummary);
-    }
-    function truncateSurfacedPreview(text13) {
-      const truncationSuffix = "...[truncated]";
-      return text13.length > MESH_SURFACED_PREVIEW_MAX_CHARS ? `${text13.slice(0, MESH_SURFACED_PREVIEW_MAX_CHARS - truncationSuffix.length)}${truncationSuffix}` : text13;
-    }
-    function resolveMeshSurfacedSessionPreview2(metadataEvent) {
-      const summaryText = readMeshCompletionSummary(metadataEvent);
-      if (summaryText) {
-        return {
-          preview: truncateSurfacedPreview(summaryText),
-          role: "assistant",
-          receivedAt: readEventTimestampValue(metadataEvent.timestamp)
-        };
-      }
-      const lastPreview = readText(metadataEvent.lastMessagePreview);
-      const lastRole = readText(metadataEvent.lastMessageRole);
-      if (lastPreview && lastRole === "assistant") {
-        return {
-          preview: truncateSurfacedPreview(lastPreview),
-          role: "assistant",
-          receivedAt: readEventTimestampValue(metadataEvent.lastMessageAt) || readEventTimestampValue(metadataEvent.timestamp)
-        };
-      }
-      return void 0;
-    }
-    function readEventTimestampValue(value) {
-      if (typeof value === "number" && Number.isFinite(value)) return value;
-      if (typeof value === "string" && value.trim()) {
-        const parsed = Number(value);
-        if (Number.isFinite(parsed)) return parsed;
-        const dateMs = Date.parse(value);
-        if (Number.isFinite(dateMs)) return dateMs;
-      }
-      return 0;
-    }
-    function isMissingFinalAssistantDiagnostic(record8) {
-      const diag = readOptionalRecord2(record8?.completionDiagnostic);
-      return diag?.finalAssistantPresent === false || diag?.transcriptFinalAssistantPresent === false || diag?.blockReason === "missing_final_assistant";
-    }
-    function isFalseIdleCompletion(record8) {
-      return isMissingFinalAssistantDiagnostic(record8);
-    }
-    function isWeakCompletionEvidence(record8) {
-      if (!record8) return false;
-      const evidenceLevel = readText(record8.evidenceLevel);
-      if (evidenceLevel === "insufficient" || evidenceLevel === "weak") return true;
-      if (record8.reviewRecommended === true) return true;
-      return isMissingFinalAssistantDiagnostic(record8);
-    }
-    function isWeakCompletionMetadata(metadataEvent) {
-      return isWeakCompletionEvidence(metadataEvent);
-    }
-    function formatCompletionMetadata(event) {
-      const completionDiagnostic = event.completionDiagnostic && typeof event.completionDiagnostic === "object" ? event.completionDiagnostic : null;
-      const diagnosticReason = completionDiagnostic ? readText(completionDiagnostic.blockReason) || "present" : "";
-      const finalAssistantPresent = typeof completionDiagnostic?.finalAssistantPresent === "boolean" ? String(completionDiagnostic.finalAssistantPresent) : "";
-      const evidenceLevel = readText(event.evidenceLevel);
-      const summaryMayBeTruncated = completionDiagnostic?.finalSummaryMayBeTruncated === true;
-      const parts = [
-        readText(event.targetSessionId) ? `session_id=${readText(event.targetSessionId)}` : "",
-        readText(event.providerType) ? `provider=${readText(event.providerType)}` : "",
-        readText(event.providerSessionId) ? `provider_session_id=${readText(event.providerSessionId)}` : "",
-        diagnosticReason ? `completion_diagnostic=${diagnosticReason}` : "",
-        finalAssistantPresent ? `final_assistant=${finalAssistantPresent}` : "",
-        evidenceLevel && evidenceLevel !== "sufficient" ? `evidence_level=${evidenceLevel}` : "",
-        summaryMayBeTruncated ? "final_summary=may_be_truncated" : ""
-      ].filter(Boolean);
-      return parts.length > 0 ? ` (${parts.join("; ")})` : "";
-    }
-    function buildMeshSystemMessage(args) {
-      const metadata = formatCompletionMetadata(args.metadataEvent);
-      if (args.event === "agent:generating_completed") {
-        if (args.metadataEvent.source === "no_progress_reconciliation") {
-          return `[System] ${args.nodeLabel} already has completion evidence${metadata}. The no-progress monitor reconciled the terminal handoff and marked the session complete; wait for the queued completion event/status refresh before doing any manual transcript check.`;
-        }
-        const reviewRecommended = args.metadataEvent.reviewRecommended === true;
-        const hollowCompletion = readOptionalRecord2(args.metadataEvent.hollowCompletion) || readOptionalRecord2(readOptionalRecord2(args.metadataEvent.completionDiagnostic)?.hollowCompletion);
-        if (hollowCompletion?.detected === true) {
-          const requeueCount = typeof hollowCompletion.requeueCount === "number" ? hollowCompletion.requeueCount : 0;
-          const maxRetries = typeof hollowCompletion.maxRetries === "number" ? hollowCompletion.maxRetries : 1;
-          if (hollowCompletion.maxRetriesExhausted === true) {
-            return `[System] ${args.nodeLabel} returned an empty final response with insufficient evidence${metadata}. The bounded retry was already used (${requeueCount}/${maxRetries}), so the task failed through max_retries_exceeded instead of being recorded as completed. Inspect the provider failure/authentication state before retrying manually.`;
-          }
-          return `[System] ${args.nodeLabel} returned an empty final response with insufficient evidence${metadata}. The completion was rejected and the same task was requeued (${requeueCount}/${maxRetries}); it was NOT recorded as completed.`;
-        }
-        const timedOutNoResponse = args.metadataEvent.completionDiagnostic && typeof args.metadataEvent.completionDiagnostic === "object" && args.metadataEvent.completionDiagnostic.timedOutWithoutFinalAssistant === true;
-        if (timedOutNoResponse) {
-          return `[System] ${args.nodeLabel} was forcibly terminated WITHOUT a response${metadata}: the finalization wait expired with no final assistant answer, so the task was recorded as a forced termination (failed), NOT as a completion. Verify the actual state with mesh_read_chat / git status and re-dispatch the task if the work is still needed.`;
-        }
-        const weakCompletion = isWeakCompletionMetadata(args.metadataEvent);
-        const completionLead = weakCompletion ? `[System] ${args.nodeLabel} reported a possible completion (weak evidence) \u2014 awaiting confirmation${metadata}.` : `[System] ${args.nodeLabel} has completed its task and is now idle${metadata}.`;
-        const verifyTextNote = " Completion evidence is weak \u2014 verify via mesh_read_chat or git status before declaring the task done; the worker may still be mid-turn or parked on an approval/modal.";
-        const completionSummary = readMeshCompletionSummary(args.metadataEvent);
-        if (completionSummary) {
-          const truncationSuffix = "\n\u2026[truncated \u2014 call mesh_read_chat once for the full transcript]";
-          const surfaced = completionSummary.length > MESH_COMPLETION_SURFACE_MAX_CHARS2 ? `${completionSummary.slice(0, MESH_COMPLETION_SURFACE_MAX_CHARS2 - truncationSuffix.length)}${truncationSuffix}` : completionSummary;
-          const verifyNote = reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done." : weakCompletion ? verifyTextNote : "";
-          const summaryLead = weakCompletion ? "Its summary is included below \u2014 treat it as a candidate result, not a confirmed final one;" : "Its final summary is included below \u2014 read it directly and only call mesh_read_chat if you need the full transcript.";
-          return `${completionLead} ${summaryLead}${verifyNote}
-
---- ${args.nodeLabel} final summary ---
-${surfaced}`;
-        }
-        const reviewNote = reviewRecommended ? " Completion evidence is insufficient \u2014 verify via git status or provider_session_id before assuming the task is done. Use mesh_read_chat once if needed, but do not poll repeatedly." : weakCompletion ? `${verifyTextNote} Use mesh_read_chat once if needed, but do not poll repeatedly.` : " Use mesh_read_chat once to review its final progress, but do not poll repeatedly.";
-        return `${completionLead} This completion came from the agent status event path;${reviewNote}`;
-      }
-      if (args.event === "agent:waiting_approval") {
-        return `[System] ${args.nodeLabel} is waiting for approval to proceed${metadata}. You may use mesh_read_chat and mesh_approve to handle it.`;
-      }
-      if (args.event === "agent:waiting_choice") {
-        const prompt = args.metadataEvent.interactivePrompt;
-        const promptId = readText(args.metadataEvent.promptId) || prompt && readText(prompt.promptId);
-        const lines = [
-          `[System] ${args.nodeLabel} is asking a question and is waiting for your answer${metadata}.`
-        ];
-        const questions = Array.isArray(prompt?.questions) ? prompt.questions : [];
-        if (questions.length > 0) {
-          for (const q2 of questions) {
-            const header = readText(q2.header);
-            const question = readText(q2.question);
-            const multiSelect = q2.multiSelect === true;
-            if (question) {
-              lines.push(`
-**${header ? `${header}: ` : ""}${question}**${multiSelect ? " (select one or more)" : ""}`);
-            }
-            const options = Array.isArray(q2.options) ? q2.options : [];
-            options.forEach((opt, i) => {
-              const record8 = opt && typeof opt === "object" ? opt : {};
-              const label2 = readText(record8.label);
-              if (!label2) return;
-              const description = readText(record8.description);
-              lines.push(`  ${i + 1}. ${label2}${description ? ` \u2014 ${description}` : ""}`);
-            });
-          }
-        } else {
-          const modalMessage = readText(args.metadataEvent.modalMessage);
-          if (modalMessage) lines.push(`
-${modalMessage}`);
-        }
-        lines.push(
-          `
-Answer with mesh_answer_question(node_id, session_id${promptId ? `, promptId: "${promptId}"` : ""}, answers). Do NOT use mesh_approve \u2014 that only resolves yes/no consent modals, not a question. Use mesh_read_chat once if you need the full context first.`
-        );
-        return lines.join("\n");
-      }
-      if (args.event === "agent:stopped") {
-        const failureDiagnostic = readOptionalRecord2(args.metadataEvent.completionDiagnostic);
-        const providerFailureReason = readText(failureDiagnostic?.reason) || readText(args.metadataEvent.errorReason);
-        if (providerFailureReason === "auth_failed" || providerFailureReason === "billing_failed") {
-          const kind = providerFailureReason === "billing_failed" ? "billing/subscription" : "authentication";
-          const detail = readText(failureDiagnostic?.errorMessage) || readText(args.metadataEvent.finalSummary);
-          return `[System] ${args.nodeLabel} stopped because the provider reported a non-retryable ${kind} failure${metadata}. Automatic recovery was suppressed so the same rejected credential or entitlement does not waste retries.${detail ? ` ${detail}` : ""}`;
-        }
-        if (providerFailureReason === "quota_exceeded") {
-          const detail = readText(failureDiagnostic?.errorMessage) || readText(args.metadataEvent.finalSummary);
-          return `[System] ${args.nodeLabel} stopped because the provider's usage quota is exhausted${metadata}. This is not a billing or auth problem \u2014 it resets automatically at the next window boundary, and ADHDev will resume work on it once quota is available.${detail ? ` ${detail}` : ""}`;
-        }
-        const rc = args.recoveryContext;
-        if (rc && rc.consecutiveNodeFailures > 0) {
-          const parts = [
-            `[System] ${args.nodeLabel} has stopped unexpectedly${metadata}.`,
-            `
-
-**Recovery Context:**`,
-            `- Consecutive failures on this node: ${rc.consecutiveNodeFailures}`,
-            rc.taskAttemptCount > 0 ? `- This task has been attempted ${rc.taskAttemptCount} time(s)` : "",
-            `- Recommendation: ${rc.advice}`
-          ];
-          if (rc.retryRecommended && rc.lastTaskMessage) {
-            parts.push(
-              `
-
-**Original task to retry:**`,
-              `> ${rc.lastTaskMessage.length > 300 ? rc.lastTaskMessage.slice(0, 300) + "..." : rc.lastTaskMessage}`,
-              `
-To retry: a queued task goes back through the queue \u2014 check \`mesh_view_queue\` (it may already be pending; auto-launch starts its session), else \`mesh_queue_requeue\`. Only a direct \`mesh_send_task\` dispatch is resent by hand: \`mesh_launch_session\`, then \`mesh_send_task\` with the original task.`
-            );
-          } else if (!rc.retryRecommended) {
-            parts.push(
-              `
-Do NOT retry on this node. Consider reassigning to a different node or asking the user for guidance.`
-            );
-          }
-          return parts.filter(Boolean).join("\n");
-        }
-        return `[System] ${args.nodeLabel} has stopped${metadata}. Use mesh_read_chat once if you need to inspect its last output.`;
-      }
-      if (args.event === "monitor:no_progress") {
-        if (args.metadataEvent.meshWorkerStall === true) {
-          const observedStatus = readText(args.metadataEvent.observedStatus);
-          const stalledMs = typeof args.metadataEvent.stalledMs === "number" ? args.metadataEvent.stalledMs : void 0;
-          const stalledSuffix = stalledMs !== void 0 ? ` for ${Math.round(stalledMs / 1e3)}s` : "";
-          const statusSuffix = observedStatus ? ` (observed status: ${observedStatus})` : "";
-          return `[System] ${args.nodeLabel}: PTY output unchanged${stalledSuffix}${statusSuffix}${metadata}. No screen output and no transcript growth for this long, and the provider is not showing a busy status. You get ONE stall notice per attempt; it is NOT a failure or auto-restart. Do this once: mesh_read_chat (compact=true) on that session. If it is idle with the task unfinished, re-send the task to it (mesh_send_task) or mesh_queue_requeue; if it waits on a human prompt, answer it; if it is finishing a long step, do nothing \u2014 its completion notice still arrives.`;
-        }
-        return `[System] ${args.nodeLabel} is still reported as generating after a long interval${metadata}. Wait for a completion/status notice (typed into this session, or attached as pendingCoordinatorEvents to every mesh tool response for an MCP-only coordinator \u2014 drained by get_pending_mesh_events); if the user explicitly asks for status, make one bounded status check and then wait again.`;
-      }
-      if (args.event === "worktree_bootstrap_complete") {
-        const worktreePath = readText(args.metadataEvent.worktreePath);
-        const durationMs = typeof args.metadataEvent.durationMs === "number" ? args.metadataEvent.durationMs : void 0;
-        const prefix = `[System] ${args.nodeLabel} worktree bootstrap completed${worktreePath ? ` at ${worktreePath}` : ""}${durationMs !== void 0 ? ` in ${Math.round(durationMs / 1e3)}s` : ""}.`;
-        if (args.worktreeHasQueuedTask) {
-          return `${prefix} The worktree is ready; a queued task targeting this node will auto-claim it \u2014 no manual \`mesh_launch_session\` needed.`;
-        }
-        return `${prefix} The worktree is ready. If a task is already queued for this worktree, auto-launch will claim it \u2014 no action needed. Launch a session manually only if you need one and none exists yet.`;
-      }
-      if (args.event === "worktree_bootstrap_failed") {
-        const error = readText(args.metadataEvent.error);
-        return `[System] ${args.nodeLabel} worktree bootstrap failed${error ? `: ${error}` : "."}. Use \`mesh_retry_node_bootstrap\` to retry or inspect the node state.`;
-      }
-      if (args.event === "clone_failed") {
-        const branch = readText(args.metadataEvent.branch);
-        const sourceNodeId = readText(args.metadataEvent.sourceNodeId);
-        const code = readText(args.metadataEvent.code);
-        const error = readText(args.metadataEvent.error);
-        const nodeLimit = readOptionalRecord2(args.metadataEvent.nodeLimit);
-        const maxNodes = typeof args.metadataEvent.maxNodes === "number" ? args.metadataEvent.maxNodes : typeof nodeLimit?.limit === "number" ? nodeLimit.limit : void 0;
-        const currentCount = typeof args.metadataEvent.currentCount === "number" ? args.metadataEvent.currentCount : typeof nodeLimit?.count === "number" ? nodeLimit.count : void 0;
-        const details = [
-          branch ? `branch=${branch}` : "",
-          sourceNodeId ? `source_node=${sourceNodeId}` : "",
-          code ? `code=${code}` : "",
-          maxNodes !== void 0 ? `maxNodes=${currentCount !== void 0 ? `${currentCount}/${maxNodes}` : String(maxNodes)}` : ""
-        ].filter(Boolean).join("; ");
-        return `[System] Worktree clone failed${details ? ` (${details})` : ""}${error ? `: ${error}` : "."} Next step: inspect with mesh_status; retry mesh_clone_node.`;
-      }
-      if (args.event === "refine:accepted") {
-        const jobId = readRefineJobId({ metadataEvent: args.metadataEvent });
-        return `[System] Refinery accepted async job${jobId ? ` ${jobId}` : ""} for ${args.nodeLabel}. Completion/failure will be delivered as a terminal refine event; do not poll repeatedly.`;
-      }
-      if (args.event === "refine:completed") {
-        const jobId = readRefineJobId({ metadataEvent: args.metadataEvent });
-        const result = readOptionalRecord2(args.metadataEvent.result);
-        const validationSummary = readOptionalRecord2(result?.validationSummary);
-        const patchEquivalence = readOptionalRecord2(result?.patchEquivalence);
-        const finalConvergence = readOptionalRecord2(result?.finalBranchConvergenceState);
-        const validationStatus = readText(validationSummary?.status);
-        const patchStatus = readText(patchEquivalence?.status) || (patchEquivalence?.equivalent === true ? "passed" : "");
-        const into = readText(result?.into);
-        const branch = readText(result?.branch);
-        const mergeStatus = result?.merged === true ? "merged" : readText(finalConvergence?.status);
-        const convergenceStatus = readText(finalConvergence?.status);
-        const nextStep = readText(result?.nextStep) || readText(finalConvergence?.nextStep) || "Continue from the updated mesh state.";
-        const details = [
-          jobId ? `job_id=${jobId}` : "",
-          branch && into ? `${branch}\u2192${into}` : "",
-          validationStatus ? `validation=${validationStatus}` : "",
-          patchStatus ? `patch_equivalence=${patchStatus}` : "",
-          mergeStatus ? `merge=${mergeStatus}` : "",
-          convergenceStatus ? `final_convergence=${convergenceStatus}` : ""
-        ].filter(Boolean).join("; ");
-        return `[System] Refinery async job for ${args.nodeLabel} completed successfully${details ? ` (${details})` : ""}.
-Next step: ${nextStep}`;
-      }
-      if (args.event === "refine:failed") {
-        const jobId = readRefineJobId({ metadataEvent: args.metadataEvent });
-        const result = readOptionalRecord2(args.metadataEvent.result);
-        const validationSummary = readOptionalRecord2(result?.validationSummary);
-        const patchEquivalence = readOptionalRecord2(result?.patchEquivalence);
-        const finalConvergence = readOptionalRecord2(result?.finalBranchConvergenceState);
-        const code = readText(result?.code);
-        const error = readText(result?.error);
-        const validationStatus = readText(validationSummary?.status);
-        const patchStatus = readText(patchEquivalence?.status) || (patchEquivalence?.equivalent === true ? "passed" : "");
-        const mergeStatus = result?.merged === true ? "merged" : finalConvergence?.merged === false ? "not_merged" : "";
-        const convergenceStatus = readText(result?.convergenceStatus) || readText(finalConvergence?.status);
-        const blockedReason = readText(result?.blockedReason);
-        const nextStep = readText(result?.nextStep) || readText(finalConvergence?.nextStep);
-        const details = [
-          jobId ? `job_id=${jobId}` : "",
-          code ? `code=${code}` : "",
-          validationStatus ? `validation=${validationStatus}` : "",
-          patchStatus ? `patch_equivalence=${patchStatus}` : "",
-          mergeStatus ? `merge=${mergeStatus}` : "",
-          convergenceStatus ? `convergence=${convergenceStatus}` : "",
-          blockedReason ? `reason=${blockedReason}` : ""
-        ].filter(Boolean).join("; ");
-        const parts = [
-          `[System] Refinery async job for ${args.nodeLabel} failed${details ? ` (${details})` : ""}${error ? `: ${error}` : "."}`,
-          nextStep ? `Next step: ${nextStep}` : "Review the terminal refine event/ledger before retrying."
-        ];
-        const batchResults = result?.batch === true && Array.isArray(result?.results) ? result.results : [];
-        const failedNodes = batchResults.filter((entry) => entry && entry.convergence !== "merged_to_main" && entry.convergence !== "skipped_patch_equivalent");
-        if (failedNodes.length > 0) {
-          parts.push("Per-node failures:");
-          for (const entry of failedNodes) {
-            const nodeId = readText(entry.nodeId) || "(unknown node)";
-            const nodeConvergence = readText(entry.convergence);
-            const nodeCode = readText(entry.code);
-            const nodeStage = readText(entry.stage);
-            const nodeError = readText(entry.error);
-            const codeStage = [nodeCode ? `code=${nodeCode}` : "", nodeStage ? `stage=${nodeStage}` : ""].filter(Boolean).join(", ");
-            parts.push(`- ${nodeId}${nodeConvergence ? `: ${nodeConvergence}` : ""}${codeStage ? ` (${codeStage})` : ""}${nodeError ? ` \u2014 ${nodeError.length > 200 ? `${nodeError.slice(0, 200)}\u2026` : nodeError}` : ""}`);
-          }
-        }
-        return parts.join("\n");
-      }
-      return "";
-    }
-    var MESH_SURFACED_PREVIEW_MAX_CHARS;
-    var MESH_COMPLETION_SURFACE_MAX_CHARS2;
-    var init_mesh_events_utils = __esm2({
-      "src/mesh/mesh-events-utils.ts"() {
-        "use strict";
-        init_dist();
-        MESH_SURFACED_PREVIEW_MAX_CHARS = 512;
-        MESH_COMPLETION_SURFACE_MAX_CHARS2 = 16e3;
-      }
-    });
-    function isMeshCoordinatorEvent(eventName) {
-      return typeof eventName === "string" && MESH_COORDINATOR_EVENTS.has(eventName);
-    }
-    function shouldForceInjectMeshEvent(eventName) {
-      return typeof eventName === "string" && MESH_FORCE_INJECT_EVENTS.has(eventName);
-    }
-    var MESH_COORDINATOR_EVENTS;
-    var MESH_FORCE_INJECT_EVENTS;
-    var init_mesh_event_classify = __esm2({
-      "src/mesh/mesh-event-classify.ts"() {
-        "use strict";
-        MESH_COORDINATOR_EVENTS = /* @__PURE__ */ new Set([
-          "agent:generating_started",
-          "agent:generating_completed",
-          "agent:waiting_approval",
-          // Silent LEVEL retraction. It is routed through the same provider-event
-          // pipeline as the assertion, but never creates a coordinator notification.
-          "agent:approval_resolved",
-          // A worker parked on an AskUserQuestion multi-choice prompt. DISTINCT from
-          // agent:waiting_approval (a yes/no tool-consent modal): a question is answered
-          // with mesh_answer_question, never mesh_approve (mission f1d25e11). Carries the
-          // full InteractivePrompt payload so the coordinator can render + answer.
-          "agent:waiting_choice",
-          "agent:stopped",
-          "agent:ready",
-          "monitor:no_progress",
-          // Raw lifecycle status edges feed advisory session health, never completion.
-          "worker:status_changed",
-          "refine:accepted",
-          "refine:completed",
-          "refine:failed",
-          "worktree_bootstrap_complete",
-          "worktree_bootstrap_failed",
-          "clone_failed",
-          // G3: mission-hygiene nudge. Emitted once when all of a mission's tasks first
-          // become terminal — a "consider closing this mission" hint for the coordinator.
-          // Purely informational: NOT force-injected (no blocked coordinator waits on it)
-          // and NOT an approval; it never drives a mission status transition on its own.
-          "mission_close_candidate"
-        ]);
-        MESH_FORCE_INJECT_EVENTS = /* @__PURE__ */ new Set([
-          "agent:generating_completed",
-          "agent:stopped",
-          "agent:waiting_approval",
-          // A worker's question (waiting_choice) is real-time and the coordinator may be
-          // generating when it arrives; force-inject it like approval so the busy coordinator
-          // learns it must answer (mesh_answer_question) rather than the nudge sitting in the
-          // adapter's outbound queue until the coordinator idles on its own (mission f1d25e11).
-          "agent:waiting_choice",
-          "refine:completed",
-          "refine:failed",
-          "worktree_bootstrap_complete",
-          "worktree_bootstrap_failed",
-          "clone_failed"
-        ]);
-      }
-    });
-    function createTurnDeliverCounters() {
-      return {
-        delivered: 0,
-        queued: 0,
-        duplicates: 0,
-        deferred: 0,
-        escalated: 0,
-        suppressed: 0,
-        noCoordinator: 0,
-        ackedElsewhere: 0,
-        refused: 0,
-        submitFailures: 0,
-        ingested: 0,
-        relayed: 0,
-        released: 0,
-        mcpRead: 0,
-        backlogDelivered: 0
-      };
-    }
-    function isRecord11(value) {
-      return !!value && typeof value === "object" && !Array.isArray(value);
-    }
-    function str5(value) {
-      return typeof value === "string" && value.trim().length > 0 ? value.trim() : void 0;
-    }
-    function isSelf(selfIds, daemonId) {
-      if (!daemonId) return false;
-      return selfIds.some((id4) => daemonIdsEquivalent5(id4, daemonId));
-    }
-    function jsonSafe(value) {
-      try {
-        return JSON.parse(JSON.stringify(value ?? null));
-      } catch {
-        return null;
-      }
-    }
-    function defaultNoticeEventId(notice, nowMs2) {
-      const meta2 = notice.metadataEvent ?? {};
-      const basis = JSON.stringify([
-        notice.meshId,
-        notice.event,
-        str5(meta2.taskId) ?? "",
-        notice.nodeId ?? "",
-        notice.targetCoordinatorSessionId ?? "",
-        notice.coordinatorMessage ?? "",
-        str5(meta2.jobId) ?? "",
-        str5(meta2.gateId) ?? "",
-        str5(meta2.promptId) ?? ""
-      ]);
-      const hash4 = (0, import_crypto9.createHash)("sha256").update(basis).digest("hex").slice(0, 24);
-      return `notice:${hash4}:${Math.floor(nowMs2 / NOTICE_DEDUPE_BUCKET_MS)}`;
-    }
-    function createCoordinatorNotifier(deps) {
-      const now = deps.now ?? (() => Date.now());
-      const log = deps.log ?? NOOP_LOG;
-      return {
-        notify(notice) {
-          const at = notice.queuedAt ?? now();
-          const eventId = notice.eventId ?? defaultNoticeEventId(notice, at);
-          const local = {
-            ...notice.nodeLabel ? { nodeLabel: notice.nodeLabel } : {},
-            ...notice.nodeId ? { nodeId: notice.nodeId } : {},
-            ...notice.workspace ? { workspace: notice.workspace } : {},
-            ...notice.coordinatorMessage ? { coordinatorMessage: notice.coordinatorMessage } : {},
-            ...notice.metadataEvent ? { metadataEvent: jsonSafe(notice.metadataEvent) } : {},
-            ...notice.worktreeHasQueuedTask ? { worktreeHasQueuedTask: true } : {},
-            queuedAt: at
-          };
-          const taskId = str5(notice.metadataEvent?.taskId);
-          const target2 = notice.targetCoordinatorDaemonId && !isSelf(deps.selfDaemonIds(), notice.targetCoordinatorDaemonId) ? notice.targetCoordinatorDaemonId : null;
-          const base = {
-            meshId: notice.meshId,
-            event: notice.event,
-            payload: local,
-            eventId,
-            at,
-            ...notice.targetCoordinatorSessionId ? { targetSessionId: notice.targetCoordinatorSessionId } : {},
-            ...taskId ? { taskId } : {}
-          };
-          if (!target2) {
-            const { inserted } = deps.ledger.notifyMeshEvent({ ...base, targetDaemonId: deps.ledger.selfDaemonId });
-            return { eventId, queued: inserted };
-          }
-          const handoffPayload = { event: notice.event, ...local };
-          const append = deps.appendHandoff ? deps.appendHandoff(notice.meshId, "mesh.notice", handoffPayload) : Promise.reject(new Error("no handoff writer"));
-          void append.then(
-            (ref2) => {
-              deps.ledger.notifyMeshEvent({ ...base, targetDaemonId: target2, ref: ref2 });
-            },
-            (error) => {
-              log.warn(`notice ${notice.event} for daemon ${target2} (mesh ${notice.meshId}) has no handoff text: ${error instanceof Error ? error.message : String(error)} \u2014 the coordinator gets a pointer line`);
-              deps.ledger.notifyMeshEvent({ ...base, targetDaemonId: target2 });
-            }
-          );
-          return { eventId, queued: true };
-        }
-      };
-    }
-    function createTurnIngestHandler(deps) {
-      const counters4 = deps.counters ?? createTurnDeliverCounters();
-      const log = deps.log ?? NOOP_LOG;
-      return (entry) => {
-        if (entry.own || !isRecord11(entry.payload)) return;
-        const p = entry.payload;
-        switch (entry.kind) {
-          case "turn.evidence": {
-            if (!isSelf(deps.selfDaemonIds(), str5(p.ownerDaemonId))) return;
-            const evidence = p.evidence;
-            if (!isTurnEvidence(evidence)) {
-              log.warn(`turn.ingest: evidence entry ${entry.writer}:${entry.seq} (mesh ${entry.meshId}) carries no valid evidence \u2014 skipped`);
-              return;
-            }
-            const result = deps.ledger.observe(evidence, { src: { writer: entry.writer, seq: entry.seq } });
-            if (result.verdict !== "duplicate") counters4.ingested++;
-            return;
-          }
-          case "turn.committed": {
-            const attemptId = str5(p.attemptId);
-            if (!attemptId || typeof p.generation !== "number") return;
-            deps.releaseAttemptRef?.({ attemptId, generation: p.generation });
-            counters4.released++;
-            return;
-          }
-          case "turn.notify": {
-            if (!isSelf(deps.selfDaemonIds(), str5(p.targetDaemonId))) return;
-            const eventId = str5(p.eventId);
-            if (!eventId || !isNotifyKind2(p.notify)) return;
-            const { inserted } = deps.ledger.notifyMeshEvent({
-              meshId: entry.meshId,
-              event: "relayed",
-              eventId: `${eventId}#relay`,
-              at: typeof p.at === "number" ? p.at : void 0,
-              notify: p.notify,
-              targetDaemonId: deps.ledger.selfDaemonId,
-              ...str5(p.targetSessionId) ? { targetSessionId: str5(p.targetSessionId) } : {},
-              ...str5(p.taskId) ? { taskId: str5(p.taskId) } : {},
-              ...str5(p.attemptId) ? { attemptId: str5(p.attemptId) } : {},
-              ...entry.ref && isSummaryRef(entry.ref) ? { ref: entry.ref } : {},
-              payload: { relayedFrom: entry.writer, relayedSeq: entry.seq }
-            });
-            if (inserted) counters4.relayed++;
-            return;
-          }
-          default:
-            return;
-        }
-      };
-    }
-    function localRef(slot) {
-      return { topic: LOCAL_TOPIC, writer: slot, seq: 0 };
-    }
-    function textOf(payload) {
-      if (!payload) return null;
-      return str5(payload.text) ?? str5(payload.summary) ?? str5(payload.coordinatorMessage) ?? null;
-    }
-    function stopReasonOf(attempt) {
-      if (isUnredeliveredDirectFailure(attempt)) return "direct_not_redelivered";
-      switch (attempt?.terminal?.reason) {
-        case "provider_auth_failed":
-          return "auth_failed";
-        case "provider_billing_failed":
-          return "billing_failed";
-        case "provider_usage_limit_exceeded":
-          return "usage_limit_exceeded";
-        case "report_missing_timeout":
-          return "report_missing_timeout";
-        default:
-          return "plain";
-      }
-    }
-    function nodeLabelFor(attempt, notice) {
-      const explicit = str5(notice?.nodeLabel);
-      if (explicit) return explicit;
-      if (attempt?.nodeId) return `Node '${attempt.nodeId}'`;
-      return attempt?.providerType ? `Worker (${attempt.providerType})` : "Worker";
-    }
-    function evidenceRowFor(ctx, notifyRow) {
-      if (!notifyRow) return null;
-      const textEventId = str5(notifyRow.payload?.textEventId);
-      if (textEventId) {
-        const opener = ctx.ledger.store.getEvent(textEventId);
-        if (opener) return opener;
-      }
-      const at = notifyRow.eventId.lastIndexOf("#notify:");
-      if (at <= 0) return null;
-      return ctx.ledger.store.getEvent(notifyRow.eventId.slice(0, at));
-    }
-    function renderNotice(ctx, meshId2, entry, row2) {
-      const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
-      const rowPayload = row2?.payload ?? {};
-      const local = isRecord11(rowPayload.local) ? rowPayload.local : {};
-      const localPayload2 = isRecord11(local.payload) ? local.payload : null;
-      const ref2 = isSummaryRef(rowPayload.ref) ? rowPayload.ref : void 0;
-      const handoff = ref2 && ctx.resolveHandoff ? ctx.resolveHandoff(ref2) : null;
-      const missing = ref2 && !handoff ? 1 : 0;
-      const event = str5(rowPayload.event) ?? null;
-      if (notify2 === "mesh_event") {
-        const source2 = localPayload2 && !str5(localPayload2.relayedFrom) ? localPayload2 : handoff;
-        const eventName = str5(source2?.event) ?? (event && event !== "relayed" ? event : null);
-        const nodeLabel = str5(source2?.nodeLabel) ?? "Mesh";
-        let text13 = str5(source2?.coordinatorMessage) ?? null;
-        if (!text13 && source2 && eventName) {
-          text13 = buildMeshSystemMessage({
-            event: eventName,
-            nodeLabel,
-            metadataEvent: isRecord11(source2.metadataEvent) ? source2.metadataEvent : {},
-            worktreeHasQueuedTask: source2.worktreeHasQueuedTask === true
-          }) || null;
-        }
-        if (!text13) {
-          text13 = missing ? `[System] A mesh notice${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""} is not yet available on this daemon \u2014 call mesh_task_report once it replicates; do not poll repeatedly.` : `[System] ${nodeLabel} reported a mesh event${str5(entry.taskId) ? ` for task ${str5(entry.taskId)}` : ""}. Use mesh_status or mesh_read_chat once if you need details.`;
-        }
-        if (eventName && shouldForceInjectMeshEvent(eventName)) {
-          const line = ctx.statusLine?.(meshId2);
-          if (line) text13 = `${text13}
-
-${line}`;
-        }
-        return { text: text13, notify: notify2, event: eventName, missing };
-      }
-      const attemptId = str5(entry.attemptId);
-      const attempt = attemptId ? ctx.ledger.getAttempt(attemptId) : null;
-      const evidenceRow = evidenceRowFor(ctx, row2);
-      const envelope = evidenceRow && isRecord11(evidenceRow.payload.local) && isRecord11(evidenceRow.payload.local.envelope) ? evidenceRow.payload.local.envelope : null;
-      const notice = (isRecord11(envelope?.notice) ? envelope.notice : null) ?? (isRecord11(handoff?.notice) ? handoff.notice : null);
-      const localTexts = /* @__PURE__ */ new Map();
-      const localSummary = str5(envelope?.finalSummary) ?? textOf(handoff);
-      if (localSummary) localTexts.set("summary", localSummary);
-      const modalMessage = str5(notice?.modalMessage);
-      if (modalMessage) localTexts.set("modal", modalMessage);
-      const note2 = str5(notice?.note);
-      if (note2) localTexts.set("note", note2);
-      const stallEvidence = notify2 === "no_progress" && isRecord11(evidenceRow?.payload.evidence) && evidenceRow.payload.evidence.kind === "no_progress" ? evidenceRow.payload.evidence : null;
-      const reason = attempt?.terminal?.reason;
-      const renderKind = notify2 === "failed" && (reason === "finalization_timeout_no_response" || reason === "hollow_max_retries") ? "completed" : notify2;
-      const scalars = {
-        ...attempt?.state === "stopping" ? { writerCheckpointPending: true } : {},
-        ...attempt?.state === "stopping" && reportHeldDuringStop(attempt) ? { writerReportHeld: true } : {},
-        nodeLabel: nodeLabelFor(attempt, notice),
-        ...attempt?.taskId ? { taskId: attempt.taskId } : str5(entry.taskId) ? { taskId: str5(entry.taskId) } : {},
-        ...attempt ? { attemptId: attempt.attemptId, generation: attempt.generation, sessionId: attempt.sessionId } : {},
-        ...attempt?.nodeId ? { nodeId: attempt.nodeId } : {},
-        ...attempt?.providerType ? { providerType: attempt.providerType } : {},
-        ...str5(notice?.providerSessionId) ? { providerSessionId: str5(notice?.providerSessionId) } : {},
-        strength: notify2 === "candidate" || attempt?.terminal?.strength === "weak" ? "weak" : "genuine",
-        stopReason: stopReasonOf(attempt),
-        ...isUnredeliveredDirectFailure(attempt) ? { directFailureCause: attempt.terminal.reason } : {},
-        ...notice?.reviewRecommended === true ? { reviewRecommended: true } : {},
-        ...reason === "finalization_timeout_no_response" ? { forcedTimeoutNoResponse: true } : {},
-        ...notify2 === "completed" && reason === "report_missing_timeout" ? { acceptedWithoutReport: true } : {},
-        ...reason === "hollow_max_retries" && attempt ? { hollow: { requeueCount: attempt.hollowCount, maxRetries: attempt.maxTaskRetries, maxRetriesExhausted: true } } : {},
-        ...notify2 === "cancelled" && reason ? { cancelReason: reason } : {},
-        ...notify2 === "late_completion" && typeof row2?.generation === "number" ? { priorGeneration: row2.generation } : {},
-        ...str5(notice?.promptId) ? { promptId: str5(notice?.promptId) } : {},
-        ...Array.isArray(notice?.questions) ? { questions: notice.questions } : {},
-        ...notify2 === "progress" && attempt?.data.hardCeilingExtension ? { hardCeilingExtended: { count: attempt.data.hardCeilingExtension.count, ageMs: Math.max(0, attempt.data.hardCeilingExtension.at - attempt.acceptedAt) } } : {},
-        ...notify2 === "progress" && attempt?.taskId ? { progressTaskId: attempt.taskId } : {},
-        ...isRecord11(notice?.completionMetadata) ? { completionMetadata: notice.completionMetadata } : {},
-        ...typeof (notice?.stalledMs ?? stallEvidence?.stalledMs) === "number" ? { stalledMs: notice?.stalledMs ?? stallEvidence?.stalledMs, meshWorkerStall: true } : {},
-        ...str5(notice?.observedStatus ?? stallEvidence?.observedStatus) ? { observedStatus: str5(notice?.observedStatus ?? stallEvidence?.observedStatus) } : {}
-      };
-      const refs = {};
-      if (localTexts.has("summary")) refs.summary = localRef("summary");
-      else if (ref2) refs.summary = ref2;
-      if (notify2 === "choice" && !localTexts.has("summary") && localTexts.has("modal")) refs.summary = localRef("modal");
-      if (notify2 === "progress") refs.note = localTexts.has("note") ? localRef("note") : localTexts.has("summary") ? localRef("summary") : ref2;
-      const statusLine = STATUS_LINE_KINDS.has(notify2) ? ctx.statusLine?.(meshId2) ?? null : null;
-      const rendered = renderTurnNotify({
-        notify: renderKind,
-        scalars,
-        refs,
-        resolveRef: (r) => r.topic === LOCAL_TOPIC ? localTexts.get(r.writer) ?? null : textOf(ctx.resolveHandoff?.(r) ?? null),
-        statusLine
-      });
-      return { text: rendered.text, notify: notify2, event, missing: missing + rendered.contentRefsMissing.length };
-    }
-    function createDeliverEdgeWaiter(opts) {
-      const timers = opts.timers ?? REAL_TIMERS;
-      const recheckMs = opts.recheckMs ?? DEFAULT_TURN_POLICY.tickMs;
-      const waiters = /* @__PURE__ */ new Set();
-      return {
-        wait(meshId2, untilMs, signal) {
-          return new Promise((resolve83, reject) => {
-            if (signal.aborted) {
-              reject(signal.reason ?? new Error("aborted"));
-              return;
-            }
-            const delay3 = Math.max(0, Math.min(untilMs - opts.now(), recheckMs));
-            let done = false;
-            const waiter = {
-              meshId: meshId2,
-              fire: (v) => {
-                if (done) return;
-                done = true;
-                waiters.delete(waiter);
-                timers.clearTimeout(handle);
-                signal.removeEventListener("abort", onAbort);
-                resolve83(v);
-              }
-            };
-            const onAbort = () => {
-              if (done) return;
-              done = true;
-              waiters.delete(waiter);
-              timers.clearTimeout(handle);
-              reject(signal.reason ?? new Error("aborted"));
-            };
-            const handle = timers.setTimeout(() => waiter.fire(opts.now() >= untilMs ? "timeout" : "edge"), delay3);
-            signal.addEventListener("abort", onAbort, { once: true });
-            waiters.add(waiter);
-          });
-        },
-        wake(meshId2) {
-          for (const waiter of [...waiters]) {
-            if (!meshId2 || waiter.meshId === meshId2) waiter.fire("edge");
-          }
-        }
-      };
-    }
-    function sleepUntil(waiter, meshId2, untilMs, signal, now) {
-      const step = async () => {
-        while (now() < untilMs) {
-          await waiter.wait(meshId2, untilMs, signal);
-        }
-      };
-      return step();
-    }
-    function createTurnDeliverHandler(deps, handlerOpts = {}) {
-      const backlog = handlerOpts.mode === "backlog";
-      const policy = deps.policy ?? DEFAULT_TURN_POLICY;
-      const now = deps.now ?? (() => Date.now());
-      const counters4 = deps.counters ?? createTurnDeliverCounters();
-      const stats = deps.stats;
-      const coalesceMs = policy.coalesceWindowMs;
-      const log = deps.log ?? NOOP_LOG;
-      const run4 = async (entry, signal) => {
-        if (entry.kind !== "turn.notify" || !isRecord11(entry.payload)) return { outcome: "skipped", why: "not_notify" };
-        if (!entry.own) return { outcome: "skipped", why: "foreign" };
-        const p = entry.payload;
-        if (!isSelf(deps.selfDaemonIds(), str5(p.targetDaemonId))) return { outcome: "skipped", why: "not_addressed" };
-        const store5 = deps.ledger.store;
-        const isClaimed = () => store5.isDeliveryClaimed(entry.meshId, entry.writer, entry.seq);
-        if (isClaimed()) return { outcome: "skipped", why: "already_delivered" };
-        const row2 = (str5(p.eventId) ? store5.getEvent(str5(p.eventId)) : null) ?? store5.findPublishedEvent(entry.writer, entry.seq, entry.meshId);
-        const eventName = str5(row2?.payload.event);
-        if (eventName && deps.isControlEvent?.(eventName)) return { outcome: "skipped", why: "control" };
-        const notify2 = isNotifyKind2(p.notify) ? p.notify : "mesh_event";
-        const at = typeof p.at === "number" ? p.at : row2?.atMs ?? now();
-        const sessionForClaim = str5(p.targetSessionId) ?? "";
-        const attemptId = str5(p.attemptId);
-        const attempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
-        const wakeKey = noticeWakeKey({ meshId: entry.meshId, notify: notify2, attemptId: attemptId ?? attempt?.attemptId, generation: row2?.generation ?? attempt?.generation ?? null });
-        const suppression = isStageInternalNotice(entry.meshId, str5(p.taskId) ?? attempt?.taskId, notify2) ? "stage_internal" : evaluateNotifySuppression({ notify: notify2, attempt, generation: row2?.generation ?? null }) ?? (wakeKey && store5.hasWakeKey(entry.meshId, wakeKey, now() - NOTICE_BACKLOG_WINDOW_MS) ? "duplicate_wake" : null);
-        if (suppression) {
-          deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: sessionForClaim, outcome: `suppressed:${suppression}` });
-          counters4.suppressed++;
-          stats?.recordSuppressed(entry.meshId, notify2, suppression);
-          log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=suppressed:${suppression}`);
-          return { outcome: "suppressed", why: suppression };
-        }
-        let rendered = renderNotice(deps, entry.meshId, p, row2);
-        if (rendered.missing > 0 && now() < at + policy.quietWindowMs) {
-          if (backlog) return { outcome: "not_now" };
-          await sleepUntil(deps.waiter, entry.meshId, at + policy.quietWindowMs, signal, now);
-          rendered = renderNotice(deps, entry.meshId, p, row2);
-        }
-        if (!rendered.text.trim()) {
-          deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: sessionForClaim, outcome: "empty" });
-          return { outcome: "empty" };
-        }
-        if (!backlog && coalesceMs > 0 && isHoldableNotice(notify2, notify2 === "mesh_event" && !!rendered.event && shouldForceInjectMeshEvent(rendered.event))) {
-          const holdUntil = at + coalesceMs;
-          if (now() < holdUntil) {
-            await sleepUntil(deps.waiter, entry.meshId, holdUntil, signal, now);
-            if (isClaimed()) {
-              counters4.ackedElsewhere++;
-              return { outcome: "acked_elsewhere" };
-            }
-            const moved = evaluateNotifySuppression({ notify: notify2, attempt: attemptId ? deps.ledger.getAttempt(attemptId) : null, generation: row2?.generation ?? null });
-            if (moved) {
-              deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: sessionForClaim, outcome: `suppressed:${moved}` });
-              counters4.suppressed++;
-              stats?.recordSuppressed(entry.meshId, notify2, moved);
-              log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=suppressed:${moved} afterHold=true`);
-              return { outcome: "suppressed", why: moved };
-            }
-          }
-        }
-        const deadline = at + policy.deliveryCeilingMs;
-        const startedAt = now();
-        let deferredOnce = false;
-        let rounds = 0;
-        const refusedSessions = /* @__PURE__ */ new Set();
-        for (; ; ) {
-          if (isClaimed()) {
-            counters4.ackedElsewhere++;
-            log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=acked_elsewhere waitedMs=${now() - startedAt}`);
-            return { outcome: "acked_elsewhere" };
-          }
-          const coordinators = deps.coordinators(entry.meshId).filter((c) => !refusedSessions.has(c.sessionId));
-          const route = routeNotice({ targetSessionId: str5(p.targetSessionId) ?? null, coordinators, pastCeiling: !backlog && now() >= deadline });
-          if (backlog && route.kind !== "deliver") return { outcome: "not_now" };
-          if (route.kind === "none") {
-            counters4.noCoordinator++;
-            return { outcome: "no_coordinator" };
-          }
-          if (route.kind === "wait") {
-            if (!deferredOnce) {
-              deferredOnce = true;
-              counters4.deferred++;
-            }
-            await deps.waiter.wait(entry.meshId, deadline, signal);
-            continue;
-          }
-          const messageId = `notify:${entry.meshId}:${entry.writer}:${entry.seq}`;
-          const extras = backlog ? [] : gatherCoalesced(deps, entry, p, wakeKey);
-          const text13 = extras.length > 0 ? composeCoalesced(deps, entry.meshId, renderNotice({ ...deps, statusLine: void 0 }, entry.meshId, p, row2).text, notify2, rendered.event, extras) : rendered.text;
-          let outcome;
-          const submitMetadata = deps.submitInventory?.begin(entry, route.sessionId);
-          try {
-            const submit = submitMetadata && deps.port.submitNotice ? (msg) => deps.port.submitNotice(msg, submitMetadata.observe) : (msg) => deps.port.submit(msg);
-            outcome = await submit({
-              messageId,
-              sessionId: route.sessionId,
-              origin: "mesh",
-              policy: { mode: "queue" },
-              input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
-              createdAt: now()
-            });
-            submitMetadata?.outcome(outcome.kind);
-          } catch (error) {
-            submitMetadata?.failed();
-            counters4.submitFailures++;
-            throw error;
-          }
-          if (outcome.kind === "refused") {
-            rounds++;
-            if (RETRYABLE_REFUSALS2.has(outcome.reason)) {
-              refusedSessions.add(route.sessionId);
-              const hasRemainingCoordinator = deps.coordinators(entry.meshId).some((c) => !refusedSessions.has(c.sessionId));
-              if (hasRemainingCoordinator && rounds < MAX_SUBMIT_ROUNDS) {
-                continue;
-              }
-              if (outcome.reason !== "new_work_held") counters4.submitFailures++;
-              throw new Error(`notice ${messageId} refused (${outcome.reason}) by every coordinator of mesh ${entry.meshId}`);
-            }
-            deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: `refused:${outcome.reason}` });
-            counters4.refused++;
-            log.warn(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=refused:${outcome.reason} session=${route.sessionId}`);
-            return { outcome: "refused", reason: outcome.reason };
-          }
-          const claimed = deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...wakeKey ? { wakeKey } : {} });
-          if (!claimed) counters4.duplicates++;
-          for (const extra of extras) {
-            deps.ledger.claimDelivery({ writer: extra.writer, seq: extra.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...extra.wakeKey ? { wakeKey: extra.wakeKey } : {} });
-            stats?.recordDelivered(entry.meshId, extra.notify);
-          }
-          stats?.recordDelivered(entry.meshId, notify2);
-          if (outcome.kind === "delivered" || outcome.kind === "queued") stats?.recordWake(entry.meshId, extras.length);
-          if (outcome.kind === "delivered" && deps.onNoticeWritten) {
-            try {
-              deps.onNoticeWritten({ messageId, sessionId: route.sessionId, notify: notify2, claimEventIds: [entry, ...extras].map((n) => deliveryClaimId(entry.meshId, n.writer, n.seq)) });
-            } catch {
-            }
-          }
-          if (outcome.kind === "delivered") counters4.delivered++;
-          else if (outcome.kind === "queued") counters4.queued++;
-          else counters4.duplicates++;
-          if (route.escalated) counters4.escalated++;
-          const waitedMs = now() - startedAt;
-          log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2}${rendered.event ? ` event=${rendered.event}` : ""} outcome=${outcome.kind}${route.escalated ? " escalated=true" : ""}${extras.length ? ` coalesced=${extras.length}` : ""} session=${route.sessionId} waitedMs=${waitedMs}`);
-          return { outcome: outcome.kind, sessionId: route.sessionId, escalated: route.escalated, waitedMs };
-        }
-      };
-      return (entry, signal) => deps.submitInventory ? deps.submitInventory.handling(() => run4(entry, signal)) : run4(entry, signal);
-    }
-    function gatherCoalesced(deps, primary, primaryPayload, primaryWakeKey) {
-      const out = [];
-      const seenKeys = new Set(primaryWakeKey ? [primaryWakeKey] : []);
-      const targetOf = (v) => str5(v) ?? "";
-      const wantSession = targetOf(primaryPayload.targetSessionId);
-      let rows;
-      try {
-        rows = pendingNoticeRows(deps, primary.meshId, COALESCE_MAX_EXTRAS * 4 + 8);
-      } catch {
-        return out;
-      }
-      for (const row2 of rows) {
-        if (out.length >= COALESCE_MAX_EXTRAS) break;
-        if (!row2.srcWriter || row2.publishedSeq === null) continue;
-        if (row2.srcWriter === primary.writer && row2.publishedSeq === primary.seq) continue;
-        const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
-        if (!entry || targetOf(entry.targetSessionId) !== wantSession) continue;
-        if (deps.ledger.store.isDeliveryClaimed(primary.meshId, row2.srcWriter, row2.publishedSeq)) continue;
-        const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
-        const attemptId = str5(entry.attemptId);
-        const attempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
-        if (isStageInternalNotice(primary.meshId, str5(entry.taskId) ?? attempt?.taskId, notify2)) continue;
-        if (evaluateNotifySuppression({ notify: notify2, attempt, generation: row2.generation })) continue;
-        const wakeKey = noticeWakeKey({ meshId: primary.meshId, notify: notify2, attemptId: attemptId ?? attempt?.attemptId, generation: row2.generation ?? attempt?.generation ?? null });
-        if (wakeKey && (seenKeys.has(wakeKey) || deps.ledger.store.hasWakeKey(primary.meshId, wakeKey, (deps.now ?? Date.now)() - NOTICE_BACKLOG_WINDOW_MS))) continue;
-        const rendered = renderNotice({ ...deps, statusLine: void 0 }, primary.meshId, entry, row2);
-        if (rendered.missing > 0 || !rendered.text.trim()) continue;
-        if (wakeKey) seenKeys.add(wakeKey);
-        out.push({ writer: row2.srcWriter, seq: row2.publishedSeq, notify: notify2, event: rendered.event, text: rendered.text, wakeKey });
-      }
-      return out;
-    }
-    function clipExtra(text13, notify2) {
-      if (COALESCE_NEVER_CLIP.has(notify2)) return text13;
-      const points = Array.from(text13);
-      if (points.length <= COALESCE_EXTRA_CLIP_CHARS) return text13;
-      return `${points.slice(0, COALESCE_EXTRA_CLIP_CHARS).join("")}\u2026 (cut \u2014 read the task report or chat once if you need the rest)`;
-    }
-    function composeCoalesced(deps, meshId2, primaryText, primaryNotify, primaryEvent, extras) {
-      const wantsLine = (notify2, event) => STATUS_LINE_KINDS.has(notify2) || notify2 === "mesh_event" && !!event && shouldForceInjectMeshEvent(event);
-      const line = wantsLine(primaryNotify, primaryEvent) || extras.some((e) => wantsLine(e.notify, e.event)) ? deps.statusLine?.(meshId2) ?? null : null;
-      const parts = [primaryText, `[System] ${extras.length} more notice${extras.length === 1 ? "" : "s"} for this mesh arrived together with the one above:`, ...extras.map((e) => clipExtra(e.text, e.notify))];
-      if (line) parts.push(line);
-      return parts.join("\n\n");
-    }
-    function listRecentDeliveredNotices(ctx, sinceMs, limit = 200) {
-      const out = [];
-      for (const claim of ctx.ledger.store.listRecentDeliveryClaims(sinceMs, limit)) {
-        if (!TYPED_DELIVERY_OUTCOMES.has(str5(claim.payload.outcome) ?? "")) continue;
-        const coords = parseDeliveryClaimId(claim.eventId);
-        if (!coords) continue;
-        const row2 = ctx.ledger.store.findPublishedEvent(coords.writer, coords.seq, coords.meshId ?? claim.meshId);
-        const entry = row2 && isRecord11(row2.payload.entry) ? row2.payload.entry : null;
-        const meshId2 = row2?.meshId ?? claim.meshId;
-        if (!row2 || !entry || !meshId2) continue;
-        const rendered = renderNotice({ ledger: ctx.ledger, ...ctx.resolveHandoff ? { resolveHandoff: ctx.resolveHandoff } : {} }, meshId2, entry, row2);
-        if (!rendered.text.trim()) continue;
-        out.push({
-          claimEventId: claim.eventId,
-          meshId: meshId2,
-          event: rendered.event ?? rendered.notify,
-          taskId: str5(entry.taskId) ?? null,
-          deliveredAt: claim.recordedAt,
-          sessionId: str5(claim.payload.sessionId) ?? null,
-          text: rendered.text
-        });
-      }
-      return out;
-    }
-    function pendingNoticeRows(deps, meshId2, limit) {
-      const now = deps.now ?? (() => Date.now());
-      const selfIds = deps.selfDaemonIds();
-      return deps.ledger.store.listUndeliveredNotifies(meshId2, { sinceMs: now() - NOTICE_BACKLOG_WINDOW_MS, limit }).filter((row2) => {
-        const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
-        if (!entry || !isSelf(selfIds, str5(entry.targetDaemonId))) return false;
-        const event = str5(row2.payload.event);
-        return !(event && deps.isControlEvent?.(event));
-      });
-    }
-    function readCoordinatorNotices(deps, meshId2, opts = {}) {
-      const ack = opts.ack !== false;
-      const claimInformationalOnly = opts.claim === "informational";
-      const counters4 = deps.counters ?? createTurnDeliverCounters();
-      const out = [];
-      const surfacedKeys = /* @__PURE__ */ new Set();
-      for (const row2 of pendingNoticeRows(deps, meshId2, opts.limit ?? 200)) {
-        const writer = row2.srcWriter;
-        const seq2 = row2.publishedSeq;
-        if (!writer || seq2 === null) continue;
-        const entry = row2.payload.entry;
-        const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
-        const attemptId = str5(entry.attemptId);
-        const mcpAttempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
-        const wakeKey = noticeWakeKey({ meshId: meshId2, notify: notify2, attemptId: attemptId ?? mcpAttempt?.attemptId, generation: row2.generation ?? mcpAttempt?.generation ?? null });
-        const nowMs2 = (deps.now ?? (() => Date.now()))();
-        const suppression = isStageInternalNotice(meshId2, str5(entry.taskId) ?? mcpAttempt?.taskId, notify2) ? "stage_internal" : evaluateNotifySuppression({ notify: notify2, attempt: mcpAttempt, generation: row2.generation }) ?? (wakeKey && (surfacedKeys.has(wakeKey) || deps.ledger.store.hasWakeKey(meshId2, wakeKey, nowMs2 - NOTICE_BACKLOG_WINDOW_MS)) ? "duplicate_wake" : null);
-        if (suppression) {
-          if (ack) deps.ledger.claimDelivery({ writer, seq: seq2, meshId: meshId2, sessionId: str5(entry.targetSessionId) ?? "", outcome: `suppressed:${suppression}` });
-          if (ack) deps.stats?.recordSuppressed(meshId2, notify2, suppression);
-          continue;
-        }
-        const rendered = renderNotice(deps, meshId2, entry, row2);
-        if (wakeKey && rendered.text.trim()) surfacedKeys.add(wakeKey);
-        const leaveForCursor = claimInformationalOnly && !isHoldableNotice(notify2, notify2 === "mesh_event" && !!rendered.event && shouldForceInjectMeshEvent(rendered.event));
-        if (ack && !leaveForCursor) {
-          deps.ledger.claimDelivery({ writer, seq: seq2, meshId: meshId2, sessionId: opts.surfacedSessionId ?? str5(entry.targetSessionId) ?? "", outcome: "mcp_read", ...wakeKey && rendered.text.trim() ? { wakeKey } : {} });
-          if (rendered.text.trim()) deps.stats?.recordDelivered(meshId2, notify2);
-        }
-        if (!rendered.text.trim()) continue;
-        const local = isRecord11(row2.payload.local) && isRecord11(row2.payload.local.payload) ? row2.payload.local.payload : {};
-        out.push({
-          eventId: row2.eventId,
-          writer,
-          seq: seq2,
-          meshId: meshId2,
-          event: rendered.event ?? notify2,
-          notify: notify2,
-          nodeLabel: str5(local.nodeLabel) ?? "",
-          coordinatorMessage: rendered.text,
-          queuedAt: row2.atMs,
-          ...str5(entry.taskId) ? { taskId: str5(entry.taskId) } : {},
-          ...str5(local.nodeId) ? { nodeId: str5(local.nodeId) } : {},
-          ...str5(local.workspace) ? { workspace: str5(local.workspace) } : {},
-          ...str5(entry.targetSessionId) ? { targetCoordinatorSessionId: str5(entry.targetSessionId) } : {},
-          ...isRecord11(local.metadataEvent) ? { metadataEvent: local.metadataEvent } : {},
-          ...leaveForCursor ? { alsoInjected: true } : {}
-        });
-        counters4.mcpRead++;
-      }
-      if (ack && out.some((n) => !n.alsoInjected)) deps.waiter?.wake(meshId2);
-      return out;
-    }
-    async function deliverNoticeBacklog(deps, meshId2, signal) {
-      const handler = createTurnDeliverHandler(deps, { mode: "backlog" });
-      let delivered = 0;
-      for (const row2 of pendingNoticeRows(deps, meshId2, 100)) {
-        if (!row2.srcWriter || row2.publishedSeq === null) continue;
-        const result = await handler({ meshId: meshId2, writer: row2.srcWriter, seq: row2.publishedSeq, kind: "turn.notify", payload: row2.payload.entry, own: true }, signal);
-        if (result.outcome === "delivered" || result.outcome === "queued") delivered++;
-        if (result.outcome === "not_now" || result.outcome === "no_coordinator") break;
-      }
-      const counters4 = deps.counters;
-      if (counters4) counters4.backlogDelivered += delivered;
-      return delivered;
-    }
-    function listControlNotices(deps, meshId2, event) {
-      const now = deps.now ?? (() => Date.now());
-      const selfIds = deps.selfDaemonIds();
-      const notices = [];
-      for (const row2 of deps.ledger.store.listUndeliveredNotifies(meshId2, { sinceMs: now() - NOTICE_BACKLOG_WINDOW_MS, limit: 200 })) {
-        if (!row2.srcWriter || row2.publishedSeq === null) continue;
-        const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
-        if (!entry || !isSelf(selfIds, str5(entry.targetDaemonId))) continue;
-        const local = isRecord11(row2.payload.local) && isRecord11(row2.payload.local.payload) ? row2.payload.local.payload : null;
-        const ref2 = isSummaryRef(row2.payload.ref) ? row2.payload.ref : void 0;
-        const source2 = local && !str5(local.relayedFrom) ? local : ref2 ? deps.resolveHandoff?.(ref2) ?? null : null;
-        const name = str5(row2.payload.event) === "relayed" ? str5(source2?.event) : str5(row2.payload.event);
-        if (name !== event || !source2) continue;
-        notices.push({
-          writer: row2.srcWriter,
-          seq: row2.publishedSeq,
-          event: name,
-          ...str5(source2.nodeId) ? { nodeId: str5(source2.nodeId) } : {},
-          ...str5(source2.workspace) ? { workspace: str5(source2.workspace) } : {},
-          metadataEvent: isRecord11(source2.metadataEvent) ? source2.metadataEvent : {},
-          queuedAt: row2.atMs
-        });
-      }
-      return {
-        notices,
-        take: (notice) => deps.ledger.claimDelivery({ writer: notice.writer, seq: notice.seq, meshId: meshId2, sessionId: "", outcome: `control:${event}` })
-      };
-    }
-    function retractCoordinatorNotices(deps, meshId2, match) {
-      const now = deps.now ?? (() => Date.now());
-      let retracted = 0;
-      for (const row2 of deps.ledger.store.listUndeliveredNotifies(meshId2, { sinceMs: now() - NOTICE_BACKLOG_WINDOW_MS, limit: 500 })) {
-        if (!row2.srcWriter || row2.publishedSeq === null) continue;
-        const local = isRecord11(row2.payload.local) && isRecord11(row2.payload.local.payload) ? row2.payload.local.payload : null;
-        const event = str5(row2.payload.event);
-        if (!event || !local) continue;
-        if (!match(event, isRecord11(local.metadataEvent) ? local.metadataEvent : {})) continue;
-        if (deps.ledger.claimDelivery({ writer: row2.srcWriter, seq: row2.publishedSeq, meshId: meshId2, sessionId: "", outcome: "retracted" })) retracted++;
-      }
-      return retracted;
-    }
-    function bindMeshNoticeRuntime(runtime2) {
-      boundNoticeRuntime = runtime2;
-      if (runtime2) warnedUnbound = false;
-    }
-    function notifyMeshCoordinator(notice) {
-      const runtime2 = boundNoticeRuntime;
-      if (!runtime2) {
-        if (!warnedUnbound) {
-          warnedUnbound = true;
-          console.warn(`[MeshNotice] notice ${notice.event} for mesh ${notice.meshId} dropped: no turn-ledger notice runtime is bound (daemon not booted, or shutting down)`);
-        }
-        return false;
-      }
-      const queued = runtime2.notify(notice).queued;
-      const superseded = NOTICE_SUPERSEDES[notice.event];
-      const jobId = str5(notice.metadataEvent?.jobId);
-      if (superseded && jobId) {
-        try {
-          runtime2.retract(notice.meshId, (event, meta2) => superseded.includes(event) && str5(meta2.jobId) === jobId);
-        } catch {
-        }
-      }
-      return queued;
-    }
-    function retractDispatchBlockedNotices(meshId2, taskId) {
-      if (!meshId2 || !taskId) return 0;
-      const runtime2 = boundNoticeRuntime;
-      if (!runtime2) return 0;
-      return runtime2.retract(meshId2, (event, meta2) => event === "mesh:dispatch_blocked" && str5(meta2.taskId) === taskId);
-    }
-    var import_crypto9;
-    var NOOP_LOG;
-    var NOTICE_DEDUPE_BUCKET_MS;
-    var LOCAL_TOPIC;
-    var STATUS_LINE_KINDS;
-    var REAL_TIMERS;
-    var RETRYABLE_REFUSALS2;
-    var MAX_SUBMIT_ROUNDS;
-    var COALESCE_MAX_EXTRAS;
-    var COALESCE_EXTRA_CLIP_CHARS;
-    var COALESCE_NEVER_CLIP;
-    var TYPED_DELIVERY_OUTCOMES;
-    var NOTICE_BACKLOG_WINDOW_MS;
-    var boundNoticeRuntime;
-    var warnedUnbound;
-    var meshNoticeRuntime;
-    var NOTICE_SUPERSEDES;
-    var init_deliver = __esm2({
-      "src/mesh/turn-ledger/deliver.ts"() {
-        "use strict";
-        init_stage_notice_silence();
-        import_crypto9 = require("crypto");
-        init_dist();
-        init_policy();
-        init_store();
-        init_reducer();
-        init_format();
-        init_routing();
-        init_suppression();
-        init_mesh_events_utils();
-        init_mesh_event_classify();
-        NOOP_LOG = { info: () => {
-        }, warn: () => {
-        } };
-        NOTICE_DEDUPE_BUCKET_MS = 5 * 60 * 1e3;
-        LOCAL_TOPIC = "local";
-        STATUS_LINE_KINDS = /* @__PURE__ */ new Set(["completed", "blocked", "failed", "cancelled", "stopped", "approval", "choice", "late_completion"]);
-        REAL_TIMERS = {
-          setTimeout: (fn, ms3) => setTimeout(fn, ms3),
-          clearTimeout: (handle) => clearTimeout(handle)
-        };
-        RETRYABLE_REFUSALS2 = /* @__PURE__ */ new Set(["no_target", "session_exited", "send_in_flight", "not_ready", "internal_error", "bootstrap_pending", "new_work_held"]);
-        MAX_SUBMIT_ROUNDS = 3;
-        COALESCE_MAX_EXTRAS = 5;
-        COALESCE_EXTRA_CLIP_CHARS = 1500;
-        COALESCE_NEVER_CLIP = /* @__PURE__ */ new Set(["blocked", "failed", "stopped", "cancelled", "approval", "choice", "late_completion"]);
-        TYPED_DELIVERY_OUTCOMES = /* @__PURE__ */ new Set(["delivered", "queued"]);
-        NOTICE_BACKLOG_WINDOW_MS = 24 * 60 * 60 * 1e3;
-        boundNoticeRuntime = null;
-        warnedUnbound = false;
-        meshNoticeRuntime = {
-          current() {
-            return boundNoticeRuntime;
-          }
-        };
-        NOTICE_SUPERSEDES = {
-          "refine:completed": ["refine:accepted"],
-          "refine:failed": ["refine:accepted"]
-        };
-      }
-    });
-    function s(v) {
-      return typeof v === "string" && v.trim() ? v.trim() : "";
-    }
-    function meshEventTraceKey(ctx) {
-      const segs = [`task=${s(ctx.taskId) || "-"}`];
-      const eventId = s(ctx.eventId);
-      if (eventId) segs.push(`evt=${eventId}`);
-      segs.push(`sess=${s(ctx.sessionId) || "-"}`);
-      const nodeId = s(ctx.nodeId);
-      if (nodeId) segs.push(`node=${nodeId}`);
-      const meshId2 = s(ctx.meshId);
-      if (meshId2) segs.push(`mesh=${meshId2}`);
-      const event = s(ctx.event);
-      if (event) segs.push(`event=${event}`);
-      return segs.join(" ");
-    }
-    function traceMeshEventStage(stage, ctx, detail) {
-      LOG.info(CAT, `[stage:${stage}] ${meshEventTraceKey(ctx)}${detail ? ` \u2014 ${detail}` : ""}`);
-    }
-    function evictStaleDropStreaks(now) {
-      if (dropStreaks.size < EVICT_SCAN_AT_SIZE) return;
-      for (const [key7, streak] of dropStreaks) {
-        if (now - streak.lastWarnAt > STALE_AFTER_MS2) dropStreaks.delete(key7);
-      }
-    }
-    function dropStreakAnchor(ctx) {
-      const taskId = s(ctx.taskId);
-      if (taskId) return `task=${taskId}`;
-      const sessionId = s(ctx.sessionId);
-      if (sessionId) return `sess=${sessionId}`;
-      const nodeId = s(ctx.nodeId);
-      if (nodeId) return `node=${nodeId}`;
-      return "-";
-    }
-    function traceMeshEventDrop(reason, ctx, detail) {
-      const key7 = `${reason}\0${dropStreakAnchor(ctx)}`;
-      const now = Date.now();
-      evictStaleDropStreaks(now);
-      const existing = dropStreaks.get(key7);
-      const line = `[drop:${reason}] ${meshEventTraceKey(ctx)}${detail ? ` \u2014 ${detail}` : ""}`;
-      if (!existing) {
-        dropStreaks.set(key7, { countSinceFlush: 0, totalCount: 1, lastWarnAt: now });
-        LOG.warn(CAT, line);
-        return;
-      }
-      existing.totalCount++;
-      if (now - existing.lastWarnAt >= STREAK_FLUSH_MS) {
-        const repeats = existing.countSinceFlush;
-        existing.countSinceFlush = 0;
-        existing.lastWarnAt = now;
-        LOG.warn(CAT, `${line} (repeated ${repeats}x in the last ${Math.round(STREAK_FLUSH_MS / 6e4)}m, ${existing.totalCount} total this streak)`);
-        return;
-      }
-      existing.countSinceFlush++;
-      LOG.debug(CAT, line);
-    }
-    var CAT;
-    var STREAK_FLUSH_MS;
-    var STALE_AFTER_MS2;
-    var EVICT_SCAN_AT_SIZE;
-    var dropStreaks;
-    var init_mesh_event_trace = __esm2({
-      "src/shared/mesh-event-trace.ts"() {
-        "use strict";
-        init_logger();
-        CAT = "EvtTrace";
-        STREAK_FLUSH_MS = 5 * 60 * 1e3;
-        STALE_AFTER_MS2 = 30 * 60 * 1e3;
-        EVICT_SCAN_AT_SIZE = 500;
-        dropStreaks = /* @__PURE__ */ new Map();
-      }
-    });
-    function autoLaunchUnclaimedSpawnCount(task) {
-      const count3 = task.autoLaunchUnclaimedCount;
-      return typeof count3 === "number" && Number.isFinite(count3) && count3 > 0 ? count3 : 0;
-    }
-    function maybeParkSpawnCappedTask(meshId2, task, park, markSkip) {
-      const count3 = autoLaunchUnclaimedSpawnCount(task);
-      if (count3 < AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP) return false;
-      const parked = park(meshId2, task.id, { reason: SPAWN_CAP_PARK_REASON, allowUntargeted: true });
-      if (parked) {
-        LOG.warn("MeshQueue", `AUTOLAUNCH-SPAWN-CAP: task ${task.id} (mesh ${meshId2}) recorded ${count3} auto-launches with no successful claim (cap ${AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP}) \u2014 PARKED. No further sessions will be spawned for it; the coordinator is paged. mesh_queue_requeue unparks it and resets the budget.`);
-      }
-      markSkip(SPAWN_CAP_PARK_REASON);
-      return true;
-    }
-    var AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP;
-    var SPAWN_CAP_PARK_REASON;
-    var init_mesh_autolaunch_spawn_cap = __esm2({
-      "src/mesh/mesh-autolaunch-spawn-cap.ts"() {
-        "use strict";
-        init_logger();
-        AUTO_LAUNCH_UNCLAIMED_SPAWN_CAP = 5;
-        SPAWN_CAP_PARK_REASON = "auto_launch_spawn_cap_parked";
-      }
-    });
-    function autoLaunchDispatchFailureCount(task) {
-      const count3 = task.autoLaunchDispatchFailedCount;
-      return typeof count3 === "number" && Number.isFinite(count3) && count3 > 0 ? count3 : 0;
-    }
-    function maybeParkDispatchFailureCappedTask(meshId2, task, park, markSkip) {
-      const count3 = autoLaunchDispatchFailureCount(task);
-      if (count3 < AUTO_LAUNCH_DISPATCH_FAILURE_CAP) return false;
-      const parked = park(meshId2, task.id, { reason: DISPATCH_FAILURE_CAP_PARK_REASON, allowUntargeted: true });
-      if (parked) {
-        LOG.warn("MeshQueue", `AUTOLAUNCH-DISPATCH-CAP: task ${task.id} (mesh ${meshId2}) recorded ${count3} launch dispatch failures inside this coordinator's own transport layer (cap ${AUTO_LAUNCH_DISPATCH_FAILURE_CAP}), with NO session ever created \u2014 PARKED. No further dispatch attempts will be made; the coordinator is paged. mesh_queue_requeue unparks it and resets the budget.`);
-      }
-      markSkip(DISPATCH_FAILURE_CAP_PARK_REASON);
-      return true;
-    }
-    function resolveDispatchFailureBackoffMs(failureCount, baseMs) {
-      const CAP_MS = 5 * 6e4;
-      const exponent = Math.max(0, Math.min(failureCount, 10));
-      return Math.min(CAP_MS, baseMs * 2 ** exponent);
-    }
-    function resolveCooldownUntilAfterDispatchFailure(meshId2, taskId, baseMs, getEntry, fallbackTask) {
-      const freshCount = autoLaunchDispatchFailureCount(getEntry(meshId2, taskId) ?? fallbackTask);
-      return Date.now() + resolveDispatchFailureBackoffMs(freshCount, baseMs);
-    }
-    var AUTO_LAUNCH_DISPATCH_FAILURE_CAP;
-    var DISPATCH_FAILURE_CAP_PARK_REASON;
-    var init_mesh_autolaunch_dispatch_cap = __esm2({
-      "src/mesh/mesh-autolaunch-dispatch-cap.ts"() {
-        "use strict";
-        init_logger();
-        AUTO_LAUNCH_DISPATCH_FAILURE_CAP = 10;
-        DISPATCH_FAILURE_CAP_PARK_REASON = "auto_launch_dispatch_failure_cap_parked";
-      }
-    });
-    function dispatchMessageId(task) {
-      return `task:${task.id}:n${task.dispatchNonce ?? 0}`;
-    }
-    function queueAttemptId(meshId2, taskId, attemptNo) {
-      return `mesh_queue:${meshId2}:${taskId}:${attemptNo}`;
-    }
-    function openOrResumeQueueAttempt(ledger, args) {
-      const latest = ledger.store.findLatestAttemptForTask(args.meshId, args.task.id);
-      if (latest && !latest.terminal) {
-        if (INJECTION_CLOSED_STATES.has(latest.state)) return { refused: latest };
-        const ref3 = { attemptId: latest.attemptId, generation: latest.generation };
-        rebindResumedAttempt(ledger, latest, ref3, args);
-        return { ref: ref3 };
-      }
-      const attemptNo = latest ? latest.attemptNo + 1 : 0;
-      const attemptId = queueAttemptId(args.meshId, args.task.id, attemptNo);
-      const coordinatorDaemonId = args.coordinatorDaemonId;
-      const coordinatorSessionId = typeof args.task.sourceCoordinatorSessionId === "string" ? args.task.sourceCoordinatorSessionId.trim() : "";
-      const ref2 = { attemptId, generation: 0 };
-      const baseEventId = `dispatch:${attemptId}`;
-      const at = args.now ?? Date.now();
-      let eventId = baseEventId;
-      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
-      const result = ledger.observe({
-        eventId,
-        at,
-        source: "dispatch",
-        sessionId: args.sessionId,
-        attemptRef: ref2,
-        // The attempt's task binding: R1's open_dispatch reads the envelope taskId
-        // (the queue_status / task_terminal effects key on it).
-        taskId: args.task.id,
-        observedBy: coordinatorDaemonId || "local",
-        kind: "dispatch_accepted",
-        scope: "mesh_queue",
-        messageId: dispatchMessageId(args.task),
-        meshId: args.meshId,
-        nodeId: args.nodeId,
-        providerType: args.providerType,
-        attemptNo,
-        ...typeof args.task.dispatchNonce === "number" ? { dispatchNonce: args.task.dispatchNonce } : {},
-        consumeProfile: args.consumeProfile,
-        maxTaskRetries: args.maxTaskRetries,
-        ...coordinatorDaemonId ? {
-          coordinator: {
-            daemonId: coordinatorDaemonId,
-            // The coordinator run id is not known on the claim path (contracts.ts
-            // notes the same gap for every emit site); the daemon id stands in.
-            coordinatorRunId: coordinatorDaemonId,
-            ...coordinatorSessionId ? { sessionId: coordinatorSessionId } : {}
-          }
-        } : {}
-      });
-      if (result.verdict === "rejected") throw new Error(`dispatch_accepted rejected (${result.rejection ?? "unknown"})`);
-      if (result.verdict !== "applied") throw new Error(`dispatch_accepted not applied (${result.verdict})`);
-      return { ref: ref2 };
-    }
-    function rebindResumedAttempt(ledger, latest, ref2, args) {
-      if (latest.state !== "accepted") return;
-      const nonce = typeof args.task.dispatchNonce === "number" ? args.task.dispatchNonce : null;
-      if (sessionIdsEquivalent(latest.sessionId, args.sessionId) && latest.providerType === args.providerType && meshNodeIdMatches7({ id: latest.nodeId ?? void 0 }, args.nodeId) && (nonce === null || latest.dispatchNonce === nonce)) return;
-      const baseEventId = `dispatch:${ref2.attemptId}:g${ref2.generation}:n${nonce ?? "x"}:${args.sessionId}`;
-      let eventId = baseEventId;
-      for (let retry = 1; ledger.store.hasEvent(eventId); retry++) eventId = `${baseEventId}:retry${retry}`;
-      const result = ledger.observe({
-        eventId,
-        at: args.now ?? Date.now(),
-        source: "dispatch",
-        sessionId: args.sessionId,
-        attemptRef: ref2,
-        taskId: args.task.id,
-        observedBy: args.coordinatorDaemonId || "local",
-        kind: "dispatch_accepted",
-        scope: "mesh_queue",
-        messageId: dispatchMessageId(args.task),
-        meshId: args.meshId,
-        nodeId: args.nodeId,
-        providerType: args.providerType,
-        ...nonce !== null ? { dispatchNonce: nonce } : {}
-      });
-      if (result.verdict !== "applied") throw new Error(`resumed dispatch rebind not applied (${result.rejection ?? result.verdict})`);
-    }
-    var INJECTION_CLOSED_STATES;
-    var init_mesh_queue_dispatch_evidence = __esm2({
-      "src/mesh/mesh-queue-dispatch-evidence.ts"() {
-        "use strict";
-        init_dist();
-        INJECTION_CLOSED_STATES = /* @__PURE__ */ new Set(["consumed", "generating", "suspended", "finalizing", "stopping"]);
-      }
-    });
-    var mesh_queue_attempt_guard_exports = {};
-    __export2(mesh_queue_attempt_guard_exports, {
-      CLAIM_REFUSAL_BACKOFF_BASE_MS: () => CLAIM_REFUSAL_BACKOFF_BASE_MS,
-      CLAIM_REFUSAL_BACKOFF_MAX_MS: () => CLAIM_REFUSAL_BACKOFF_MAX_MS,
-      findInjectionClosedQueueAttempt: () => findInjectionClosedQueueAttempt,
-      findOpenQueueAttempt: () => findOpenQueueAttempt,
-      rebindRefusedClaimToOpenAttempt: () => rebindRefusedClaimToOpenAttempt,
-      requeueRefusalResponse: () => requeueRefusalResponse,
-      resolveTaskDeliveryEvidence: () => resolveTaskDeliveryEvidence,
-      retireOpenQueueAttemptForRequeue: () => retireOpenQueueAttemptForRequeue
-    });
-    function findOpenQueueAttempt(turns, meshId2, taskId) {
-      const latest = turns.findLatestAttemptForTask(meshId2, taskId);
-      return latest && !latest.terminal && latest.scope === "mesh_queue" ? latest : null;
-    }
-    function findInjectionClosedQueueAttempt(turns, meshId2, taskId) {
-      const open = findOpenQueueAttempt(turns, meshId2, taskId);
-      return open && INJECTION_CLOSED_STATES.has(open.state) ? open : null;
-    }
-    function attemptShowsDelivery(attempt, instruction) {
-      if (instruction && attempt.terminal?.reason === "operator_cancel") return true;
-      if (attempt.consumedAt !== null) return true;
-      if (instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed")) return true;
-      if (attempt.deliveredAt !== null) return true;
-      return false;
-    }
-    function classifyDeliveryEvidence(attempts, instruction) {
-      if (instruction && attempts.some((attempt) => attempt.terminal?.reason === "operator_cancel")) return "stopped";
-      if (attempts.some((attempt) => attempt.consumedAt !== null || instruction && (attempt.prevGeneration?.consumed || attempt.terminal?.outcome === "completed"))) return "consumed";
-      if (attempts.some((attempt) => attempt.deliveredAt !== null)) return "delivered";
-      return "never_dispatched";
-    }
-    function resolveTaskDeliveryEvidence(meshId2, taskId, instruction) {
-      const lastEdit = instruction?.revisionHistory?.reduce(
-        (at, rev) => rev.before.message !== instruction.message ? rev.at : at,
-        void 0
-      );
-      const inferredHistoryBoundary = lastEdit ? Date.parse(lastEdit) || 0 : 0;
-      const explicitBoundary = instruction?.instructionUpdatedAt ?? 0;
-      const requeuedAt = instruction?.requeuedAt ? Date.parse(instruction.requeuedAt) || 0 : 0;
-      const stampedBoundary = explicitBoundary > 0 ? explicitBoundary : inferredHistoryBoundary > 0 && !(requeuedAt > inferredHistoryBoundary) ? inferredHistoryBoundary : 0;
-      try {
-        const attempts = MeshRuntimeStore.getInstance().turnStore().listAttemptsForTask(meshId2, taskId);
-        if (stampedBoundary > 0) {
-          return classifyDeliveryEvidence(
-            attempts.filter((attempt) => attempt.acceptedAt >= stampedBoundary),
-            instruction
-          );
-        }
-        if (instruction && requeuedAt > 0) {
-          const priorDelivery = attempts.some(
-            (attempt) => attempt.acceptedAt < requeuedAt && attemptShowsDelivery(attempt, instruction)
-          );
-          if (priorDelivery) {
-            const afterRequeue = attempts.filter((attempt) => attempt.acceptedAt >= requeuedAt);
-            if (afterRequeue.some((attempt) => attemptShowsDelivery(attempt, instruction))) {
-              return classifyDeliveryEvidence(afterRequeue, instruction);
-            }
-            return "unknown";
-          }
-        }
-        return classifyDeliveryEvidence(attempts, instruction);
-      } catch {
-        return "unknown";
-      }
-    }
-    function retireOpenQueueAttemptForRequeue(meshId2, taskId, opts) {
-      const store5 = MeshRuntimeStore.getInstance();
-      const open = findOpenQueueAttempt(store5.turnStore(), meshId2, taskId);
-      if (!open) return { kind: "none" };
-      if (open.state === "stopping" || !opts.force && INJECTION_CLOSED_STATES.has(open.state)) return { kind: "refused", attempt: open, reason: "attempt_open" };
-      const ledger = getActiveTurnLedger();
-      if (!ledger) return { kind: "refused", attempt: open, reason: "no_ledger" };
-      if (open.ownerDaemonId && !daemonIdsEquivalent5(open.ownerDaemonId, ledger.selfDaemonId)) {
-        return { kind: "refused", attempt: open, reason: "not_owner", detail: `owned by ${open.ownerDaemonId}` };
-      }
-      const at = Date.now();
-      const result = ledger.observe({
-        eventId: `requeue_supersede:${open.attemptId}:g${open.generation}:${at}`,
-        at,
-        source: opts.force ? "operator" : "scheduler",
-        sessionId: open.sessionId,
-        observedBy: ledger.selfDaemonId,
-        attemptRef: { attemptId: open.attemptId, generation: open.generation },
-        kind: "cancel",
-        reason: "superseded"
-      });
-      if (result.verdict !== "applied" || !result.attempt?.terminal) {
-        return { kind: "refused", attempt: open, reason: "cancel_not_applied", detail: `${result.verdict}${result.rejection ? ` (${result.rejection})` : ""}` };
-      }
-      afterBridgeCommit(store5.db, () => expireWorkerTaskTokensForAttempt(meshId2, taskId, open.attemptId));
-      LOG.info("MeshQueue", `Requeue of task ${taskId} (mesh ${meshId2}) retired its open attempt ${open.attemptId} g${open.generation} (${open.state} on ${open.sessionId}) \u2014 the next claim opens a fresh attempt`);
-      return { kind: "closed", attempt: open };
-    }
-    function requeueRefusalResponse(taskId, refusal2, task) {
-      const { attempt, reason } = refusal2;
-      const why = reason === "attempt_open" ? attempt.state === "stopping" ? "unknown, cannot prove dead: the owning host has not confirmed session absence or writer quiescence. Ownership remains retained." : "Pass force:true to request verified retirement and requeue, or cancel and re-enqueue." : reason === "not_owner" ? `The attempt is owned by daemon ${attempt.ownerDaemonId}; requeue it there.` : reason === "no_ledger" ? "No turn ledger is active on this daemon to retire it." : `The turn ledger did not apply the retirement${refusal2.detail ? ` (${refusal2.detail})` : ""}.`;
-      return {
-        success: false,
-        error: `Task '${taskId}' was not requeued: its turn attempt ${attempt.attemptId} is still ${attempt.state} on session ${attempt.sessionId} (${reason}). ${why}`,
-        code: "requeue_refused_attempt_open",
-        refusalReason: reason,
-        attemptId: attempt.attemptId,
-        attemptState: attempt.state,
-        task
-      };
-    }
-    function rebindRefusedClaimToOpenAttempt(meshId2, taskId, attempt, now = Date.now()) {
-      const store5 = MeshRuntimeStore.getInstance();
-      return store5.transaction(() => {
-        const entry = store5.findQueueEntryById(meshId2, taskId);
-        if (!entry || entry.status !== "assigned") return entry;
-        entry.assignedSessionId = attempt.sessionId;
-        if (attempt.nodeId) entry.assignedNodeId = attempt.nodeId;
-        else delete entry.assignedNodeId;
-        if (attempt.providerType) entry.assignedProviderType = attempt.providerType;
-        delete entry.assignedModel;
-        delete entry.assignedTranscriptProfile;
-        entry.attemptId = attempt.attemptId;
-        entry.dispatchNonce = Math.max(0, (entry.dispatchNonce || 0) - 1);
-        entry.dispatchTimestamp = new Date(attempt.deliveredAt ?? attempt.acceptedAt).toISOString();
-        const refusals = (entry.claimRefusedCount || 0) + 1;
-        entry.claimRefusedCount = refusals;
-        const backoffMs = Math.min(CLAIM_REFUSAL_BACKOFF_BASE_MS * Math.pow(2, refusals - 1), CLAIM_REFUSAL_BACKOFF_MAX_MS);
-        entry.notBefore = new Date(now + backoffMs).toISOString();
-        store5.updateQueueEntry(entry);
-        return entry;
-      });
-    }
-    var CLAIM_REFUSAL_BACKOFF_BASE_MS;
-    var CLAIM_REFUSAL_BACKOFF_MAX_MS;
-    var init_mesh_queue_attempt_guard = __esm2({
-      "src/mesh/mesh-queue-attempt-guard.ts"() {
-        "use strict";
-        init_logger();
-        init_mesh_runtime_store();
-        init_mesh_queue_dispatch_evidence();
-        init_worker_bridge_transaction();
-        init_worker_mcp_isolation();
-        init_dist();
-        init_active_ledger();
-        CLAIM_REFUSAL_BACKOFF_BASE_MS = 2e3;
-        CLAIM_REFUSAL_BACKOFF_MAX_MS = 6e4;
-      }
-    });
-    function noteTargetPinCleared(reason) {
-      targetPinClearedByReason[reason] = (targetPinClearedByReason[reason] ?? 0) + 1;
-    }
-    function resolveParkAutoUnpinMs(env2 = process.env) {
-      const raw = env2.ADHDEV_PARK_AUTO_UNPIN_MS;
-      if (raw === void 0 || raw.trim() === "") return PARK_AUTO_UNPIN_MS;
-      const n = Number(raw);
-      return Number.isFinite(n) && n >= 0 ? n : PARK_AUTO_UNPIN_MS;
-    }
-    function parkReasonIsAutoUnpinnable(reason) {
-      const r = readText(reason);
-      return r === PARK_REASON_PIN_EXPIRED || r.startsWith("owner_hard_pin_unavailable:");
-    }
-    function taskIsParked(task) {
-      return !!readText(task?.parked?.reason);
-    }
-    function buildParkingRecord(task, reason, nowIso = (/* @__PURE__ */ new Date()).toISOString()) {
-      return {
-        reason,
-        parkedAt: nowIso,
-        // Mirror the ORIGINAL address. `targetSessionId` also stays on the row
-        // (that is what keeps the row unclaimable), but a later re-target
-        // overwrites it — this copy is what still answers "who was this delta
-        // written for?" after the coordinator has moved it.
-        ...readText(task.targetSessionId) ? { targetSessionId: task.targetSessionId } : {},
-        ...readText(task.targetNodeId) ? { targetNodeId: task.targetNodeId } : {}
-      };
-    }
-    function parkedAgeMs(task, nowMs2 = Date.now()) {
-      const parkedAt = readText(task.parked?.parkedAt);
-      if (!parkedAt) return null;
-      const parsed = Date.parse(parkedAt);
-      return Number.isFinite(parsed) ? nowMs2 - parsed : null;
-    }
-    function parkedTaskRetentionExpired(task, nowMs2 = Date.now(), retentionMs = PARKED_TASK_RETENTION_MS) {
-      if (!taskIsParked(task)) return false;
-      const age = parkedAgeMs(task, nowMs2);
-      return age !== null && age >= retentionMs;
-    }
-    function notifyCoordinatorOfParkedTaskDropped(meshId2, task) {
-      const taskId = task.id;
-      const addressee = readText(task.parked?.targetSessionId);
-      const hours = Math.round(PARKED_TASK_RETENTION_MS / 36e5);
-      const parkCause = task.parked?.reason === SPAWN_CAP_PARK_REASON ? "it exhausted its auto-launch spawn budget: every session launched for it failed to claim it (a launch/claim mismatch), so launching was stopped to break the loop" : task.parked?.reason === DISPATCH_FAILURE_CAP_PARK_REASON ? "it exhausted its auto-launch dispatch-failure budget: every launch attempt for it died inside the coordinator's own transport layer before a session was ever created, so launching was stopped to break the loop" : `its delta was addressed to session '${addressee || "(unknown)"}' and that pin went stale`;
-      const evidence = task.parked?.reason === SPAWN_CAP_PARK_REASON || task.parked?.reason === DISPATCH_FAILURE_CAP_PARK_REASON ? "never_dispatched" : resolveTaskDeliveryEvidence(meshId2, taskId, task);
-      const deliveryClosing = evidence === "stopped" ? `An operator cancellation is recorded for this instruction \u2014 do NOT re-enqueue or re-send it. The failed row is the audit record; clear leftovers with mesh_queue_cancel if needed.` : evidence === "consumed" ? `Delivery evidence shows this instruction was already acted on \u2014 do NOT re-enqueue or re-send it (that would duplicate execution). Confirm with mesh_read_chat / mesh_read_terminal; the failed row remains as the audit record.` : evidence === "delivered" ? `The message was handed to the session transport but turn start was unconfirmed \u2014 do NOT blindly re-enqueue. Verify with mesh_read_chat / mesh_read_terminal before deciding whether a fresh enqueue is still needed.` : evidence === "unknown" ? `Delivery records for the current instruction could not be verified safely \u2014 do NOT re-enqueue or cancel based on an assumed miss. Inspect mesh_read_chat / mesh_read_terminal and the failed row before acting.` : `The instruction it carried was never delivered to anyone. If it still matters, re-enqueue it (mesh_enqueue_task) against a live session; the failed row remains in the queue as the audit record.`;
-      const coordinatorMessage = `[System] A PARKED mesh task was dropped after ${hours}h with no coordinator decision.
-Task ${taskId} was parked because ${parkCause}. It was held \u2014 claimable by nobody \u2014 waiting for you to re-target, rewrite, or cancel it. That never happened, so it is now marked FAILED (${PARK_RETENTION_EXPIRED_REASON}) and any dependent tasks have been unblocked.
-${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue \u2014 parked rows are surfaced there from the moment they park.`;
-      const nodeLabel = readText(task.targetNodeId) || readText(task.parked?.targetNodeId) || meshId2;
-      try {
-        const targetCoordinatorDaemonId = readText(getMachineId());
-        const targetCoordinatorSessionId = readText(task.sourceCoordinatorSessionId);
-        notifyMeshCoordinator({
-          event: "mesh:dispatch_blocked",
-          meshId: meshId2,
-          nodeLabel,
-          metadataEvent: {
-            source: "mesh_parked_task_retention_expired",
-            taskId,
-            reason: PARK_RETENTION_EXPIRED_REASON,
-            ...addressee ? { parkedTargetSessionId: addressee } : {},
-            coordinatorMessage
-          },
-          coordinatorMessage,
-          queuedAt: Date.now(),
-          ...targetCoordinatorDaemonId ? { targetCoordinatorDaemonId } : {},
-          ...targetCoordinatorSessionId ? { targetCoordinatorSessionId } : {}
-        });
-      } catch (e) {
-        LOG.warn("MeshQueue", `Failed to surface parked-task retention drop for task ${taskId} (mesh ${meshId2}): ${e?.message || e}`);
-      }
-    }
-    function notifyCoordinatorOfParkedTaskUnpinned(meshId2, task, boundMs) {
-      const taskId = task.id;
-      const addressee = readText(task.parked?.targetSessionId);
-      const minutes2 = Math.round(boundMs / 6e4);
-      const coordinatorMessage = `[System] Task ${taskId} was pinned to a session that never took it for ${minutes2} min; unpinned so another worker can take it.`;
-      const nodeLabel = readText(task.targetNodeId) || readText(task.parked?.targetNodeId) || meshId2;
-      try {
-        const targetCoordinatorDaemonId = readText(getMachineId());
-        const targetCoordinatorSessionId = readText(task.sourceCoordinatorSessionId);
-        notifyMeshCoordinator({
-          event: "mesh:dispatch_blocked",
-          meshId: meshId2,
-          nodeLabel,
-          metadataEvent: {
-            source: "mesh_parked_task_auto_unpin",
-            taskId,
-            reason: PARK_AUTO_UNPIN_REASON,
-            ...addressee ? { parkedTargetSessionId: addressee } : {},
-            coordinatorMessage
-          },
-          coordinatorMessage,
-          queuedAt: Date.now(),
-          ...targetCoordinatorDaemonId ? { targetCoordinatorDaemonId } : {},
-          ...targetCoordinatorSessionId ? { targetCoordinatorSessionId } : {}
-        });
-      } catch (e) {
-        LOG.warn("MeshQueue", `Failed to surface parked-task auto-unpin for task ${taskId} (mesh ${meshId2}): ${e?.message || e}`);
-      }
-    }
-    function parkExpiredTargetPin(meshId2, task, verdict, ttlMs, park) {
-      if (!verdict.expired) return false;
-      const parked = park(meshId2, task.id, PARK_REASON_PIN_EXPIRED);
-      if (parked) {
-        noteTargetPinCleared(PARK_REASON_PIN_EXPIRED);
-        traceMeshEventDrop("target_session_pin_expired", {
-          taskId: task.id,
-          sessionId: readText(task.targetSessionId),
-          nodeId: readText(task.targetNodeId),
-          meshId: meshId2,
-          event: "agent:ready"
-        }, `unproductive ${Math.round((verdict.ageMs ?? 0) / 1e3)}s \u2265 ttl ${Math.round(ttlMs / 1e3)}s \u2192 task PARKED (held for the coordinator, NOT re-homed)`);
-      }
-      return true;
-    }
-    function settleParkedQueueTask(meshId2, task, markSkip, sweep, unpin, nowMs2 = Date.now()) {
-      const swept = sweep(meshId2, task.id);
-      if (swept) {
-        notifyCoordinatorOfParkedTaskDropped(meshId2, task);
-        return "swept";
-      }
-      const boundMs = resolveParkAutoUnpinMs();
-      if (unpin && boundMs > 0 && parkReasonIsAutoUnpinnable(task.parked?.reason)) {
-        const age = parkedAgeMs(task, nowMs2);
-        if (age !== null && age >= boundMs && unpin(meshId2, task.id)) {
-          notifyCoordinatorOfParkedTaskUnpinned(meshId2, task, boundMs);
-          return "unpinned";
-        }
-      }
-      const parkedReason = task.parked?.reason;
-      markSkip(
-        parkedReason === SPAWN_CAP_PARK_REASON ? SPAWN_CAP_PARK_REASON : parkedReason === DISPATCH_FAILURE_CAP_PARK_REASON ? DISPATCH_FAILURE_CAP_PARK_REASON : PARKED_SKIP_REASON
-      );
-      return "held";
-    }
-    function logTaskParked(meshId2, taskId, reason, targetSessionId) {
-      LOG.warn("MeshQueue", `PIN-PARKING: task ${taskId} (mesh ${meshId2}) PARKED (${reason})${targetSessionId ? ` \u2014 original addressee session ${targetSessionId}` : ""}; it is unclaimable while parked.`);
-    }
-    var targetPinClearedByReason;
-    var PARKED_TASK_RETENTION_MS;
-    var PARK_AUTO_UNPIN_MS;
-    var PARK_AUTO_UNPIN_REASON;
-    var PARK_REASON_PIN_EXPIRED;
-    var PARKED_SKIP_REASON;
-    var PARK_RETENTION_EXPIRED_REASON;
-    var init_mesh_task_parking = __esm2({
-      "src/mesh/mesh-task-parking.ts"() {
-        "use strict";
-        init_logger();
-        init_deliver();
-        init_mesh_event_trace();
-        init_config();
-        init_mesh_autolaunch_spawn_cap();
-        init_mesh_autolaunch_dispatch_cap();
-        init_mesh_queue_attempt_guard();
-        init_dist();
-        targetPinClearedByReason = {};
-        PARKED_TASK_RETENTION_MS = 24 * 60 * 6e4;
-        PARK_AUTO_UNPIN_MS = 20 * 6e4;
-        PARK_AUTO_UNPIN_REASON = "park_auto_unpin";
-        PARK_REASON_PIN_EXPIRED = "target_session_pin_expired_parked";
-        PARKED_SKIP_REASON = "target_session_pin_parked";
-        PARK_RETENTION_EXPIRED_REASON = "parked_task_retention_expired";
       }
     });
     function normalizeMeshCapabilityTags2(value) {
@@ -82850,9 +82851,9 @@ ${asText(streams.stderr)}
     function scoreSlotForTask(slot, task, quotaBonus = 0) {
       return scoreSlotForTaskBreakdown(slot, task, quotaBonus).total;
     }
-    function orderSlotsForProviderSelection(slots2, meshId2, nodeId, node, task, quotaBonusByProvider, meshNodes) {
+    function orderSlotsForProviderSelection(slots2, meshId2, nodeId, node, task, quotaBonusByProvider, meshNodes, forReadonlyTask = false, excludeTaskId) {
       return [...slotsMeetingTaskDifficultyFloor(node, slots2, task)].sort((a, b) => {
-        const capDelta = Number(slotHasCapacity(meshId2, nodeId, node, b, meshNodes)) - Number(slotHasCapacity(meshId2, nodeId, node, a, meshNodes));
+        const capDelta = Number(slotHasCapacity(meshId2, nodeId, node, b, meshNodes, forReadonlyTask, excludeTaskId)) - Number(slotHasCapacity(meshId2, nodeId, node, a, meshNodes, forReadonlyTask, excludeTaskId));
         if (capDelta !== 0) return capDelta;
         return scoreSlotForTask(b, task, quotaBonusByProvider?.[b.provider] ?? 0) - scoreSlotForTask(a, task, quotaBonusByProvider?.[a.provider] ?? 0);
       });
@@ -82929,16 +82930,35 @@ ${asText(streams.stderr)}
       const scope2 = Array.isArray(daemonNodeIds) && daemonNodeIds.length > 0 ? daemonNodeIds : [nodeId];
       return scope2.some((candidate) => daemonIdsEquivalent5(assignedNodeId, candidate));
     }
-    function activeProviderAssignedCount(meshId2, nodeId, providerType, daemonNodeIds) {
+    function isSettledParkedStageParentForCapacity(meshId2, task) {
+      if (!isStagePipelineParked(task)) return false;
+      try {
+        return MeshRuntimeStore.getInstance().isParkedStageParentSettledForCapacity(meshId2, task);
+      } catch {
+        return false;
+      }
+    }
+    function activeProviderAssignedCount(meshId2, nodeId, providerType, daemonNodeIds, excludeTaskId) {
       return getQueue(meshId2, { status: [...CAPACITY_OCCUPYING_STATUSES] }).filter((task) => {
+        if (excludeTaskId && task.id === excludeTaskId) return false;
         const reserved = pendingLaunchReservation(task);
-        return (task.status === "assigned" || reserved) && rowChargedToDaemon(reserved ? task.autoLaunch?.nodeId : task.assignedNodeId, nodeId, daemonNodeIds) && (reserved ? task.autoLaunch?.providerType : task.assignedProviderType) === providerType;
+        if (task.status === "assigned") {
+          if (isSettledParkedStageParentForCapacity(meshId2, task)) return false;
+        } else if (!reserved) {
+          return false;
+        }
+        return rowChargedToDaemon(reserved ? task.autoLaunch?.nodeId : task.assignedNodeId, nodeId, daemonNodeIds) && (reserved ? task.autoLaunch?.providerType : task.assignedProviderType) === providerType;
       }).length;
     }
-    function activeSlotAssignedCount(meshId2, nodeId, providerType, slot, daemonNodeIds) {
+    function activeSlotAssignedCount(meshId2, nodeId, providerType, slot, daemonNodeIds, excludeTaskId) {
       return getQueue(meshId2, { status: [...CAPACITY_OCCUPYING_STATUSES] }).filter((task) => {
+        if (excludeTaskId && task.id === excludeTaskId) return false;
         const reserved = pendingLaunchReservation(task);
-        if (task.status !== "assigned" && !reserved) return false;
+        if (task.status === "assigned") {
+          if (isSettledParkedStageParentForCapacity(meshId2, task)) return false;
+        } else if (!reserved) {
+          return false;
+        }
         if (!rowChargedToDaemon(reserved ? task.autoLaunch?.nodeId : task.assignedNodeId, nodeId, daemonNodeIds)) return false;
         if ((reserved ? task.autoLaunch?.providerType : task.assignedProviderType) !== providerType) return false;
         const assignedModel = reserved ? task.autoLaunch?.model : task.assignedModel;
@@ -82946,25 +82966,25 @@ ${asText(streams.stderr)}
         return isModelAllowedBySlot(assignedModel, slot);
       }).length;
     }
-    function slotCapacityRemaining(meshId2, nodeId, node, slot, meshNodes, forReadonlyTask = false) {
+    function slotCapacityRemaining(meshId2, nodeId, node, slot, meshNodes, forReadonlyTask = false, excludeTaskId) {
       const providerType = typeof slot.provider === "string" ? slot.provider.trim() : "";
       if (!providerType) return { available: false };
       const slots2 = resolveNodeCapabilitySlots(node, meshId2);
       const daemonNodeIds = resolveDaemonSiblingNodeIds(nodeId, meshNodes ?? nodesForMesh(meshId2));
       const slotCap = resolveSlotMaxParallel(slots2, providerType, slot.model, isModelAllowedBySlot);
       const effSlotCap = effectiveSlotCap(slotCap, forReadonlyTask);
-      if (effSlotCap !== void 0 && activeSlotAssignedCount(meshId2, nodeId, providerType, slot, daemonNodeIds) >= effSlotCap) {
+      if (effSlotCap !== void 0 && activeSlotAssignedCount(meshId2, nodeId, providerType, slot, daemonNodeIds, excludeTaskId) >= effSlotCap) {
         return { available: false, slotCap };
       }
       const providerCap = resolveProviderMaxParallel(slots2, providerType);
       const effProviderCap = effectiveSlotCap(providerCap, forReadonlyTask);
-      if (effProviderCap !== void 0 && activeProviderAssignedCount(meshId2, nodeId, providerType, daemonNodeIds) >= effProviderCap) {
+      if (effProviderCap !== void 0 && activeProviderAssignedCount(meshId2, nodeId, providerType, daemonNodeIds, excludeTaskId) >= effProviderCap) {
         return { available: false, slotCap, providerCap };
       }
       return { available: true, slotCap, providerCap };
     }
-    function slotHasCapacity(meshId2, nodeId, node, slot, meshNodes, forReadonlyTask = false) {
-      return slotCapacityRemaining(meshId2, nodeId, node, slot, meshNodes, forReadonlyTask).available;
+    function slotHasCapacity(meshId2, nodeId, node, slot, meshNodes, forReadonlyTask = false, excludeTaskId) {
+      return slotCapacityRemaining(meshId2, nodeId, node, slot, meshNodes, forReadonlyTask, excludeTaskId).available;
     }
     function sessionHasActiveAssignment(meshId2, sessionId) {
       if (getQueue(meshId2, { status: ["assigned"] }).some((task) => sessionIdsEquivalent(task.assignedSessionId, sessionId))) {
@@ -82991,6 +83011,7 @@ ${asText(streams.stderr)}
         init_slot_model_enforcement();
         init_mesh_config();
         init_mesh_daemon_slot_axis();
+        init_stage_state();
         ORDERED_DIFFICULTY_RANK = {
           easy: 0,
           medium: 1,
@@ -83215,10 +83236,18 @@ ${asText(streams.stderr)}
       }
       return { blocked: false };
     }
-    function inWindowAutoLaunchSessionIdsForNode(meshId2, nodeId) {
+    function inWindowAutoLaunchSessionIdsForNode(meshId2, nodeId, opts) {
       const nowMs2 = Date.now();
       const out = [];
       for (const task of getQueue(meshId2, { status: ["pending"] })) {
+        if (taskIsParked(task)) continue;
+        if (opts?.forTask) {
+          if (opts.forTask.reviewerWorkspace) {
+            if (task.id !== opts.forTask.id) continue;
+          } else if (task.reviewerWorkspace) {
+            continue;
+          }
+        }
         const al = task.autoLaunch;
         const sid = al ? readText(al.sessionId) : "";
         if (!al || al.status !== "started" && al.status !== "completed" || !sid) continue;
@@ -83586,6 +83615,7 @@ ${asText(streams.stderr)}
     });
     var mesh_candidacy_predicates_exports = {};
     __export2(mesh_candidacy_predicates_exports, {
+      isDetachedStageReviewerSession: () => isDetachedStageReviewerSession,
       isHeldRemoteSessionGenerating: () => isHeldRemoteSessionGenerating,
       isIdleSessionState: () => isIdleSessionState,
       isLaunchableNode: () => isLaunchableNode,
@@ -83709,8 +83739,18 @@ ${asText(streams.stderr)}
       }
       return count3;
     }
+    function isDetachedStageReviewerSession(settings2, workspace) {
+      if (settings2?.stageReviewerCheckout === true) return true;
+      if (!workspace) return false;
+      try {
+        const root = import_node_fs18.realpathSync.native((0, import_node_path16.join)(getConfigDir2(), "stage-review-checkouts"));
+        return import_node_fs18.realpathSync.native(workspace).startsWith(root + import_node_path16.sep);
+      } catch {
+        return false;
+      }
+    }
     function nodeHasLiveSessionPendingClaim(components, meshId2, nodeId, task, node) {
-      if (inWindowAutoLaunchSessionIdsForNode(meshId2, nodeId).some((sid) => !sessionClaimRefusalReleasesSpawnGate(meshId2, sid))) return true;
+      if (inWindowAutoLaunchSessionIdsForNode(meshId2, nodeId, { forTask: task }).some((sid) => !sessionClaimRefusalReleasesSpawnGate(meshId2, sid))) return true;
       const busySessionIds = new Set(
         getQueue(meshId2, { status: ["assigned"] }).filter((task2) => daemonIdsEquivalent5(task2.assignedNodeId, nodeId)).map((task2) => readText(task2.assignedSessionId)).filter(Boolean)
       );
@@ -83733,6 +83773,16 @@ ${asText(streams.stderr)}
         if (status === "error") return false;
         const sessionId = readText(state2.instanceId);
         if (sessionId && busySessionIds.has(sessionId)) return false;
+        const sessionWorkspace = readText(components.cliManager?.adapters?.get(sessionId)?.workingDir) || readText(state2.workspace);
+        const isReviewerSession = isDetachedStageReviewerSession(settings2, sessionWorkspace);
+        if (task.reviewerWorkspace) {
+          if (!isReviewerSession) return false;
+          if (readText(settings2.autoLaunchedForQueueTaskId) !== task.id) return false;
+          const expectedSessionId = readText(task.autoLaunch?.sessionId);
+          if (!expectedSessionId || !sessionIdsEquivalent(expectedSessionId, sessionId)) return false;
+        } else if (isReviewerSession) {
+          return false;
+        }
         const sessionProviderType = state2.type || readText(settings2.providerType);
         if (task.requiredTags?.length) {
           if (sessionProviderType && !nodeSatisfiesRequiredTags(task.requiredTags, buildMeshNodeCapabilityTags2(node, sessionProviderType))) {
@@ -83746,9 +83796,13 @@ ${asText(streams.stderr)}
         return true;
       });
     }
+    var import_node_fs18;
+    var import_node_path16;
     var init_mesh_candidacy_predicates = __esm2({
       "src/mesh/mesh-candidacy-predicates.ts"() {
         "use strict";
+        import_node_fs18 = require("fs");
+        import_node_path16 = require("path");
         init_mesh_node_git_refresher();
         init_config();
         init_mesh_work_queue();
@@ -88524,8 +88578,8 @@ ${block3.text}`,
       try {
         const dir = resolveConfigDir();
         if (dir) {
-          import_node_fs18.default.rmSync(path44.join(dir, HOLD_FILE_NAME), { force: true });
-          import_node_fs18.default.rmSync(path44.join(dir, HOLD_LOCK_FILE_NAME), { force: true });
+          import_node_fs19.default.rmSync(path44.join(dir, HOLD_FILE_NAME), { force: true });
+          import_node_fs19.default.rmSync(path44.join(dir, HOLD_LOCK_FILE_NAME), { force: true });
         }
       } catch {
       }
@@ -88684,10 +88738,10 @@ ${block3.text}`,
       const cachedState = stateByDir.get(dirKey);
       const cached5 = forMutation && cachedState?.persistenceWarning ? void 0 : cachedState;
       try {
-        const identity5 = import_node_fs18.default.statSync(filePath2);
+        const identity5 = import_node_fs19.default.statSync(filePath2);
         const previousIdentity = diskIdentityByDir.get(dirKey);
         if (!forMutation && cached5 && !cached5.persistenceWarning && previousIdentity && identity5.mtimeMs === previousIdentity.mtimeMs && identity5.size === previousIdentity.size && identity5.ino === previousIdentity.ino) return cached5;
-        const raw = import_node_fs18.default.readFileSync(filePath2, "utf8");
+        const raw = import_node_fs19.default.readFileSync(filePath2, "utf8");
         const parsed = JSON.parse(raw);
         if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || typeof parsed.active !== "boolean") {
           const warning = `Invalid new-work-hold.json schema at ${filePath2}; failing closed with active hold`;
@@ -88719,11 +88773,11 @@ ${block3.text}`,
     function acquireHoldLock(lockPath, now) {
       for (let attempt = 0; attempt < 3; attempt++) {
         try {
-          return import_node_fs18.default.openSync(lockPath, "wx");
+          return import_node_fs19.default.openSync(lockPath, "wx");
         } catch (err2) {
           if (err2?.code !== "EEXIST") throw err2;
           try {
-            if (now - import_node_fs18.default.statSync(lockPath).mtimeMs > STALE_LOCK_MS) import_node_fs18.default.unlinkSync(lockPath);
+            if (now - import_node_fs19.default.statSync(lockPath).mtimeMs > STALE_LOCK_MS) import_node_fs19.default.unlinkSync(lockPath);
           } catch {
           }
         }
@@ -88737,7 +88791,7 @@ ${block3.text}`,
       const dirKey = path44.dirname(filePath2);
       let lockFd = null;
       try {
-        import_node_fs18.default.mkdirSync(dirKey, { recursive: true });
+        import_node_fs19.default.mkdirSync(dirKey, { recursive: true });
         lockFd = acquireHoldLock(lockPath, now);
         if (lockFd === null) {
           const warning = "Failed to acquire new-work-hold.lock: concurrent writer in progress";
@@ -88746,9 +88800,9 @@ ${block3.text}`,
           LOG.warn("NewWorkHold", warning);
           return { persisted: false, conflict: true, error: warning };
         }
-        if (import_node_fs18.default.existsSync(filePath2)) {
+        if (import_node_fs19.default.existsSync(filePath2)) {
           try {
-            const parsedDisk = JSON.parse(import_node_fs18.default.readFileSync(filePath2, "utf8"));
+            const parsedDisk = JSON.parse(import_node_fs19.default.readFileSync(filePath2, "utf8"));
             if (parsedDisk && typeof parsedDisk === "object" && typeof parsedDisk.active === "boolean") {
               const diskState = parsePersistedStateObject(parsedDisk, now);
               const hasConflict = typeof options?.expectedRevision === "number" ? diskState.revision !== options.expectedRevision : diskState.revision > state2.revision;
@@ -88767,9 +88821,9 @@ ${block3.text}`,
         }
         delete state2.persistenceWarning;
         const tmpPath = `${filePath2}.${process.pid}.${now}.${Math.random().toString(36).slice(2, 8)}.tmp`;
-        import_node_fs18.default.writeFileSync(tmpPath, `${JSON.stringify(state2, null, 2)}
+        import_node_fs19.default.writeFileSync(tmpPath, `${JSON.stringify(state2, null, 2)}
 `, "utf8");
-        import_node_fs18.default.renameSync(tmpPath, filePath2);
+        import_node_fs19.default.renameSync(tmpPath, filePath2);
         stateByDir.set(dirKey, state2);
         return { persisted: true, conflict: false };
       } catch (err2) {
@@ -88781,11 +88835,11 @@ ${block3.text}`,
       } finally {
         if (lockFd !== null) {
           try {
-            import_node_fs18.default.closeSync(lockFd);
+            import_node_fs19.default.closeSync(lockFd);
           } catch {
           }
           try {
-            import_node_fs18.default.unlinkSync(lockPath);
+            import_node_fs19.default.unlinkSync(lockPath);
           } catch {
           }
         }
@@ -88835,7 +88889,7 @@ ${block3.text}`,
     function recordReplay(state2, entry) {
       state2.replays = [...state2.replays.filter((r) => r.key !== entry.key), entry].slice(-MAX_REPLAY_ENTRIES);
     }
-    var import_node_fs18;
+    var import_node_fs19;
     var path44;
     var DEFAULT_NEW_WORK_HOLD_TTL_MS;
     var MIN_NEW_WORK_HOLD_TTL_MS;
@@ -88862,7 +88916,7 @@ ${block3.text}`,
     var init_new_work_hold_storage = __esm2({
       "src/maintenance/new-work-hold-storage.ts"() {
         "use strict";
-        import_node_fs18 = __toESM2(require("fs"));
+        import_node_fs19 = __toESM2(require("fs"));
         path44 = __toESM2(require("path"));
         init_config_dir();
         init_logger();
@@ -88907,10 +88961,10 @@ ${block3.text}`,
     }
     function persistedBindingEvidence(sessionId, configDir = getConfigDir2()) {
       if (!/^[\w-]+$/.test(sessionId)) return [];
-      const root = (0, import_node_path16.join)(configDir, "session-host");
+      const root = (0, import_node_path17.join)(configDir, "session-host");
       let namespaces;
       try {
-        namespaces = (0, import_node_fs19.readdirSync)(root);
+        namespaces = (0, import_node_fs20.readdirSync)(root);
       } catch (error) {
         if (error.code === "ENOENT") return [];
         throw error;
@@ -88919,7 +88973,7 @@ ${block3.text}`,
       for (const namespace of namespaces) for (const kind of ["runtimes", "tombstones"]) {
         let value;
         try {
-          value = JSON.parse((0, import_node_fs19.readFileSync)((0, import_node_path16.join)(root, namespace, kind, `${sessionId}.json`), "utf8"));
+          value = JSON.parse((0, import_node_fs20.readFileSync)((0, import_node_path17.join)(root, namespace, kind, `${sessionId}.json`), "utf8"));
         } catch (error) {
           if (["ENOENT", "ENOTDIR"].includes(error.code ?? "")) continue;
           throw error;
@@ -88943,13 +88997,13 @@ ${block3.text}`,
       const evidence = persistedBindingEvidence(sessionId);
       return evidence.length > 0 && evidence.every((e) => e.terminal);
     }
-    var import_node_fs19;
-    var import_node_path16;
+    var import_node_fs20;
+    var import_node_path17;
     var init_binding_owner = __esm2({
       "src/session-host/binding-owner.ts"() {
         "use strict";
-        import_node_fs19 = require("fs");
-        import_node_path16 = require("path");
+        import_node_fs20 = require("fs");
+        import_node_path17 = require("path");
         init_config();
       }
     });
@@ -90151,15 +90205,15 @@ ${includeRefs[0]}`;
       if (JSON.stringify(row2).includes("mcp_sess_")) return false;
       return true;
     }
-    var import_node_fs20;
-    var import_node_path17;
+    var import_node_fs21;
+    var import_node_path18;
     var HASH_RE;
     var FileMcpSessionCredentialStore;
     var init_mcp_session_credential_store = __esm2({
       "src/commands/mcp-session-credential-store.ts"() {
         "use strict";
-        import_node_fs20 = require("fs");
-        import_node_path17 = require("path");
+        import_node_fs21 = require("fs");
+        import_node_path18 = require("path");
         HASH_RE = /^[a-f0-9]{64}$/;
         FileMcpSessionCredentialStore = class {
           constructor(filePath2) {
@@ -90194,7 +90248,7 @@ ${includeRefs[0]}`;
           }
           read() {
             try {
-              const raw = JSON.parse((0, import_node_fs20.readFileSync)(this.filePath, "utf8"));
+              const raw = JSON.parse((0, import_node_fs21.readFileSync)(this.filePath, "utf8"));
               if (raw?.version !== 1 || !Array.isArray(raw.entries)) return [];
               return raw.entries.filter(isRow);
             } catch {
@@ -90204,12 +90258,12 @@ ${includeRefs[0]}`;
           write(entries3) {
             const body = JSON.stringify({ version: 1, entries: entries3 });
             if (body.includes("mcp_sess_")) throw new Error("refusing to persist a raw MCP session credential");
-            (0, import_node_fs20.mkdirSync)((0, import_node_path17.dirname)(this.filePath), { recursive: true, mode: 448 });
+            (0, import_node_fs21.mkdirSync)((0, import_node_path18.dirname)(this.filePath), { recursive: true, mode: 448 });
             const tmp = `${this.filePath}.${process.pid}.tmp`;
-            (0, import_node_fs20.writeFileSync)(tmp, body, { encoding: "utf8", mode: 384 });
-            (0, import_node_fs20.chmodSync)(tmp, 384);
-            (0, import_node_fs20.renameSync)(tmp, this.filePath);
-            (0, import_node_fs20.chmodSync)(this.filePath, 384);
+            (0, import_node_fs21.writeFileSync)(tmp, body, { encoding: "utf8", mode: 384 });
+            (0, import_node_fs21.chmodSync)(tmp, 384);
+            (0, import_node_fs21.renameSync)(tmp, this.filePath);
+            (0, import_node_fs21.chmodSync)(this.filePath, 384);
           }
         };
       }
@@ -90247,7 +90301,7 @@ ${includeRefs[0]}`;
       if (credentialPersistenceTestOwned) return;
       const dir = trimString2(configDir);
       if (!dir) return;
-      credentialPersistence = new FileMcpSessionCredentialStore((0, import_node_path18.join)(dir, "mcp-session-credentials.json"));
+      credentialPersistence = new FileMcpSessionCredentialStore((0, import_node_path19.join)(dir, "mcp-session-credentials.json"));
     }
     function __setMcpSessionCredentialPersistenceForTest(port2) {
       credentialPersistence = port2;
@@ -90631,7 +90685,7 @@ ${includeRefs[0]}`;
       return capability.workspaceRoot === workspaceRoot;
     }
     var import_node_crypto23;
-    var import_node_path18;
+    var import_node_path19;
     var ARTIFACT_COMMANDS;
     var MCP_ATTRIBUTED_COMMANDS;
     var MCP_ROLE_CLASSIFIED_COMMANDS;
@@ -90652,7 +90706,7 @@ ${includeRefs[0]}`;
       "src/commands/mcp-command-ingress.ts"() {
         "use strict";
         import_node_crypto23 = require("crypto");
-        import_node_path18 = require("path");
+        import_node_path19 = require("path");
         init_dist();
         init_coordinator_registry();
         init_mcp_session_credential_store();
@@ -95900,7 +95954,7 @@ ${includeRefs[0]}`;
     });
     function statSig(path151) {
       try {
-        const st = (0, import_node_fs21.statSync)(path151);
+        const st = (0, import_node_fs222.statSync)(path151);
         return `${st.isDirectory() ? "d" : "f"}:${st.size}:${Math.floor(st.mtimeMs)}`;
       } catch {
         return "absent";
@@ -95908,25 +95962,25 @@ ${includeRefs[0]}`;
     }
     function readTextFile(path151) {
       try {
-        return (0, import_node_fs21.readFileSync)(path151, "utf8");
+        return (0, import_node_fs222.readFileSync)(path151, "utf8");
       } catch {
         return null;
       }
     }
     function resolveGitDirs(workspace) {
-      const dotGit = (0, import_node_path19.join)(workspace, ".git");
+      const dotGit = (0, import_node_path20.join)(workspace, ".git");
       let gitDir = dotGit;
       try {
-        if ((0, import_node_fs21.statSync)(dotGit).isFile()) {
-          const m = /^gitdir:\s*(.+)\s*$/m.exec((0, import_node_fs21.readFileSync)(dotGit, "utf8"));
+        if ((0, import_node_fs222.statSync)(dotGit).isFile()) {
+          const m = /^gitdir:\s*(.+)\s*$/m.exec((0, import_node_fs222.readFileSync)(dotGit, "utf8"));
           if (!m) return null;
-          gitDir = (0, import_node_path19.isAbsolute)(m[1]) ? m[1] : (0, import_node_path19.resolve)(workspace, m[1]);
+          gitDir = (0, import_node_path20.isAbsolute)(m[1]) ? m[1] : (0, import_node_path20.resolve)(workspace, m[1]);
         }
       } catch {
         return null;
       }
-      const common2 = readTextFile((0, import_node_path19.join)(gitDir, "commondir"))?.trim();
-      return { gitDir, commonDir: common2 ? (0, import_node_path19.isAbsolute)(common2) ? common2 : (0, import_node_path19.resolve)(gitDir, common2) : gitDir };
+      const common2 = readTextFile((0, import_node_path20.join)(gitDir, "commondir"))?.trim();
+      return { gitDir, commonDir: common2 ? (0, import_node_path20.isAbsolute)(common2) ? common2 : (0, import_node_path20.resolve)(gitDir, common2) : gitDir };
     }
     function remoteOriginUrl(configText) {
       if (!configText) return null;
@@ -95952,11 +96006,11 @@ ${includeRefs[0]}`;
       const now = opts?.now ?? Date.now();
       const blockers = [];
       const inputs = [];
-      for (const location of MESH_WORKTREE_BOOTSTRAP_CONFIG_LOCATIONS) inputs.push(`bootstrap:${location}:${statSig((0, import_node_path19.join)(workspace, location))}`);
-      for (const relative31 of opts?.staleInputs ?? []) inputs.push(`stale:${relative31}:${statSig((0, import_node_path19.join)(workspace, relative31))}`);
+      for (const location of MESH_WORKTREE_BOOTSTRAP_CONFIG_LOCATIONS) inputs.push(`bootstrap:${location}:${statSig((0, import_node_path20.join)(workspace, location))}`);
+      for (const relative31 of opts?.staleInputs ?? []) inputs.push(`stale:${relative31}:${statSig((0, import_node_path20.join)(workspace, relative31))}`);
       const missing = [];
       for (const relative31 of opts?.readyOutputs ?? []) {
-        const present2 = (0, import_node_fs21.existsSync)((0, import_node_path19.join)(workspace, relative31));
+        const present2 = (0, import_node_fs222.existsSync)((0, import_node_path20.join)(workspace, relative31));
         inputs.push(`out:${relative31}:${present2 ? 1 : 0}`);
         if (!present2) missing.push(relative31);
       }
@@ -95965,18 +96019,18 @@ ${includeRefs[0]}`;
       }
       const dirs = resolveGitDirs(workspace);
       if (dirs) {
-        const head = readTextFile((0, import_node_path19.join)(dirs.gitDir, "HEAD"))?.trim() ?? "";
+        const head = readTextFile((0, import_node_path20.join)(dirs.gitDir, "HEAD"))?.trim() ?? "";
         inputs.push(`head:${head}`);
-        const configPath = (0, import_node_path19.join)(dirs.commonDir, "config");
+        const configPath = (0, import_node_path20.join)(dirs.commonDir, "config");
         const configText = readTextFile(configPath);
         inputs.push(`config:${statSig(configPath)}`);
-        const lockPath = (0, import_node_path19.join)(dirs.gitDir, "index.lock");
+        const lockPath = (0, import_node_path20.join)(dirs.gitDir, "index.lock");
         const lockSig = statSig(lockPath);
         inputs.push(`lock:${lockSig}`);
         if (lockSig !== "absent") {
           let age = Number.POSITIVE_INFINITY;
           try {
-            age = now - (0, import_node_fs21.statSync)(lockPath).mtimeMs;
+            age = now - (0, import_node_fs222.statSync)(lockPath).mtimeMs;
           } catch {
           }
           if (age < DISPATCH_READINESS_FRESH_LOCK_MS) blockers.push({ kind: "git_locked", detail: "another git process holds index.lock", preparable: false, transient: true });
@@ -96089,7 +96143,7 @@ ${includeRefs[0]}`;
       return tracked;
     }
     function dispatchReadinessClaimVerdict(mesh, workspace, opts) {
-      if (!workspace || !(0, import_node_fs21.existsSync)(workspace)) return { defer: false, diagnostics: [] };
+      if (!workspace || !(0, import_node_fs222.existsSync)(workspace)) return { defer: false, diagnostics: [] };
       if (isDispatchPreparationInFlight(workspace)) return { defer: true, reason: "dispatch_readiness_preparing", diagnostics: [] };
       if (!declaredInputs(mesh, workspace)) return { defer: false, diagnostics: [] };
       const record8 = currentDispatchReadiness(mesh, workspace);
@@ -96102,8 +96156,8 @@ ${includeRefs[0]}`;
       return { defer: true, reason: `dispatch_readiness_preparing: ${diagnosis.blockers.filter((b) => b.preparable).map((b) => b.detail).join("; ")}`, diagnostics };
     }
     var import_node_crypto26;
-    var import_node_fs21;
-    var import_node_path19;
+    var import_node_fs222;
+    var import_node_path20;
     var DISPATCH_READINESS_FRESH_LOCK_MS;
     var DISPATCH_READINESS_PREPARE_MAX_MS;
     var readinessByWorkspace;
@@ -96114,8 +96168,8 @@ ${includeRefs[0]}`;
       "src/mesh/mesh-dispatch-readiness.ts"() {
         "use strict";
         import_node_crypto26 = require("crypto");
-        import_node_fs21 = require("fs");
-        import_node_path19 = require("path");
+        import_node_fs222 = require("fs");
+        import_node_path20 = require("path");
         init_dist();
         init_logger();
         init_bootstrap_failure_reason();
@@ -98356,28 +98410,22 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       const allRisks = quotaRiskSnapshotForCandidates(args.node, args.candidateSlots.map((candidate) => candidate.providerType), args.quotaRouting, now, args.quotaFactsContext, args.ranked);
       const riskByProvider = new Map(allRisks.map((snapshot) => [snapshot.providerType, snapshot]));
       const scoreDetails = args.task ? args.usableSlots.map((candidate, selectionRank) => {
-        const selectionCapacity = slotCapacityRemaining(
-          args.meshId ?? "",
-          args.nodeId,
-          args.node,
-          candidate.slot,
-          args.meshNodes
-        );
-        const taskCapacity = args.forReadonlyTask ? slotCapacityRemaining(
+        const taskCapacity = slotCapacityRemaining(
           args.meshId ?? "",
           args.nodeId,
           args.node,
           candidate.slot,
           args.meshNodes,
-          true
-        ) : selectionCapacity;
+          args.forReadonlyTask === true,
+          args.taskId
+        );
         return {
           providerType: candidate.providerType,
           ...candidate.slot.model ? { model: candidate.slot.model } : {},
           selectionRank,
           fitnessInputRank: selectionRank,
-          capacitySortKey: selectionCapacity.available ? 1 : 0,
-          capacityAvailable: selectionCapacity.available,
+          capacitySortKey: taskCapacity.available ? 1 : 0,
+          capacityAvailable: taskCapacity.available,
           capacity: taskCapacity,
           difficultyEligible: !args.difficultyFloorRequired || slotDifficultyTierForTask(candidate.slot, args.task.difficulty) !== void 0,
           admittedToFloorTier: args.candidateSlots.includes(candidate),
@@ -98456,7 +98504,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       const winner = args.winner;
       const losers = args.usableSlots.filter((candidate) => candidate.slot !== winner.slot).map((candidate) => {
         const risk = riskByProvider.get(candidate.providerType)?.risk;
-        const hasCapacity = slotHasCapacity(args.meshId ?? "", args.nodeId, args.node, candidate.slot);
+        const hasCapacity = slotHasCapacity(args.meshId ?? "", args.nodeId, args.node, candidate.slot, args.meshNodes, args.forReadonlyTask === true, args.taskId);
         const reason = (args.difficultyFloorRequired && !hasCapacity ? "slot_capacity_exhausted" : void 0) ?? (args.difficultyFloorRequired && !args.candidateSlots.includes(candidate) ? "higher_difficulty_tier_deferred" : void 0) ?? args.ranked.gated.find((entry) => entry.providerType === candidate.providerType)?.block.reason ?? (candidate.providerType === winner.providerType ? hasCapacity ? "lower_slot_fitness" : "slot_capacity_exhausted" : risk === void 0 ? "lower_slot_order" : "lower_quota_rank");
         return {
           providerType: candidate.providerType,
@@ -98524,7 +98572,9 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
           args.nodeId,
           args.node,
           candidate.slot,
-          args.meshNodes
+          args.meshNodes,
+          args.forReadonlyTask === true,
+          args.taskId
         ));
         if (!available.length) {
           const ranked3 = { clear: [], gated: [] };
@@ -98804,14 +98854,24 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       if (isLocalAutoLaunchNode(node) && !isLocalNodeProviderFallbackInstalled()) return "provider_loader_unavailable";
       return "missing_provider_priority";
     }
-    async function resolveUsableProvider(components, nodeId, node, meshId2, requiredTags, task, quotaRouting, quotaFactsContext, taskId, routingRefusal) {
+    async function resolveUsableProvider(components, nodeId, node, meshId2, requiredTags, task, quotaRouting, quotaFactsContext, taskId, routingRefusal, capacityOpts) {
       const providerLoader = components.providerLoader;
       if (!providerLoader) return { reason: "provider_loader_unavailable" };
       const slots2 = resolveNodeCapabilitySlots(node, meshId2);
       if (!slots2.length) return { reason: describeEmptyNodeSlots(node) };
       const quotaTargetsByProvider = task ? quotaTargetsFromSlots3(slots2) : void 0;
       const quotaBonusByProvider = task ? quotaSpreadBonusByProvider(node, quotaRouting, Date.now(), quotaFactsContext, quotaTargetsByProvider) : void 0;
-      const orderedSlots = task ? orderSlotsForProviderSelection(slots2, meshId2 ?? "", nodeId, node, task, quotaBonusByProvider) : slots2;
+      const orderedSlots = task ? orderSlotsForProviderSelection(
+        slots2,
+        meshId2 ?? "",
+        nodeId,
+        node,
+        task,
+        quotaBonusByProvider,
+        capacityOpts?.meshNodes,
+        capacityOpts?.forReadonlyTask === true,
+        taskId
+      ) : slots2;
       const difficultyFloorRequired = !!task && taskRequiresDifficultyFloor(node, task);
       if (difficultyFloorRequired && !orderedSlots.length) {
         return { reason: `task_difficulty_floor_unavailable:${task.difficulty}` };
@@ -98865,7 +98925,9 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
         quotaTargetsByProvider,
         difficultyFloorRequired,
         usableSlots: preferEligible2(usableSlots, task?.routingPreferences?.providers, (s2) => s2.providerType),
-        preScoreExclusions
+        preScoreExclusions,
+        meshNodes: capacityOpts?.meshNodes,
+        forReadonlyTask: capacityOpts?.forReadonlyTask === true
       });
       if (selection.reason) return { reason: selection.reason, preScoreExclusions };
       const { ranked: ranked2, winner } = selection;
@@ -99780,7 +99842,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       }
       const nodeWorkspaceRaw = readText(node?.workspace);
       const sessionWorkspaceRaw = readText(localClaimAdapter?.workingDir) || claimInstanceWorkspace;
-      if (isDetachedStageReviewer(claimState?.settings, sessionWorkspaceRaw)) {
+      if (isDetachedStageReviewerSession(claimState?.settings, sessionWorkspaceRaw)) {
         const pid = localClaimAdapter?.getPid?.();
         if (!Number.isSafeInteger(pid) || Number(pid) <= 0) return null;
       }
@@ -99794,16 +99856,6 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
         return null;
       }
       return { claimState };
-    }
-    function isDetachedStageReviewer(settings2, workspace) {
-      if (settings2?.stageReviewerCheckout === true) return true;
-      if (!workspace) return false;
-      try {
-        const root = import_node_fs222.realpathSync.native((0, import_node_path20.join)(getConfigDir2(), "stage-review-checkouts"));
-        return import_node_fs222.realpathSync.native(workspace).startsWith(root + import_node_path20.sep);
-      } catch {
-        return false;
-      }
     }
     function lightWorkspaceIdForPath(wsPath) {
       if (!wsPath) return void 0;
@@ -99836,7 +99888,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       }
       const claimSettings = p.claimState?.settings;
       const sessionWorkspace = readText(components.cliManager?.adapters?.get(sessionId)?.workingDir) || readText(p.claimState?.workspace);
-      const stageReviewerTaskId = isDetachedStageReviewer(claimSettings, sessionWorkspace) ? readText(claimSettings?.autoLaunchedForQueueTaskId) || "invalid-reviewer-launch" : void 0;
+      const stageReviewerTaskId = isDetachedStageReviewerSession(claimSettings, sessionWorkspace) ? readText(claimSettings?.autoLaunchedForQueueTaskId) || "invalid-reviewer-launch" : void 0;
       const lightWorkspaceId = readText(p.claimState?.settings?.lightWorkspaceId) || lightWorkspaceIdForPath(readText(components.cliManager?.adapters?.get(sessionId)?.workingDir) || readText(p.claimState?.workspace)) || void 0;
       const nodeDaemonId = readMeshNodeDaemonId(node ?? {});
       const remoteOwnership = !lightWorkspaceId && nodeDaemonId && !isLocalAutoLaunchNode(node) ? (candidate) => remoteOwnershipProofSync(components.dispatchMeshCommand, {
@@ -100176,13 +100228,9 @@ ${continuationNotice}` } : dispatchTask,
       }
       return buildBranchContinuationNotice2(branch, changedFileCount);
     }
-    var import_node_path20;
-    var import_node_fs222;
     var init_mesh_queue_assignment = __esm2({
       "src/mesh/mesh-queue-assignment.ts"() {
         "use strict";
-        import_node_path20 = require("path");
-        import_node_fs222 = require("fs");
         init_config();
         init_stage_hooks();
         init_cooperative_gate();
@@ -100908,7 +100956,7 @@ ${continuationNotice}` } : dispatchTask,
         ) : allNodeSlots;
         return targetSlots.map((slot) => ({
           slot,
-          available: slotHasCapacity(meshId2, nodeId, node, slot, mesh?.nodes, isReadonly)
+          available: slotHasCapacity(meshId2, nodeId, node, slot, mesh?.nodes, isReadonly, task.id)
         }));
       };
       let effectiveProviderType = resolved.providerType;
@@ -100944,7 +100992,7 @@ ${continuationNotice}` } : dispatchTask,
               winningSlot: candidate.slot,
               decidedSlot: candidateDecision.slot,
               decidedModel: candidateDecision.model,
-              winningSlotHasCapacity: slotHasCapacity(meshId2, nodeId, node, candidate.slot, mesh?.nodes, isReadonly)
+              winningSlotHasCapacity: slotHasCapacity(meshId2, nodeId, node, candidate.slot, mesh?.nodes, isReadonly, task.id)
             });
             const compatModel = isModelCompatibleWithProvider(candidateFinal.model, candidate.providerType) ? candidateFinal.model : void 0;
             if (launchSideDifficultyFloorMismatch(node, allNodeSlots, candidate.providerType, compatModel, task, nodeId, candidateDecision.slot)) {
@@ -100958,7 +101006,8 @@ ${continuationNotice}` } : dispatchTask,
               meshId2,
               nodeId,
               candidate.providerType,
-              resolveDaemonSiblingNodeIds(nodeId, mesh?.nodes)
+              resolveDaemonSiblingNodeIds(nodeId, mesh?.nodes),
+              task.id
             ) >= candidateCap) {
               return false;
             }
@@ -101000,7 +101049,7 @@ ${continuationNotice}` } : dispatchTask,
         winningSlot: effectiveWinningSlot,
         decidedSlot: slotDecision.slot,
         decidedModel: slotDecision.model,
-        winningSlotHasCapacity: !!effectiveWinningSlot && slotHasCapacity(meshId2, nodeId, node, effectiveWinningSlot, mesh?.nodes, isReadonly)
+        winningSlotHasCapacity: !!effectiveWinningSlot && slotHasCapacity(meshId2, nodeId, node, effectiveWinningSlot, mesh?.nodes, isReadonly, task.id)
       });
       return { effectiveProviderType, slot: slotDecision.slot, model: finalization.model, demotionReason: finalization.demotionReason };
     }
@@ -101014,7 +101063,7 @@ ${continuationNotice}` } : dispatchTask,
         const refusal2 = reviewRoutingRefusal(task, task.review ? getQueueEntryById(meshId2, task.review.sourceTaskId) : void 0, provider, isLocalAutoLaunchNode(node) ? { workspace: task.reviewerWorkspace?.path ?? node.workspace, machineId: getMachineId() ?? "" } : void 0, getQueue(meshId2, { status: [...CAPACITY_OCCUPYING_STATUSES] }));
         if (task.origin === "stage") noteReviewRefusal(task.id, refusal2);
         return refusal2;
-      });
+      }, { meshNodes: mesh?.nodes, forReadonlyTask: isReadonly });
       if (!resolved.providerType) {
         markSkip(nodeId, resolved.reason || "provider_unusable");
         return null;
@@ -101070,7 +101119,8 @@ ${continuationNotice}` } : dispatchTask,
         meshId2,
         nodeId,
         effectiveProviderType,
-        resolveDaemonSiblingNodeIds(nodeId, mesh?.nodes)
+        resolveDaemonSiblingNodeIds(nodeId, mesh?.nodes),
+        task.id
       ) >= providerCap) {
         markSkip(nodeId, "max_provider_parallel_reached", { providerType: effectiveProviderType });
         return null;
@@ -103178,6 +103228,7 @@ ${continuationNotice}` } : dispatchTask,
         init_slot_model_enforcement();
         init_dist();
         init_mesh_task_predicates();
+        init_stage_state();
         init_mesh_runtime_store_wal();
         init_mesh_runtime_store_queue_reads();
         init_mesh_handoff_note_text();
@@ -103616,12 +103667,34 @@ ${continuationNotice}` } : dispatchTask,
            * `claude-opus-4-6` and `Claude Opus 4.6 (Thinking)` are one slot rather than
            * three separate budgets (the canon-identity defect class).
            */
+          /**
+           * A stage parent parked between pipeline phases (self_checking / awaiting_review /
+           * reviewing) retains its worktree write-isolation lock and global write cap, but
+           * once it has no open/stopping turn attempt it is not running a provider CLI turn
+           * and must not consume a daemon slot/provider maxParallel budget.
+           */
+          isParkedStageParentSettledForCapacity(meshId2, entry) {
+            if (!isStagePipelineParked(entry)) return false;
+            const taskOpen = this.db.prepare(
+              "SELECT 1 FROM turn_attempts WHERE mesh_id = ? AND task_id = ? AND terminal_outcome IS NULL LIMIT 1"
+            ).get(meshId2, entry.id);
+            if (taskOpen) return false;
+            const sessionId = typeof entry.assignedSessionId === "string" ? entry.assignedSessionId.trim() : "";
+            if (sessionId) {
+              const sessionOpen = this.db.prepare(
+                "SELECT 1 FROM turn_attempts WHERE session_id = ? AND terminal_outcome IS NULL LIMIT 1"
+              ).get(sessionId);
+              if (sessionOpen) return false;
+            }
+            return true;
+          }
           activeSlotAssignmentCount(meshId2, nodeId, providerType, assignedModel, daemonNodeIds) {
             const rows = this.assignedRowsForDaemon(meshId2, nodeId, daemonNodeIds);
             let count3 = 0;
             for (const row2 of rows) {
               try {
                 const entry = JSON.parse(row2.payload);
+                if (this.isParkedStageParentSettledForCapacity(meshId2, entry)) continue;
                 if (entry.assignedProviderType !== providerType) continue;
                 const rowModel = typeof entry.assignedModel === "string" ? entry.assignedModel.trim() : "";
                 if (!rowModel) {
@@ -103684,6 +103757,7 @@ ${continuationNotice}` } : dispatchTask,
             for (const row2 of rows) {
               try {
                 const entry = JSON.parse(row2.payload);
+                if (this.isParkedStageParentSettledForCapacity(meshId2, entry)) continue;
                 if (entry.assignedProviderType === providerType) count3 += 1;
               } catch {
               }
@@ -182318,7 +182392,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         args.node,
         args.task,
         quotaBonusByProvider,
-        args.meshNodes
+        args.meshNodes,
+        args.readonly === true
       );
       const difficultyFloorRequired = taskRequiresDifficultyFloor(args.node, args.task);
       const requiredTags = args.task.requiredTags?.filter(Boolean) ?? [];
