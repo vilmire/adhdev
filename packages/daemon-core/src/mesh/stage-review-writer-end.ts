@@ -195,7 +195,12 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
     const exit = dead.termination;
     const finishedAt = attempt.data.report?.generation === attempt.generation
         ? attempt.data.report.at : attempt.terminal.at;
-    const startedUpperBound = attempt.consumedAt !== null ? Math.min(attempt.consumedAt, finishedAt) : finishedAt;
+    const maxStartedAt = attempt.consumedAt !== null
+        ? Math.min(attempt.consumedAt, finishedAt)
+        : finishedAt;
+    const unboundStartedUpperBound = attempt.consumedAt !== null
+        ? maxStartedAt
+        : Math.min(attempt.acceptedAt, finishedAt);
     const requestedStop = exit?.requestedStop;
     if (Object.keys(dead).some(key => !['sessionId', 'termination', 'updatedAt'].includes(key))
         || dead.sessionId !== id || exit?.lifecycle !== 'stopped' || exit.reason !== 'exit'
@@ -209,27 +214,34 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
     const persisted = readHostFile(join(root, 'runtimes'), file);
     let incarnation = pinned?.sha256 === sha256 ? pinned.incarnation : undefined;
     let runtimeCorroborated = false;
+    let runtimeBoundToAttempt = false;
+    let runtimeStartedAt: number | undefined;
     if (persisted) {
         const record = JSON.parse(persisted.toString('utf8')).record;
         const assignment = record?.meta?.meshActiveAssignment;
+        const hasAssignment = assignment !== undefined && assignment !== null;
         if (record?.sessionId !== id || canonicalWorkspace(record.workspace) !== checkout || record.providerType !== attempt.providerType
             || record.lifecycle !== 'stopped' || record.termination?.terminatedAt !== exit.terminatedAt
-            || !Number.isSafeInteger(record.startedAt) || record.startedAt <= 0 || record.startedAt > startedUpperBound
+            || !Number.isSafeInteger(record.startedAt) || record.startedAt <= 0 || record.startedAt > maxStartedAt
             || typeof record.runtimeKey !== 'string' || !record.runtimeKey
             || (incarnation && (incarnation.startedAt !== record.startedAt || incarnation.runtimeKey !== record.runtimeKey))
-            || (assignment && (assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId
+            || (hasAssignment && (typeof assignment !== 'object' || Array.isArray(assignment)
+                || assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId
                 || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation
                 || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent(assignment.ownerDaemonId, attempt.ownerDaemonId)
-                || !meshNodeIdMatches({ nodeId: assignment.nodeId }, attempt.nodeId ?? undefined)))) return undefined;
+                || !attempt.nodeId || !meshNodeIdMatches({ nodeId: assignment.nodeId }, attempt.nodeId)))) return undefined;
         incarnation = { startedAt: record.startedAt, runtimeKey: record.runtimeKey };
         runtimeCorroborated = true;
+        runtimeBoundToAttempt = hasAssignment;
+        runtimeStartedAt = record.startedAt;
     }
     const ledger = new LocalRecordStore(store.db).query(attempt.meshId, { kinds: ['session_stopped'], sessionId: id });
     const native = ledger.filter(record => record.payload?.source === 'session_host_tombstone');
     if (requestedStop === 'stop') {
         const fence = readConfirmedStopFence(store.db, attempt.meshId, id);
-        if (!fence || fence.startedAt > startedUpperBound) return undefined;
-        if (fence.taskId !== null) {
+        if (!fence || fence.startedAt > maxStartedAt) return undefined;
+        const fenceBoundToAttempt = fence.taskId !== null;
+        if (fenceBoundToAttempt) {
             if (fence.taskId !== attempt.taskId || fence.attemptId !== attempt.attemptId
                 || fence.generation !== attempt.generation || fence.dispatchNonce !== attempt.dispatchNonce) return undefined;
         } else if (fence.attemptId !== null || fence.generation !== null || fence.dispatchNonce !== null) {
@@ -256,7 +268,11 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
             && pinned.incarnation?.startedAt === fence.startedAt
             && pinned.incarnation?.runtimeKey === fence.runtimeKey;
         if (!runtimeCorroborated && !pinnedCorroborated) return undefined;
+        if (fence.startedAt > unboundStartedUpperBound && !runtimeBoundToAttempt && !fenceBoundToAttempt && !pinnedCorroborated) {
+            return undefined;
+        }
     } else {
+        if (runtimeCorroborated && runtimeStartedAt! > unboundStartedUpperBound && !runtimeBoundToAttempt) return undefined;
         if (ledger.some(record => record.payload?.intentional === true && Date.parse(record.timestamp) >= attempt.acceptedAt)
             || native.some(record => record.taskId && record.taskId !== attempt.taskId
             || !meshNodeIdMatches({ nodeId: record.nodeId }, attempt.nodeId ?? undefined) || record.providerType !== attempt.providerType

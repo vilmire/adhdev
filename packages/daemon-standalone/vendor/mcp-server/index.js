@@ -52685,26 +52685,33 @@ ${error.message || ""}`;
       const dead = JSON.parse(raw.toString("utf8"));
       const exit = dead.termination;
       const finishedAt = attempt.data.report?.generation === attempt.generation ? attempt.data.report.at : attempt.terminal.at;
-      const startedUpperBound = attempt.consumedAt !== null ? Math.min(attempt.consumedAt, finishedAt) : finishedAt;
+      const maxStartedAt = attempt.consumedAt !== null ? Math.min(attempt.consumedAt, finishedAt) : finishedAt;
+      const unboundStartedUpperBound = attempt.consumedAt !== null ? maxStartedAt : Math.min(attempt.acceptedAt, finishedAt);
       const requestedStop = exit?.requestedStop;
       if (Object.keys(dead).some((key7) => !["sessionId", "termination", "updatedAt"].includes(key7)) || dead.sessionId !== id4 || exit?.lifecycle !== "stopped" || exit.reason !== "exit" || Object.keys(exit).some((key7) => !HOST_TERMINATION_KEYS.has(key7)) || exit.exitCode !== 0 || exit.signal !== null && exit.signal !== 0 || requestedStop !== void 0 && requestedStop !== "stop" || !Number.isSafeInteger(exit.terminatedAt) || exit.terminatedAt < attempt.acceptedAt || exit.terminatedAt < finishedAt || !Number.isSafeInteger(dead.updatedAt) || dead.updatedAt < exit.terminatedAt || dead.updatedAt > Date.now()) return void 0;
       const sha2564 = (0, import_node_crypto15.createHash)("sha256").update(raw).digest("hex");
       const persisted = readHostFile((0, import_node_path9.join)(root, "runtimes"), file);
       let incarnation = pinned?.sha256 === sha2564 ? pinned.incarnation : void 0;
       let runtimeCorroborated = false;
+      let runtimeBoundToAttempt = false;
+      let runtimeStartedAt;
       if (persisted) {
         const record8 = JSON.parse(persisted.toString("utf8")).record;
         const assignment = record8?.meta?.meshActiveAssignment;
-        if (record8?.sessionId !== id4 || canonicalWorkspace(record8.workspace) !== checkout || record8.providerType !== attempt.providerType || record8.lifecycle !== "stopped" || record8.termination?.terminatedAt !== exit.terminatedAt || !Number.isSafeInteger(record8.startedAt) || record8.startedAt <= 0 || record8.startedAt > startedUpperBound || typeof record8.runtimeKey !== "string" || !record8.runtimeKey || incarnation && (incarnation.startedAt !== record8.startedAt || incarnation.runtimeKey !== record8.runtimeKey) || assignment && (assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent5(assignment.ownerDaemonId, attempt.ownerDaemonId) || !meshNodeIdMatches7({ nodeId: assignment.nodeId }, attempt.nodeId ?? void 0))) return void 0;
+        const hasAssignment = assignment !== void 0 && assignment !== null;
+        if (record8?.sessionId !== id4 || canonicalWorkspace(record8.workspace) !== checkout || record8.providerType !== attempt.providerType || record8.lifecycle !== "stopped" || record8.termination?.terminatedAt !== exit.terminatedAt || !Number.isSafeInteger(record8.startedAt) || record8.startedAt <= 0 || record8.startedAt > maxStartedAt || typeof record8.runtimeKey !== "string" || !record8.runtimeKey || incarnation && (incarnation.startedAt !== record8.startedAt || incarnation.runtimeKey !== record8.runtimeKey) || hasAssignment && (typeof assignment !== "object" || Array.isArray(assignment) || assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent5(assignment.ownerDaemonId, attempt.ownerDaemonId) || !attempt.nodeId || !meshNodeIdMatches7({ nodeId: assignment.nodeId }, attempt.nodeId))) return void 0;
         incarnation = { startedAt: record8.startedAt, runtimeKey: record8.runtimeKey };
         runtimeCorroborated = true;
+        runtimeBoundToAttempt = hasAssignment;
+        runtimeStartedAt = record8.startedAt;
       }
       const ledger = new LocalRecordStore(store5.db).query(attempt.meshId, { kinds: ["session_stopped"], sessionId: id4 });
       const native = ledger.filter((record8) => record8.payload?.source === "session_host_tombstone");
       if (requestedStop === "stop") {
         const fence = readConfirmedStopFence(store5.db, attempt.meshId, id4);
-        if (!fence || fence.startedAt > startedUpperBound) return void 0;
-        if (fence.taskId !== null) {
+        if (!fence || fence.startedAt > maxStartedAt) return void 0;
+        const fenceBoundToAttempt = fence.taskId !== null;
+        if (fenceBoundToAttempt) {
           if (fence.taskId !== attempt.taskId || fence.attemptId !== attempt.attemptId || fence.generation !== attempt.generation || fence.dispatchNonce !== attempt.dispatchNonce) return void 0;
         } else if (fence.attemptId !== null || fence.generation !== null || fence.dispatchNonce !== null) {
           return void 0;
@@ -52720,7 +52727,11 @@ ${error.message || ""}`;
         if (windowLedger.some((record8) => !validCleanup(record8))) return void 0;
         const pinnedCorroborated = pinned?.sha256 === sha2564 && pinned.incarnation?.startedAt === fence.startedAt && pinned.incarnation?.runtimeKey === fence.runtimeKey;
         if (!runtimeCorroborated && !pinnedCorroborated) return void 0;
+        if (fence.startedAt > unboundStartedUpperBound && !runtimeBoundToAttempt && !fenceBoundToAttempt && !pinnedCorroborated) {
+          return void 0;
+        }
       } else {
+        if (runtimeCorroborated && runtimeStartedAt > unboundStartedUpperBound && !runtimeBoundToAttempt) return void 0;
         if (ledger.some((record8) => record8.payload?.intentional === true && Date.parse(record8.timestamp) >= attempt.acceptedAt) || native.some((record8) => record8.taskId && record8.taskId !== attempt.taskId || !meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0) || record8.providerType !== attempt.providerType || canonicalWorkspace(record8.payload?.workspace) !== checkout || record8.payload?.observedVia !== "session_exit" || record8.payload?.reason !== "self_exit" || Date.parse(String(record8.payload?.terminatedAt)) !== exit.terminatedAt)) return void 0;
         if (!incarnation && !native.length) return void 0;
       }

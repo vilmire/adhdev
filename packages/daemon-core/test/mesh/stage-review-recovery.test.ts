@@ -987,12 +987,37 @@ describe('owner recovery of inputs before the first review child', () => {
                     termination: selfExitDead.termination, ...patch,
                 },
             }));
+            const exactAssignment = {
+                meshId: impl.meshId, taskId: impl.taskId, attemptId: impl.attemptId,
+                generation: impl.generation, dispatchNonce: impl.dispatchNonce,
+                ownerDaemonId: impl.ownerDaemonId, nodeId: impl.nodeId,
+            };
+            const setImplConsumedAt = (nextConsumedAt: number | null) => h.store.turnStore().upsertAttempt({
+                ...impl,
+                acceptedAt,
+                consumedAt: nextConsumedAt,
+                terminal: { ...impl.terminal!, at: finishedAt },
+                data: { report: { generation: impl.generation, outcome: 'completed', eventId: 'report-1', at: finishedAt } },
+            }, finishedAt);
             writeRuntime();
             const autoPreview = await ingress.call(inspect);
             expect(autoPreview, JSON.stringify(autoPreview)).toMatchObject({ success: true, dryRun: true, writerEndedAt: endAt });
-            // Negative control: a reincarnated runtime started after prompt consumption is refused.
+            // Negative control: a reincarnated runtime started after prompt consumption is refused even with assignment metadata.
             writeRuntime({ startedAt: consumedAt + 1 });
             expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            writeRuntime({ startedAt: consumedAt + 1, meta: { meshActiveAssignment: exactAssignment } });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            // Negative & positive controls when consumedAt is null: keep acceptance-time bound unless exact runtime-to-attempt binding is present.
+            setImplConsumedAt(null);
+            writeRuntime({ startedAt });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            writeRuntime({ startedAt, meta: { meshActiveAssignment: { ...exactAssignment, attemptId: 'other-attempt' } } });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            writeRuntime({ startedAt, meta: { meshActiveAssignment: exactAssignment } });
+            expect(await ingress.call(inspect)).toMatchObject({ success: true, dryRun: true, writerEndedAt: endAt });
+            writeRuntime({ startedAt: acceptedAt - 10 });
+            expect(await ingress.call(inspect)).toMatchObject({ success: true, dryRun: true, writerEndedAt: endAt });
+            setImplConsumedAt(consumedAt);
             // Negative control: orphan_snapshot with no tombstone and no termination is refused.
             fs.unlinkSync(f.stopPath);
             writeRuntime({ termination: undefined, meta: { restoredFromStorage: true, runtimeRecoveryState: 'orphan_snapshot' } });
@@ -1078,6 +1103,23 @@ describe('owner recovery of inputs before the first review child', () => {
             expect(await ingress.call(inspectAfterCleanup)).toMatchObject({ error: 'review_source_stop_unproven' });
             h.store.db.prepare('UPDATE mesh_session_stop_fences SET expected_json = ? WHERE session_id = ?')
                 .run(JSON.stringify(expectedFence), 'impl');
+
+            // Regression: when consumedAt is null, a post-acceptance unbound runtime + all-null stop fence is refused,
+            // while an exact attempt-bound stop fence for that canonical-checkout runtime is accepted.
+            setImplConsumedAt(null);
+            expect(await ingress.call(inspectAfterCleanup)).toMatchObject({ error: 'review_source_stop_unproven' });
+            h.store.db.prepare('UPDATE mesh_session_stop_fences SET expected_json = ? WHERE session_id = ?')
+                .run(JSON.stringify({
+                    ...expectedFence,
+                    taskId: impl.taskId,
+                    attemptId: impl.attemptId,
+                    generation: impl.generation,
+                    dispatchNonce: impl.dispatchNonce,
+                }), 'impl');
+            expect(await ingress.call(inspectAfterCleanup)).toMatchObject({ success: true, dryRun: true, writerEndedAt: cleanupEndAt });
+            h.store.db.prepare('UPDATE mesh_session_stop_fences SET expected_json = ? WHERE session_id = ?')
+                .run(JSON.stringify(expectedFence), 'impl');
+            setImplConsumedAt(consumedAt);
 
             // Negative control: pre-finish intentional cleanup record in the attempt window stays refused.
             h.store.localRecordStore().insert({
