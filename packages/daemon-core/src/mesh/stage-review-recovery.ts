@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { realpathSync } from 'node:fs';
 import { isAbsolute } from 'node:path';
 import { createHash } from 'node:crypto';
-import { daemonIdsEquivalent, meshNodeIdMatches } from '@adhdev/mesh-shared';
+import { daemonIdsEquivalent, meshNodeIdMatches, sessionIdsEquivalent } from '@adhdev/mesh-shared';
 import { MeshRuntimeStore } from './mesh-runtime-store.js';
 import { enqueueTask } from './mesh-work-queue-enqueue.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue-types.js';
@@ -18,7 +18,7 @@ import { registerStageDiff, stageDiffScope, stageDiffSources } from './stage-dif
 
 import { decodeStageSourceGenerated, previewStageSourceGenerated, stageSourceGeneratedDigest } from './stage-source-generated-provider.js';
 import { decodeStageDiffManifest } from './stage-diff-manifest.js';
-import { attemptHasWriterConflict, readStageWriterEnd, stageReviewAttempt } from './stage-review-writer-end.js';
+import { attemptHasWriterConflict, failedCeilingReviewAttempt, readStageWriterEnd, stageReviewAttempt } from './stage-review-writer-end.js';
 import { peekStageReport } from './stage-report-stash.js';
 import { isStageRoundGrantLabel } from './stage-round-cap-guard.js';
 import { gitChildEnv } from '../git/git-locale.js';
@@ -188,18 +188,27 @@ function checkCeilingChildren(store: MeshRuntimeStore, parent: MeshWorkQueueEntr
         && (!verdicts.length || verdicts.at(-1)?.verdict !== st.lastVerdict)) throw new Error('review_prior_evidence_unsettled');
     const children = childIds.map(id => {
         const child = store.findQueueEntryById(parent.meshId, id)!;
-        const attempt = stageReviewAttempt(store, child, actor);
+        const attempt = child.status === 'failed'
+            ? failedCeilingReviewAttempt(store, child, actor)
+            : stageReviewAttempt(store, child, actor);
         if (!attempt || !child.stageRound || child.stageRound > st.round || !attempt.terminal
             || !(attempt.terminal.at <= ceilingAt)) throw new Error('review_prior_evidence_unsettled');
         const matches = verdicts.filter(verdict => verdict.reviewTaskId === id);
         if (child.status === 'completed') {
             if (attempt.state !== 'completed' || attempt.terminal.outcome !== 'completed'
                 || matches.length !== 1 || matches[0].round !== child.stageRound) throw new Error('review_prior_evidence_unsettled');
-        } else if (child.status !== 'failed' || attempt.state !== 'failed' || attempt.terminal.outcome !== 'failed'
-            || attempt.terminal.strength !== 'genuine' || attempt.terminal.reason !== 'reclaim_budget_exhausted'
-            || attempt.data.writerStop?.confirmed !== true || attempt.data.writerStop.settledBy
-            || attempt.data.report?.outcome === 'completed' || matches.length || peekStageReport(parent.meshId, id)?.review
-            || activity?.(attempt.sessionId) === 'GENERATING' || attemptHasWriterConflict(store, attempt)) throw new Error('review_prior_evidence_unsettled');
+        } else {
+            const prevSession = attempt.prevGeneration?.sessionId?.trim();
+            const prevConflict = !!prevSession && !sessionIdsEquivalent(prevSession, attempt.sessionId)
+                && (activity?.(prevSession) === 'GENERATING'
+                    || attemptHasWriterConflict(store, { ...attempt, sessionId: prevSession }));
+            if (child.status !== 'failed' || attempt.state !== 'failed' || attempt.terminal.outcome !== 'failed'
+                || attempt.terminal.strength !== 'genuine' || attempt.terminal.reason !== 'reclaim_budget_exhausted'
+                || attempt.data.writerStop?.confirmed !== true || attempt.data.writerStop.settledBy
+                || attempt.data.report?.outcome === 'completed' || matches.length || peekStageReport(parent.meshId, id)?.review
+                || activity?.(attempt.sessionId) === 'GENERATING' || attemptHasWriterConflict(store, attempt)
+                || prevConflict) throw new Error('review_prior_evidence_unsettled');
+        }
         return { id, revision: child.revision, status: child.status, round: child.stageRound, attemptId: attempt.attemptId,
             sessionId: attempt.sessionId, generation: attempt.generation, nonce: attempt.dispatchNonce,
             terminal: attempt.terminal, writerStop: attempt.data.writerStop };

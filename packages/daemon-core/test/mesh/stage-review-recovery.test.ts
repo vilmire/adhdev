@@ -47,6 +47,7 @@ import { registerStageDiff, stageDiffScope, stageDiffSources } from '../../src/m
 import { createStageSourceGeneratedGit } from '../../src/mesh/stage-source-generated-git.js';
 import { stageVendorReplayInputs } from '../../src/mesh/stage-vendor-replay.js';
 import { previewStageSourceGenerated } from '../../src/mesh/stage-source-generated-provider.js';
+import { confirmSessionStop, markSessionStopSent, reserveSessionStop } from '../../src/mesh/mesh-session-stop-fence.js';
 const dirs: string[] = [];
 let currentMesh: string | undefined;
 afterEach(() => {
@@ -935,6 +936,290 @@ describe('owner recovery of inputs before the first review child', () => {
             expect(h.parent().stageState).toMatchObject({ lastVerdict: 'changes_requested', openFindings: findings,
                 artifacts: { verdict: [verdict.artifactId] }, reviewTaskIds: [settled.id, failed.id, applied.reviewTaskId] });
             expect(h.store.findQueueEntryById(parent.meshId, applied.reviewTaskId)?.inputArtifactIds).toContain(verdict.artifactId);
+        } finally { ingress.stop(); h.dispose(); }
+    });
+
+    it('accepts auto-launched incarnation and host-confirmed cleanup stop via exact checkout join, and refuses missing checkout or unfenced stops', async () => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const alias = path.join(testConfigDir, 'cleanup-alias');
+            fs.symlinkSync(h.ws, alias, process.platform === 'win32' ? 'junction' : 'dir');
+            h.mesh.nodes[0].workspace = alias;
+            const f = await ceilingFixture(h, false);
+            const acceptedAt = h.impl.acceptedAt;
+            const startedAt = acceptedAt + 50;
+            const consumedAt = acceptedAt + 100;
+            const finishedAt = acceptedAt + 150;
+            const endAt = acceptedAt + 250;
+            const impl = h.store.turnStore().getAttempt(h.impl.attemptId)!;
+            h.store.turnStore().upsertAttempt({
+                ...impl,
+                acceptedAt,
+                consumedAt,
+                terminal: { ...impl.terminal!, at: finishedAt },
+                data: { report: { generation: impl.generation, outcome: 'completed', eventId: 'report-1', at: finishedAt } },
+            }, finishedAt);
+            const parent = h.parent();
+            parent.stageState!.phaseSince = new Date(endAt + 500).toISOString();
+            h.store.updateQueueEntry(parent);
+            const expectedParentRevision = h.parent().revision!;
+            const inspect = { ...f.inspect, expectedParentRevision };
+            const request = { ...f.request, expectedParentRevision };
+            // Clear the self-exit native ledger row from ceilingFixture so every check below proves exact runtime/cleanup joins.
+            h.store.db.prepare("DELETE FROM mesh_local_records WHERE mesh_id = ? AND kind = 'session_stopped' AND session_id = ?")
+                .run(parent.meshId, 'impl');
+
+            // 1) Auto-launched session: record.startedAt is stamped after attempt.acceptedAt, before consumedAt/finishedAt.
+            const selfExitDead = {
+                sessionId: 'impl',
+                updatedAt: endAt,
+                termination: { lifecycle: 'stopped', reason: 'exit', signal: 0, exitCode: 0, terminatedAt: endAt },
+            };
+            fs.writeFileSync(f.stopPath, JSON.stringify(selfExitDead));
+            fs.mkdirSync(path.dirname(f.runtimePath), { recursive: true });
+            const writeRuntime = (patch: Record<string, unknown> = {}) => fs.writeFileSync(f.runtimePath, JSON.stringify({
+                record: {
+                    sessionId: 'impl', lifecycle: 'stopped', providerType: 'codex-cli',
+                    startedAt, runtimeKey: 'auto-launched-runtime', workspace: alias,
+                    termination: selfExitDead.termination, ...patch,
+                },
+            }));
+            writeRuntime();
+            const autoPreview = await ingress.call(inspect);
+            expect(autoPreview, JSON.stringify(autoPreview)).toMatchObject({ success: true, dryRun: true, writerEndedAt: endAt });
+            // Negative control: a reincarnated runtime started after prompt consumption is refused.
+            writeRuntime({ startedAt: consumedAt + 1 });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            // Negative control: orphan_snapshot with no tombstone and no termination is refused.
+            fs.unlinkSync(f.stopPath);
+            writeRuntime({ termination: undefined, meta: { restoredFromStorage: true, runtimeRecoveryState: 'orphan_snapshot' } });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+
+            // 2) Host-requested clean stop (requestedStop: 'stop'): requires confirmed stop fence + exact checkout corroboration.
+            const cleanupDead = {
+                sessionId: 'impl',
+                updatedAt: endAt + 3,
+                termination: {
+                    lifecycle: 'stopped', reason: 'exit', signal: 0, exitCode: 0,
+                    terminatedAt: endAt, previousLifecycle: 'stopping', requestedStop: 'stop',
+                },
+            };
+            fs.writeFileSync(f.stopPath, JSON.stringify(cleanupDead));
+            writeRuntime({ termination: cleanupDead.termination });
+            // Negative control: manual host stop without a confirmed mesh stop fence stays refused.
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+
+            const expectedFence = {
+                sessionId: 'impl', hostBootId: 'hs:1000', runtimeKey: 'auto-launched-runtime',
+                startedAt, taskId: null, attemptId: null, generation: null, dispatchNonce: null,
+            };
+            const stopId = reserveSessionStop(h.store.db, parent.meshId, 'impl', undefined, expectedFence);
+            markSessionStopSent(h.store.db, 'impl', stopId);
+            // Negative control: pending (unconfirmed) stop fence is refused as writer not reaped.
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_writer_not_reaped' });
+            confirmSessionStop(h.store.db, 'impl', stopId);
+
+            // Negative control: non-stop requestedStop ('restart') is refused even with a confirmed fence.
+            fs.writeFileSync(f.stopPath, JSON.stringify({
+                ...cleanupDead,
+                termination: { ...cleanupDead.termination, requestedStop: 'restart' },
+            }));
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            fs.writeFileSync(f.stopPath, JSON.stringify(cleanupDead));
+
+            // Negative control: after post-exit runtime file removal, an unscoped cleanup record (no nodeId/workspace) stays refused.
+            fs.unlinkSync(f.runtimePath);
+            h.store.localRecordStore().insert({
+                eventId: 'cleanup-unscoped', meshId: parent.meshId, sessionId: 'impl',
+                kind: 'session_stopped', atMs: endAt - 10,
+                payload: {
+                    intentional: true, reason: 'operator_cleanup', source: 'mesh_cleanup_sessions',
+                    cleanupMode: 'stop', action: 'stop_session',
+                },
+            });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+
+            // Negative control: cleanup record from before attempt finish or for a foreign workspace stays refused.
+            h.store.localRecordStore().insert({
+                eventId: 'cleanup-foreign', meshId: parent.meshId, nodeId: h.nodeId, sessionId: 'impl',
+                kind: 'session_stopped', atMs: endAt - 5,
+                payload: {
+                    intentional: true, reason: 'operator_cleanup', source: 'mesh_cleanup_sessions',
+                    cleanupMode: 'stop', action: 'stop_session', workspace: path.dirname(h.ws),
+                },
+            });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            h.store.db.prepare("DELETE FROM mesh_local_records WHERE event_id IN ('cleanup-unscoped', 'cleanup-foreign')").run();
+            h.store.localRecordStore().insert({
+                eventId: 'cleanup-prefinish', meshId: parent.meshId, nodeId: h.nodeId, sessionId: 'impl',
+                kind: 'session_stopped', atMs: finishedAt - 1,
+                payload: {
+                    intentional: true, reason: 'operator_cleanup', source: 'mesh_cleanup_sessions',
+                    cleanupMode: 'stop', action: 'stop_session', workspace: alias,
+                },
+            });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            h.store.db.prepare("DELETE FROM mesh_local_records WHERE event_id = 'cleanup-prefinish'").run();
+
+            // Negative control: fence expected_json bound to a foreign task is refused.
+            h.store.db.prepare('UPDATE mesh_session_stop_fences SET expected_json = ? WHERE session_id = ?')
+                .run(JSON.stringify({ ...expectedFence, taskId: 'foreign-task', attemptId: 'foreign-attempt', generation: 0, dispatchNonce: 1 }), 'impl');
+            h.store.localRecordStore().insert({
+                eventId: 'cleanup-exact', meshId: parent.meshId, nodeId: h.nodeId, sessionId: 'impl',
+                kind: 'session_stopped', atMs: endAt - 5,
+                payload: {
+                    intentional: true, reason: 'operator_cleanup', source: 'mesh_cleanup_sessions',
+                    cleanupMode: 'stop', action: 'stop_session', workspace: alias,
+                },
+            });
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            h.store.db.prepare('UPDATE mesh_session_stop_fences SET expected_json = ? WHERE session_id = ?')
+                .run(JSON.stringify(expectedFence), 'impl');
+
+            // Positive case: confirmed stop fence + clean requestedStop:'stop' tombstone + exact canonical checkout cleanup record
+            // succeeds through production decoder -> recovery entrypoint even with runtimes/impl.json removed, then applies, replays, and claims.
+            const beforeApply = h.parent();
+            const preview = await ingress.call(inspect);
+            expect(preview, JSON.stringify(preview)).toMatchObject({
+                success: true, v: 2, dryRun: true, ownerAuthorizationRequired: true, round: 1, writerEndedAt: endAt,
+            });
+            expect(h.parent()).toEqual(beforeApply);
+            const apply = { ...request, dryRun: false, expectedFingerprint: preview.fingerprint, expectedArtifactDigest: preview.artifactDigest };
+            const applied = await ingress.call(apply);
+            expect(applied, JSON.stringify(applied)).toMatchObject({ success: true, dryRun: false, idempotentReplay: false });
+            __resetMeshRuntimeStoreForTests();
+            const store = MeshRuntimeStore.getInstance();
+            const replayed = await ingress.call(apply);
+            expect(replayed, JSON.stringify(replayed)).toMatchObject({ success: true, idempotentReplay: true, reviewTaskId: applied.reviewTaskId });
+            const context = { workspace: h.ws, machineId: 'test-machine', repoIdentity: h.mesh.repoIdentity, reviewWriterActivity: () => 'UNKNOWN' as const };
+            expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'fresh-reviewer', [], { physicalContext: context, providerType: 'claude-cli' }))
+                .toMatchObject({ id: applied.reviewTaskId, assignedSessionId: 'fresh-reviewer' });
+        } finally { ingress.stop(); h.dispose(); }
+    });
+
+    it('accepts a reclaim-cleared failed terminal reviewer with confirmed writerStop and rejects unsettled or tampered failed children', async () => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const f = await ceilingFixture(h, true);
+            const parent = h.parent();
+            const failed = h.store.findQueueEntryById(parent.meshId, f.failedId!)!;
+            const attempt = h.store.turnStore().getAttempt(failed.attemptId!)!;
+            const acceptedAt = f.endAt + 10;
+            const requeuedAt = new Date(acceptedAt + 10).toISOString();
+            const terminalAt = acceptedAt + 50;
+            // Reproduce the exact production state after requeueTaskForLedgerReclaim + reclaim_budget_exhausted.
+            const reclaimedAttempt = {
+                ...attempt,
+                acceptedAt,
+                generation: 3,
+                reclaimCount: 3,
+                dispatchNonce: 1,
+                prevGeneration: { sessionId: attempt.sessionId, consumed: false },
+                terminal: { ...attempt.terminal!, at: terminalAt },
+                data: {
+                    writerStop: {
+                        requestId: 'stop-proof-reclaimed',
+                        reason: 'assigned_stranded_dispatch_unconfirmed' as const,
+                        requestedAt: terminalAt - 5,
+                        tries: 1,
+                        escalated: false,
+                        confirmed: true,
+                    },
+                },
+            };
+            h.store.turnStore().upsertAttempt(reclaimedAttempt, terminalAt);
+            const reclaimedChild = {
+                ...failed,
+                status: 'failed' as const,
+                targetNodeId: h.nodeId,
+                dispatchNonce: 4,
+                requeuedAt,
+                requeueReason: 'assigned_stranded_dispatch_unconfirmed',
+                autoLaunch: { status: 'skipped' as const, reason: 'node_has_live_session_pending_claim', nodeId: h.nodeId, updatedAt: requeuedAt },
+            };
+            delete reclaimedChild.attemptId;
+            delete reclaimedChild.assignedNodeId;
+            delete reclaimedChild.assignedSessionId;
+            delete reclaimedChild.assignedProviderType;
+            h.store.updateQueueEntry(reclaimedChild);
+            const expectedParentRevision = h.parent().revision!;
+            const inspect = { ...f.inspect, expectedParentRevision };
+            const request = { ...f.request, expectedParentRevision };
+
+            // Positive dry-run: settled reclaimed-then-failed child is accepted and preserved.
+            const childBefore = h.store.findQueueEntryById(parent.meshId, failed.id)!;
+            const ledgerBefore = h.store.turnStore().listAttemptsForTask(parent.meshId, failed.id);
+            const preview = await ingress.call(inspect);
+            expect(preview, JSON.stringify(preview)).toMatchObject({
+                success: true, v: 2, dryRun: true, ownerAuthorizationRequired: true,
+                round: 2, preservedFailedChildIds: [failed.id], preservedCompletedChildIds: [],
+            });
+
+            // Negative controls: each unsettled or inconsistent shape stays refused with review_prior_evidence_unsettled.
+            const expectUnsettledChild = async (childPatch: Partial<typeof reclaimedChild>, attemptPatch: Partial<typeof reclaimedAttempt> = {}) => {
+                h.store.turnStore().upsertAttempt({ ...reclaimedAttempt, ...attemptPatch }, terminalAt);
+                h.store.updateQueueEntry({ ...reclaimedChild, ...childPatch });
+                expect(await ingress.call(inspect)).toMatchObject({ error: 'review_prior_evidence_unsettled' });
+                h.store.turnStore().upsertAttempt(reclaimedAttempt, terminalAt);
+                h.store.updateQueueEntry(reclaimedChild);
+            };
+            await expectUnsettledChild({}, { reclaimCount: 0 });
+            await expectUnsettledChild({ dispatchNonce: 1 });
+            await expectUnsettledChild({ dispatchNonce: 5 });
+            await expectUnsettledChild({ requeuedAt: undefined });
+            await expectUnsettledChild({ requeuedAt: new Date(terminalAt + 10).toISOString() });
+            await expectUnsettledChild({ assignedSessionId: attempt.sessionId });
+            await expectUnsettledChild({ targetNodeId: 'node_foreign' });
+            await expectUnsettledChild({ autoLaunch: { status: 'started', sessionId: 'other-reviewer', nodeId: h.nodeId, updatedAt: requeuedAt } });
+            await expectUnsettledChild({}, { data: { writerStop: { ...reclaimedAttempt.data.writerStop, settledBy: 'unreachable_bound' } } });
+            await expectUnsettledChild({}, { terminal: { ...reclaimedAttempt.terminal, reason: 'hard_ceiling' } });
+
+            // Negative control: distinct previous-generation session still GENERATING stays refused.
+            h.store.turnStore().upsertAttempt({ ...reclaimedAttempt, prevGeneration: { sessionId: 'prior-gen-reviewer', consumed: true } }, terminalAt);
+            const activity = vi.spyOn(h.ports, 'writerActivity').mockImplementation(id => id === 'prior-gen-reviewer' ? 'GENERATING' : 'UNKNOWN');
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_prior_evidence_unsettled' });
+            activity.mockRestore();
+            h.store.turnStore().upsertAttempt(reclaimedAttempt, terminalAt);
+
+            // Narrowed refusal: when the failed reviewer IS settled but the source writer only has an orphan_snapshot
+            // (no host exit tombstone), dry-run narrows cleanly from review_prior_evidence_unsettled to review_source_stop_unproven.
+            const savedTombstone = fs.readFileSync(f.stopPath, 'utf8');
+            const savedRuntime = fs.readFileSync(f.runtimePath, 'utf8');
+            fs.unlinkSync(f.stopPath);
+            fs.writeFileSync(f.runtimePath, JSON.stringify({
+                record: {
+                    ...JSON.parse(savedRuntime).record,
+                    termination: undefined,
+                    meta: { restoredFromStorage: true, runtimeRecoveryState: 'orphan_snapshot' },
+                },
+            }));
+            expect(await ingress.call(inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            fs.writeFileSync(f.stopPath, savedTombstone);
+            fs.writeFileSync(f.runtimePath, savedRuntime);
+
+            // Re-preview after negative-control mutations (which bumped failed-child revision in SQLite) before applying.
+            const applyPreview = await ingress.call(inspect);
+            expect(applyPreview, JSON.stringify(applyPreview)).toMatchObject({
+                success: true, v: 2, dryRun: true, ownerAuthorizationRequired: true,
+                round: 2, preservedFailedChildIds: [failed.id], preservedCompletedChildIds: [],
+            });
+            const childBeforeApply = h.store.findQueueEntryById(parent.meshId, failed.id)!;
+            const ledgerBeforeApply = h.store.turnStore().listAttemptsForTask(parent.meshId, failed.id);
+            // Apply, restart replay, and independent claim preserve the failed child immutably.
+            const apply = { ...request, dryRun: false, expectedFingerprint: applyPreview.fingerprint, expectedArtifactDigest: applyPreview.artifactDigest };
+            const applied = await ingress.call(apply);
+            expect(applied, JSON.stringify(applied)).toMatchObject({ success: true, dryRun: false, round: 2 });
+            __resetMeshRuntimeStoreForTests();
+            const store = MeshRuntimeStore.getInstance();
+            const replayed = await ingress.call(apply);
+            expect(replayed, JSON.stringify(replayed)).toMatchObject({ success: true, idempotentReplay: true, reviewTaskId: applied.reviewTaskId });
+            expect(store.findQueueEntryById(parent.meshId, failed.id)).toEqual(childBeforeApply);
+            expect(store.turnStore().listAttemptsForTask(parent.meshId, failed.id)).toEqual(ledgerBeforeApply);
+            const context = { workspace: h.ws, machineId: 'test-machine', repoIdentity: h.mesh.repoIdentity, reviewWriterActivity: () => 'UNKNOWN' as const };
+            expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'fresh-reviewer', [], { physicalContext: context, providerType: 'claude-cli' }))
+                .toMatchObject({ id: applied.reviewTaskId, assignedSessionId: 'fresh-reviewer' });
         } finally { ingress.stop(); h.dispose(); }
     });
 

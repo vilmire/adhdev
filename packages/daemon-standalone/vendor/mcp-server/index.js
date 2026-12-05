@@ -52569,6 +52569,32 @@ ${error.message || ""}`;
       if (attempt?.scope !== "mesh_queue" || attempt.attemptId !== row2.attemptId || !attempt.nodeId || !meshNodeIdMatches7({ nodeId: attempt.nodeId }, row2.assignedNodeId) || !sessionIdsEquivalent(attempt.sessionId, row2.assignedSessionId) || !attempt.providerType || attempt.providerType !== row2.assignedProviderType || !daemonIdsEquivalent5(attempt.ownerDaemonId, owner) || attempt.dispatchNonce !== (row2.dispatchNonce ?? null)) return void 0;
       return attempt;
     }
+    function failedCeilingReviewAttempt(store5, row2, owner) {
+      if (row2.status !== "failed") return void 0;
+      const hasBinding = row2.attemptId !== void 0 || row2.assignedNodeId !== void 0 || row2.assignedSessionId !== void 0 || row2.assignedProviderType !== void 0;
+      const attempt = hasBinding ? stageReviewAttempt(store5, row2, owner) : store5.turnStore().findLatestAttemptForTask(row2.meshId, row2.id);
+      if (!attempt || attempt.scope !== "mesh_queue" || attempt.meshId !== row2.meshId || attempt.taskId !== row2.id || !attempt.nodeId || !attempt.sessionId?.trim() || !attempt.providerType || !daemonIdsEquivalent5(attempt.ownerDaemonId, owner) || attempt.state !== "failed" || attempt.terminal?.outcome !== "failed" || attempt.terminal.strength !== "genuine" || attempt.terminal.reason !== "reclaim_budget_exhausted") {
+        return void 0;
+      }
+      if (!hasBinding) {
+        const requeuedAt = typeof row2.requeuedAt === "string" ? Date.parse(row2.requeuedAt) : Number.NaN;
+        if (attempt.reclaimCount < 1 || attempt.generation < attempt.reclaimCount || !Number.isFinite(requeuedAt) || requeuedAt < attempt.acceptedAt || requeuedAt > attempt.terminal.at || row2.targetNodeId && !meshNodeIdMatches7({ nodeId: attempt.nodeId }, row2.targetNodeId) || row2.reviewInputScope && !meshNodeIdMatches7({ nodeId: row2.reviewInputScope.nodeId }, attempt.nodeId)) {
+          return void 0;
+        }
+        if (attempt.dispatchNonce !== null) {
+          if (!Number.isSafeInteger(row2.dispatchNonce) || row2.dispatchNonce <= attempt.dispatchNonce || row2.dispatchNonce > attempt.dispatchNonce + attempt.reclaimCount) return void 0;
+        } else if (row2.dispatchNonce !== void 0 && (!Number.isSafeInteger(row2.dispatchNonce) || row2.dispatchNonce < 1 || row2.dispatchNonce > attempt.reclaimCount)) {
+          return void 0;
+        }
+      }
+      if (row2.autoLaunch?.status === "started" || row2.autoLaunch?.sessionId && !sessionIdsEquivalent(row2.autoLaunch.sessionId, attempt.sessionId)) {
+        return void 0;
+      }
+      const attempts = store5.turnStore().listAttemptsForTask(row2.meshId, row2.id);
+      if (attempts.some((other) => other.attemptId !== attempt.attemptId && (!other.terminal || other.state === "completed" || other.terminal.outcome === "completed" || other.data.report?.outcome === "completed" || other.data.writerStop && (!other.data.writerStop.confirmed || !!other.data.writerStop.settledBy)))) return void 0;
+      if (store5.db.prepare("SELECT 1 FROM mesh_task_outputs WHERE mesh_id = ? AND task_id = ? AND status = 'completed' LIMIT 1").get(row2.meshId, row2.id)) return void 0;
+      return attempt;
+    }
     function attemptHasWriterConflict(store5, attempt) {
       const sessionId = attempt.sessionId.trim();
       return sessionStopPending(store5.db, sessionId) || isWriterStopPending(sessionId, store5.db) || store5.turnStore().listOpenAttempts().some((open) => sessionIdsEquivalent(open.sessionId, sessionId) || open.meshId === attempt.meshId && open.taskId === attempt.taskId) || !!store5.db.prepare(`SELECT 1 FROM mesh_queue WHERE status = 'assigned' AND TRIM(assigned_session_id) = ?
@@ -52612,6 +52638,34 @@ ${error.message || ""}`;
         return void 0;
       }
     }
+    function readConfirmedStopFence(db3, meshId2, sessionId) {
+      if (!db3.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='mesh_session_stop_fences'").get()) return void 0;
+      const rows = db3.prepare("SELECT mesh_id, state, expected_json FROM mesh_session_stop_fences WHERE TRIM(session_id) = ?").all(sessionId);
+      if (rows.length !== 1) return void 0;
+      const row2 = rows[0];
+      if (row2.mesh_id !== meshId2 || row2.state !== "stopped" || !row2.expected_json) return void 0;
+      let expected;
+      try {
+        expected = JSON.parse(row2.expected_json);
+      } catch {
+        return void 0;
+      }
+      if (!expected || typeof expected !== "object" || Array.isArray(expected) || Object.keys(expected).some((k) => !STOP_FENCE_EXPECTED_KEYS.has(k)) || typeof expected.sessionId !== "string" || !sessionIdsEquivalent(expected.sessionId, sessionId) || typeof expected.hostBootId !== "string" || !expected.hostBootId.trim() || typeof expected.runtimeKey !== "string" || !expected.runtimeKey.trim() || !Number.isSafeInteger(expected.startedAt) || expected.startedAt <= 0) return void 0;
+      const taskId = expected.taskId === null ? null : typeof expected.taskId === "string" && expected.taskId.trim() ? expected.taskId : void 0;
+      const attemptId = expected.attemptId === null ? null : typeof expected.attemptId === "string" && expected.attemptId.trim() ? expected.attemptId : void 0;
+      const generation = expected.generation === null ? null : Number.isSafeInteger(expected.generation) ? expected.generation : void 0;
+      const dispatchNonce = expected.dispatchNonce === null ? null : Number.isSafeInteger(expected.dispatchNonce) ? expected.dispatchNonce : void 0;
+      if (taskId === void 0 || attemptId === void 0 || generation === void 0 || dispatchNonce === void 0) return void 0;
+      return {
+        hostBootId: expected.hostBootId,
+        runtimeKey: expected.runtimeKey,
+        startedAt: expected.startedAt,
+        taskId,
+        attemptId,
+        generation,
+        dispatchNonce
+      };
+    }
     function readStageWriterEnd(store5, attempt, workspace, pinned) {
       if (!attempt.meshId || !attempt.taskId || !attempt.terminal || attempt.state !== "completed" || attempt.terminal.outcome !== "completed" || !["genuine", "tool_report"].includes(attempt.terminal.strength) || attempt.data.writerStop?.settledBy || attempt.data.writerStop && !attempt.data.writerStop.confirmed || attemptHasWriterConflict(store5, attempt)) return void 0;
       const checkout = canonicalWorkspace(workspace);
@@ -52629,20 +52683,47 @@ ${error.message || ""}`;
       if (!raw) return void 0;
       const dead = JSON.parse(raw.toString("utf8"));
       const exit = dead.termination;
-      if (Object.keys(dead).some((key7) => !["sessionId", "termination", "updatedAt"].includes(key7)) || dead.sessionId !== id4 || exit?.lifecycle !== "stopped" || exit.reason !== "exit" || Object.keys(exit).some((key7) => !HOST_TERMINATION_KEYS.has(key7)) || exit.exitCode !== 0 || exit.signal !== null && exit.signal !== 0 || exit.requestedStop || !Number.isSafeInteger(exit.terminatedAt) || exit.terminatedAt < attempt.acceptedAt || exit.terminatedAt < (attempt.data.report?.generation === attempt.generation ? attempt.data.report.at : attempt.terminal.at) || !Number.isSafeInteger(dead.updatedAt) || dead.updatedAt < exit.terminatedAt || dead.updatedAt > Date.now()) return void 0;
+      const finishedAt = attempt.data.report?.generation === attempt.generation ? attempt.data.report.at : attempt.terminal.at;
+      const startedUpperBound = attempt.consumedAt !== null ? Math.min(attempt.consumedAt, finishedAt) : finishedAt;
+      const requestedStop = exit?.requestedStop;
+      if (Object.keys(dead).some((key7) => !["sessionId", "termination", "updatedAt"].includes(key7)) || dead.sessionId !== id4 || exit?.lifecycle !== "stopped" || exit.reason !== "exit" || Object.keys(exit).some((key7) => !HOST_TERMINATION_KEYS.has(key7)) || exit.exitCode !== 0 || exit.signal !== null && exit.signal !== 0 || requestedStop !== void 0 && requestedStop !== "stop" || !Number.isSafeInteger(exit.terminatedAt) || exit.terminatedAt < attempt.acceptedAt || exit.terminatedAt < finishedAt || !Number.isSafeInteger(dead.updatedAt) || dead.updatedAt < exit.terminatedAt || dead.updatedAt > Date.now()) return void 0;
       const sha2564 = (0, import_node_crypto15.createHash)("sha256").update(raw).digest("hex");
       const persisted = readHostFile((0, import_node_path9.join)(root, "runtimes"), file);
       let incarnation = pinned?.sha256 === sha2564 ? pinned.incarnation : void 0;
+      let runtimeCorroborated = false;
       if (persisted) {
         const record8 = JSON.parse(persisted.toString("utf8")).record;
         const assignment = record8?.meta?.meshActiveAssignment;
-        if (record8?.sessionId !== id4 || canonicalWorkspace(record8.workspace) !== checkout || record8.providerType !== attempt.providerType || record8.lifecycle !== "stopped" || record8.termination?.terminatedAt !== exit.terminatedAt || !Number.isSafeInteger(record8.startedAt) || record8.startedAt <= 0 || record8.startedAt > attempt.acceptedAt || typeof record8.runtimeKey !== "string" || !record8.runtimeKey || incarnation && (incarnation.startedAt !== record8.startedAt || incarnation.runtimeKey !== record8.runtimeKey) || assignment && (assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent5(assignment.ownerDaemonId, attempt.ownerDaemonId) || !meshNodeIdMatches7({ nodeId: assignment.nodeId }, attempt.nodeId ?? void 0))) return void 0;
+        if (record8?.sessionId !== id4 || canonicalWorkspace(record8.workspace) !== checkout || record8.providerType !== attempt.providerType || record8.lifecycle !== "stopped" || record8.termination?.terminatedAt !== exit.terminatedAt || !Number.isSafeInteger(record8.startedAt) || record8.startedAt <= 0 || record8.startedAt > startedUpperBound || typeof record8.runtimeKey !== "string" || !record8.runtimeKey || incarnation && (incarnation.startedAt !== record8.startedAt || incarnation.runtimeKey !== record8.runtimeKey) || assignment && (assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent5(assignment.ownerDaemonId, attempt.ownerDaemonId) || !meshNodeIdMatches7({ nodeId: assignment.nodeId }, attempt.nodeId ?? void 0))) return void 0;
         incarnation = { startedAt: record8.startedAt, runtimeKey: record8.runtimeKey };
+        runtimeCorroborated = true;
       }
       const ledger = new LocalRecordStore(store5.db).query(attempt.meshId, { kinds: ["session_stopped"], sessionId: id4 });
       const native = ledger.filter((record8) => record8.payload?.source === "session_host_tombstone");
-      if (ledger.some((record8) => record8.payload?.intentional === true && Date.parse(record8.timestamp) >= attempt.acceptedAt) || native.some((record8) => record8.taskId && record8.taskId !== attempt.taskId || !meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0) || record8.providerType !== attempt.providerType || canonicalWorkspace(record8.payload?.workspace) !== checkout || record8.payload?.observedVia !== "session_exit" || record8.payload?.reason !== "self_exit" || Date.parse(String(record8.payload?.terminatedAt)) !== exit.terminatedAt)) return void 0;
-      if (!incarnation && !native.length) return void 0;
+      if (requestedStop === "stop") {
+        const fence = readConfirmedStopFence(store5.db, attempt.meshId, id4);
+        if (!fence || fence.startedAt > startedUpperBound) return void 0;
+        if (fence.taskId !== null) {
+          if (fence.taskId !== attempt.taskId || fence.attemptId !== attempt.attemptId || fence.generation !== attempt.generation || fence.dispatchNonce !== attempt.dispatchNonce) return void 0;
+        } else if (fence.attemptId !== null || fence.generation !== null || fence.dispatchNonce !== null) {
+          return void 0;
+        }
+        if (incarnation && (incarnation.startedAt !== fence.startedAt || incarnation.runtimeKey !== fence.runtimeKey)) return void 0;
+        incarnation = { startedAt: fence.startedAt, runtimeKey: fence.runtimeKey };
+        if (native.length) return void 0;
+        const windowLedger = ledger.filter((record8) => Date.parse(record8.timestamp) >= attempt.acceptedAt);
+        const validCleanup = (record8) => {
+          const at = Date.parse(record8.timestamp);
+          return record8.payload?.intentional === true && record8.payload?.reason === "operator_cleanup" && record8.payload?.source === "mesh_cleanup_sessions" && record8.payload?.action === "stop_session" && (!record8.taskId || record8.taskId === attempt.taskId) && (!record8.providerType || record8.providerType === attempt.providerType) && at >= finishedAt && at <= dead.updatedAt && (!record8.nodeId || meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0)) && (record8.payload?.workspace === void 0 || canonicalWorkspace(record8.payload.workspace) === checkout);
+        };
+        if (windowLedger.some((record8) => !validCleanup(record8))) return void 0;
+        const cleanupCheckoutCorroborated = windowLedger.some((record8) => !!record8.nodeId && meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0) && canonicalWorkspace(record8.payload?.workspace) === checkout);
+        const pinnedCorroborated = pinned?.sha256 === sha2564 && pinned.incarnation?.startedAt === fence.startedAt && pinned.incarnation?.runtimeKey === fence.runtimeKey;
+        if (!runtimeCorroborated && !cleanupCheckoutCorroborated && !pinnedCorroborated) return void 0;
+      } else {
+        if (ledger.some((record8) => record8.payload?.intentional === true && Date.parse(record8.timestamp) >= attempt.acceptedAt) || native.some((record8) => record8.taskId && record8.taskId !== attempt.taskId || !meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0) || record8.providerType !== attempt.providerType || canonicalWorkspace(record8.payload?.workspace) !== checkout || record8.payload?.observedVia !== "session_exit" || record8.payload?.reason !== "self_exit" || Date.parse(String(record8.payload?.terminatedAt)) !== exit.terminatedAt)) return void 0;
+        if (!incarnation && !native.length) return void 0;
+      }
       return {
         meshId: attempt.meshId,
         taskId: attempt.taskId,
@@ -52665,6 +52746,7 @@ ${error.message || ""}`;
     var import_node_path9;
     var import_session_host_core5;
     var HOST_TERMINATION_KEYS;
+    var STOP_FENCE_EXPECTED_KEYS;
     var init_stage_review_writer_end = __esm2({
       "src/mesh/stage-review-writer-end.ts"() {
         "use strict";
@@ -52687,6 +52769,16 @@ ${error.message || ""}`;
           "previousLifecycle",
           "lastOutputAt",
           "requestedStop"
+        ]);
+        STOP_FENCE_EXPECTED_KEYS = /* @__PURE__ */ new Set([
+          "sessionId",
+          "hostBootId",
+          "runtimeKey",
+          "startedAt",
+          "taskId",
+          "attemptId",
+          "generation",
+          "dispatchNonce"
         ]);
       }
     });
@@ -75007,12 +75099,16 @@ ${body.replace(/<\/?\s*(untrusted_[a-z_]+)\b[^>]*>/gi, "[tag removed]")}
       if ((st.lastVerdict || st.openFindingIds?.length || st.openFindings?.length || st.openNits?.length) && (!verdicts.length || verdicts.at(-1)?.verdict !== st.lastVerdict)) throw new Error("review_prior_evidence_unsettled");
       const children = childIds.map((id4) => {
         const child = store5.findQueueEntryById(parent.meshId, id4);
-        const attempt = stageReviewAttempt(store5, child, actor);
+        const attempt = child.status === "failed" ? failedCeilingReviewAttempt(store5, child, actor) : stageReviewAttempt(store5, child, actor);
         if (!attempt || !child.stageRound || child.stageRound > st.round || !attempt.terminal || !(attempt.terminal.at <= ceilingAt)) throw new Error("review_prior_evidence_unsettled");
         const matches = verdicts.filter((verdict) => verdict.reviewTaskId === id4);
         if (child.status === "completed") {
           if (attempt.state !== "completed" || attempt.terminal.outcome !== "completed" || matches.length !== 1 || matches[0].round !== child.stageRound) throw new Error("review_prior_evidence_unsettled");
-        } else if (child.status !== "failed" || attempt.state !== "failed" || attempt.terminal.outcome !== "failed" || attempt.terminal.strength !== "genuine" || attempt.terminal.reason !== "reclaim_budget_exhausted" || attempt.data.writerStop?.confirmed !== true || attempt.data.writerStop.settledBy || attempt.data.report?.outcome === "completed" || matches.length || peekStageReport(parent.meshId, id4)?.review || activity2?.(attempt.sessionId) === "GENERATING" || attemptHasWriterConflict(store5, attempt)) throw new Error("review_prior_evidence_unsettled");
+        } else {
+          const prevSession = attempt.prevGeneration?.sessionId?.trim();
+          const prevConflict = !!prevSession && !sessionIdsEquivalent(prevSession, attempt.sessionId) && (activity2?.(prevSession) === "GENERATING" || attemptHasWriterConflict(store5, { ...attempt, sessionId: prevSession }));
+          if (child.status !== "failed" || attempt.state !== "failed" || attempt.terminal.outcome !== "failed" || attempt.terminal.strength !== "genuine" || attempt.terminal.reason !== "reclaim_budget_exhausted" || attempt.data.writerStop?.confirmed !== true || attempt.data.writerStop.settledBy || attempt.data.report?.outcome === "completed" || matches.length || peekStageReport(parent.meshId, id4)?.review || activity2?.(attempt.sessionId) === "GENERATING" || attemptHasWriterConflict(store5, attempt) || prevConflict) throw new Error("review_prior_evidence_unsettled");
+        }
         return {
           id: id4,
           revision: child.revision,
