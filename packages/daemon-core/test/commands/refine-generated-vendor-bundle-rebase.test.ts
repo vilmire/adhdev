@@ -73,7 +73,7 @@ const BUNDLE_MAP = 'packages/daemon-cloud/vendor/mcp-server/index.js.map'
  * Build the two-sibling scenario and leave `main` advanced to sibling A.
  * Returns the repo plus base/branch heads. Sibling B is on branch `sibB`.
  */
-function buildSiblingScenario(opts: { alsoConflictSource?: boolean } = {}) {
+function buildSiblingScenario(opts: { alsoConflictSource?: boolean; conflictMap?: boolean } = {}) {
   const repo = join(makeTmp(), 'root')
   initRepo(repo)
 
@@ -93,7 +93,7 @@ function buildSiblingScenario(opts: { alsoConflictSource?: boolean } = {}) {
     writeFile(repo, 'src/shared.ts', 'export const shared = 111\n')
   }
   writeFile(repo, BUNDLE_JS, 'bundle vA\n')
-  writeFile(repo, BUNDLE_MAP, '{"version":3,"mappings":"AAAA;vA-DIFFERENT"}\n')
+  if (opts.conflictMap) writeFile(repo, BUNDLE_MAP, '{"version":3,"mappings":"AAAA;vA-DIFFERENT"}\n')
   git(repo, ['add', '-A'])
   git(repo, ['commit', '-q', '-m', 'sibA'])
 
@@ -121,7 +121,7 @@ function buildSiblingScenario(opts: { alsoConflictSource?: boolean } = {}) {
 describe('generated vendor bundle path policy', () => {
   it('matches the emitted bundle dirs and NOT the seqscribe submodule', () => {
     expect(isRefineGeneratedVendorBundlePath(BUNDLE_JS)).toBe(true)
-    expect(isRefineGeneratedVendorBundlePath(BUNDLE_MAP)).toBe(true)
+    expect(isRefineGeneratedVendorBundlePath(BUNDLE_MAP)).toBe(false)
     expect(isRefineGeneratedVendorBundlePath('oss/packages/daemon-standalone/vendor/mcp-server/index.js')).toBe(true)
     // As addressed from inside the oss submodule checkout (its own root IS oss).
     expect(isRefineGeneratedVendorBundlePath('packages/daemon-standalone/vendor/mcp-server/index.js')).toBe(true)
@@ -207,7 +207,7 @@ describe('generated vendor bundle path policy', () => {
 
 describe('sync_base rebase over a regenerated vendor bundle', () => {
   it('★reproduces the false-block: only the generated bundle conflicts, the source does not', () => {
-    const { repo, baseHead } = buildSiblingScenario()
+    const { repo, baseHead } = buildSiblingScenario({ conflictMap: true })
 
     // Undriven `git rebase` — the pre-fix behaviour.
     let failed = false
@@ -223,10 +223,20 @@ describe('sync_base rebase over a regenerated vendor bundle', () => {
     expect(conflicts).toEqual([BUNDLE_JS, BUNDLE_MAP])
 
     // ★The authored source applied cleanly — the block is purely generated output.
-    const nonVendor = conflicts.filter(p => !isRefineGeneratedVendorBundlePath(p))
-    expect(nonVendor).toEqual([])
+    expect(conflicts.every(p => p.startsWith('packages/daemon-cloud/vendor/'))).toBe(true)
 
     try { execFileSync('git', ['rebase', '--abort'], { cwd: repo, stdio: 'ignore' }) } catch { /* ignore */ }
+  })
+
+  it('aborts when a vendor source map needs explicit conflict resolution', () => {
+    const { repo, baseHead } = buildSiblingScenario({ conflictMap: true })
+    const branch = git(repo, ['rev-parse', 'HEAD'])
+    const result = rootRebaseResolvingGitlinks(repo, baseHead, [])
+    expect(result.ok).toBe(false)
+    expect(result.reason).toBe('non_gitlink_conflict')
+    expect(result.conflictPaths).toContain(BUNDLE_MAP)
+    expect(git(repo, ['rev-parse', 'HEAD'])).toBe(branch)
+    expect(git(repo, ['status', '--porcelain'])).toBe('')
   })
 
   it('★resolves the bundle conflict, completes the rebase, and reports what it resolved', () => {
@@ -236,7 +246,7 @@ describe('sync_base rebase over a regenerated vendor bundle', () => {
     const result = rootRebaseResolvingGitlinks(repo, baseHead, [])
 
     expect(result.ok, `rebase should complete; reason=${result.reason}`).toBe(true)
-    expect(result.resolvedGeneratedBundlePaths).toEqual([BUNDLE_JS, BUNDLE_MAP])
+    expect(result.resolvedGeneratedBundlePaths).toEqual([BUNDLE_JS])
 
     // No rebase left in progress, nothing unmerged.
     expect(git(repo, ['diff', '--name-only', '--diff-filter=U'])).toBe('')
@@ -286,4 +296,38 @@ describe('sync_base rebase over a regenerated vendor bundle', () => {
     expect(git(repo, ['status', '--porcelain'])).toBe('')
     expect(git(repo, ['rev-parse', 'HEAD'])).toBe(git(repo, ['rev-parse', 'sibB']))
   })
+})
+
+it('the Refinery vendor gate rejects map-only drift for HEAD and the prospective tree', () => {
+  const repo = join(makeTmp(), 'vendor-gate')
+  initRepo(repo)
+  const scripts = join(__dirname, '..', '..', '..', '..', 'scripts')
+  for (const script of ['check-vendor-drift.mjs', 'vendor-drift-target.mjs']) {
+    writeFile(repo, 'scripts/' + script, readFileSync(join(scripts, script), 'utf8'))
+  }
+  writeFile(repo, 'scripts/build-if-stale.mjs', 'export const buildWorkspacesIfStale = async () => {};\n')
+  writeFile(repo, 'scripts/vendor-build-chain.mjs', 'export const vendorBuildChainFor = () => [];\n')
+  writeFile(repo, 'scripts/pinned-dep-base.mjs', 'export const VENDOR_COMMIT_BUILD_ENV = "FIXTURE_BUILD";\n')
+  const vendor = 'packages/daemon-standalone/vendor/mcp-server/index.js'
+  const map = vendor + '.map'
+  writeFile(repo, 'package.json', JSON.stringify({ private: true, workspaces: ['packages/daemon-standalone'] }))
+  writeFile(repo, 'packages/daemon-standalone/package.json', JSON.stringify({
+    name: 'fixture', scripts: { 'bundle:vendor': 'node bundle.mjs' },
+  }))
+  writeFile(repo, 'packages/daemon-standalone/bundle.mjs',
+    'import { copyFileSync } from "node:fs"; copyFileSync("fresh.map", "vendor/mcp-server/index.js.map");\n')
+  writeFile(repo, vendor, 'runtime bytes\n')
+  writeFile(repo, map, '{"version":3,"mappings":"AAAA"}\r\n')
+  writeFile(repo, 'packages/daemon-standalone/fresh.map', '{"version":3,"mappings":"AAAA"}\n')
+  git(repo, ['add', '-A'])
+  git(repo, ['commit', '-qm', 'Commit stale map'])
+  const runGate = (...args: string[]) => execFileSync(process.execPath, ['scripts/check-vendor-drift.mjs', ...args], {
+    cwd: repo, stdio: 'pipe',
+  })
+  expect(runGate).toThrow(/vendored copy\/copies are stale/)
+  expect(runGate.bind(null, '--tree', git(repo, ['rev-parse', 'HEAD^{tree}']))).toThrow(/vendored copy\/copies are stale/)
+  git(repo, ['add', map])
+  expect(runGate.bind(null, '--tree', git(repo, ['write-tree']))).not.toThrow()
+  git(repo, ['commit', '-qm', 'Regenerate source map'])
+  expect(runGate).not.toThrow()
 })

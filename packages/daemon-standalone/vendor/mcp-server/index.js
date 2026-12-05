@@ -51234,6 +51234,18 @@ ${error.message || ""}`;
       const prefix = repo === "root" ? ROOT_VENDOR : OSS_VENDOR;
       return file.startsWith(prefix) && VENDOR_NAMES[repo].has(file.slice(prefix.length).split("/")[0]);
     }
+    function isReplayDebugSourceMap(repo, path151, mode, files) {
+      const companion = files.get(path151.slice(0, -4));
+      return mode === "100644" && isStageVendorOutput(repo, path151) && /\.(?:m?js|cjs)\.map$/.test(path151) && (companion?.mode === "100644" || companion?.mode === "100755");
+    }
+    function isReplaySourceMap(bytes) {
+      try {
+        const map2 = JSON.parse(bytes.toString("utf8"));
+        return map2?.version === 3 && typeof map2.mappings === "string" && Array.isArray(map2.sources) && map2.sources.every((source2) => typeof source2 === "string") && Array.isArray(map2.names) && map2.names.every((name) => typeof name === "string");
+      } catch {
+        return false;
+      }
+    }
     function readPrivate(path151, max) {
       if (import_node_fs8.realpathSync.native(path151) !== path151) return deny("review_source_generated_producer_path");
       const fd = (0, import_node_fs8.openSync)(path151, import_node_fs8.constants.O_RDONLY | (import_node_fs8.constants.O_NOFOLLOW ?? 0));
@@ -51284,6 +51296,7 @@ ${error.message || ""}`;
           const root = directory2();
           const outputs2 = /* @__PURE__ */ new Map();
           const inputs = [], configs = [], producers = [];
+          let baseSourceMap;
           let totalBytes = 0;
           try {
             const authority = (0, import_node_crypto9.createPublicKey)(readPrivate((0, import_node_path7.join)(root, "authority.pem"), 8192));
@@ -51298,25 +51311,43 @@ ${error.message || ""}`;
               }
               const receipt = JSON.parse(raw.toString("utf8"));
               const input = stageVendorReplayInputs(git16, scope2, side);
-              if (receipt.version !== 1 || receipt.recipe !== "adhdev-combined-vendor" || receipt.rootSha !== rootSha || receipt.inputGraphSha256 !== input.inputGraphSha256 || receipt.configSha256 !== input.configSha256 || !sha256.test(receipt.toolchainSha256) || !sha256.test(receipt.buildLogSha256) || !Array.isArray(receipt.outputs) || receipt.outputs.length !== input.outputs.length) {
+              const exception2 = receipt.baseSourceMap;
+              if (!(receipt.version === 1 && exception2 === void 0 || receipt.version === 2 && side === "before" && exception2) || receipt.recipe !== "adhdev-combined-vendor" || receipt.rootSha !== rootSha || receipt.inputGraphSha256 !== input.inputGraphSha256 || receipt.configSha256 !== input.configSha256 || !sha256.test(receipt.toolchainSha256) || !sha256.test(receipt.buildLogSha256) || !Array.isArray(receipt.outputs) || receipt.outputs.length !== input.outputs.length) {
                 return deny("review_source_generated_producer_scope");
               }
               const log = readPrivate((0, import_node_path7.join)(snapshot, "build.log"), 16 * 1024 * 1024);
               if (diffDigest(log) !== receipt.buildLogSha256) return deny("review_source_generated_producer_scope");
               for (const [index, expected] of input.outputs.entries()) {
                 const row2 = receipt.outputs[index];
-                if (!row2 || row2.repo !== expected.repo || row2.path !== expected.path || row2.mode !== expected.mode || !sha256.test(row2.sha256) || !Number.isSafeInteger(row2.bytes) || row2.bytes < 0 || row2.bytes > MAX_OUTPUT_BYTES) {
+                if (!row2 || row2.repo !== expected.repo || row2.path !== expected.path || row2.mode !== expected.mode || !sha256.test(row2.sha256) || !Number.isSafeInteger(row2.bytes) || row2.bytes < 0 || row2.bytes > MAX_VENDOR_REPLAY_OUTPUT_BYTES) {
                   return deny("review_source_generated_producer_scope");
                 }
                 totalBytes += row2.bytes;
                 if (totalBytes > 512 * 1024 * 1024) return deny("review_source_generated_producer_budget");
                 const bytes = readPrivate((0, import_node_path7.join)(root, "outputs", row2.sha256), row2.bytes);
                 if (bytes.length !== row2.bytes || diffDigest(bytes) !== row2.sha256) return deny("review_source_generated_producer_bytes");
+                if (exception2?.repo === row2.repo && exception2.path === row2.path) {
+                  const committed = exception2.committed;
+                  if (!committed || committed.blob !== expected.oid || !sha256.test(committed.sha256) || !Number.isSafeInteger(committed.bytes) || committed.bytes <= 0 || committed.bytes > MAX_VENDOR_REPLAY_OUTPUT_BYTES || committed.sha256 === row2.sha256 || !isReplayDebugSourceMap(row2.repo, row2.path, row2.mode, git16.files(scope2, row2.repo, side)) || !isReplaySourceMap(bytes)) return deny("review_source_generated_producer_scope");
+                  baseSourceMap = {
+                    repo: row2.repo,
+                    path: row2.path,
+                    committed,
+                    build: {
+                      receiptSha256: diffDigest(raw),
+                      toolchainSha256: receipt.toolchainSha256,
+                      buildLogSha256: receipt.buildLogSha256,
+                      inputGraphSha256: input.inputGraphSha256,
+                      configSha256: input.configSha256
+                    }
+                  };
+                }
                 const key7 = row2.repo + ":" + row2.path;
                 const paired = outputs2.get(key7) ?? {};
                 paired[side] = bytes;
                 outputs2.set(key7, paired);
               }
+              if (exception2 && !baseSourceMap) return deny("review_source_generated_producer_scope");
               inputs.push(input.inputGraphSha256);
               configs.push(input.configSha256);
               producers.push(diffDigest(JSON.stringify([receipt.recipe, receipt.toolchainSha256, receipt.buildLogSha256])));
@@ -51325,7 +51356,8 @@ ${error.message || ""}`;
               outputs: outputs2,
               producerSha256: diffDigest(JSON.stringify(producers)),
               configSha256: diffDigest(JSON.stringify(configs)),
-              inputGraphSha256: diffDigest(JSON.stringify(inputs))
+              inputGraphSha256: diffDigest(JSON.stringify(inputs)),
+              ...baseSourceMap ? { baseSourceMap } : {}
             };
           } catch (error) {
             if (error instanceof StageDiffBlocked) throw error;
@@ -51342,7 +51374,7 @@ ${error.message || ""}`;
     var VENDOR_NAMES;
     var sha256;
     var commitPin;
-    var MAX_OUTPUT_BYTES;
+    var MAX_VENDOR_REPLAY_OUTPUT_BYTES;
     var deny;
     var init_stage_vendor_replay = __esm2({
       "src/mesh/stage-vendor-replay.ts"() {
@@ -51359,7 +51391,7 @@ ${error.message || ""}`;
         };
         sha256 = /^[a-f0-9]{64}$/;
         commitPin = /^(?:[a-f0-9]{40}|[a-f0-9]{64})$/;
-        MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+        MAX_VENDOR_REPLAY_OUTPUT_BYTES = 64 * 1024 * 1024;
         deny = (code) => {
           throw new StageDiffBlocked(code, {});
         };
@@ -51508,6 +51540,28 @@ ${error.message || ""}`;
       const source2 = [];
       const seen2 = /* @__PURE__ */ new Set();
       let generatedBytes = 0;
+      function verifyRetained(retentionId, output, side, blob) {
+        if (!Number.isSafeInteger(output.bytes) || output.bytes < 0 || output.bytes > STAGE_DIFF_MAX_BYTES - generatedBytes || blob !== void 0 && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(blob)) deny3("review_source_generated_budget");
+        generatedBytes += output.bytes;
+        const digest9 = (0, import_node_crypto10.createHash)("sha256");
+        const git16 = blob && (0, import_node_crypto10.createHash)(blob.length === 40 ? "sha1" : "sha256").update(`blob ${output.bytes}\0`);
+        let bytes2 = 0;
+        for (const part of host2.retainedBytes(retentionId, output, side)) {
+          bytes2 += part.length;
+          if (bytes2 > output.bytes) deny3("review_source_generated_bytes");
+          digest9.update(part);
+          if (git16) git16.update(part);
+        }
+        if (bytes2 !== output.bytes || digest9.digest("hex") !== output.sha256 || git16 && git16.digest("hex") !== blob) {
+          deny3("review_source_generated_bytes");
+        }
+      }
+      const baseSourceMap = host2.baseSourceMap?.();
+      if (!(0, import_node_util8.isDeepStrictEqual)(baseSourceMap, manifest.baseSourceMap)) deny3("review_source_generated_parity");
+      if (baseSourceMap) {
+        verifyRetained(baseSourceMap.retentionId, baseSourceMap.committed, "before", baseSourceMap.committed.blob);
+        verifyRetained(baseSourceMap.retentionId, baseSourceMap.rebuilt, "base-rebuilt");
+      }
       for (const [i, change] of inventory2.changes.entries()) {
         const key7 = change.repo + ":" + change.path;
         const classification = manifest.inventory[i];
@@ -51528,20 +51582,8 @@ ${error.message || ""}`;
         if ((proof.previous?.blob ?? null) !== (change.before?.oid ?? null)) deny3("review_source_generated_producer");
         for (const [side, output] of [["after", proof.output], ["before", proof.previous]]) {
           if (!output) continue;
-          if (!Number.isSafeInteger(output.bytes) || output.bytes < 0 || output.bytes > STAGE_DIFF_MAX_BYTES - generatedBytes || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(output.blob)) deny3("review_source_generated_budget");
-          generatedBytes += output.bytes;
-          const digest9 = (0, import_node_crypto10.createHash)("sha256");
-          const git16 = (0, import_node_crypto10.createHash)(output.blob.length === 40 ? "sha1" : "sha256").update(`blob ${output.bytes}\0`);
-          let bytes2 = 0;
-          for (const part of host2.retainedBytes(proof.retentionId, output, side)) {
-            bytes2 += part.length;
-            if (bytes2 > output.bytes) deny3("review_source_generated_bytes");
-            digest9.update(part);
-            git16.update(part);
-          }
-          if (bytes2 !== output.bytes || digest9.digest("hex") !== output.sha256 || git16.digest("hex") !== output.blob) {
-            deny3("review_source_generated_bytes");
-          }
+          if (side === "before" && proof.retentionId === baseSourceMap?.retentionId && (0, import_node_util8.isDeepStrictEqual)(output, baseSourceMap.committed)) continue;
+          verifyRetained(proof.retentionId, output, side, output.blob);
         }
       }
       if ([...reproduced.keys()].some((key7) => !seen2.has(key7))) deny3("review_source_generated_inventory");
@@ -51600,15 +51642,34 @@ ${error.message || ""}`;
     function hostFor(scope2, write) {
       const git16 = openGit(scope2);
       const blocks2 = /* @__PURE__ */ new Map();
+      let baseSourceMap;
+      function retain(retentionId, side, bytes) {
+        const operationKey = retentionId + "-" + side;
+        const parts = [];
+        for (let offset = 0; offset < bytes.length; offset += STAGE_DIFF_CHUNK_BYTES) {
+          const part = bytes.subarray(offset, offset + STAGE_DIFF_CHUNK_BYTES);
+          const sha2564 = diffDigest(part);
+          if (write) {
+            const result = write({ taskId: scope2.taskId, operationKey: operationKey + "-" + parts.length, content: part, ext: ".bin" });
+            if (!result.ok || result.sha256 !== sha2564 || result.bytes !== part.length) {
+              deny2(result.ok ? "review_source_generated_retention" : result.code);
+            }
+          }
+          parts.push({ sha256: sha2564, bytes: part.length });
+        }
+        blocks2.set(operationKey, parts);
+        return { sha256: diffDigest(bytes), bytes: bytes.length };
+      }
       return {
         ...git16,
+        baseSourceMap: () => baseSourceMap,
         reproduce(expected, changes) {
           const installed2 = recipe ?? defaultRecipe;
           const candidates = changes.filter((c) => isStageVendorOutput(c.repo, c.path) || installed2?.matches(c.repo, c.path));
           const evidence = /* @__PURE__ */ new Map();
           if (!candidates.length) return evidence;
           if (!installed2 || candidates.some((c) => !installed2.matches(c.repo, c.path))) return deny2("review_source_generated_producer_authority");
-          const { outputs: outputs2, producerSha256, configSha256, inputGraphSha256 } = installed2.reproduce(git16, expected);
+          const { outputs: outputs2, producerSha256, configSha256, inputGraphSha256, baseSourceMap: exception2 } = installed2.reproduce(git16, expected);
           if (![producerSha256, configSha256, inputGraphSha256].every(digest2)) {
             deny2("review_source_generated_producer");
           }
@@ -51620,20 +51681,30 @@ ${error.message || ""}`;
           }
           const outputKeys = /* @__PURE__ */ new Set();
           const parity = [];
+          let nonParity;
           let total = 0;
           for (const repo of ["root", "oss"]) {
             for (const side of ["before", "after"]) {
               const covered = /* @__PURE__ */ new Set();
-              for (const [file, entry] of git16.files(expected, repo, side)) {
+              const files = git16.files(expected, repo, side);
+              for (const [file, entry] of files) {
                 if (!isStageVendorOutput(repo, file) && !installed2.matches(repo, file)) continue;
                 const key7 = repo + ":" + file;
                 const replayed = outputs2.get(key7)?.[side];
                 if (!installed2.matches(repo, file) || !/^100(?:644|755)$/.test(entry.mode) || !Buffer.isBuffer(replayed) || replayed.length > STAGE_DIFF_MAX_BYTES - total) {
                   return deny2("review_source_generated_producer");
                 }
-                if (!git16.blob(repo, entry.oid, Math.max(1, replayed.length)).equals(replayed)) return deny2("review_source_generated_parity");
                 total += replayed.length;
-                parity.push([key7, side, entry.oid, diffDigest(replayed), replayed.length]);
+                const isException = side === "before" && exception2?.repo === repo && exception2.path === file;
+                const committed = git16.blob(repo, entry.oid, isException ? MAX_VENDOR_REPLAY_OUTPUT_BYTES : Math.max(1, replayed.length));
+                if (isException) {
+                  if (!isReplayDebugSourceMap(repo, file, entry.mode, files) || !isReplaySourceMap(committed) || !isReplaySourceMap(replayed) || committed.equals(replayed) || exception2.committed.blob !== entry.oid || exception2.committed.bytes !== committed.length || exception2.committed.sha256 !== diffDigest(committed) || committed.length > STAGE_DIFF_MAX_BYTES - total) return deny2("review_source_generated_parity");
+                  total += committed.length;
+                  nonParity = { committed, rebuilt: replayed };
+                } else {
+                  if (!committed.equals(replayed)) return deny2("review_source_generated_parity");
+                  parity.push([key7, side, entry.oid, diffDigest(replayed), replayed.length]);
+                }
                 covered.add(key7);
                 outputKeys.add(key7);
               }
@@ -51645,32 +51716,36 @@ ${error.message || ""}`;
             }
           }
           if (outputKeys.size !== outputs2.size) return deny2("review_source_generated_producer");
+          if (exception2) {
+            if (!nonParity) return deny2("review_source_generated_parity");
+            const retentionId = "diff-base-map-" + diffDigest(JSON.stringify([expected, exception2])).slice(0, 48);
+            baseSourceMap = {
+              ...exception2,
+              retentionId,
+              committed: { blob: exception2.committed.blob, ...retain(retentionId, "before", nonParity.committed) },
+              rebuilt: retain(retentionId, "base-rebuilt", nonParity.rebuilt)
+            };
+          }
           const paritySha256 = diffDigest(JSON.stringify(parity));
           for (const change of candidates) {
             const key7 = change.repo + ":" + change.path;
             const replay = outputs2.get(key7);
             if (!replay) return deny2("review_source_generated_producer");
-            const retentionId = "diff-generated-" + diffDigest(JSON.stringify([expected, change.before?.oid, change.after?.oid])).slice(0, 48);
-            const retain = (side, oid, bytes) => {
-              const operationKey = retentionId + "-" + side;
-              const parts = [];
-              for (let offset = 0; offset < bytes.length; offset += STAGE_DIFF_CHUNK_BYTES) {
-                const part = bytes.subarray(offset, offset + STAGE_DIFF_CHUNK_BYTES);
-                const sha2564 = diffDigest(part);
-                if (write) {
-                  const result = write({ taskId: expected.taskId, operationKey: operationKey + "-" + parts.length, content: part, ext: ".bin" });
-                  if (!result.ok || result.sha256 !== sha2564 || result.bytes !== part.length) {
-                    deny2(result.ok ? "review_source_generated_retention" : result.code);
-                  }
-                }
-                parts.push({ sha256: sha2564, bytes: part.length });
-              }
-              blocks2.set(operationKey, parts);
-              return { blob: oid, sha256: diffDigest(bytes), bytes: bytes.length };
-            };
-            const output = change.after && replay.after ? retain("after", change.after.oid, replay.after) : void 0;
-            const previous = change.before && replay.before ? retain("before", change.before.oid, replay.before) : void 0;
-            const reproductionSha256 = diffDigest(JSON.stringify([expected, key7, producerSha256, configSha256, inputGraphSha256, paritySha256, previous, output]));
+            const map2 = baseSourceMap?.repo === change.repo && baseSourceMap.path === change.path ? baseSourceMap : void 0;
+            const retentionId = map2?.retentionId ?? "diff-generated-" + diffDigest(JSON.stringify([expected, change.before?.oid, change.after?.oid])).slice(0, 48);
+            const output = change.after && replay.after ? { blob: change.after.oid, ...retain(retentionId, "after", replay.after) } : void 0;
+            const previous = map2?.committed ?? (change.before && replay.before ? { blob: change.before.oid, ...retain(retentionId, "before", replay.before) } : void 0);
+            const reproductionSha256 = diffDigest(JSON.stringify([
+              expected,
+              key7,
+              producerSha256,
+              configSha256,
+              inputGraphSha256,
+              paritySha256,
+              previous,
+              output,
+              ...baseSourceMap ? [baseSourceMap] : []
+            ]));
             evidence.set(key7, { producerSha256, configSha256, inputGraphSha256, reproductionSha256, retentionId, ...output ? { output } : {}, ...previous ? { previous } : {} });
           }
           return evidence;
@@ -51723,6 +51798,7 @@ ${error.message || ""}`;
       if (!bytes || bytes > STAGE_DIFF_SCAN_BYTES) return deny2("review_source_generated_source");
       const patch = Buffer.concat(parts, bytes);
       assertStageDiffContent(patch);
+      const baseSourceMap = host2.baseSourceMap();
       const manifest = {
         header: STAGE_SOURCE_GENERATED_HEADER,
         version: 1,
@@ -51734,7 +51810,8 @@ ${error.message || ""}`;
           return evidence ? { ...change, kind: "generated", evidence } : { ...change, kind: "source" };
         }),
         source: { bytes, sha256: diffDigest(patch) },
-        sourceChunks: []
+        sourceChunks: [],
+        ...baseSourceMap ? { baseSourceMap } : {}
       };
       return { manifest, patch };
     }
@@ -76597,7 +76674,7 @@ ${out.stderr}`);
     });
     function isRefineGeneratedVendorBundlePath(candidatePath) {
       const normalized = candidatePath.replace(/\\/g, "/");
-      return REFINE_GENERATED_VENDOR_BUNDLE_PATHS.some(
+      return !normalized.endsWith(".map") && REFINE_GENERATED_VENDOR_BUNDLE_PATHS.some(
         (dir) => normalized === dir || normalized.startsWith(`${dir}/`)
       );
     }
@@ -84164,7 +84241,8 @@ ${asText(streams.stderr)}
               const sourceGenerated = latestBytes && decodeStageSourceGenerated(latestBytes);
               if (sourceGenerated) {
                 if (spec.reviewerWorkspace?.headSha !== sourceGenerated.scope.headSha) throw new Error("review_detached_checkout_required");
-                message += "\n\nRead the adhdev-stage-source-generated manifest and every sourceChunks artifact in order with artifact_read, following nextOffset until hasMore is false. Read the entire source patch and review the classified inventory. The manifest records host-verified generated output parity; raw generated bytes stay in private retention.";
+                message += "\n\nRead the adhdev-stage-source-generated manifest and every sourceChunks artifact in order with artifact_read, following nextOffset until hasMore is false. Read the entire source patch and review the classified inventory. Raw generated bytes stay in private retention.";
+                message += sourceGenerated.baseSourceMap ? " The baseSourceMap field records a debug source map that differed from the base Git blob. It includes both hashes and the signed build evidence. The candidate and all other base outputs reproduced byte for byte." : " The manifest records host-verified generated output parity.";
               } else if (latest?.file.endsWith("-manifest.json")) {
                 message += "\n\nThe full review diff is a versioned adhdev-stage-diff manifest. Use artifact_read on its id with byte offset/limit for a bounded page of the complete root+OSS input; artifact_fetch returns the manifest metadata. If an older/remote reader returns raw JSON, read the listed chunk ids in manifest order with artifact_read. byteContentBase64 preserves exact page bytes, including UTF-8 boundaries. Verify total/section hashes; a partial read is not evidence of reviewing the entire scope.";
               }

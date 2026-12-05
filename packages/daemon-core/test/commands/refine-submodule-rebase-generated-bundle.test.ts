@@ -135,6 +135,7 @@ const SUB_BUNDLE_MAP = 'packages/daemon-standalone/vendor/mcp-server/index.js.ma
 function buildSubmoduleSiblingScenario(opts: {
   alsoConflictSource?: boolean
   nestedGitlinkConflict?: boolean
+  conflictMap?: boolean
 } = {}) {
   const root = makeTmp()
   const repo = join(root, 'sub')
@@ -184,7 +185,7 @@ function buildSubmoduleSiblingScenario(opts: {
   writeFile(repo, 'src/a.ts', 'export const a = 1\n')
   if (opts.alsoConflictSource) writeFile(repo, 'src/shared.ts', 'export const shared = 111\n')
   writeFile(repo, SUB_BUNDLE_JS, 'sub bundle vA\n')
-  writeFile(repo, SUB_BUNDLE_MAP, '{"version":3,"mappings":"AAAA;vA-DIFFERENT"}\n')
+  if (opts.conflictMap) writeFile(repo, SUB_BUNDLE_MAP, '{"version":3,"mappings":"AAAA;vA-DIFFERENT"}\n')
   if (opts.nestedGitlinkConflict) {
     git(join(repo, 'vendor/seqscribe'), ['checkout', '-q', '--detach', nestedA])
     git(repo, ['add', 'vendor/seqscribe'])
@@ -212,7 +213,7 @@ function buildSubmoduleSiblingScenario(opts: {
 
 describe('Gap A — submodule-internal rebase over a regenerated vendor bundle', () => {
   it('★injection (disabled): an UNDRIVEN rebase aborts on the bundle alone — the reported block', () => {
-    const { repo, baseCommit } = buildSubmoduleSiblingScenario()
+    const { repo, baseCommit } = buildSubmoduleSiblingScenario({ conflictMap: true })
 
     // This is literally the pre-fix line: a single blind `git rebase baseCommit`.
     let failed = false
@@ -230,13 +231,22 @@ describe('Gap A — submodule-internal rebase over a regenerated vendor bundle',
     try { execFileSync('git', ['rebase', '--abort'], { cwd: repo, stdio: 'ignore' }) } catch { /* ignore */ }
   })
 
+  it('reports an unresolved vendor source map in the submodule rebase', () => {
+    const { repo, baseCommit } = buildSubmoduleSiblingScenario({ conflictMap: true })
+    const driven = driveSubmoduleRebaseResolvingGeneratedBundles(repo, baseCommit)
+    expect(driven.ok).toBe(false)
+    expect(driven.reason).toBe('non_generated_bundle_conflict')
+    expect(driven.resolvedGeneratedBundlePaths).not.toContain(SUB_BUNDLE_MAP)
+    expect(git(repo, ['diff', '--name-only', '--diff-filter=U'])).toBe(SUB_BUNDLE_MAP)
+  })
+
   it('★injection (enabled): the driven rebase completes and reports what it resolved', () => {
     const { repo, baseCommit, branchCommit } = buildSubmoduleSiblingScenario()
 
     const driven = driveSubmoduleRebaseResolvingGeneratedBundles(repo, baseCommit)
 
     expect(driven.ok, `driven rebase should complete; reason=${driven.reason}`).toBe(true)
-    expect(driven.resolvedGeneratedBundlePaths).toEqual([SUB_BUNDLE_JS, SUB_BUNDLE_MAP])
+    expect(driven.resolvedGeneratedBundlePaths).toEqual([SUB_BUNDLE_JS])
 
     // ★Outcome, not call-site: base is now a strict ancestor and the branch work survived.
     const head = git(repo, ['rev-parse', 'HEAD'])

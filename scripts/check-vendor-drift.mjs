@@ -10,12 +10,9 @@
 // adhdev-mcp from vendor/mcp-server/index.js and the daemon points coordinators
 // at that entry. Keep the committed vendor output in sync with the source build.
 //
-// Sourcemap note: .map files are EXCLUDED from the drift comparison. Their
-// `mappings` VLQ stream is a runtime-irrelevant debug artifact whose byte layout
-// varies with the esbuild/tsup toolchain version, so a vendor re-sync on a
-// different node can regenerate a byte-different .map while the .js is identical.
-// That is not a source drift — a real source change always shows up in the emitted
-// .js — so comparing .map files only produces cross-machine false positives.
+// Source maps embed source content that can change independently of runtime
+// JavaScript. Verify them against the committed tree using the same build as
+// the runtime check, with an exact byte comparison for maps.
 
 import { vendorDriftTarget } from './vendor-drift-target.mjs';
 import { execFileSync } from 'node:child_process';
@@ -77,10 +74,14 @@ run(npm, ['run', 'bundle:vendor', '-w', 'packages/daemon-standalone']);
 const stalePaths = [];
 for (const vendorPath of VENDOR_PATHS) {
   try {
-    // Exclude *.map: sourcemaps are a non-reproducible debug artifact (see note above).
     execFileSync(
       'git',
       ['diff', '--exit-code', '--ignore-cr-at-eol', comparisonTree, '--', vendorPath, `:(exclude,glob)${vendorPath}/**/*.map`],
+      { stdio: 'inherit', cwd: root },
+    );
+    execFileSync(
+      'git',
+      ['diff', '--exit-code', '--name-only', '--no-ext-diff', '--no-textconv', comparisonTree, '--', `:(glob)${vendorPath}/**/*.map`],
       { stdio: 'inherit', cwd: root },
     );
   } catch {

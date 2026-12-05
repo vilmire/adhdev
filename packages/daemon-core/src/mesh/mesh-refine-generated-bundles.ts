@@ -22,16 +22,14 @@
  *   - It is the WRONG STAGE. The rebase in sync_base runs BEFORE the gate and
  *     fails on its own; a gate that no longer compares vendor paths never gets
  *     consulted, because sync_base already aborted.
- *   - Excluding only `*.map` is INSUFFICIENT. Measured on a synthetic two-
- *     sibling repro: excluding `.map` alone still fails, because `index.js`
- *     differs between the two sides too. Both files carry the same conflict.
  *   - Hiding the conflict from the gate would let a REAL merge conflict through.
  *     `git merge-tree` writes conflict markers into the merged blob; a gate that
  *     skips those paths would pass a tree whose bundle contains `<<<<<<<`.
  *
- * So the conflict is resolved at its source — the rebase — by taking the BRANCH
+ * For generated runtime files, the rebase can take the BRANCH
  * side of the generated file, exactly as a human would: regenerate rather than
- * hand-merge two bundler outputs.
+ * hand-merge two bundler outputs. Source map conflicts require explicit resolution
+ * and the vendor drift gate verifies the regenerated map bytes before landing.
  *
  * ## Why taking the branch side is safe (and what proves it)
  *
@@ -107,7 +105,7 @@ export function isRefineGeneratedVendorBundlePath(candidatePath: string): boolea
     // Normalize win32 separators: `git diff --name-only` always emits forward
     // slashes, but callers may pass an OS-native path.
     const normalized = candidatePath.replace(/\\/g, '/');
-    return REFINE_GENERATED_VENDOR_BUNDLE_PATHS.some(
+    return !normalized.endsWith('.map') && REFINE_GENERATED_VENDOR_BUNDLE_PATHS.some(
         dir => normalized === dir || normalized.startsWith(`${dir}/`),
     );
 }

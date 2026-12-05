@@ -12,10 +12,26 @@ export interface Entry {
     before: { mode: string; oid: string } | null;
     after: { mode: string; oid: string } | null;
 }
-export interface Payload {
-    blob: string;
+interface PayloadBytes {
     sha256: string;
     bytes: number;
+}
+export interface Payload extends PayloadBytes {
+    blob: string;
+}
+export interface BaseSourceMapEvidence {
+    repo: Repo;
+    path: string;
+    committed: Payload;
+    rebuilt: PayloadBytes;
+    retentionId: string;
+    build: {
+        receiptSha256: string;
+        toolchainSha256: string;
+        buildLogSha256: string;
+        inputGraphSha256: string;
+        configSha256: string;
+    };
 }
 export interface GeneratedEvidence {
     producerSha256: string;
@@ -42,6 +58,7 @@ export interface StageSourceGeneratedManifest {
     trees: Pins;
     inventory: Classified[];
     source: { bytes: number; sha256: string };
+    baseSourceMap?: BaseSourceMapEvidence;
 }
 
 export interface StageSourceGeneratedHost {
@@ -55,7 +72,8 @@ export interface StageSourceGeneratedHost {
      * outputs from trusted configuration and input authority. */
     reproduce(scope: StageDiffScope, changes: readonly Entry[]): ReadonlyMap<string, GeneratedEvidence>;
     /** Host-private retained bytes. Never export this stream as an artifact. */
-    retainedBytes(retentionId: string, output: Payload, side: 'before' | 'after'): Iterable<Buffer>;
+    retainedBytes(retentionId: string, output: PayloadBytes, side: 'before' | 'after' | 'base-rebuilt'): Iterable<Buffer>;
+    baseSourceMap?(): BaseSourceMapEvidence | undefined;
 }
 
 export function verifyStageSourceGenerated(
@@ -73,6 +91,29 @@ export function verifyStageSourceGenerated(
     const source: Entry[] = [];
     const seen = new Set<string>();
     let generatedBytes = 0;
+    function verifyRetained(retentionId: string, output: PayloadBytes, side: 'before' | 'after' | 'base-rebuilt', blob?: string) {
+        if (!Number.isSafeInteger(output.bytes) || output.bytes < 0 || output.bytes > STAGE_DIFF_MAX_BYTES - generatedBytes
+            || (blob !== undefined && !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(blob))) deny('review_source_generated_budget');
+        generatedBytes += output.bytes;
+        const digest = createHash('sha256');
+        const git = blob && createHash(blob.length === 40 ? 'sha1' : 'sha256').update(`blob ${output.bytes}\0`);
+        let bytes = 0;
+        for (const part of host.retainedBytes(retentionId, output, side)) {
+            bytes += part.length;
+            if (bytes > output.bytes) deny('review_source_generated_bytes');
+            digest.update(part);
+            if (git) git.update(part);
+        }
+        if (bytes !== output.bytes || digest.digest('hex') !== output.sha256 || (git && git.digest('hex') !== blob)) {
+            deny('review_source_generated_bytes');
+        }
+    }
+    const baseSourceMap = host.baseSourceMap?.();
+    if (!isDeepStrictEqual(baseSourceMap, manifest.baseSourceMap)) deny('review_source_generated_parity');
+    if (baseSourceMap) {
+        verifyRetained(baseSourceMap.retentionId, baseSourceMap.committed, 'before', baseSourceMap.committed.blob);
+        verifyRetained(baseSourceMap.retentionId, baseSourceMap.rebuilt, 'base-rebuilt');
+    }
     for (const [i, change] of inventory.changes.entries()) {
         const key = change.repo + ':' + change.path;
         const classification = manifest.inventory[i];
@@ -94,21 +135,9 @@ export function verifyStageSourceGenerated(
         if ((proof.previous?.blob ?? null) !== (change.before?.oid ?? null)) deny('review_source_generated_producer');
         for (const [side, output] of [['after', proof.output], ['before', proof.previous]] as const) {
             if (!output) continue;
-            if (!Number.isSafeInteger(output.bytes) || output.bytes < 0 || output.bytes > STAGE_DIFF_MAX_BYTES - generatedBytes
-                || !/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/.test(output.blob)) deny('review_source_generated_budget');
-            generatedBytes += output.bytes;
-            const digest = createHash('sha256');
-            const git = createHash(output.blob.length === 40 ? 'sha1' : 'sha256').update(`blob ${output.bytes}\0`);
-            let bytes = 0;
-            for (const part of host.retainedBytes(proof.retentionId, output, side)) {
-                bytes += part.length;
-                if (bytes > output.bytes) deny('review_source_generated_bytes');
-                digest.update(part);
-                git.update(part);
-            }
-            if (bytes !== output.bytes || digest.digest('hex') !== output.sha256 || git.digest('hex') !== output.blob) {
-                deny('review_source_generated_bytes');
-            }
+            if (side === 'before' && proof.retentionId === baseSourceMap?.retentionId
+                && isDeepStrictEqual(output, baseSourceMap.committed)) continue;
+            verifyRetained(proof.retentionId, output, side, output.blob);
         }
     }
     if ([...reproduced.keys()].some(key => !seen.has(key))) deny('review_source_generated_inventory');
