@@ -91,3 +91,28 @@ test('pre-child v2 forwards same-head recovery without a continuation or caller 
     assert.equal(calls[1].args.expectedFingerprint, apply.expected_fingerprint);
     assert.equal(calls[1].args.expectedArtifactDigest, apply.expected_artifact_digest);
 });
+
+test('ceiling v2 inspection can omit both owner fields, while partial omission and applies require them', async () => {
+    const { owner_decision_id, owner_answer_revision, continuation_task_id: _continuation, ...pinned } = terminalResume;
+    const preview = { ...pinned, expected_head_sha: pinned.expected_stage_head_sha, input_artifact_ids: [] };
+    const calls: Array<Record<string, unknown>> = [];
+    const ctx = { mesh: { id: 'mesh' }, transport: { command: async (_name: string, args: Record<string, unknown>) => {
+        calls.push(args);
+        return { success: true, ownerAuthorizationRequired: true };
+    } } } as any;
+    const request = { task_id: 'parent', action: 'rereview' as const, recovery: preview };
+    assert.equal(validateMeshToolArgs('mesh_task_stage_decide', request), null);
+    assert.deepEqual(JSON.parse(await meshTaskStageDecide(ctx, request)), { success: true, ownerAuthorizationRequired: true });
+    assert.equal('ownerDecisionId' in calls[0], false);
+    assert.equal('ownerAnswerRevision' in calls[0], false);
+    for (const invalid of [
+        { ...preview, owner_decision_id },
+        { ...preview, owner_answer_revision },
+        { ...preview, dry_run: false, expected_fingerprint: 'fp2', expected_artifact_digest: 'c'.repeat(64) },
+        { ...recovery, owner_decision_id: undefined, owner_answer_revision: undefined },
+    ]) {
+        assert.deepEqual(JSON.parse(await meshTaskStageDecide(ctx, { ...request, recovery: invalid })),
+            { success: false, error: 'invalid_stage_review_recovery' });
+    }
+    assert.equal(calls.length, 1);
+});

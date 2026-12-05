@@ -122,7 +122,7 @@ export function stageReviewWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 't
         const end = recovery?.ceilingWriterEnd;
         if (end && recovery.round === st.round) {
             return end.attemptId === attempt.attemptId && !!node.workspace && activity?.(attempt.sessionId) === 'UNKNOWN'
-                && JSON.stringify(readStageWriterEnd(store, attempt, realpathSync.native(node.workspace), end)) === JSON.stringify(end);
+                && JSON.stringify(readStageWriterEnd(store, attempt, node.workspace, end)) === JSON.stringify(end);
         }
         const recovered = row.stageReviewRecoveries?.at(-1)?.blockedRevisionAttempt;
         if (recovered?.id === attempt.attemptId && recovered.generation === attempt.generation) {
@@ -142,7 +142,7 @@ export function stageReviewWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 't
         if (runtime === 'GENERATING') return false;
         if (observedEnd || (reported && (stop?.confirmed || runtime === 'IDLE_CONFIRMED'))) return true;
         return runtime === 'UNKNOWN' && !!node.workspace
-            && !!readStageWriterEnd(store, attempt, realpathSync.native(node.workspace));
+            && !!readStageWriterEnd(store, attempt, node.workspace);
     } catch { return false; }
 }
 

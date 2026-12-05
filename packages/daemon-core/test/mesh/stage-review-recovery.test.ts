@@ -674,7 +674,7 @@ describe('owner recovery of inputs before the first review child', () => {
         return { ws, git, mesh, nodeId, store, parent, request, call, retainedFile, body, dispose, workerState, impl, ports };
     }
 
-    async function ceilingFixture(h: ReturnType<typeof setupBeforeChild>, failedChild: boolean) {
+    async function ceilingFixture(h: ReturnType<typeof setupBeforeChild>, failedChild: boolean, recordedWorkspace = h.ws) {
         vi.stubEnv('ADHDEV_CONFIG_DIR', testConfigDir);
         vi.stubEnv('ADHDEV_SESSION_HOST_NAME', 'review-fixture');
         h.workerState.status = 'reaped';
@@ -704,14 +704,14 @@ describe('owner recovery of inputs before the first review child', () => {
             h.store.localRecordStore().insert({ eventId: 'native-end', meshId: parent.meshId, nodeId: h.nodeId,
                 sessionId: 'impl', providerType: 'codex-cli', kind: 'session_stopped', atMs: endAt,
                 payload: { source: 'session_host_tombstone', observedVia: 'session_exit', reason: 'self_exit',
-                    workspace: h.ws, terminatedAt: new Date(endAt).toISOString() } });
+                    workspace: recordedWorkspace, terminatedAt: new Date(endAt).toISOString() } });
         }
         let failedId: string | undefined;
         const runtimePath = path.join(hostRoot, 'runtimes', 'impl.json');
         if (failedChild) {
             fs.mkdirSync(path.dirname(runtimePath), { recursive: true });
             fs.writeFileSync(runtimePath, JSON.stringify({ record: { sessionId: 'impl', lifecycle: 'stopped', providerType: 'codex-cli',
-                startedAt: h.impl.acceptedAt - 10, runtimeKey: 'implementer-runtime', workspace: h.ws, termination: dead.termination } }));
+                startedAt: h.impl.acceptedAt - 10, runtimeKey: 'implementer-runtime', workspace: recordedWorkspace, termination: dead.termination } }));
             const selfCheck = h.ports.artifacts.register({ meshId: parent.meshId, taskId: parent.id, missionId: parent.missionId,
                 kind: 'self_check', title: 'Passed', ext: '.md', content: h.body, operationKey: 'self_check-r0-b0' });
             if (!selfCheck.ok) throw new Error(selfCheck.code);
@@ -751,7 +751,10 @@ describe('owner recovery of inputs before the first review child', () => {
         const h = setupBeforeChild();
         const ingress = recoveryIngress();
         try {
-            const f = await ceilingFixture(h, failed);
+            const alias = path.join(testConfigDir, 'source-alias');
+            fs.symlinkSync(h.ws, alias, process.platform === 'win32' ? 'junction' : 'dir');
+            h.mesh.nodes[0].workspace = alias;
+            const f = await ceilingFixture(h, failed, failed ? alias : h.ws);
             const before = h.parent();
             const childBefore = f.failedId ? h.store.findQueueEntryById(h.mesh.id, f.failedId) : null;
             const ledgerBefore = f.failedId ? h.store.turnStore().listAttemptsForTask(h.mesh.id, f.failedId) : [];
@@ -787,6 +790,65 @@ describe('owner recovery of inputs before the first review child', () => {
             expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'impl', [], { physicalContext: context, providerType: 'claude-cli' })).toBeNull();
             expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'fresh-reviewer', [], { physicalContext: context, providerType: 'claude-cli' }))
                 .toMatchObject({ id: applied.reviewTaskId, assignedSessionId: 'fresh-reviewer' });
+        } finally { ingress.stop(); h.dispose(); }
+    });
+
+    it('replays a detached OSS ceiling, releases the unused concurrent checkout and claims the committed child', async () => {
+        const h = setupBeforeChild('unsigned');
+        const ingress = recoveryIngress();
+        try {
+            const f = await ceilingFixture(h, false);
+            installFixtureReplay(h);
+            const preview = await ingress.call(f.inspect);
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, dryRun: true });
+            const apply = { ...f.request, dryRun: false, expectedFingerprint: preview.fingerprint, expectedArtifactDigest: preview.artifactDigest };
+            const prepare = h.ports.reviewerWorkspace.prepare;
+            const prepared: string[] = [];
+            let releaseBarrier!: () => void;
+            const bothPrepared = new Promise<void>(resolve => { releaseBarrier = resolve; });
+            vi.spyOn(h.ports.reviewerWorkspace, 'prepare').mockImplementation(async request => {
+                const ws = await prepare(request);
+                if (!ws) throw new Error('fixture checkout missing');
+                prepared.push(ws.path);
+                if (prepared.length === 2) releaseBarrier();
+                await bothPrepared;
+                return ws;
+            });
+            const host = { actor: 'test-machine', machineId: 'test-machine', repoIdentity: h.mesh.repoIdentity,
+                nodeId: h.nodeId, workspace: h.ws };
+            // Bypass runtime serialization only to exercise the losing CAS after both attempts allocated a checkout.
+            const results = await Promise.all([
+                recoverPendingStageReview(apply, host, h.ports),
+                recoverPendingStageReview(apply, host, h.ports),
+            ]);
+            expect(results.map(result => 'idempotentReplay' in result && result.idempotentReplay).sort()).toEqual([false, true]);
+            const [first, second] = results;
+            if (!('reviewTaskId' in first) || !('reviewTaskId' in second)) throw new Error('missing recovery receipt');
+            expect(second.reviewTaskId).toBe(first.reviewTaskId);
+            const childId = first.reviewTaskId!;
+            expect(h.parent().stageState!.reviewTaskIds).toEqual([childId]);
+            const child = h.store.findQueueEntryById(h.mesh.id, childId)!;
+            const workspace = child.reviewerWorkspace!.path;
+            expect(prepared.filter(dir => fs.existsSync(dir))).toEqual([workspace]);
+
+            __resetMeshRuntimeStoreForTests();
+            const store = MeshRuntimeStore.getInstance();
+            expect(await ingress.call(apply)).toMatchObject({ success: true, idempotentReplay: true, reviewTaskId: childId, workspace: h.ws });
+            expect(h.ports.reviewerWorkspace.prepare).toHaveBeenCalledTimes(2);
+            const detachedGit = (...args: string[]) => execFileSync('git', args, { cwd: workspace, stdio: 'pipe' });
+            detachedGit('switch', '-c', 'invalid-review-branch');
+            expect(await ingress.call(apply)).toMatchObject({ error: 'review_detached_checkout_required' });
+            detachedGit('checkout', '--detach', h.request.expectedHeadSha);
+
+            const sessionId = 'fresh-detached-reviewer';
+            store.updateQueueEntry({ ...child, autoLaunch: { status: 'started', sessionId, nodeId: h.nodeId,
+                providerType: 'claude-cli', updatedAt: new Date().toISOString() } });
+            const opts = { stageReviewerTaskId: childId, providerType: 'claude-cli', physicalContext: {
+                workspace, machineId: 'test-machine', repoIdentity: h.mesh.repoIdentity, reviewWriterActivity: () => 'UNKNOWN' as const,
+            } };
+            expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, sessionId, [], opts)).toMatchObject({
+                id: childId, assignedSessionId: sessionId, reviewInputScope: { worktree: workspace },
+            });
         } finally { ingress.stop(); h.dispose(); }
     });
 
@@ -832,6 +894,9 @@ describe('owner recovery of inputs before the first review child', () => {
             const parent = h.parent();
             const failed = h.store.findQueueEntryById(parent.meshId, f.failedId!)!;
             const failedAttempt = h.store.turnStore().getAttempt(failed.attemptId!)!;
+            const activity = vi.spyOn(h.ports, 'writerActivity').mockImplementation(id => id === failedAttempt.sessionId ? 'GENERATING' : 'UNKNOWN');
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_prior_evidence_unsettled' });
+            activity.mockRestore();
             h.store.turnStore().upsertAttempt({ ...failedAttempt, data: { writerStop: {
                 ...failedAttempt.data.writerStop!, confirmed: false,
             } } }, Date.now());

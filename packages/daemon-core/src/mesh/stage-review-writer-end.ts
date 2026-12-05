@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { closeSync, constants, fstatSync, lstatSync, openSync, readSync, realpathSync } from 'node:fs';
-import { join } from 'node:path';
+import { isAbsolute, join } from 'node:path';
 import { daemonIdsEquivalent, meshNodeIdMatches, sessionIdsEquivalent } from '@adhdev/mesh-shared';
 import { resolveInstanceConfigDir } from '@adhdev/session-host-core';
 import { isWriterStopPending } from '../commands/mesh-writer-stop-journal.js';
@@ -64,6 +64,11 @@ function readHostFile(dir: string, file: string): Buffer | undefined {
     } finally { closeSync(fd); }
 }
 
+function canonicalWorkspace(workspace: unknown): string | undefined {
+    if (typeof workspace !== 'string' || !isAbsolute(workspace)) return undefined;
+    try { return realpathSync.native(workspace); } catch { return undefined; }
+}
+
 const HOST_TERMINATION_KEYS = new Set(['lifecycle', 'reason', 'signal', 'exitCode', 'terminatedAt',
     'osPid', 'previousLifecycle', 'lastOutputAt', 'requestedStop']);
 
@@ -79,6 +84,8 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
         || attempt.terminal.outcome !== 'completed' || !['genuine', 'tool_report'].includes(attempt.terminal.strength)
         || attempt.data.writerStop?.settledBy || (attempt.data.writerStop && !attempt.data.writerStop.confirmed)
         || attemptHasWriterConflict(store, attempt)) return undefined;
+    const checkout = canonicalWorkspace(workspace);
+    if (!checkout) return undefined;
     const id = attempt.sessionId.trim();
     const app = resolveSessionHostAppName();
     if (!/^[\w-]+$/.test(id) || !/^[\w-]+$/.test(app)) return undefined;
@@ -111,7 +118,7 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
     if (persisted) {
         const record = JSON.parse(persisted.toString('utf8')).record;
         const assignment = record?.meta?.meshActiveAssignment;
-        if (record?.sessionId !== id || record.workspace !== workspace || record.providerType !== attempt.providerType
+        if (record?.sessionId !== id || canonicalWorkspace(record.workspace) !== checkout || record.providerType !== attempt.providerType
             || record.lifecycle !== 'stopped' || record.termination?.terminatedAt !== exit.terminatedAt
             || !Number.isSafeInteger(record.startedAt) || record.startedAt <= 0 || record.startedAt > attempt.acceptedAt
             || typeof record.runtimeKey !== 'string' || !record.runtimeKey
@@ -127,7 +134,7 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
     if (ledger.some(record => record.payload?.intentional === true && Date.parse(record.timestamp) >= attempt.acceptedAt)
         || native.some(record => record.taskId && record.taskId !== attempt.taskId
         || !meshNodeIdMatches({ nodeId: record.nodeId }, attempt.nodeId ?? undefined) || record.providerType !== attempt.providerType
-        || record.payload?.workspace !== workspace || record.payload?.observedVia !== 'session_exit'
+        || canonicalWorkspace(record.payload?.workspace) !== checkout || record.payload?.observedVia !== 'session_exit'
         || record.payload?.reason !== 'self_exit' || Date.parse(String(record.payload?.terminatedAt)) !== exit.terminatedAt)) return undefined;
 
     if (!incarnation && !native.length) return undefined;
