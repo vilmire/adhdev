@@ -518,10 +518,22 @@ export function isTaskKnownAdmissionBlocked(
 // window — the base 90s window OR an active backoff extension. Such a session is ALREADY on its way
 // to claim even when it is REMOTE (invisible to this daemon's instanceManager), so counting it
 // suppresses a duplicate launch that would otherwise spawn a ghost.
-export function inWindowAutoLaunchSessionIdsForNode(meshId: string, nodeId: string): string[] {
+export function inWindowAutoLaunchSessionIdsForNode(
+    meshId: string,
+    nodeId: string,
+    opts?: { forTask?: Pick<MeshWorkQueueEntry, 'id' | 'reviewerWorkspace'> },
+): string[] {
     const nowMs = Date.now();
     const out: string[] = [];
     for (const task of getQueue(meshId, { status: ['pending'] as any })) {
+        if (taskIsParked(task)) continue;
+        if (opts?.forTask) {
+            if (opts.forTask.reviewerWorkspace) {
+                if (task.id !== opts.forTask.id) continue;
+            } else if (task.reviewerWorkspace) {
+                continue;
+            }
+        }
         const al = task.autoLaunch;
         const sid = al ? readText(al.sessionId) : '';
         if (!al || (al.status !== 'started' && al.status !== 'completed') || !sid) continue;

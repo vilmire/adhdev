@@ -25,10 +25,12 @@
 // is not a leaf predicate. resolveAutoLaunchTarget() likewise stayed behind — it reads
 // the localCoordinatorDaemonId() CANON helper defined there.
 
+import { realpathSync } from 'node:fs';
+import { join, sep } from 'node:path';
 import type { DaemonComponents } from '../boot/daemon-components.js';
 import type { MeshNodeGitStateStore } from './mesh-node-git-state.js';
 import { isHeldRuntimeLive } from './mesh-node-git-refresher.js';
-import { loadConfig } from '../config/config.js';
+import { getConfigDir, loadConfig } from '../config/config.js';
 import { buildMeshNodeCapabilityTags, nodeSatisfiesRequiredTags, getQueue, getQueueEntryById } from './mesh-work-queue.js';
 import type { MeshWorkQueueEntry } from './mesh-work-queue.js';
 import { reviewIndependenceOf } from '@adhdev/mesh-shared';
@@ -308,6 +310,16 @@ export function liveSessionCountForNode(components: DaemonComponents, meshId: st
  * when those tags satisfy task.requiredTags. `node` is passed in so the tag set reflects this
  * node's os/arch/worktree/converge context, matching claimNextQueueTask exactly.
  */
+/** Shared predicate identifying a dedicated detached stage-reviewer checkout session. */
+export function isDetachedStageReviewerSession(settings: Record<string, unknown> | undefined, workspace: string): boolean {
+    if (settings?.stageReviewerCheckout === true) return true;
+    if (!workspace) return false;
+    try {
+        const root = realpathSync.native(join(getConfigDir(), 'stage-review-checkouts'));
+        return realpathSync.native(workspace).startsWith(root + sep);
+    } catch { return false; }
+}
+
 export function nodeHasLiveSessionPendingClaim(components: DaemonComponents, meshId: string, nodeId: string, task: MeshWorkQueueEntry, node: any): boolean {
     // (A) AUTOLAUNCH-CLAIM-CHURN remote-awareness: a task whose auto-launch record targets this
     // node and is still inside its await-claim window (base or backoff) already has a session on
@@ -316,7 +328,7 @@ export function nodeHasLiveSessionPendingClaim(components: DaemonComponents, mes
     // is suppressed and no ghost accumulates every ~90s.
     // ORPHAN-SPAWN-DEADLOCK: an in-window session whose own claims are being refused for a
     // reason it cannot overcome (parallel_cap_reached) is not on its way to claim anything.
-    if (inWindowAutoLaunchSessionIdsForNode(meshId, nodeId).some(sid => !sessionClaimRefusalReleasesSpawnGate(meshId, sid))) return true;
+    if (inWindowAutoLaunchSessionIdsForNode(meshId, nodeId, { forTask: task }).some(sid => !sessionClaimRefusalReleasesSpawnGate(meshId, sid))) return true;
     // Session ids currently holding an assigned queue task on this node — those are busy,
     // not pending claimers, so they must NOT suppress a (read-only) launch.
     const busySessionIds = new Set(
@@ -368,6 +380,21 @@ export function nodeHasLiveSessionPendingClaim(components: DaemonComponents, mes
         if (status === 'error') return false;
         const sessionId = readText(state.instanceId);
         if (sessionId && busySessionIds.has(sessionId)) return false; // busy with its own assigned task
+        // STAGE-REVIEWER-FENCE mirror (mesh-runtime-store-claim.ts stageReviewerTaskId gate):
+        // an isolated reviewerWorkspace task can ONLY be claimed by its own dedicated
+        // stageReviewerCheckout session matching task.autoLaunch.sessionId, and a dedicated
+        // stageReviewerCheckout session can never claim any other task.
+        const sessionWorkspace = readText((components.cliManager?.adapters?.get(sessionId) as { workingDir?: string } | undefined)?.workingDir)
+            || readText(state.workspace);
+        const isReviewerSession = isDetachedStageReviewerSession(settings, sessionWorkspace);
+        if (task.reviewerWorkspace) {
+            if (!isReviewerSession) return false;
+            if (readText(settings.autoLaunchedForQueueTaskId) !== task.id) return false;
+            const expectedSessionId = readText(task.autoLaunch?.sessionId);
+            if (!expectedSessionId || !sessionIdsEquivalent(expectedSessionId, sessionId)) return false;
+        } else if (isReviewerSession) {
+            return false;
+        }
         // PROVIDER-MATCH gate (DISPATCH-DEADLOCK-PROVIDER-MISMATCH): only count this session as a
         // pending claimer if its own provider could satisfy THIS task's requiredTags. A session
         // whose providerType does not match (e.g. a claude-cli session while task requires

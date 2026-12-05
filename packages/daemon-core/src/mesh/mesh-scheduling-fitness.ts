@@ -11,6 +11,7 @@ import { type QuotaFactsContext } from './mesh-quota-sources.js';
 import { decideSlotForModel, isModelAllowedBySlot } from './slot-model-enforcement.js';
 import { getMeshNodesReadonly } from '../config/mesh-config.js';
 import { resolveDaemonSiblingNodeIds, effectiveSlotCap } from './mesh-daemon-slot-axis.js';
+import { isStagePipelineParked } from './stage-state.js';
 
 /**
  * The mesh's node list, for daemon-axis sibling resolution. Best-effort: a config
@@ -339,10 +340,12 @@ export function orderSlotsForProviderSelection(
     task: FitnessTask,
     quotaBonusByProvider?: Record<string, number>,
     meshNodes?: readonly unknown[],
+    forReadonlyTask = false,
+    excludeTaskId?: string,
 ): NodeCapabilitySlot[] {
     return [...slotsMeetingTaskDifficultyFloor(node, slots, task)].sort((a, b) => {
-        const capDelta = Number(slotHasCapacity(meshId, nodeId, node, b, meshNodes))
-            - Number(slotHasCapacity(meshId, nodeId, node, a, meshNodes));
+        const capDelta = Number(slotHasCapacity(meshId, nodeId, node, b, meshNodes, forReadonlyTask, excludeTaskId))
+            - Number(slotHasCapacity(meshId, nodeId, node, a, meshNodes, forReadonlyTask, excludeTaskId));
         if (capDelta !== 0) return capDelta; // slots with headroom first
         return scoreSlotForTask(b, task, quotaBonusByProvider?.[b.provider] ?? 0)
             - scoreSlotForTask(a, task, quotaBonusByProvider?.[a.provider] ?? 0);
@@ -509,6 +512,15 @@ function rowChargedToDaemon(
     return scope.some(candidate => daemonIdsEquivalent(assignedNodeId as string, candidate));
 }
 
+function isSettledParkedStageParentForCapacity(meshId: string, task: ReturnType<typeof getQueue>[number]): boolean {
+    if (!isStagePipelineParked(task)) return false;
+    try {
+        return MeshRuntimeStore.getInstance().isParkedStageParentSettledForCapacity(meshId, task);
+    } catch {
+        return false;
+    }
+}
+
 /** Active assignments on a (daemon, provider) — pre-launch guard for the
  *  per-(daemon, provider) maxParallel cap. The authoritative enforcement is in the
  *  claim transaction; this only avoids spawning a session that would fail the claim. */
@@ -517,11 +529,17 @@ export function activeProviderAssignedCount(
     nodeId: string,
     providerType: string,
     daemonNodeIds?: readonly string[],
+    excludeTaskId?: string,
 ): number {
     return getQueue(meshId, { status: [...CAPACITY_OCCUPYING_STATUSES] }).filter(task => {
+        if (excludeTaskId && task.id === excludeTaskId) return false;
         const reserved = pendingLaunchReservation(task);
-        return (task.status === 'assigned' || reserved)
-            && rowChargedToDaemon(reserved ? task.autoLaunch?.nodeId : task.assignedNodeId, nodeId, daemonNodeIds)
+        if (task.status === 'assigned') {
+            if (isSettledParkedStageParentForCapacity(meshId, task)) return false;
+        } else if (!reserved) {
+            return false;
+        }
+        return rowChargedToDaemon(reserved ? task.autoLaunch?.nodeId : task.assignedNodeId, nodeId, daemonNodeIds)
             && (reserved ? task.autoLaunch?.providerType : task.assignedProviderType) === providerType;
     }).length;
 }
@@ -544,10 +562,16 @@ function activeSlotAssignedCount(
     providerType: string,
     slot: NodeCapabilitySlot,
     daemonNodeIds?: readonly string[],
+    excludeTaskId?: string,
 ): number {
     return getQueue(meshId, { status: [...CAPACITY_OCCUPYING_STATUSES] }).filter(task => {
+        if (excludeTaskId && task.id === excludeTaskId) return false;
         const reserved = pendingLaunchReservation(task);
-        if (task.status !== 'assigned' && !reserved) return false;
+        if (task.status === 'assigned') {
+            if (isSettledParkedStageParentForCapacity(meshId, task)) return false;
+        } else if (!reserved) {
+            return false;
+        }
         if (!rowChargedToDaemon(reserved ? task.autoLaunch?.nodeId : task.assignedNodeId, nodeId, daemonNodeIds)) return false;
         if ((reserved ? task.autoLaunch?.providerType : task.assignedProviderType) !== providerType) return false;
         const assignedModel = reserved ? task.autoLaunch?.model : task.assignedModel;
@@ -576,6 +600,7 @@ export function slotCapacityRemaining(
     slot: NodeCapabilitySlot,
     meshNodes?: readonly unknown[],
     forReadonlyTask = false,
+    excludeTaskId?: string,
 ): { available: boolean; slotCap?: number; providerCap?: number } {
     const providerType = typeof slot.provider === 'string' ? slot.provider.trim() : '';
     if (!providerType) return { available: false };
@@ -592,12 +617,12 @@ export function slotCapacityRemaining(
     // session that is then refused.
     const slotCap = resolveSlotMaxParallel(slots, providerType, slot.model, isModelAllowedBySlot);
     const effSlotCap = effectiveSlotCap(slotCap, forReadonlyTask);
-    if (effSlotCap !== undefined && activeSlotAssignedCount(meshId, nodeId, providerType, slot, daemonNodeIds) >= effSlotCap) {
+    if (effSlotCap !== undefined && activeSlotAssignedCount(meshId, nodeId, providerType, slot, daemonNodeIds, excludeTaskId) >= effSlotCap) {
         return { available: false, slotCap };
     }
     const providerCap = resolveProviderMaxParallel(slots, providerType);
     const effProviderCap = effectiveSlotCap(providerCap, forReadonlyTask);
-    if (effProviderCap !== undefined && activeProviderAssignedCount(meshId, nodeId, providerType, daemonNodeIds) >= effProviderCap) {
+    if (effProviderCap !== undefined && activeProviderAssignedCount(meshId, nodeId, providerType, daemonNodeIds, excludeTaskId) >= effProviderCap) {
         return { available: false, slotCap, providerCap };
     }
     return { available: true, slotCap, providerCap };
@@ -627,8 +652,9 @@ export function slotHasCapacity(
     slot: NodeCapabilitySlot,
     meshNodes?: readonly unknown[],
     forReadonlyTask = false,
+    excludeTaskId?: string,
 ): boolean {
-    return slotCapacityRemaining(meshId, nodeId, node, slot, meshNodes, forReadonlyTask).available;
+    return slotCapacityRemaining(meshId, nodeId, node, slot, meshNodes, forReadonlyTask, excludeTaskId).available;
 }
 
 export function sessionHasActiveAssignment(meshId: string, sessionId: string): boolean {

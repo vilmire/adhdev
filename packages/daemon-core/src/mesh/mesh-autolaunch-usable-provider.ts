@@ -45,6 +45,7 @@ export async function resolveUsableProvider(
     quotaFactsContext?: QuotaFactsContext | null,
     taskId?: string,
     routingRefusal?: (provider: string) => string | undefined,
+    capacityOpts?: { meshNodes?: readonly unknown[]; forReadonlyTask?: boolean },
 ): Promise<ResolvedProviderSelection & {
     quotaGated?: Array<{ providerType: string; block: ProviderQuotaGateBlock }>;
     quotaClearOrder?: readonly string[];
@@ -85,7 +86,17 @@ export async function resolveUsableProvider(
     const quotaTargetsByProvider = task ? quotaTargetsFromSlots(slots) : undefined;
     const quotaBonusByProvider = task ? quotaSpreadBonusByProvider(node, quotaRouting, Date.now(), quotaFactsContext, quotaTargetsByProvider) : undefined;
     const orderedSlots = task
-        ? orderSlotsForProviderSelection(slots, meshId ?? '', nodeId, node, task, quotaBonusByProvider)
+        ? orderSlotsForProviderSelection(
+            slots,
+            meshId ?? '',
+            nodeId,
+            node,
+            task,
+            quotaBonusByProvider,
+            capacityOpts?.meshNodes,
+            capacityOpts?.forReadonlyTask === true,
+            taskId,
+        )
         : slots;
     const difficultyFloorRequired = !!task && taskRequiresDifficultyFloor(node, task);
     if (difficultyFloorRequired && !orderedSlots.length) {
@@ -166,6 +177,8 @@ export async function resolveUsableProvider(
         overrideQuotaGate,
         node, nodeId, meshId, task: task!, taskId, quotaRouting, quotaFactsContext,
         quotaBonusByProvider, quotaTargetsByProvider, difficultyFloorRequired, usableSlots: preferEligible(usableSlots, task?.routingPreferences?.providers, s => s.providerType), preScoreExclusions,
+        meshNodes: capacityOpts?.meshNodes,
+        forReadonlyTask: capacityOpts?.forReadonlyTask === true,
     });
     if (selection.reason) return { reason: selection.reason, preScoreExclusions };
     const { ranked, winner } = selection;

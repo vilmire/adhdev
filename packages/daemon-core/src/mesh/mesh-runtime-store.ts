@@ -16,6 +16,7 @@ import { MissionItemStore, missionRowFromSql, type MeshMissionRow } from './mesh
 import { modelNamesEquivalent } from './slot-model-enforcement.js';
 import { expandDaemonIdForms } from '@adhdev/mesh-shared';
 import { isTaskReadonly } from './mesh-task-predicates.js';
+import { isStagePipelineParked } from './stage-state.js';
 import type { MeshTaskStatus, MeshWorkQueueEntry } from './mesh-work-queue.js';
 import { type MeshClaimRefusal } from './mesh-claim-refusal.js';
 import type BetterSqlite3 from 'better-sqlite3';
@@ -630,6 +631,28 @@ export class MeshRuntimeStore {
      * `claude-opus-4-6` and `Claude Opus 4.6 (Thinking)` are one slot rather than
      * three separate budgets (the canon-identity defect class).
      */
+    /**
+     * A stage parent parked between pipeline phases (self_checking / awaiting_review /
+     * reviewing) retains its worktree write-isolation lock and global write cap, but
+     * once it has no open/stopping turn attempt it is not running a provider CLI turn
+     * and must not consume a daemon slot/provider maxParallel budget.
+     */
+    isParkedStageParentSettledForCapacity(meshId: string, entry: MeshWorkQueueEntry): boolean {
+        if (!isStagePipelineParked(entry)) return false;
+        const taskOpen = this.db.prepare(
+            'SELECT 1 FROM turn_attempts WHERE mesh_id = ? AND task_id = ? AND terminal_outcome IS NULL LIMIT 1',
+        ).get(meshId, entry.id);
+        if (taskOpen) return false;
+        const sessionId = typeof entry.assignedSessionId === 'string' ? entry.assignedSessionId.trim() : '';
+        if (sessionId) {
+            const sessionOpen = this.db.prepare(
+                'SELECT 1 FROM turn_attempts WHERE session_id = ? AND terminal_outcome IS NULL LIMIT 1',
+            ).get(sessionId);
+            if (sessionOpen) return false;
+        }
+        return true;
+    }
+
     activeSlotAssignmentCount(
         meshId: string,
         nodeId: string,
@@ -642,6 +665,7 @@ export class MeshRuntimeStore {
         for (const row of rows) {
             try {
                 const entry = JSON.parse(row.payload) as MeshWorkQueueEntry;
+                if (this.isParkedStageParentSettledForCapacity(meshId, entry)) continue;
                 if (entry.assignedProviderType !== providerType) continue;
                 const rowModel = typeof entry.assignedModel === 'string' ? entry.assignedModel.trim() : '';
                 // Unstamped row → counts against every slot of this provider.
@@ -717,6 +741,7 @@ export class MeshRuntimeStore {
         for (const row of rows) {
             try {
                 const entry = JSON.parse(row.payload) as MeshWorkQueueEntry;
+                if (this.isParkedStageParentSettledForCapacity(meshId, entry)) continue;
                 if (entry.assignedProviderType === providerType) count += 1;
             } catch { /* skip unparsable row */ }
         }

@@ -138,6 +138,7 @@ export function buildNodeRoutePreview(args: {
         args.task,
         quotaBonusByProvider,
         args.meshNodes,
+        args.readonly === true,
     );
     const difficultyFloorRequired = taskRequiresDifficultyFloor(args.node, args.task);
     const requiredTags = args.task.requiredTags?.filter(Boolean) ?? [];

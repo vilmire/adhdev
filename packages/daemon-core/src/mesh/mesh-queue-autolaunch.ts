@@ -494,7 +494,7 @@ function decideAutoLaunchSlot(
             : allNodeSlots;
         return targetSlots.map(slot => ({
             slot,
-            available: slotHasCapacity(meshId, nodeId, node, slot, mesh?.nodes, isReadonly),
+            available: slotHasCapacity(meshId, nodeId, node, slot, mesh?.nodes, isReadonly, task.id),
         }));
     };
     let effectiveProviderType = resolved.providerType;
@@ -541,7 +541,7 @@ function decideAutoLaunchSlot(
                         winningSlot: candidate.slot,
                         decidedSlot: candidateDecision.slot,
                         decidedModel: candidateDecision.model,
-                        winningSlotHasCapacity: slotHasCapacity(meshId, nodeId, node, candidate.slot, mesh?.nodes, isReadonly),
+                        winningSlotHasCapacity: slotHasCapacity(meshId, nodeId, node, candidate.slot, mesh?.nodes, isReadonly, task.id),
                     });
                     const compatModel = isModelCompatibleWithProvider(candidateFinal.model, candidate.providerType)
                         ? candidateFinal.model
@@ -560,6 +560,7 @@ function decideAutoLaunchSlot(
                             nodeId,
                             candidate.providerType,
                             resolveDaemonSiblingNodeIds(nodeId, mesh?.nodes),
+                            task.id,
                         ) >= candidateCap
                     ) {
                         return false;
@@ -603,7 +604,7 @@ function decideAutoLaunchSlot(
         winningSlot: effectiveWinningSlot,
         decidedSlot: slotDecision.slot,
         decidedModel: slotDecision.model,
-        winningSlotHasCapacity: !!effectiveWinningSlot && slotHasCapacity(meshId, nodeId, node, effectiveWinningSlot, mesh?.nodes, isReadonly),
+        winningSlotHasCapacity: !!effectiveWinningSlot && slotHasCapacity(meshId, nodeId, node, effectiveWinningSlot, mesh?.nodes, isReadonly, task.id),
     });
     return { effectiveProviderType, slot: slotDecision.slot, model: finalization.model, demotionReason: finalization.demotionReason };
 }
@@ -643,7 +644,7 @@ export async function resolveAutoLaunchPlan(
         const refusal = reviewRoutingRefusal(task, task.review ? getQueueEntryById(meshId, task.review.sourceTaskId) : undefined, provider, isLocalAutoLaunchNode(node) ? { workspace: task.reviewerWorkspace?.path ?? node.workspace, machineId: getMachineId() ?? '' } : undefined, getQueue(meshId, { status: [...CAPACITY_OCCUPYING_STATUSES] }));
         if (task.origin === 'stage') noteReviewRefusal(task.id, refusal); // review-in-task R2 fallback window
         return refusal;
-    });
+    }, { meshNodes: mesh?.nodes, forReadonlyTask: isReadonly });
     if (!resolved.providerType) {
         // The QUOTA GATE now runs INSIDE resolveUsableProvider's selection
         // loop (a gated first-choice provider falls through to the node's
@@ -744,6 +745,7 @@ export async function resolveAutoLaunchPlan(
             nodeId,
             effectiveProviderType,
             resolveDaemonSiblingNodeIds(nodeId, mesh?.nodes),
+            task.id,
         ) >= providerCap
     ) {
         markSkip(nodeId, 'max_provider_parallel_reached', { providerType: effectiveProviderType });

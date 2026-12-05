@@ -223,21 +223,16 @@ export function buildProviderSelectionDiagnostics(args: {
     const allRisks = quotaRiskSnapshotForCandidates(args.node, args.candidateSlots.map(candidate => candidate.providerType), args.quotaRouting, now, args.quotaFactsContext, args.ranked);
     const riskByProvider = new Map(allRisks.map(snapshot => [snapshot.providerType, snapshot]));
     const scoreDetails = args.task ? args.usableSlots.map((candidate, selectionRank) => {
-        const selectionCapacity = slotCapacityRemaining(
-            args.meshId ?? '', args.nodeId, args.node, candidate.slot, args.meshNodes,
+        const taskCapacity = slotCapacityRemaining(
+            args.meshId ?? '', args.nodeId, args.node, candidate.slot, args.meshNodes, args.forReadonlyTask === true, args.taskId,
         );
-        const taskCapacity = args.forReadonlyTask
-            ? slotCapacityRemaining(
-                args.meshId ?? '', args.nodeId, args.node, candidate.slot, args.meshNodes, true,
-            )
-            : selectionCapacity;
         return {
             providerType: candidate.providerType,
             ...(candidate.slot.model ? { model: candidate.slot.model } : {}),
             selectionRank,
             fitnessInputRank: selectionRank,
-            capacitySortKey: (selectionCapacity.available ? 1 : 0) as 0 | 1,
-            capacityAvailable: selectionCapacity.available,
+            capacitySortKey: (taskCapacity.available ? 1 : 0) as 0 | 1,
+            capacityAvailable: taskCapacity.available,
             capacity: taskCapacity,
             difficultyEligible: !args.difficultyFloorRequired || slotDifficultyTierForTask(candidate.slot, args.task!.difficulty) !== undefined,
             admittedToFloorTier: args.candidateSlots.includes(candidate),
@@ -326,7 +321,7 @@ export function buildProviderSelectionDiagnostics(args: {
     const winner = args.winner;
     const losers = args.usableSlots.filter(candidate => candidate.slot !== winner.slot).map(candidate => {
         const risk = riskByProvider.get(candidate.providerType)?.risk;
-        const hasCapacity = slotHasCapacity(args.meshId ?? '', args.nodeId, args.node, candidate.slot);
+        const hasCapacity = slotHasCapacity(args.meshId ?? '', args.nodeId, args.node, candidate.slot, args.meshNodes, args.forReadonlyTask === true, args.taskId);
         const reason = (args.difficultyFloorRequired && !hasCapacity ? 'slot_capacity_exhausted' : undefined)
             ?? (args.difficultyFloorRequired && !args.candidateSlots.includes(candidate) ? 'higher_difficulty_tier_deferred' : undefined)
             ?? args.ranked.gated.find(entry => entry.providerType === candidate.providerType)?.block.reason
@@ -440,7 +435,7 @@ export function selectProviderWithDiagnostics(args: {
     let candidateSlots = args.usableSlots;
     if (args.difficultyFloorRequired) {
         const available = args.usableSlots.filter(candidate => slotHasCapacity(
-            args.meshId ?? '', args.nodeId, args.node, candidate.slot, args.meshNodes,
+            args.meshId ?? '', args.nodeId, args.node, candidate.slot, args.meshNodes, args.forReadonlyTask === true, args.taskId,
         ));
         if (!available.length) {
             const ranked = { clear: [], gated: [] };
