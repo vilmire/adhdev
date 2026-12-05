@@ -45,7 +45,7 @@ const SECRET_LIKE_KEY_PATTERN = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API[_-]
 // contract: the whole point of this map is that config drives the next
 // restart), but flagging it in the boot log catches a typo that would
 // otherwise silently do nothing.
-const KNOWN_FLAG_KEYS = new Set(['ADHDEV_WORKER_MCP']);
+const KNOWN_FLAG_KEYS = new Set(['ADHDEV_WORKER_MCP', 'ADHDEV_STAGE_DIFF_RETENTION_MAX_BYTES']);
 
 export function isSecretLikeEnvKey(key: string): boolean {
     return SECRET_LIKE_KEY_PATTERN.test(key);

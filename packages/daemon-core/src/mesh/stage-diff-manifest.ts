@@ -143,8 +143,12 @@ export async function writeStageDiffManifest(input: {
             if (result && result.code === 'artifact_storage_budget_exceeded') {
                 journalDisabled = true;
                 failure ??= result.code;
-                budgetDetails = { ...budgetDetails, journalUnavailable: true, journalError: result.message };
+                budgetDetails = { ...budgetDetails, ...result.details, journalUnavailable: true, journalError: result.message };
                 return;
+            }
+            if (result && result.code === 'review_diff_budget_invalid') {
+                journalDisabled = true;
+                throw new StageDiffBlocked(result.code, { ...result.details, bytes, retainedBytes, state });
             }
             throw new StageDiffBlocked('review_diff_journal_unavailable', { bytes, retainedBytes, state });
         }
@@ -166,7 +170,7 @@ export async function writeStageDiffManifest(input: {
         const r = artifacts.writeRecovery?.({ taskId: scope.taskId, operationKey: `${operationKey}-staging-${staged.length}`, content: payload, ext: '.txt' });
         if (!r?.ok) {
             failure = r?.code ?? 'review_diff_staging_unavailable';
-            budgetDetails = { stagingUnavailable: true }; used = 0;
+            budgetDetails = { ...budgetDetails, ...r?.details, stagingUnavailable: true }; used = 0;
             return;
         }
         if (r.bytes !== used || r.sha256 !== diffDigest(payload)) throw new StageDiffBlocked('review_diff_staging_unverified', { bytes, retainedBytes });

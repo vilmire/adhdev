@@ -507,7 +507,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                     }
                     return { ok: true as const, relPath, sha256, bytes: buf.length };
                 } catch (e: any) {
-                    if (e instanceof StageDiffBlocked) return { ok: false as const, code: e.code, message: JSON.stringify(e.details), preserved: false };
+                    if (e instanceof StageDiffBlocked) return { ok: false as const, code: e.code, message: JSON.stringify(e.details), preserved: false, details: e.details };
                     const code = String(e?.code ?? '');
                     return {
                         ok: false as const,

@@ -37029,7 +37029,7 @@ if (command) {
       "src/config/env-overrides.ts"() {
         "use strict";
         SECRET_LIKE_KEY_PATTERN = /TOKEN|SECRET|PASSWORD|PASSWD|CREDENTIAL|API[_-]?KEY|PRIVATE[_-]?KEY|COOKIE/i;
-        KNOWN_FLAG_KEYS = /* @__PURE__ */ new Set(["ADHDEV_WORKER_MCP"]);
+        KNOWN_FLAG_KEYS = /* @__PURE__ */ new Set(["ADHDEV_WORKER_MCP", "ADHDEV_STAGE_DIFF_RETENTION_MAX_BYTES"]);
       }
     });
     function quotaReservePoolKey(provider, pool) {
@@ -51209,8 +51209,12 @@ ${error.message || ""}`;
           if (result && result.code === "artifact_storage_budget_exceeded") {
             journalDisabled = true;
             failure8 ??= result.code;
-            budgetDetails = { ...budgetDetails, journalUnavailable: true, journalError: result.message };
+            budgetDetails = { ...budgetDetails, ...result.details, journalUnavailable: true, journalError: result.message };
             return;
+          }
+          if (result && result.code === "review_diff_budget_invalid") {
+            journalDisabled = true;
+            throw new StageDiffBlocked(result.code, { ...result.details, bytes, retainedBytes, state: state2 });
           }
           throw new StageDiffBlocked("review_diff_journal_unavailable", { bytes, retainedBytes, state: state2 });
         }
@@ -51238,7 +51242,7 @@ ${error.message || ""}`;
         const r = artifacts.writeRecovery?.({ taskId: scope2.taskId, operationKey: `${operationKey}-staging-${staged2.length}`, content: payload, ext: ".txt" });
         if (!r?.ok) {
           failure8 = r?.code ?? "review_diff_staging_unavailable";
-          budgetDetails = { stagingUnavailable: true };
+          budgetDetails = { ...budgetDetails, ...r?.details, stagingUnavailable: true };
           used2 = 0;
           return;
         }
@@ -51766,6 +51770,7 @@ ${error.message || ""}`;
           if (write) {
             const result = write({ taskId: scope2.taskId, operationKey: operationKey + "-" + parts.length, content: part, ext: ".bin" });
             if (!result.ok || result.sha256 !== sha2564 || result.bytes !== part.length) {
+              if (!result.ok && result.details) throw new StageDiffBlocked(result.code, result.details);
               deny2(result.ok ? "review_source_generated_retention" : result.code);
             }
           }
@@ -76513,8 +76518,20 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                     if (error?.message === "stage_review_stale_parent") throw error;
                     const code = error?.code ?? error?.message;
                     const reason = code && /^[a-z][a-z0-9_]+$/.test(code) ? code : "review_diff_producer_failed";
+                    const details = error?.details;
+                    let evidence = "";
+                    if ((reason === "artifact_storage_budget_exceeded" || reason === "review_diff_budget_invalid") && details && typeof details === "object") {
+                      const parts = [];
+                      if (typeof details.scope === "string" && /^[a-z0-9_]+$/.test(details.scope)) parts.push(`scope=${details.scope}`);
+                      if (typeof details.reason === "string" && /^[a-z0-9_]+$/.test(details.reason)) parts.push(`reason=${details.reason}`);
+                      for (const [k, label2] of [["currentBytes", "usage"], ["deltaBytes", "delta"], ["limitBytes", "limit"], ["freeBytes", "free"], ["reserveBytes", "reserve"], ["minBytes", "min"], ["maxBytes", "max"]]) {
+                        const v = details[k];
+                        if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) parts.push(`${label2}=${v}`);
+                      }
+                      if (parts.length) evidence = ` (${parts.join(", ")})`;
+                    }
                     const next = reason.startsWith("review_source_generated_producer") ? "Restore signed vendor replay evidence for the pinned base and head, then request rereview." : reason === "secret_file_refused" ? "Request a clean source revision before review." : "Restore committed checkout or artifact admission, then request rereview.";
-                    throw new Error(`review_diff_capture_blocked: ${reason}. ${next}`);
+                    throw new Error(`review_diff_capture_blocked: ${reason}${evidence}. ${next}`);
                   }
                   return this.runEffect(this.ports.queue.get(meshId2, id4), effect);
                 }
@@ -78740,7 +78757,32 @@ ${asText(streams.stderr)}
         formatMiB2 = (bytes) => `${(bytes / 1048576).toFixed(1)} MiB`;
       }
     });
-    function assertStageDiffRetentionGrowth(root, deltaBytes, deltaEntries = 1) {
+    function invalidRetentionBudget(reason) {
+      throw new StageDiffBlocked("review_diff_budget_invalid", {
+        scope: "stage_retention",
+        envVar: STAGE_DIFF_RETENTION_MAX_BYTES_ENV,
+        reason,
+        minBytes: STAGE_DIFF_RETENTION_DEFAULT_MAX_BYTES,
+        maxBytes: STAGE_DIFF_RETENTION_HARD_MAX_BYTES
+      });
+    }
+    function resolveStageDiffRetentionMaxBytes(env2 = process.env) {
+      const raw = env2[STAGE_DIFF_RETENTION_MAX_BYTES_ENV];
+      if (raw === void 0) return STAGE_DIFF_RETENTION_DEFAULT_MAX_BYTES;
+      if (typeof raw !== "string") invalidRetentionBudget("invalid_format");
+      const trimmed3 = raw.trim();
+      if (trimmed3 === "") return STAGE_DIFF_RETENTION_DEFAULT_MAX_BYTES;
+      if (!/^[1-9]\d*$/.test(trimmed3)) invalidRetentionBudget("invalid_format");
+      const parsed = BigInt(trimmed3);
+      if (parsed < BigInt(STAGE_DIFF_RETENTION_DEFAULT_MAX_BYTES)) invalidRetentionBudget("below_minimum");
+      if (parsed > BigInt(STAGE_DIFF_RETENTION_HARD_MAX_BYTES)) invalidRetentionBudget("exceeds_hard_limit");
+      return Number(parsed);
+    }
+    function assertStageDiffRetentionGrowth(root, deltaBytes, deltaEntries = 1, env2 = process.env) {
+      if (!Number.isSafeInteger(deltaBytes) || deltaBytes < 0 || !Number.isSafeInteger(deltaEntries) || deltaEntries < 0) {
+        throw new StageDiffBlocked("review_diff_budget_invalid", { scope: "stage_retention", deltaBytes, deltaEntries });
+      }
+      const limitBytes = resolveStageDiffRetentionMaxBytes(env2);
       let bytes = 0, entries3 = 0;
       const pending = [root];
       while (pending.length) {
@@ -78754,7 +78796,14 @@ ${asText(streams.stderr)}
             if (!entry) break;
             const file = path40.join(directory2, entry.name), st = fs222.lstatSync(file);
             entries3++;
-            if (entries3 * ROW_FLOOR > METADATA_BUDGET) throw new StageDiffBlocked("artifact_storage_budget_exceeded", { scope: "stage_retention_metadata", entries: entries3, limitBytes: METADATA_BUDGET });
+            if (entries3 > MAX_METADATA_ENTRIES) throw new StageDiffBlocked("artifact_storage_budget_exceeded", {
+              scope: "stage_retention_metadata",
+              currentBytes: entries3 * ROW_FLOOR,
+              deltaBytes: deltaEntries * ROW_FLOOR,
+              limitBytes: METADATA_BUDGET,
+              entries: entries3,
+              deltaEntries
+            });
             if (st.isSymbolicLink()) throw new StageDiffBlocked("review_diff_retention_path", { file });
             if (st.isDirectory()) pending.push(file);
             else if (st.isFile() && st.nlink === 1) bytes += st.size;
@@ -78764,21 +78813,30 @@ ${asText(streams.stderr)}
           handle.closeSync();
         }
       }
-      if (bytes + deltaBytes > STAGE_DIFF_MAX_BYTES || (entries3 + deltaEntries) * ROW_FLOOR > METADATA_BUDGET) throw new StageDiffBlocked("artifact_storage_budget_exceeded", {
+      if (bytes > limitBytes || deltaBytes > limitBytes - bytes) throw new StageDiffBlocked("artifact_storage_budget_exceeded", {
         scope: "stage_retention",
         currentBytes: bytes,
         deltaBytes,
-        limitBytes: STAGE_DIFF_MAX_BYTES,
+        limitBytes,
         entries: entries3
+      });
+      if (entries3 > MAX_METADATA_ENTRIES || deltaEntries > MAX_METADATA_ENTRIES - entries3) throw new StageDiffBlocked("artifact_storage_budget_exceeded", {
+        scope: "stage_retention_metadata",
+        currentBytes: entries3 * ROW_FLOOR,
+        deltaBytes: deltaEntries * ROW_FLOOR,
+        limitBytes: METADATA_BUDGET,
+        entries: entries3,
+        deltaEntries
       });
       let ancestor = root;
       while (!fs222.existsSync(ancestor) && path40.dirname(ancestor) !== ancestor) ancestor = path40.dirname(ancestor);
       if (fs222.realpathSync.native(ancestor) !== ancestor) throw new StageDiffBlocked("review_diff_retention_path", { ancestor });
       const disk = fs222.statfsSync(ancestor);
-      if (disk.bavail * disk.bsize - deltaBytes < FREE_RESERVE) throw new StageDiffBlocked("artifact_storage_budget_exceeded", {
+      const freeBytes2 = disk.bavail * disk.bsize;
+      if (freeBytes2 < FREE_RESERVE || deltaBytes > freeBytes2 - FREE_RESERVE) throw new StageDiffBlocked("artifact_storage_budget_exceeded", {
         scope: "stage_free_reserve",
         deltaBytes,
-        freeBytes: disk.bavail * disk.bsize,
+        freeBytes: freeBytes2,
         reserveBytes: FREE_RESERVE
       });
     }
@@ -78787,6 +78845,10 @@ ${asText(streams.stderr)}
     var METADATA_BUDGET;
     var ROW_FLOOR;
     var FREE_RESERVE;
+    var MAX_METADATA_ENTRIES;
+    var STAGE_DIFF_RETENTION_MAX_BYTES_ENV;
+    var STAGE_DIFF_RETENTION_DEFAULT_MAX_BYTES;
+    var STAGE_DIFF_RETENTION_HARD_MAX_BYTES;
     var init_stage_diff_retention = __esm2({
       "src/mesh/stage-diff-retention.ts"() {
         "use strict";
@@ -78796,6 +78858,10 @@ ${asText(streams.stderr)}
         METADATA_BUDGET = 64 * 1024 * 1024;
         ROW_FLOOR = 4096;
         FREE_RESERVE = 64 * 1024 * 1024;
+        MAX_METADATA_ENTRIES = Math.floor(METADATA_BUDGET / ROW_FLOOR);
+        STAGE_DIFF_RETENTION_MAX_BYTES_ENV = "ADHDEV_STAGE_DIFF_RETENTION_MAX_BYTES";
+        STAGE_DIFF_RETENTION_DEFAULT_MAX_BYTES = STAGE_DIFF_MAX_BYTES;
+        STAGE_DIFF_RETENTION_HARD_MAX_BYTES = 4 * 1024 * 1024 * 1024;
       }
     });
     function readObjectRecord(value) {
@@ -84514,7 +84580,7 @@ ${asText(streams.stderr)}
               }
               return { ok: true, relPath, sha256: sha2564, bytes: buf.length };
             } catch (e) {
-              if (e instanceof StageDiffBlocked) return { ok: false, code: e.code, message: JSON.stringify(e.details), preserved: false };
+              if (e instanceof StageDiffBlocked) return { ok: false, code: e.code, message: JSON.stringify(e.details), preserved: false, details: e.details };
               const code = String(e?.code ?? "");
               return {
                 ok: false,

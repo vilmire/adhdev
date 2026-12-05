@@ -70,6 +70,7 @@ function hostFor(scope: StageDiffScope, write?: StageArtifactPort['writeRecovery
             if (write) {
                 const result = write({ taskId: scope.taskId, operationKey: operationKey + '-' + parts.length, content: part, ext: '.bin' });
                 if (!result.ok || result.sha256 !== sha256 || result.bytes !== part.length) {
+                    if (!result.ok && result.details) throw new StageDiffBlocked(result.code, result.details);
                     deny(result.ok ? 'review_source_generated_retention' : result.code);
                 }
             }

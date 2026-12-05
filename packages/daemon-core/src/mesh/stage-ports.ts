@@ -81,6 +81,8 @@ export type StageArtifactRecoveryResult =
         /** Existing different digest for this op was left untouched. */
         preserved?: boolean
         existingSha256?: string
+        /** Guard/budget details (scope, usage, delta, limit) when available. */
+        details?: Record<string, unknown>
     };
 
 export interface StageArtifactPort {

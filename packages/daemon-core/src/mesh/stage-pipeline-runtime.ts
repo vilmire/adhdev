@@ -862,12 +862,24 @@ export class StagePipelineRuntime {
                         if ((error as Error)?.message === 'stage_review_stale_parent') throw error;
                         const code = (error as { code?: string })?.code ?? (error as Error)?.message;
                         const reason = code && /^[a-z][a-z0-9_]+$/.test(code) ? code : 'review_diff_producer_failed';
+                        const details = (error as { details?: Record<string, unknown> })?.details;
+                        let evidence = '';
+                        if ((reason === 'artifact_storage_budget_exceeded' || reason === 'review_diff_budget_invalid') && details && typeof details === 'object') {
+                            const parts: string[] = [];
+                            if (typeof details.scope === 'string' && /^[a-z0-9_]+$/.test(details.scope)) parts.push(`scope=${details.scope}`);
+                            if (typeof details.reason === 'string' && /^[a-z0-9_]+$/.test(details.reason)) parts.push(`reason=${details.reason}`);
+                            for (const [k, label] of [['currentBytes', 'usage'], ['deltaBytes', 'delta'], ['limitBytes', 'limit'], ['freeBytes', 'free'], ['reserveBytes', 'reserve'], ['minBytes', 'min'], ['maxBytes', 'max']] as const) {
+                                const v = details[k];
+                                if (typeof v === 'number' && Number.isSafeInteger(v) && v >= 0) parts.push(`${label}=${v}`);
+                            }
+                            if (parts.length) evidence = ` (${parts.join(', ')})`;
+                        }
                         const next = reason.startsWith('review_source_generated_producer')
                             ? 'Restore signed vendor replay evidence for the pinned base and head, then request rereview.'
                             : reason === 'secret_file_refused'
                                 ? 'Request a clean source revision before review.'
                                 : 'Restore committed checkout or artifact admission, then request rereview.';
-                        throw new Error(`review_diff_capture_blocked: ${reason}. ${next}`);
+                        throw new Error(`review_diff_capture_blocked: ${reason}${evidence}. ${next}`);
                     }
                     // Read the persisted manifest and grants through the ordinary enqueue path.
                     return this.runEffect(this.ports.queue.get(meshId, id)!, effect);
