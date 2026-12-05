@@ -1,7 +1,6 @@
-import { daemonIdsEquivalent, meshNodeIdMatches, sessionIdsEquivalent } from '@adhdev/mesh-shared';
+import { meshNodeIdMatches, sessionIdsEquivalent } from '@adhdev/mesh-shared';
 import { getMesh } from '../config/mesh-config.js';
 import type { SessionBusyVerdict } from './mesh-candidacy-predicates.js';
-import { sessionStopPending } from './mesh-session-stop-fence.js';
 import { pinnedMeshNodeIdMatches } from './mesh-pinned-node-identity.js';
 import { realpathSync } from 'node:fs';
 import type { MeshRoutingPreferences, MeshTaskStatus, PhysicalOwnershipScope } from '@adhdev/mesh-shared';
@@ -13,6 +12,7 @@ import type { MeshRuntimeStore } from './mesh-runtime-store.js';
 import type { TurnAttempt } from './turn-ledger/types.js';
 import { isStageParent } from './stage-state.js';
 import { resolvePathOwnershipGate } from './mesh-path-ownership-gate.js';
+import { attemptHasWriterConflict, readStageWriterEnd, stageReviewAttempt } from './stage-review-writer-end.js';
 import { taskIsParked } from './mesh-task-parking.js';
 
 /** Stable preferences with a full eligible fallback; never used as an eligibility filter. */
@@ -44,7 +44,7 @@ export function blockedRevisionWriterSettled(store: Pick<MeshRuntimeStore, 'db' 
     const stop = attempt.data.writerStop;
     const runtime = activity?.(attempt.sessionId);
     if (runtime === 'GENERATING' || (stop && (!stop.confirmed || stop.settledBy)) || (!stop?.confirmed && runtime !== 'IDLE_CONFIRMED')) return false;
-    return !sessionStopPending(store.db, attempt.sessionId) && !store.turnStore().findOpenAttemptForSession(attempt.sessionId);
+    return !attemptHasWriterConflict(store, attempt);
 }
 
 export interface ReviewRoutingContext {
@@ -60,11 +60,9 @@ export function reviewRoutingRefusal(task: Pick<MeshWorkQueueEntry, 'review' | '
     if (!source?.assignedProviderType || !provider) return 'review_independence_required';
     // Independence: different provider by default; `fresh_session` (stage fallback, R2) allows the same provider
     // but never the implementer's own session.
-    if (reviewIndependenceOf(task.review) === 'different_provider') {
-        if (provider === source.assignedProviderType) return 'review_independence_required';
-    } else if (claimingSessionId && source.assignedSessionId && claimingSessionId === source.assignedSessionId) {
+    if (sessionIdsEquivalent(claimingSessionId, source.assignedSessionId)
+        || (reviewIndependenceOf(task.review) === 'different_provider' && provider === source.assignedProviderType))
         return 'review_independence_required';
-    }
     if (artifactStore && source.stageState) {
         try { validateStageReviewRetainedGrants(artifactStore, source, task.inputArtifactIds ?? []); }
         catch { return 'review_input_unavailable'; }
@@ -117,19 +115,18 @@ export function stageReviewWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 't
         if (row.ownershipScope && (!row.ownedPaths || !node?.workspace
             || realpathSync.native(node.workspace) !== row.ownershipScope.worktree
             || !currentPhysicalScope(row.ownershipScope, row.ownedPaths))) return false;
-        const turns = store.turnStore();
-        const attempt = turns.findLatestAttemptForTask(row.meshId, row.id);
-        if (!node?.daemonId || !attempt || attempt.scope !== 'mesh_queue'
-            || attempt.attemptId !== row.attemptId
-            || !attempt.nodeId || !meshNodeIdMatches({ id: attempt.nodeId }, row.assignedNodeId)
-            || !sessionIdsEquivalent(attempt.sessionId, row.assignedSessionId)
-            || attempt.providerType !== row.assignedProviderType
-            || !daemonIdsEquivalent(attempt.ownerDaemonId, node.daemonId)
-            || attempt.dispatchNonce !== (row.dispatchNonce ?? null)) return false;
+        if (!node?.daemonId) return false;
+        const attempt = stageReviewAttempt(store, row, node.daemonId);
+        if (!attempt || attemptHasWriterConflict(store, attempt)) return false;
+        const recovery = row.stageReviewRecoveries?.at(-1);
+        const end = recovery?.ceilingWriterEnd;
+        if (end && recovery.round === st.round) {
+            return end.attemptId === attempt.attemptId && !!node.workspace && activity?.(attempt.sessionId) === 'UNKNOWN'
+                && JSON.stringify(readStageWriterEnd(store, attempt, realpathSync.native(node.workspace), end)) === JSON.stringify(end);
+        }
         const recovered = row.stageReviewRecoveries?.at(-1)?.blockedRevisionAttempt;
         if (recovered?.id === attempt.attemptId && recovered.generation === attempt.generation) {
-            return blockedRevisionWriterSettled(store, attempt, activity)
-                && !turns.listOpenAttempts({ meshId: row.meshId }).some(open => open.taskId === row.id);
+            return blockedRevisionWriterSettled(store, attempt, activity);
         }
         if (st.handledAttemptIds?.at(-1) !== row.attemptId
             || attempt.state !== 'completed' || attempt.terminal?.outcome !== 'completed') return false;
@@ -142,9 +139,10 @@ export function stageReviewWriterSettled(store: Pick<MeshRuntimeStore, 'db' | 't
         const observedEnd = attempt.terminal.strength === 'genuine'
             && ['turn_end', 'transcript_final'].includes(attempt.terminal.reason);
         const runtime = activity?.(row.assignedSessionId);
-        if (runtime === 'GENERATING' || (!observedEnd && !(reported && (stop?.confirmed || runtime === 'IDLE_CONFIRMED')))) return false;
-        if (sessionStopPending(store.db, row.assignedSessionId) || turns.findOpenAttemptForSession(row.assignedSessionId)) return false;
-        return !turns.listOpenAttempts({ meshId: row.meshId }).some(open => open.taskId === row.id);
+        if (runtime === 'GENERATING') return false;
+        if (observedEnd || (reported && (stop?.confirmed || runtime === 'IDLE_CONFIRMED'))) return true;
+        return runtime === 'UNKNOWN' && !!node.workspace
+            && !!readStageWriterEnd(store, attempt, realpathSync.native(node.workspace));
     } catch { return false; }
 }
 

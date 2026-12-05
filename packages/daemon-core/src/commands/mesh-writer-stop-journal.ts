@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { Database } from 'better-sqlite3';
 import { MeshRuntimeStore } from '../mesh/mesh-runtime-store.js';
 import type { CancelDispatchRequest } from '../mesh/turn-ledger/effects.js';
 import type { NativeWriterProcess } from './mesh-writer-stop.js';
@@ -24,9 +25,9 @@ export function captureWriterStop(r: CancelDispatchRequest, root: NativeWriterPr
     db(true).prepare('INSERT OR IGNORE INTO mesh_writer_stop_captures (request_id,session_id,capture_json) VALUES (?,?,?)').run(r.stopRequestId,r.sessionId,JSON.stringify(capture));
     return readWriterStopCapture(r)!;
 }
-export function isWriterStopPending(sessionId: string): boolean {
-    if (!db().prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mesh_writer_stop_captures'").get()) return false;
-    return !!db().prepare('SELECT 1 FROM mesh_writer_stop_captures WHERE session_id = ? AND settled = 0').get(sessionId);
+export function isWriterStopPending(sessionId: string, database: Database = db()): boolean {
+    if (!database.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'mesh_writer_stop_captures'").get()) return false;
+    return !!database.prepare('SELECT 1 FROM mesh_writer_stop_captures WHERE session_id = ? AND settled = 0').get(sessionId);
 }
 export function markWriterStopQuiescent(r: CancelDispatchRequest): void {
     readWriterStopCapture(r);

@@ -31,7 +31,7 @@ import { beginTaskDispatchInFlight, __resetTaskDispatchInFlightForTests } from '
 import type { StageRuntimePorts } from '../../src/mesh/stage-ports.js';
 import { ArtifactStore } from '../../src/artifacts/artifact-store.js';
 import { attestLocalOwnership } from '../../src/mesh/mesh-physical-ownership.js';
-import { currentStageReviewScope } from '../../src/mesh/stage-review-input.js';
+import { attestStageReviewInput, currentStageReviewScope, stageReviewArtifactGrants } from '../../src/mesh/stage-review-input.js';
 import { artifactHandlers } from '../../src/commands/med-family/artifacts.js';
 import { mintWorkerTaskToken } from '../../src/mesh/worker-mcp-isolation.js';
 import { createDaemonHostRuntime } from '../../src/boot/host-runtime.js';
@@ -43,7 +43,7 @@ import { applyTaskTerminalInTxn, commitTaskTerminal } from '../../src/mesh/mesh-
 import { acceptWorkerCompletionReport, acceptWorkerCompletionReportForIdentity } from '../../src/mesh/worker-report.js';
 import { createMeshRuntimeTurnLedger } from '../../src/mesh/turn-ledger/runtime-ledger.js';
 import { setActiveTurnLedger } from '../../src/mesh/turn-ledger/active-ledger.js';
-import { stageDiffScope, stageDiffSources } from '../../src/mesh/stage-diff-stream.js';
+import { registerStageDiff, stageDiffScope, stageDiffSources } from '../../src/mesh/stage-diff-stream.js';
 import { createStageSourceGeneratedGit } from '../../src/mesh/stage-source-generated-git.js';
 import { stageVendorReplayInputs } from '../../src/mesh/stage-vendor-replay.js';
 import { previewStageSourceGenerated } from '../../src/mesh/stage-source-generated-provider.js';
@@ -52,6 +52,7 @@ let currentMesh: string | undefined;
 afterEach(() => {
     if (currentMesh) __clearMeshQueueForTests(currentMesh);
     currentMesh = undefined; __resetTaskDispatchInFlightForTests();
+    vi.unstubAllEnvs();
     meshConfigMocks.getMesh.mockReset(); meshConfigMocks.listMeshes.mockReturnValue([]);
     bindMeshNoticeRuntime(null);
     __resetMeshRuntimeStoreForTests();
@@ -80,8 +81,8 @@ function recoveryIngress() {
                 ...(request.v === 1 ? { review_task_id: request.reviewTaskId, expected_review_revision: request.expectedReviewRevision } : {}),
                 expected_parent_revision: request.expectedParentRevision,
                 expected_stage_head_sha: request.expectedStageHeadSha, expected_head_sha: request.expectedHeadSha,
-                expected_workspace: request.expectedWorkspace, owner_decision_id: request.ownerDecisionId,
-                owner_answer_revision: request.ownerAnswerRevision, owner_option_id: request.ownerOptionId,
+                expected_workspace: request.expectedWorkspace, owner_option_id: request.ownerOptionId,
+                ...(request.ownerDecisionId === undefined ? {} : { owner_decision_id: request.ownerDecisionId, owner_answer_revision: request.ownerAnswerRevision }),
                 difficulty: request.difficulty, reviewer_provider: request.reviewerProvider,
                 ...(request.continuationTaskId === undefined ? {} : { continuation_task_id: request.continuationTaskId }),
                 input_artifact_ids: request.inputArtifactIds, dry_run: request.dryRun,
@@ -658,7 +659,8 @@ describe('owner recovery of inputs before the first review child', () => {
                 answer: { optionId: 'a', by: 'owner', via: 'dashboard', at } } });
         const workerState = { status: 'idle' };
         const components = { statusInstanceId: 'test-machine',
-            instanceManager: { getInstance: () => ({ category: 'cli', getState: () => workerState }) } } as any;
+            instanceManager: { getInstance: () => workerState.status === 'reaped' ? undefined : ({ category: 'cli', getState: () => workerState }),
+                getByCategory: () => [] } } as any;
         const ports = createProductionStagePorts(components);
         setStageArtifactRegistrar(input => new ArtifactStore(MeshRuntimeStore.getInstance().db).register(input).record.artifactId);
         const handle = installStagePipeline(components, ports);
@@ -671,6 +673,205 @@ describe('owner recovery of inputs before the first review child', () => {
         const dispose = () => { handle.dispose(); setStageArtifactRegistrar(null); };
         return { ws, git, mesh, nodeId, store, parent, request, call, retainedFile, body, dispose, workerState, impl, ports };
     }
+
+    async function ceilingFixture(h: ReturnType<typeof setupBeforeChild>, failedChild: boolean) {
+        vi.stubEnv('ADHDEV_CONFIG_DIR', testConfigDir);
+        vi.stubEnv('ADHDEV_SESSION_HOST_NAME', 'review-fixture');
+        h.workerState.status = 'reaped';
+        const parent = h.parent();
+        const endAt = h.impl.acceptedAt + 200;
+        const hostRoot = path.join(testConfigDir, 'session-host', 'review-fixture');
+        const dir = path.join(hostRoot, 'tombstones');
+        fs.mkdirSync(dir, { recursive: true });
+        const stopPath = path.join(dir, 'impl.json');
+        const dead = { sessionId: 'impl', updatedAt: endAt, termination: {
+            lifecycle: 'stopped', reason: 'exit', signal: 0, exitCode: 0, terminatedAt: endAt,
+        } };
+        const writeStop = () => fs.writeFileSync(stopPath, JSON.stringify(dead));
+        writeStop();
+        const st = parent.stageState!;
+        st.blockedReason = 'stage_pipeline_ceiling';
+        delete st.blockedDetail;
+        st.round = 1;
+        // Exercise an implementer report whose PTY exit was independently recorded.
+        const impl = h.store.turnStore().getAttempt(h.impl.attemptId)!;
+        h.store.turnStore().upsertAttempt({ ...impl, dispatchNonce: 7, terminal: {
+            ...impl.terminal!, reason: 'worker_reported', source: 'worker_tool', strength: 'tool_report',
+        } }, endAt);
+        parent.dispatchNonce = 7;
+        parent.ownedPaths = { paths: [] };
+        if (!failedChild) {
+            h.store.localRecordStore().insert({ eventId: 'native-end', meshId: parent.meshId, nodeId: h.nodeId,
+                sessionId: 'impl', providerType: 'codex-cli', kind: 'session_stopped', atMs: endAt,
+                payload: { source: 'session_host_tombstone', observedVia: 'session_exit', reason: 'self_exit',
+                    workspace: h.ws, terminatedAt: new Date(endAt).toISOString() } });
+        }
+        let failedId: string | undefined;
+        const runtimePath = path.join(hostRoot, 'runtimes', 'impl.json');
+        if (failedChild) {
+            fs.mkdirSync(path.dirname(runtimePath), { recursive: true });
+            fs.writeFileSync(runtimePath, JSON.stringify({ record: { sessionId: 'impl', lifecycle: 'stopped', providerType: 'codex-cli',
+                startedAt: h.impl.acceptedAt - 10, runtimeKey: 'implementer-runtime', workspace: h.ws, termination: dead.termination } }));
+            const selfCheck = h.ports.artifacts.register({ meshId: parent.meshId, taskId: parent.id, missionId: parent.missionId,
+                kind: 'self_check', title: 'Passed', ext: '.md', content: h.body, operationKey: 'self_check-r0-b0' });
+            if (!selfCheck.ok) throw new Error(selfCheck.code);
+            st.artifacts.selfCheck.push(selfCheck.artifactId);
+            const diff = await registerStageDiff({ git: h.ports.git, artifacts: h.ports.artifacts, workspace: h.ws,
+                base: st.baseSha, head: h.request.expectedHeadSha, meshId: parent.meshId, taskId: parent.id,
+                missionId: parent.missionId, round: 1, originDaemonId: 'test-machine', operationKey: 'historical-diff' });
+            st.artifacts.diff.push(diff.artifactId);
+            const grants = stageReviewArtifactGrants(h.store, parent, [selfCheck.artifactId, diff.artifactId]);
+            const failed = enqueueTask(parent.meshId, 'prior independent review', { difficulty: 'medium',
+                inputArtifactIds: grants.map(grant => grant.id), stageChild: { parentTaskId: parent.id, round: 1,
+                    review: { sourceTaskId: parent.id, independence: 'different_provider' } } });
+            const reviewer = seedMeshAttempt({ meshId: parent.meshId, taskId: failed.id, stage: 'failed', nodeId: h.nodeId,
+                sessionId: 'failed-reviewer', providerType: 'claude-cli', terminalReason: 'reclaim_budget_exhausted' });
+            h.store.turnStore().upsertAttempt({ ...reviewer, ownerDaemonId: 'test-machine', data: { writerStop: {
+                requestId: 'stop-proof', reason: 'reclaim_budget_exhausted', requestedAt: endAt, tries: 1, escalated: false, confirmed: true,
+            } } }, Date.now());
+            h.store.updateQueueEntry({ ...failed, status: 'failed', assignedNodeId: h.nodeId, assignedSessionId: reviewer.sessionId,
+                assignedProviderType: 'claude-cli', attemptId: reviewer.attemptId });
+            st.reviewTaskIds.push(failed.id);
+            parent.stageReviewInput = attestStageReviewInput(parent, { ...h.mesh, workspace: h.ws, machineId: 'test-machine', nodeId: h.nodeId }, grants);
+            parent.stageReviewInput.childTaskId = failedId = failed.id;
+        }
+        st.phaseSince = new Date().toISOString();
+        h.store.updateQueueEntry(parent);
+        const ownerDecisionId = 'ceiling-owner-answer';
+        h.store.missionItems().insertItem({ id: ownerDecisionId, meshId: parent.meshId, missionId: 'mission', kind: 'decision',
+            state: 'answered', text: 'Resume independent review', refs: [{ kind: 'task', value: parent.id }],
+            decision: { question: 'Resume independent review?', options: [{ id: 'a', label: 'Grant one more round' }], answerRevision: 1,
+                answer: { optionId: 'a', by: 'owner', via: 'dashboard', at: new Date().toISOString() } } });
+        const request = { ...h.request, ownerDecisionId, expectedParentRevision: h.parent().revision! };
+        const { ownerDecisionId: _owner, ownerAnswerRevision: _answer, ...inspect } = request;
+        return { request, inspect, failedId, writeStop, stopPath, hostRoot, endAt, runtimePath };
+    }
+
+    it.each([false, true])('reopens a ceiling parent via public IPC and claims after restart (prior failed child: %s)', async failed => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const f = await ceilingFixture(h, failed);
+            const before = h.parent();
+            const childBefore = f.failedId ? h.store.findQueueEntryById(h.mesh.id, f.failedId) : null;
+            const ledgerBefore = f.failedId ? h.store.turnStore().listAttemptsForTask(h.mesh.id, f.failedId) : [];
+            const catalog = () => new ArtifactStore(MeshRuntimeStore.getInstance().db).listBySession(`stage:${before.id}`);
+            const evidence = catalog();
+            expect(await ingress.decide(f.request, 'rereview')).toMatchObject({ error: 'review_ceiling_recovery_required' });
+            const preview = await ingress.call(f.inspect);
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, dryRun: true, ownerAuthorizationRequired: true,
+                preservedFailedChildIds: f.failedId ? [f.failedId] : [], round: failed ? 2 : 1, writerEndedAt: f.endAt });
+            expect(h.parent()).toEqual(before);
+            expect(catalog()).toEqual(evidence);
+            const apply = { ...f.request, dryRun: false, expectedFingerprint: preview.fingerprint, expectedArtifactDigest: preview.artifactDigest };
+            expect(await ingress.call({ ...apply, ownerDecisionId: 'missing-owner' })).toMatchObject({ error: 'review_owner_authorization_required' });
+            expect(await ingress.call({ ...apply, ownerDecisionId: h.request.ownerDecisionId })).toMatchObject({ error: 'review_owner_ceiling_grant_required' });
+            const results = await Promise.all([ingress.call(apply), ingress.call(apply)]);
+            const committed = results.filter(result => result.success && !result.idempotentReplay);
+            expect(committed, JSON.stringify(results)).toHaveLength(1);
+            const [applied] = committed;
+            expect(await ingress.call(apply)).toMatchObject({ success: true, idempotentReplay: true, reviewTaskId: applied.reviewTaskId });
+            if (failed) fs.unlinkSync(f.runtimePath);
+            __resetMeshRuntimeStoreForTests();
+            const store = MeshRuntimeStore.getInstance();
+            expect(await ingress.call(apply)).toMatchObject({ success: true, idempotentReplay: true, reviewTaskId: applied.reviewTaskId });
+            expect(h.parent().stageState).toMatchObject({ phase: 'awaiting_review', selfCheck: 'passed',
+                reviewTaskIds: f.failedId ? [f.failedId, applied.reviewTaskId] : [applied.reviewTaskId] });
+            if (f.failedId) {
+                expect(store.findQueueEntryById(h.mesh.id, f.failedId)).toEqual(childBefore);
+                expect(store.turnStore().listAttemptsForTask(h.mesh.id, f.failedId)).toEqual(ledgerBefore);
+            }
+            const context = { workspace: h.ws, machineId: 'test-machine', repoIdentity: h.mesh.repoIdentity,
+                reviewWriterActivity: () => 'UNKNOWN' as const };
+            expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'wrong-reviewer', [], { physicalContext: context, providerType: 'codex-cli' })).toBeNull();
+            expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'impl', [], { physicalContext: context, providerType: 'claude-cli' })).toBeNull();
+            expect(store.claimNextQueueTask(h.mesh.id, h.nodeId, 'fresh-reviewer', [], { physicalContext: context, providerType: 'claude-cli' }))
+                .toMatchObject({ id: applied.reviewTaskId, assignedSessionId: 'fresh-reviewer' });
+        } finally { ingress.stop(); h.dispose(); }
+    });
+
+    it('refuses ceiling evidence with unknown, replaced, stopping or misbound writers', async () => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const f = await ceilingFixture(h, false);
+            fs.unlinkSync(f.stopPath);
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            f.writeStop();
+            vi.stubEnv('ADHDEV_SESSION_HOST_NAME', 'wrong-host');
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            vi.stubEnv('ADHDEV_SESSION_HOST_NAME', 'review-fixture');
+            fs.writeFileSync(f.stopPath, JSON.stringify({ ...JSON.parse(fs.readFileSync(f.stopPath, 'utf8')), signature: 'forged' }));
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            f.writeStop();
+            h.workerState.status = 'generating';
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_writer_not_reaped' });
+            h.workerState.status = 'reaped';
+            const dir = path.join(f.hostRoot, 'runtimes');
+            fs.mkdirSync(dir);
+            const runtime = path.join(dir, 'impl.json');
+            fs.writeFileSync(runtime, JSON.stringify({ record: { sessionId: 'impl', lifecycle: 'running' } }));
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            fs.unlinkSync(runtime);
+            const impl = h.store.turnStore().getAttempt(h.impl.attemptId)!;
+            h.store.turnStore().upsertAttempt({ ...impl, dispatchNonce: 8 }, Date.now());
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_attempt_mismatch' });
+            h.store.turnStore().upsertAttempt(impl, Date.now());
+            const later = seedMeshAttempt({ meshId: h.mesh.id, taskId: 'rebound-task', nodeId: h.nodeId, sessionId: 'impl', stage: 'completed' });
+            expect(later.acceptedAt).toBeGreaterThan(f.endAt);
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_source_stop_unproven' });
+            expect(h.parent().stageState!.reviewTaskIds).toEqual([]);
+        } finally { ingress.stop(); h.dispose(); }
+    });
+
+    it('preserves a settled prior verdict and rejects an unsettled failed reviewer or live reader', async () => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const f = await ceilingFixture(h, true);
+            const parent = h.parent();
+            const failed = h.store.findQueueEntryById(parent.meshId, f.failedId!)!;
+            const failedAttempt = h.store.turnStore().getAttempt(failed.attemptId!)!;
+            h.store.turnStore().upsertAttempt({ ...failedAttempt, data: { writerStop: {
+                ...failedAttempt.data.writerStop!, confirmed: false,
+            } } }, Date.now());
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_prior_evidence_unsettled' });
+            h.store.turnStore().upsertAttempt(failedAttempt, Date.now());
+            h.store.updateQueueEntry({ ...failed, status: 'assigned' });
+            expect(await ingress.call(f.inspect)).toMatchObject({ error: 'review_prior_evidence_unsettled' });
+            h.store.updateQueueEntry(failed);
+
+            const settled = enqueueTask(parent.meshId, 'earlier review', { difficulty: 'medium', stageChild: {
+                parentTaskId: parent.id, round: 1, review: { sourceTaskId: parent.id, independence: 'different_provider' },
+            } });
+            const attempt = seedMeshAttempt({ meshId: parent.meshId, taskId: settled.id, stage: 'completed',
+                nodeId: h.nodeId, sessionId: 'settled-reviewer', providerType: 'claude-cli', nowMs: f.endAt + 10 });
+            h.store.turnStore().upsertAttempt({ ...attempt, ownerDaemonId: 'test-machine' }, f.endAt + 10);
+            h.store.updateQueueEntry({ ...settled, status: 'completed', assignedNodeId: h.nodeId, assignedSessionId: attempt.sessionId,
+                assignedProviderType: 'claude-cli', attemptId: attempt.attemptId });
+            const findings = [{ id: 'prior-finding', severity: 'major', claim: 'Needs a fix' }] as const;
+            const verdict = h.ports.artifacts.register({ meshId: parent.meshId, taskId: parent.id, missionId: parent.missionId,
+                kind: 'review_verdict', title: 'Changes requested', ext: '.json', operationKey: 'prior-verdict',
+                content: JSON.stringify({ round: 1, reviewTaskId: settled.id, verdict: 'changes_requested', findings }) });
+            if (!verdict.ok) throw new Error(verdict.code);
+            parent.stageState!.reviewTaskIds.unshift(settled.id);
+            parent.stageState!.artifacts.verdict.push(verdict.artifactId);
+            parent.stageState!.lastVerdict = 'changes_requested';
+            parent.stageState!.openFindingIds = ['prior-finding'];
+            parent.stageState!.openFindings = [...findings];
+            h.store.updateQueueEntry(parent);
+            const expectedParentRevision = h.parent().revision!;
+            const preview = await ingress.call({ ...f.inspect, expectedParentRevision });
+            expect(preview, JSON.stringify(preview)).toMatchObject({ success: true, preservedCompletedChildIds: [settled.id],
+                preservedFailedChildIds: [failed.id] });
+            const applied = await ingress.call({ ...f.request, expectedParentRevision, dryRun: false,
+                expectedFingerprint: preview.fingerprint, expectedArtifactDigest: preview.artifactDigest });
+            expect(applied, JSON.stringify(applied)).toMatchObject({ success: true });
+            expect(h.parent().stageState).toMatchObject({ lastVerdict: 'changes_requested', openFindings: findings,
+                artifacts: { verdict: [verdict.artifactId] }, reviewTaskIds: [settled.id, failed.id, applied.reviewTaskId] });
+            expect(h.store.findQueueEntryById(parent.meshId, applied.reviewTaskId)?.inputArtifactIds).toContain(verdict.artifactId);
+        } finally { ingress.stop(); h.dispose(); }
+    });
 
     function installFixtureReplay(h: ReturnType<typeof setupBeforeChild>) {
         const parent = h.parent();

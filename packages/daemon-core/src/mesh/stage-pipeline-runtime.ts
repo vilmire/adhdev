@@ -630,6 +630,12 @@ export class StagePipelineRuntime {
             try {
                 let parent = this.ports.queue.get(meshId, parentId);
                 if (!parent || !isStageParent(parent)) { result = { ok: false, error: 'not_a_stage_task' }; return; }
+                if (action === 'rereview' && parent.stageState!.blockedReason === 'stage_pipeline_ceiling'
+                    && parent.stageState!.selfCheck === 'passed' && parent.assignedSessionId
+                    && this.ports.writerActivity?.(parent.assignedSessionId) === 'UNKNOWN') {
+                    result = { ok: false, error: 'review_ceiling_recovery_required' };
+                    return;
+                }
                 // A late `completed` overwrote the review's `blocked` (before isStageBlockLocked):
                 // restore the review's verdict so the decision runs exactly as on a blocked row.
                 if (isStageBlockOverwritten(parent)) {
