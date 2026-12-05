@@ -52581,9 +52581,10 @@ ${error.message || ""}`;
         if (attempt.reclaimCount < 1 || attempt.generation < attempt.reclaimCount || !Number.isFinite(requeuedAt) || requeuedAt < attempt.acceptedAt || requeuedAt > attempt.terminal.at || row2.targetNodeId && !meshNodeIdMatches7({ nodeId: attempt.nodeId }, row2.targetNodeId) || row2.reviewInputScope && !meshNodeIdMatches7({ nodeId: row2.reviewInputScope.nodeId }, attempt.nodeId)) {
           return void 0;
         }
+        if (!Number.isSafeInteger(row2.dispatchNonce) || row2.dispatchNonce < 1) return void 0;
         if (attempt.dispatchNonce !== null) {
-          if (!Number.isSafeInteger(row2.dispatchNonce) || row2.dispatchNonce <= attempt.dispatchNonce || row2.dispatchNonce > attempt.dispatchNonce + attempt.reclaimCount) return void 0;
-        } else if (row2.dispatchNonce !== void 0 && (!Number.isSafeInteger(row2.dispatchNonce) || row2.dispatchNonce < 1 || row2.dispatchNonce > attempt.reclaimCount)) {
+          if (!Number.isSafeInteger(attempt.dispatchNonce) || attempt.dispatchNonce < 0 || row2.dispatchNonce <= attempt.dispatchNonce || row2.dispatchNonce > attempt.dispatchNonce + attempt.reclaimCount) return void 0;
+        } else if (row2.dispatchNonce > attempt.reclaimCount) {
           return void 0;
         }
       }
@@ -52717,9 +52718,8 @@ ${error.message || ""}`;
           return record8.payload?.intentional === true && record8.payload?.reason === "operator_cleanup" && record8.payload?.source === "mesh_cleanup_sessions" && record8.payload?.action === "stop_session" && (!record8.taskId || record8.taskId === attempt.taskId) && (!record8.providerType || record8.providerType === attempt.providerType) && at >= finishedAt && at <= dead.updatedAt && (!record8.nodeId || meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0)) && (record8.payload?.workspace === void 0 || canonicalWorkspace(record8.payload.workspace) === checkout);
         };
         if (windowLedger.some((record8) => !validCleanup(record8))) return void 0;
-        const cleanupCheckoutCorroborated = windowLedger.some((record8) => !!record8.nodeId && meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0) && canonicalWorkspace(record8.payload?.workspace) === checkout);
         const pinnedCorroborated = pinned?.sha256 === sha2564 && pinned.incarnation?.startedAt === fence.startedAt && pinned.incarnation?.runtimeKey === fence.runtimeKey;
-        if (!runtimeCorroborated && !cleanupCheckoutCorroborated && !pinnedCorroborated) return void 0;
+        if (!runtimeCorroborated && !pinnedCorroborated) return void 0;
       } else {
         if (ledger.some((record8) => record8.payload?.intentional === true && Date.parse(record8.timestamp) >= attempt.acceptedAt) || native.some((record8) => record8.taskId && record8.taskId !== attempt.taskId || !meshNodeIdMatches7({ nodeId: record8.nodeId }, attempt.nodeId ?? void 0) || record8.providerType !== attempt.providerType || canonicalWorkspace(record8.payload?.workspace) !== checkout || record8.payload?.observedVia !== "session_exit" || record8.payload?.reason !== "self_exit" || Date.parse(String(record8.payload?.terminatedAt)) !== exit.terminatedAt)) return void 0;
         if (!incarnation && !native.length) return void 0;

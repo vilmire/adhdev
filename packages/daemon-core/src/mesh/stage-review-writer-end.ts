@@ -52,11 +52,12 @@ export function failedCeilingReviewAttempt(store: WriterStore, row: MeshWorkQueu
             || (row.reviewInputScope && !meshNodeIdMatches({ nodeId: row.reviewInputScope.nodeId }, attempt.nodeId))) {
             return undefined;
         }
+        if (!Number.isSafeInteger(row.dispatchNonce) || row.dispatchNonce! < 1) return undefined;
         if (attempt.dispatchNonce !== null) {
-            if (!Number.isSafeInteger(row.dispatchNonce) || row.dispatchNonce! <= attempt.dispatchNonce
+            if (!Number.isSafeInteger(attempt.dispatchNonce) || attempt.dispatchNonce < 0
+                || row.dispatchNonce! <= attempt.dispatchNonce
                 || row.dispatchNonce! > attempt.dispatchNonce + attempt.reclaimCount) return undefined;
-        } else if (row.dispatchNonce !== undefined
-            && (!Number.isSafeInteger(row.dispatchNonce) || row.dispatchNonce < 1 || row.dispatchNonce > attempt.reclaimCount)) {
+        } else if (row.dispatchNonce! > attempt.reclaimCount) {
             return undefined;
         }
     }
@@ -158,12 +159,13 @@ function readConfirmedStopFence(db: WriterStore['db'], meshId: string, sessionId
 }
 
 /**
- * The cleanup display ledger can contain pre-stop intents and generic IPC
- * records. Join the host's own durable exit to either its retained incarnation,
- * the local native ledger observation, or (for host-confirmed mesh cleanup stops)
- * a confirmed stop fence corroborated with exact canonical checkout evidence.
- * A recovered incarnation can outlive runtime-file cleanup only while the
- * original tombstone is still byte-exact.
+ * The cleanup display ledger can contain pre-stop intents and requested-node
+ * records that do not prove which checkout the stopped runtime used. Join the
+ * host's own durable exit to its retained runtime incarnation, the local native
+ * tombstone ledger observation, or (for host-confirmed mesh cleanup stops) a
+ * confirmed stop fence corroborated by the host-observed runtime incarnation or
+ * a previously verified byte-exact pin. A recovered incarnation can outlive
+ * runtime-file cleanup only while the original tombstone is still byte-exact.
  */
 export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, workspace: string,
     pinned?: { sha256: string; incarnation?: { startedAt: number; runtimeKey: string } }) {
@@ -250,13 +252,10 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
                 && (record.payload?.workspace === undefined || canonicalWorkspace(record.payload.workspace) === checkout);
         };
         if (windowLedger.some(record => !validCleanup(record))) return undefined;
-        const cleanupCheckoutCorroborated = windowLedger.some(record =>
-            !!record.nodeId && meshNodeIdMatches({ nodeId: record.nodeId }, attempt.nodeId ?? undefined)
-            && canonicalWorkspace(record.payload?.workspace) === checkout);
         const pinnedCorroborated = pinned?.sha256 === sha256
             && pinned.incarnation?.startedAt === fence.startedAt
             && pinned.incarnation?.runtimeKey === fence.runtimeKey;
-        if (!runtimeCorroborated && !cleanupCheckoutCorroborated && !pinnedCorroborated) return undefined;
+        if (!runtimeCorroborated && !pinnedCorroborated) return undefined;
     } else {
         if (ledger.some(record => record.payload?.intentional === true && Date.parse(record.timestamp) >= attempt.acceptedAt)
             || native.some(record => record.taskId && record.taskId !== attempt.taskId
