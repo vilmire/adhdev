@@ -1,6 +1,5 @@
 import * as fs from 'fs'
 import * as path from 'path'
-import { pathToFileURL } from 'url'
 import { spawn } from 'child_process'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
@@ -85,14 +84,16 @@ function writeSavedHistoryIndex(agentType: string, files: Record<string, unknown
 }
 
 function spawnHistoryWriterProcess(historySessionId: string, workspace: string, messages: Array<{ role: 'user' | 'assistant'; content: string; receivedAt: number }>) {
-  const chatHistoryModuleUrl = pathToFileURL(path.resolve(__dirname, '../../src/config/chat-history.ts')).href
+  const chatHistoryModulePath = path.resolve(__dirname, '../../src/config/chat-history.ts')
   const script = `
-    const mod = (await import(${JSON.stringify(chatHistoryModuleUrl)})).default;
-    const writer = new mod.ChatHistoryWriter();
+    const { ChatHistoryWriter } = require(${JSON.stringify(chatHistoryModulePath)});
+    const writer = new ChatHistoryWriter();
     writer.writeSessionStart('hermes-cli', ${JSON.stringify(historySessionId)}, ${JSON.stringify(workspace)});
     writer.appendNewMessages('hermes-cli', ${JSON.stringify(messages)}, 'History Session', undefined, ${JSON.stringify(historySessionId)});
   `
-  return spawn(process.execPath, ['--input-type=module', '--import', 'tsx', '--eval', script], {
+  // Use tsx's CJS hook instead of ESM `--import tsx` (which calls deprecated module.register() [DEP0205] on Node 26),
+  // keeping the strict `expect(result.stderr).toBe('')` check intact across Node 22 and Node 26.
+  return spawn(process.execPath, ['--require', 'tsx/cjs', '--eval', script], {
     cwd: process.cwd(),
     // ADHDEV_CONFIG_DIR (pinned in beforeEach to <mockHomeDir>/.adhdev) is what
     // the child actually resolves through, and it takes precedence over $HOME.
