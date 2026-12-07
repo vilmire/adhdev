@@ -35,6 +35,7 @@ import { enqueueTask } from './mesh-work-queue-enqueue.js';
 import { cancelTask } from './mesh-work-queue.js';
 import { isTerminalTurnState } from './turn-ledger/types.js';
 import { commitTaskTerminal } from './mesh-task-terminal.js';
+import { isStageReviewAdmissionCeiling, isStageReviewAdmissionHold } from './mesh-queue-hold.js';
 import { endTaskDispatchInFlight } from './mesh-task-inflight.js';
 import { getConfigDir, getMachineId } from '../config/config.js';
 import { getMesh, listMeshes } from '../config/mesh-config.js';
@@ -594,7 +595,10 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
             listStageParents: () => {
                 const out: MeshWorkQueueEntry[] = [];
                 for (const mesh of listMeshes()) {
-                    try { out.push(...store().getQueueEntries(mesh.id, ['assigned', 'pending']).filter(e => isStageParent(e) && !e.stageState!.released)); } catch { /* mesh without a queue */ }
+                    try {
+                        out.push(...store().getQueueEntries(mesh.id, ['assigned', 'pending']).filter(e => isStageParent(e)
+                            && (!e.stageState!.released || isStageReviewAdmissionCeiling(e.stageState))));
+                    } catch { /* mesh without a queue */ }
                 }
                 return out;
             },
@@ -673,6 +677,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                     if (proof) { proof.childTaskId = child.id; current.stageReviewInput = proof; }
                     else delete current.stageReviewInput;
                     current.stageState.reviewTaskIds.push(child.id);
+                    if (isStageReviewAdmissionHold(current.hold)) delete current.hold;
                     delete current.stageState.reviewFingerprint;
                     delete current.stageState.reviewFingerprintUnavailable;
                     if (spec.reviewFingerprint) current.stageState.reviewFingerprint = spec.reviewFingerprint;
@@ -759,7 +764,9 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                         ...(parent.assignedNodeId ? { nodeId: parent.assignedNodeId } : {}),
                         metadataEvent: { source: 'stage_pipeline', taskId: parent.id, status, coordinatorMessage: message },
                         coordinatorMessage: message, queuedAt: Date.now(),
-                        eventId: `stage-terminal:${parent.id}:${status}`,
+                        eventId: isStageReviewAdmissionCeiling(parent.stageState)
+                            ? `stage-terminal:${parent.id}:${status}:review-admission:${parent.stageState!.round}`
+                            : `stage-terminal:${parent.id}:${status}`,
                         ...(parent.sourceCoordinatorSessionId ? { targetCoordinatorSessionId: parent.sourceCoordinatorSessionId } : {}),
                     });
                 } catch (e: any) { LOG.warn('StagePipeline', `parent terminal notice failed for ${parent.id}: ${e?.message || e}`); }

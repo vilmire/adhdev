@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { StagePipelineRuntime, selectStageInputArtifacts } from '../../src/mesh/stage-pipeline-runtime.js';
 import { initialStageState } from '../../src/mesh/stage-state.js';
 import { __resetStageReportStashForTests, peekStageReport, stashStageReport } from '../../src/mesh/stage-report-stash.js';
@@ -8,6 +8,10 @@ import type { StageRuntimePorts } from '../../src/mesh/stage-ports.js';
 import type { MeshWorkQueueEntry } from '../../src/mesh/mesh-work-queue-types.js';
 import type { SelfCheckResult } from '../../src/mesh/stage-ports.js';
 import type { MeshReviewReport } from '@adhdev/mesh-shared';
+import { meshQueueHandlers } from '../../src/commands/med-family/mesh-queue.js';
+import * as production from '../../src/mesh/stage-ports-default.js';
+import { queueTaskHoldView } from '../../src/mesh/mesh-queue-hold.js';
+import * as diffStream from '../../src/mesh/stage-diff-stream.js';
 
 const MESH = 'm1';
 const PARENT = 'p1';
@@ -1088,6 +1092,105 @@ describe('stage pipeline runtime', () => {
         expect(r).toEqual({ ok: false, error: 'writer_checkpoint_pending: the physical writer claim cannot be released or rebound' });
         expect(h.parent().status).toBe('blocked');
     });
+
+    it.each(['source writer', 'prior reviewer', 'deadline'] as const)(
+        'owner-approved rereview exposes its hold and reconciles after restart (%s)',
+        async (scenario) => {
+            const h = harness({ maxRevisions: 0, independence: 'different_provider' });
+            await h.implDone('a1');
+            await h.review({ verdict: 'changes_requested', findings: [h.f('f1')] });
+            const parent = h.parent();
+            // Exhaust the standard grant through the public runtime before testing an owner grant.
+            expect(await h.rt.decide(MESH, PARENT, 'rereview')).toEqual({ ok: true });
+            await h.review({ verdict: 'changes_requested', findings: [h.f('f2')] });
+            const prior = structuredClone(parent.stageState!);
+            const previous = structuredClone(h.lastChild());
+            parent.attemptId = 'a1';
+            parent.assignedNodeId = 'writer-node';
+            parent.dispatchNonce = 18;
+            const writerSettled = vi.fn(() => scenario === 'prior reviewer');
+            const replacementReady = vi.fn(() => scenario !== 'prior reviewer');
+            h.ports.git.diffStream = async function* () {};
+            h.ports.artifactOrigin = () => 'host';
+            h.ports.queue.reviewWriterSettled = writerSettled;
+            h.ports.queue.reviewReplacementReady = replacementReady;
+            h.ports.queue.reviewDiffCurrent = row => row.stageState!.artifacts.diff.includes('current-manifest');
+            const capture = vi.spyOn(diffStream, 'registerStageDiff').mockResolvedValue({ artifactId: 'current-manifest' } as Awaited<ReturnType<typeof diffStream.registerStageDiff>>);
+            const mutate = h.ports.queue.mutate;
+            const snapshots: Array<{ status: string; phase?: string }> = [];
+            h.ports.queue.mutate = (mesh, id, fn) => {
+                const updated = mutate(mesh, id, fn);
+                if (updated?.id === PARENT) snapshots.push({ status: updated.status, phase: updated.stageState?.phase });
+                return updated;
+            };
+            h.ports.queue.ownerRoundGrantRefusal = (_parent, id) => id === 'owner-grant' ? null : 'owner_unverified';
+            const installed = vi.spyOn(production, 'getInstalledStagePipeline');
+            installed.mockReturnValue({ runtime: h.rt } as ReturnType<typeof production.getInstalledStagePipeline>);
+            const decide = (grant: string) => meshQueueHandlers.stage_decide_mesh_task(
+                { requireMeshHostMutationOwner: async () => null } as any,
+                { meshId: MESH, taskId: PARENT, action: 'rereview', ownerDecisionId: grant },
+            );
+            try {
+                expect(await decide('wrong')).toEqual({ success: false, error: 'owner_unverified' });
+                expect(await decide('owner-grant')).toMatchObject({ success: true });
+                const holdReason = scenario === 'prior reviewer' ? 'stage_review_prior_checkpoint_pending' : 'stage_review_source_settlement_pending';
+                expect(queueTaskHoldView(parent, [])).toMatchObject({ reason: holdReason });
+                expect(await decide('owner-grant')).toEqual({ success: false, error: 'stage_task_not_blocked' });
+                expect(h.log.notices).toHaveLength(2);
+                expect(snapshots).not.toContainEqual({ status: 'assigned', phase: 'done' });
+                expect(parent.stageState).toMatchObject({
+                    phase: 'awaiting_review', round: prior.round + 1, stageHeads: prior.stageHeads,
+                    baseSha: prior.baseSha, artifacts: prior.artifacts, reviewTaskIds: prior.reviewTaskIds,
+                    ownerGrantDecisionIds: ['owner-grant'],
+                });
+                expect(capture).not.toHaveBeenCalled();
+                expect(h.rows.size).toBe(3);
+
+                const restarted = new StagePipelineRuntime(h.ports);
+                if (scenario === 'deadline') {
+                    h.advance(h.ports.pipelineCeilingMs() + 1);
+                    const commit = h.ports.queue.commitParent;
+                    h.ports.queue.commitParent = () => { throw new Error('interrupted before terminal commit'); };
+                    await restarted.tick();
+                    await restarted.idle();
+                    expect(parent).toMatchObject({ status: 'assigned', stageState: { phase: 'done', released: true } });
+                    expect(h.log.notices).toHaveLength(2);
+                    h.ports.queue.commitParent = commit;
+                } else {
+                    writerSettled.mockReturnValue(true);
+                    replacementReady.mockReturnValue(true);
+                }
+                const resumed = new StagePipelineRuntime(h.ports);
+                for (let i = 0; i < 2; i++) {
+                    await resumed.tick();
+                    await resumed.idle();
+                }
+                expect(parent.hold).toBeUndefined();
+                expect(parent).toMatchObject({ attemptId: 'a1', assignedNodeId: 'writer-node', dispatchNonce: 18 });
+                expect(parent.stageState).toMatchObject({ stageHeads: prior.stageHeads, baseSha: prior.baseSha, ownerGrantDecisionIds: ['owner-grant'] });
+                expect(h.rows.get(previous.id)).toEqual(previous);
+                if (scenario === 'deadline') {
+                    expect(parent.stageState!.artifacts).toEqual(prior.artifacts);
+                    expect(capture).not.toHaveBeenCalled();
+                    expect(parent).toMatchObject({ status: 'blocked', stageState: { phase: 'done', released: true, blockedReason: 'stage_pipeline_ceiling', reviewTaskIds: prior.reviewTaskIds } });
+                    expect(h.log.notices).toHaveLength(3);
+                    expect(h.log.notices.at(-1)?.report).toContain(holdReason);
+                    expect(h.rows.size).toBe(3);
+                } else {
+                    expect(capture).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ base: prior.baseSha, head: prior.stageHeads.at(-1)!.rootSha, round: prior.round + 1 }));
+                    expect(parent.stageState!.artifacts).toEqual({ ...prior.artifacts, diff: [...prior.artifacts.diff, 'current-manifest'] });
+                    expect(h.rows.size).toBe(4);
+                    expect(parent.stageState!.reviewTaskIds).toEqual([...prior.reviewTaskIds, h.lastChild().id]);
+                    expect(h.lastChild()).toMatchObject({ parentTaskId: PARENT, stageRound: prior.round + 1, review: { independence: 'different_provider' } });
+                    expect(h.lastChild().message).toContain(prior.stageHeads.at(-1)!.rootSha);
+                    expect(h.lastChild().inputArtifactIds).toContain('current-manifest');
+                }
+            } finally {
+                capture.mockRestore();
+                installed.mockRestore();
+            }
+        },
+    );
 
     it('decide recovers a review block a late completion overwrote, and an accepted one stays decided', async () => {
         const h = harness({ maxRevisions: 0 });

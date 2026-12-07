@@ -59013,6 +59013,12 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
         init_dist();
       }
     });
+    function isStageReviewAdmissionHold(hold) {
+      return hold?.reason === STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING || hold?.reason === STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING;
+    }
+    function isStageReviewAdmissionCeiling(state2) {
+      return state2?.phase === "done" && state2.blockedReason === "stage_pipeline_ceiling" && (state2.blockedDetail?.startsWith(STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING + ":") === true || state2.blockedDetail?.startsWith(STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING + ":") === true);
+    }
     function queueTaskShortTitle(task) {
       return (task.message || "").trim().split("\n")[0].slice(0, 100);
     }
@@ -59106,7 +59112,7 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       if (!same) delete task.holdNoticeId;
     }
     function queueTaskHoldView(task, queue, now = Date.now()) {
-      if (task.status !== "pending" || !task.hold) return void 0;
+      if (!task.hold || task.status !== "pending" && !(task.status === "assigned" && isStageReviewAdmissionHold(task.hold))) return void 0;
       return {
         ...task.hold,
         ageMs: Math.max(0, now - Date.parse(task.hold.since)) || 0,
@@ -59114,6 +59120,8 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       };
     }
     var QUEUE_HOLD_NOTICE_AFTER_MS;
+    var STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING;
+    var STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING;
     var UNKNOWN_BLOCKER_NO_EVIDENCE;
     var init_mesh_queue_hold = __esm2({
       "src/mesh/mesh-queue-hold.ts"() {
@@ -59124,6 +59132,8 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
         init_mesh_path_ownership_gate();
         init_mesh_checkout_identity();
         QUEUE_HOLD_NOTICE_AFTER_MS = 3 * 6e4;
+        STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING = "stage_review_source_settlement_pending";
+        STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING = "stage_review_prior_checkpoint_pending";
         UNKNOWN_BLOCKER_NO_EVIDENCE = "unknown_blocker_no_evidence";
       }
     });
@@ -75842,7 +75852,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
       "src/mesh/stage-effect-failures.ts"() {
         "use strict";
         STAGE_EFFECT_FAILURE_ESCALATION_THRESHOLD = 8;
-        isWaitingError = (detail) => /^review_input_busy\b/.test(detail);
+        isWaitingError = (detail) => /^review_input_busy\b/.test(detail) || detail === "stage_review_writer_checkpoint_pending";
         StageEffectFailureTracker = class {
           constructor(threshold = STAGE_EFFECT_FAILURE_ESCALATION_THRESHOLD) {
             this.threshold = threshold;
@@ -76040,6 +76050,9 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
     var SELF_CHECK_LOG_MAX;
     var INLINE_EVIDENCE_MAX;
     var isLastingReviewInputError;
+    var SOURCE_SETTLEMENT_PENDING;
+    var PRIOR_CHECKPOINT_PENDING;
+    var reviewAdmissionHolds;
     var StagePipelineRuntime;
     var init_stage_pipeline_runtime = __esm2({
       "src/mesh/stage-pipeline-runtime.ts"() {
@@ -76055,11 +76068,24 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         init_stage_independence();
         init_stage_diff_stream();
         init_stage_effect_failures();
+        init_mesh_queue_hold();
         init_stage_state();
         STAGE_PARENT_ENDED = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled"]);
         SELF_CHECK_LOG_MAX = 6e4;
         INLINE_EVIDENCE_MAX = 256e3;
         isLastingReviewInputError = (detail) => /^(review_diff_capture_blocked|review_input_artifact(s_missing|_unauthorized|_path|_hash)|review_unsupported_for_light_task)\b/.test(detail);
+        SOURCE_SETTLEMENT_PENDING = "review_input_busy: source writer settlement pending";
+        PRIOR_CHECKPOINT_PENDING = "stage_review_writer_checkpoint_pending";
+        reviewAdmissionHolds = {
+          [SOURCE_SETTLEMENT_PENDING]: {
+            reason: STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING,
+            resolution: "Verify settlement evidence for the bound source writer on the mesh host."
+          },
+          [PRIOR_CHECKPOINT_PENDING]: {
+            reason: STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING,
+            resolution: "Verify the previous reviewer checkpoint on the mesh host."
+          }
+        };
         StagePipelineRuntime = class {
           constructor(ports) {
             this.ports = ports;
@@ -76323,28 +76349,43 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
           onChildClaimed(meshId2, childId) {
             const child = this.ports.queue.get(meshId2, childId);
             if (!child || !isStageChild(child)) return Promise.resolve();
-            return this.serial(meshId2, child.parentTaskId, () => this.apply(meshId2, child.parentTaskId, {
-              kind: "review_started",
-              childTaskId: childId,
-              ...child.assignedSessionId ? { reviewerSessionId: child.assignedSessionId } : {},
-              at: this.iso()
-            }));
+            return this.serial(meshId2, child.parentTaskId, async () => {
+              await this.apply(meshId2, child.parentTaskId, {
+                kind: "review_started",
+                childTaskId: childId,
+                ...child.assignedSessionId ? { reviewerSessionId: child.assignedSessionId } : {},
+                at: this.iso()
+              });
+            });
           }
           /** Ceiling sweep + restart resume (§8.3, §8.4). Safe to call repeatedly. */
           async tick() {
             await this.promoteIndependenceFallbacks();
             for (const parent of this.ports.queue.listStageParents()) {
               const st = parent.stageState;
+              if (this.chains.has(this.key(parent.meshId, parent.id))) continue;
+              if (parent.status === "assigned" && isStageReviewAdmissionCeiling(st)) {
+                void this.serial(parent.meshId, parent.id, () => this.resumeOne(parent.meshId, parent.id));
+                continue;
+              }
               if (st.released || st.phase === "done") continue;
               const age = this.ports.now() - Date.parse(st.startedAt);
-              if (this.chains.has(this.key(parent.meshId, parent.id))) continue;
               if (age > this.ports.pipelineCeilingMs()) {
                 const pendingVerdict = Object.values(st.artifactFailures ?? {}).some(
                   (h) => h.kind === "review_verdict" && !!(h.inlineEvidence || h.recoveryRelPath)
                 );
                 const settledLegacyHandoff = st.phase === "awaiting_review" && st.round === 1 && st.selfCheck === "passed" && st.artifacts.selfCheck.length > 0 && !st.reviewTaskIds.length && !st.artifacts.diff.length && this.ports.queue.reviewWriterSettled?.(parent) === true;
                 if (!pendingVerdict && !settledLegacyHandoff) {
-                  void this.serial(parent.meshId, parent.id, () => this.apply(parent.meshId, parent.id, { kind: "ceiling", at: this.iso() }));
+                  void this.serial(parent.meshId, parent.id, async () => {
+                    const current5 = this.ports.queue.get(parent.meshId, parent.id);
+                    if (!current5?.stageState || current5.stageState.released || STAGE_PARENT_ENDED.has(current5.status) || this.ports.now() - Date.parse(current5.stageState.startedAt) <= this.ports.pipelineCeilingMs()) return;
+                    const child = this.currentReviewChild(current5);
+                    const wait = current5.stageState.phase === "awaiting_review" && !child ? this.reviewAdmissionWait(current5, current5.hold?.reason === STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING) : void 0;
+                    const hold = wait && reviewAdmissionHolds[wait];
+                    await this.apply(current5.meshId, current5.id, { kind: "ceiling", at: this.iso() }, (state2) => {
+                      if (hold) state2.blockedDetail = `${hold.reason}: ${hold.resolution}`;
+                    });
+                  });
                   continue;
                 }
               }
@@ -76360,8 +76401,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             for (const parent of this.ports.queue.listStageParents()) {
               const st = parent.stageState;
               if (parent.stagePlan.independence !== "fresh_session_ok" || st.phase !== "awaiting_review") continue;
-              const last = st.reviewTaskIds[st.reviewTaskIds.length - 1];
-              const child = last ? this.ports.queue.get(parent.meshId, last) : null;
+              const child = this.currentReviewChild(parent);
               if (!child || child.status !== "pending" || child.review?.independence === "fresh_session") continue;
               if (!independenceRefusalExceeded(child.id, this.ports.now())) continue;
               this.ports.queue.setChildIndependence(parent.meshId, child.id, "fresh_session");
@@ -76374,16 +76414,40 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             const parent = this.ports.queue.get(meshId2, parentId);
             if (!parent || !isStageParent(parent) || STAGE_PARENT_ENDED.has(parent.status)) return;
             const st = parent.stageState;
-            if (st.phase === "self_checking") await this.runEffects(meshId2, parentId, [{ kind: "run_self_check" }]);
+            if (parent.status === "assigned" && isStageReviewAdmissionCeiling(st)) {
+              await this.runEffects(meshId2, parentId, [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked" }]);
+            } else if (st.phase === "self_checking") await this.runEffects(meshId2, parentId, [{ kind: "run_self_check" }]);
             else if (st.phase === "awaiting_review" || st.phase === "reviewing") {
-              const last = st.reviewTaskIds[st.reviewTaskIds.length - 1];
-              const child = last ? this.ports.queue.get(meshId2, last) : null;
-              if (!child || typeof child.stageRound === "number" && child.stageRound !== st.round) {
+              const child = this.currentReviewChild(parent);
+              if (!child) {
                 await this.runEffects(meshId2, parentId, [{ kind: "create_review_child", round: st.round }]);
               } else if (child.status === "completed" || child.status === "failed" || child.status === "blocked" || child.status === "cancelled") {
                 void this.onChildTerminal(meshId2, child.id);
               }
             }
+          }
+          currentReviewChild(parent) {
+            const stage = parent.stageState;
+            const last = stage.reviewTaskIds.at(-1);
+            const child = last ? this.ports.queue.get(parent.meshId, last) : null;
+            if (child && (typeof child.stageRound !== "number" || child.stageRound === stage.round)) return child;
+            return null;
+          }
+          reviewAdmissionWait(parent, needsWriterProof = false) {
+            if (this.ports.queue.reviewReplacementReady?.(parent) === false) return PRIOR_CHECKPOINT_PENDING;
+            if (needsWriterProof ? !this.ports.queue.reviewWriterSettled?.(parent) : parent.attemptId && this.ports.queue.reviewWriterSettled?.(parent) === false) return SOURCE_SETTLEMENT_PENDING;
+          }
+          updateReviewAdmissionHold(parent, wait) {
+            const next = wait && reviewAdmissionHolds[wait];
+            if (next ? parent.hold && (!isStageReviewAdmissionHold(parent.hold) || parent.hold.reason === next.reason) : !isStageReviewAdmissionHold(parent.hold)) return;
+            this.ports.queue.mutate(parent.meshId, parent.id, (current5) => {
+              if (!sameStageSource(parent, current5) || current5.stageState.phase !== "awaiting_review" || current5.hold?.reason !== parent.hold?.reason) return;
+              if (next) current5.hold = { reason: next.reason, since: this.iso(), blockingTaskIds: [], detail: {
+                message: "Managed review will retry on reconciliation.",
+                resolution: next.resolution
+              } };
+              else delete current5.hold;
+            });
           }
           /** `mesh_task_stage_decide` (§9.4) on a blocked stage parent. */
           decide(meshId2, parentId, action2, note2, opts) {
@@ -76456,10 +76520,14 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                   result = { ok: false, error: refusal2 };
                   return;
                 }
-                this.ports.queue.mutate(meshId2, parentId, (e) => {
-                  e.status = "assigned";
-                });
-                await this.apply(meshId2, parentId, { kind: action2 === "revise_once" ? "decide_revise_once" : "decide_rereview", at: this.iso(), ...ownerDecisionId ? { ownerDecisionId } : {} });
+                const reopened = await this.apply(
+                  meshId2,
+                  parentId,
+                  { kind: action2 === "revise_once" ? "decide_revise_once" : "decide_rereview", at: this.iso(), ...ownerDecisionId ? { ownerDecisionId } : {} },
+                  void 0,
+                  (current5) => current5.status === "blocked" && current5.revision === parent.revision
+                );
+                if (!reopened) result = { ok: false, error: "stage_decide_not_applied: parent changed before the decision was recorded" };
               } catch (e) {
                 result = { ok: false, error: String(e?.message || e) };
               }
@@ -76468,17 +76536,20 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
           // ── reducer driver ──────────────────────────────────────────────
           async apply(meshId2, parentId, event, pre, expected) {
             let effects = [];
-            this.ports.queue.mutate(meshId2, parentId, (e) => {
+            const persisted = this.ports.queue.mutate(meshId2, parentId, (e) => {
               if (!e.stagePlan || !e.stageState || expected && !expected(e)) return;
               const r = reduceStage(e.stagePlan, e.stageState, event);
               if (r.state === e.stageState) return;
               effects = r.effects;
               e.stageState = r.state;
+              if (event.kind === "decide_revise_once" || event.kind === "decide_rereview") e.status = "assigned";
               pre?.(e.stageState);
               if (event.kind === "review_verdict" || event.kind === "review_started") {
               }
             });
-            if (effects.length) await this.runEffects(meshId2, parentId, effects);
+            if (!persisted || !effects.length) return false;
+            await this.runEffects(meshId2, parentId, effects);
+            return true;
           }
           async runEffects(meshId2, parentId, effects) {
             for (const effect of effects) {
@@ -76486,9 +76557,14 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
               if (!parent || !isStageParent(parent)) return;
               try {
                 await this.runEffect(parent, effect);
+                if (effect.kind === "create_review_child") this.updateReviewAdmissionHold(parent);
                 this.failures.clear(meshId2, parentId, effect.kind);
               } catch (e) {
                 const detail = String(e?.message || e);
+                if (effect.kind === "create_review_child") {
+                  const wait = detail === SOURCE_SETTLEMENT_PENDING || detail === PRIOR_CHECKPOINT_PENDING ? detail : void 0;
+                  this.updateReviewAdmissionHold(parent, wait);
+                }
                 const verdict = this.failures.record(meshId2, parentId, effect.kind, detail);
                 if (verdict.log && !verdict.escalate) this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} failed: ${detail}`);
                 if (effect.kind === "create_review_child" && isLastingReviewInputError(detail)) {
@@ -76580,18 +76656,20 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 return;
               }
               case "create_review_child": {
+                if (parent.status !== "assigned" || st.released || st.round !== effect.round || st.phase !== "awaiting_review" && st.phase !== "reviewing") return;
                 if (st.reviewTaskIds.some((cid) => {
                   const c = this.ports.queue.get(meshId2, cid);
                   return c?.stageRound === effect.round && (c.status === "pending" || c.status === "assigned");
                 })) return;
-                if (this.ports.queue.reviewReplacementReady?.(parent) === false) return;
+                const wait = this.reviewAdmissionWait(parent);
+                if (wait) throw new Error(wait);
                 const workspace = this.ports.workspaceOf(parent);
                 const head = st.stageHeads[st.stageHeads.length - 1]?.rootSha ?? "";
                 const plan = parent.stagePlan;
                 const child0 = st.reviewTaskIds.length;
                 const reviewId = `${id4}:review:${effect.round}:${child0}`;
                 if (this.ports.git.diffStream && this.ports.queue.reviewDiffCurrent && !this.ports.queue.reviewDiffCurrent(parent)) {
-                  if (!this.ports.queue.reviewWriterSettled?.(parent)) throw new Error("review_input_busy: source writer settlement pending");
+                  if (!this.ports.queue.reviewWriterSettled?.(parent)) throw new Error(SOURCE_SETTLEMENT_PENDING);
                   const originDaemonId = this.ports.artifactOrigin?.();
                   if (!workspace || !head || !st.baseSha || !originDaemonId) throw new Error("review_diff_capture_blocked: missing committed checkout or origin evidence. Restore the pinned source and request rereview.");
                   try {
@@ -76741,9 +76819,11 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 });
                 const lifted = this.ports.queue.mutate(meshId2, id4, (e) => {
                   e.stageState.released = true;
+                  if (isStageReviewAdmissionHold(e.hold)) delete e.hold;
                 });
                 if (!lifted) return;
                 this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text13, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
+                if (isStageReviewAdmissionCeiling(st) && this.ports.queue.get(meshId2, id4)?.status !== effect.status) return;
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text13);
                 if (effect.status === "completed") this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId2, id4);
@@ -84775,7 +84855,7 @@ ${asText(streams.stderr)}
             const out = [];
             for (const mesh of listMeshes()) {
               try {
-                out.push(...store5().getQueueEntries(mesh.id, ["assigned", "pending"]).filter((e) => isStageParent(e) && !e.stageState.released));
+                out.push(...store5().getQueueEntries(mesh.id, ["assigned", "pending"]).filter((e) => isStageParent(e) && (!e.stageState.released || isStageReviewAdmissionCeiling(e.stageState))));
               } catch {
               }
             }
@@ -84849,6 +84929,7 @@ Note: implementer artifact(s) ${withheld.join(", ")} changed or disappeared afte
                 current5.stageReviewInput = proof;
               } else delete current5.stageReviewInput;
               current5.stageState.reviewTaskIds.push(child.id);
+              if (isStageReviewAdmissionHold(current5.hold)) delete current5.hold;
               delete current5.stageState.reviewFingerprint;
               delete current5.stageState.reviewFingerprintUnavailable;
               if (spec.reviewFingerprint) current5.stageState.reviewFingerprint = spec.reviewFingerprint;
@@ -84955,7 +85036,7 @@ ${report}`;
                 metadataEvent: { source: "stage_pipeline", taskId: parent.id, status, coordinatorMessage: message },
                 coordinatorMessage: message,
                 queuedAt: Date.now(),
-                eventId: `stage-terminal:${parent.id}:${status}`,
+                eventId: isStageReviewAdmissionCeiling(parent.stageState) ? `stage-terminal:${parent.id}:${status}:review-admission:${parent.stageState.round}` : `stage-terminal:${parent.id}:${status}`,
                 ...parent.sourceCoordinatorSessionId ? { targetCoordinatorSessionId: parent.sourceCoordinatorSessionId } : {}
               });
             } catch (e) {
@@ -85036,6 +85117,7 @@ ${report}`;
         init_mesh_work_queue();
         init_types3();
         init_mesh_task_terminal();
+        init_mesh_queue_hold();
         init_mesh_task_inflight();
         init_config();
         init_mesh_config();

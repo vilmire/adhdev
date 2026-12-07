@@ -27,6 +27,19 @@ export interface MeshQueueHoldView extends MeshQueueHold {
 
 export const QUEUE_HOLD_NOTICE_AFTER_MS = 3 * 60_000;
 
+export const STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING = 'stage_review_source_settlement_pending';
+export const STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING = 'stage_review_prior_checkpoint_pending';
+
+export function isStageReviewAdmissionHold(hold: MeshQueueHold | undefined): boolean {
+    return hold?.reason === STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING || hold?.reason === STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING;
+}
+
+export function isStageReviewAdmissionCeiling(state: MeshWorkQueueEntry['stageState']): boolean {
+    return state?.phase === 'done' && state.blockedReason === 'stage_pipeline_ceiling'
+        && (state.blockedDetail?.startsWith(STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING + ':') === true
+            || state.blockedDetail?.startsWith(STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING + ':') === true);
+}
+
 /** Explicit marker when an admission/hold reason is known but no blocking task/attempt/node identity is evidenced. */
 export const UNKNOWN_BLOCKER_NO_EVIDENCE = 'unknown_blocker_no_evidence';
 
@@ -188,7 +201,7 @@ export function setQueueTaskHold(task: MeshWorkQueueEntry, reason: string, conte
 }
 
 export function queueTaskHoldView(task: Pick<MeshWorkQueueEntry, 'status' | 'hold'>, queue: readonly Pick<MeshWorkQueueEntry, 'id' | 'message'>[], now = Date.now()): MeshQueueHoldView | undefined {
-    if (task.status !== 'pending' || !task.hold) return undefined;
+    if (!task.hold || (task.status !== 'pending' && !(task.status === 'assigned' && isStageReviewAdmissionHold(task.hold)))) return undefined;
     return {
         ...task.hold,
         ageMs: Math.max(0, now - Date.parse(task.hold.since)) || 0,

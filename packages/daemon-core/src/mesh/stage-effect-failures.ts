@@ -6,8 +6,8 @@
 /** Consecutive identical failures of one effect before the pipeline stops retrying and blocks the stage. */
 export const STAGE_EFFECT_FAILURE_ESCALATION_THRESHOLD = 8;
 
-/** Failures that are an honest wait (another reviewer holds the checkout), not a defect: logged once, never escalated. */
-const isWaitingError = (detail: string): boolean => /^review_input_busy\b/.test(detail);
+/** Admission waits are logged once and remain under the pipeline ceiling. */
+const isWaitingError = (detail: string): boolean => /^review_input_busy\b/.test(detail) || detail === 'stage_review_writer_checkpoint_pending';
 
 export interface StageEffectFailureVerdict {
     /** Write the failure to the ledger (first occurrence of this streak, and the escalation itself). */
