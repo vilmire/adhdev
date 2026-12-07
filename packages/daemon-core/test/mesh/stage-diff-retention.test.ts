@@ -344,7 +344,7 @@ describe('production stage ports admission parity and DB budget invariance', () 
             },
         });
         const parentEntry: any = {
-            id: 'parent', meshId: 'mesh-test', revision: 1,
+            id: 'parent', meshId: 'mesh-test', revision: 1, status: 'assigned',
             stagePlan: { review: true },
             stageState: {
                 phase: 'awaiting_review', round: 1, baseSha: scope.baseSha, startedAt: new Date().toISOString(),
