@@ -1093,7 +1093,7 @@ describe('stage pipeline runtime', () => {
         expect(h.parent().status).toBe('blocked');
     });
 
-    it.each(['source writer', 'prior reviewer', 'deadline'] as const)(
+    it.each(['source writer', 'prior reviewer', 'deadline', 'operator stop'] as const)(
         'owner-approved rereview exposes its hold and reconciles after restart (%s)',
         async (scenario) => {
             const h = harness({ maxRevisions: 0, independence: 'different_provider' });
@@ -1103,6 +1103,10 @@ describe('stage pipeline runtime', () => {
             // Exhaust the standard grant through the public runtime before testing an owner grant.
             expect(await h.rt.decide(MESH, PARENT, 'rereview')).toEqual({ ok: true });
             await h.review({ verdict: 'changes_requested', findings: [h.f('f2')] });
+            if (scenario === 'operator stop') {
+                h.lastChild().reviewerWorkspace = { path: '/fixture-review', headSha: parent.stageState!.stageHeads.at(-1)!.rootSha };
+                h.ports.reviewerWorkspace.release = async () => h.ports.queue.cancel(MESH, PARENT, 'operator_cancelled');
+            }
             const prior = structuredClone(parent.stageState!);
             const previous = structuredClone(h.lastChild());
             parent.attemptId = 'a1';
@@ -1156,6 +1160,8 @@ describe('stage pipeline runtime', () => {
                     expect(parent).toMatchObject({ status: 'assigned', stageState: { phase: 'done', released: true } });
                     expect(h.log.notices).toHaveLength(2);
                     h.ports.queue.commitParent = commit;
+                } else if (scenario === 'operator stop') {
+                    h.advance(h.ports.pipelineCeilingMs() + 1);
                 } else {
                     writerSettled.mockReturnValue(true);
                     replacementReady.mockReturnValue(true);
@@ -1165,7 +1171,7 @@ describe('stage pipeline runtime', () => {
                     await resumed.tick();
                     await resumed.idle();
                 }
-                expect(parent.hold).toBeUndefined();
+                expect(queueTaskHoldView(parent, [])).toBeUndefined();
                 expect(parent).toMatchObject({ attemptId: 'a1', assignedNodeId: 'writer-node', dispatchNonce: 18 });
                 expect(parent.stageState).toMatchObject({ stageHeads: prior.stageHeads, baseSha: prior.baseSha, ownerGrantDecisionIds: ['owner-grant'] });
                 expect(h.rows.get(previous.id)).toEqual(previous);
@@ -1175,6 +1181,11 @@ describe('stage pipeline runtime', () => {
                     expect(parent).toMatchObject({ status: 'blocked', stageState: { phase: 'done', released: true, blockedReason: 'stage_pipeline_ceiling', reviewTaskIds: prior.reviewTaskIds } });
                     expect(h.log.notices).toHaveLength(3);
                     expect(h.log.notices.at(-1)?.report).toContain(holdReason);
+                    expect(h.rows.size).toBe(3);
+                } else if (scenario === 'operator stop') {
+                    expect(parent).toMatchObject({ status: 'cancelled', cancelReason: 'operator_cancelled' });
+                    expect(capture).not.toHaveBeenCalled();
+                    expect(h.log.notices).toHaveLength(2);
                     expect(h.rows.size).toBe(3);
                 } else {
                     expect(capture).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ base: prior.baseSha, head: prior.stageHeads.at(-1)!.rootSha, round: prior.round + 1 }));

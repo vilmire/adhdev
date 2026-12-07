@@ -599,7 +599,7 @@ export class StagePipelineRuntime {
                         if (!current?.stageState || current.stageState.released || STAGE_PARENT_ENDED.has(current.status)
                             || this.ports.now() - Date.parse(current.stageState.startedAt) <= this.ports.pipelineCeilingMs()) return;
                         const child = this.currentReviewChild(current);
-                        const wait = current.stageState.phase === 'awaiting_review' && !child
+                        const wait = current.status === 'assigned' && current.stageState.phase === 'awaiting_review' && !child
                             ? this.reviewAdmissionWait(current, current.hold?.reason === STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING) : undefined;
                         const hold = wait && reviewAdmissionHolds[wait];
                         await this.apply(current.meshId, current.id, { kind: 'ceiling', at: this.iso() }, state => {
@@ -1048,19 +1048,25 @@ export class StagePipelineRuntime {
                 return;
             }
             case 'release': {
+                const admissionCeiling = isStageReviewAdmissionCeiling(st);
+                if (admissionCeiling && parent.status !== 'assigned') return;
                 const skipped = st.round === 0 && effect.status === 'completed';
                 const summary = peekStageReport(meshId, id)?.summary ?? 'Stage task finished.';
                 const text = buildFinalReport({
                     outcome: effect.status, implementerSummary: summary, state: st, plan: parent.stagePlan, skippedNoDiff: skipped, blockedDetail: st.blockedDetail,
                     reviewerProvider: (st as MeshTaskStageState & { reviewerProvider?: string }).reviewerProvider,
                 });
+                let released = false;
                 const lifted = this.ports.queue.mutate(meshId, id, e => {
+                    if (admissionCeiling && (e.status !== 'assigned' || e.stageState?.phaseSince !== st.phaseSince
+                        || e.stageState?.round !== st.round || e.stageState?.blockedDetail !== st.blockedDetail)) return;
                     e.stageState!.released = true;
                     if (isStageReviewAdmissionHold(e.hold)) delete e.hold;
+                    released = true;
                 });
-                if (!lifted) return;
+                if (!lifted || !released) return;
                 this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text, evidence: { stage: { phase: 'done', rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...(parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {}) } } }, `stage_${effect.status}`);
-                if (isStageReviewAdmissionCeiling(st) && this.ports.queue.get(meshId, id)?.status !== effect.status) return;
+                if (admissionCeiling && this.ports.queue.get(meshId, id)?.status !== effect.status) return;
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text);
                 if (effect.status === 'completed') this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId, id);
