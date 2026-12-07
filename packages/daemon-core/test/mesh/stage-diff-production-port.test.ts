@@ -647,12 +647,12 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     allowHead2Receipt = false;
     const missingProof = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
     expect(missingProof.ok).toBe(false);
-    expect(missingProof.error).toMatch(/^revision_input_blocked: review_source_generated_producer_authority\./);
+    expect(missingProof.error).toMatch(/^review_source_generated_producer_authority:/);
     // Parent NEVER appears assigned; owner grant is retained; history untouched.
     expect(state.parent.status).toBe('blocked');
     expect(state.parent.stageState.phase).toBe('done');
     expect(state.parent.stageState.released).toBe(true);
-    expect(state.parent.stageState.blockedReason).toBe('stage_pipeline_ceiling');
+    expect(state.parent.stageState.blockedReason).toBe('revision_dispatch_failed');
     expect(state.parent.stageState.blockedDetail).toContain('review_source_generated_producer_authority');
     expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
     expect(state.parent.stageState.reviewRevisions).toBe(3);
@@ -663,7 +663,7 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     fs.writeFileSync(join(root, 'root.txt'), 'uncommitted edit\n');
     const dirtyRefusal = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
     expect(dirtyRefusal.ok).toBe(false);
-    expect(dirtyRefusal.error).toMatch(/^revision_input_blocked: review_input_dirty\./);
+    expect(dirtyRefusal.error).toMatch(/^review_input_dirty:/);
     expect(state.parent.status).toBe('blocked');
     expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
     git(root, 'checkout', '--', 'root.txt');
@@ -673,7 +673,7 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     git(root, 'commit', '-am', 'Unrecorded head');
     const driftedRefusal = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
     expect(driftedRefusal.ok).toBe(false);
-    expect(driftedRefusal.error).toMatch(/^revision_input_blocked: review_input_head_changed\./);
+    expect(driftedRefusal.error).toMatch(/^review_input_head_changed:/);
     expect(state.parent.status).toBe('blocked');
     expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
     git(root, 'reset', '--hard', head2);
@@ -736,7 +736,7 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     fs.writeFileSync(join(root, 'root.txt'), 'dirty while matching manifest\n');
     const matchingDirty = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
     expect(matchingDirty.ok).toBe(false);
-    expect(matchingDirty.error).toMatch(/^revision_input_blocked: review_input_dirty\./);
+    expect(matchingDirty.error).toMatch(/^review_input_dirty:/);
     expect(state.parent.status).toBe('blocked');
     expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
     git(root, 'checkout', '--', 'root.txt');
@@ -768,7 +768,7 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     };
     const matchingScope = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
     expect(matchingScope.ok).toBe(false);
-    expect(matchingScope.error).toMatch(/^revision_input_blocked: review_source_generated_checkout\./);
+    expect(matchingScope.error).toMatch(/^review_source_generated_checkout:/);
     expect(state.parent.status).toBe('blocked');
     state.parent.ownershipScope = undefined;
 
