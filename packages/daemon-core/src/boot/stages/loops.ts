@@ -158,8 +158,12 @@ export const analyzeProbeTranscript: TranscriptAnalyzer = (payload, ctx) => {
     }
     const markersPresent = 'turnTerminalMarkers' in payload && Array.isArray(payload.turnTerminalMarkers);
     const nativeRead = markersPresent && providerHasNativeTurnSignal({ type: ctx.providerType });
-    const marker = nativeRead
-        ? selectTurnTerminalMarker(payload.turnTerminalMarkers as readonly NativeTurnTerminalMarker[], turnStartedAtMs)
+    const marker = nativeRead && ctx.nativeBinding !== null
+        ? selectTurnTerminalMarker(
+            payload.turnTerminalMarkers as readonly NativeTurnTerminalMarker[],
+            turnStartedAtMs,
+            ctx.nativeBinding,
+        )
         : null;
     if (marker && (newestAgentActivityAt === undefined || marker.receivedAt > newestAgentActivityAt)) newestAgentActivityAt = marker.receivedAt;
     const finalThisTurn = Number.isFinite(finalAssistantAt)

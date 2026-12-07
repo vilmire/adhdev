@@ -7,6 +7,8 @@ import { createInputConsumeAck, isApplicationAck } from '../../src/sessions/inpu
 import { ensureInputConsumeAckSchema } from '../../src/sessions/input-consume-ack-schema.js';
 import { createSessionInputService } from '../../src/sessions/session-input-service.js';
 import { redeliverDispatch } from '../../src/mesh/mesh-dispatch-redelivery.js';
+import { ensureTurnLedgerSchema } from '../../src/mesh/turn-ledger/schema.js';
+import { TurnStore } from '../../src/mesh/turn-ledger/store.js';
 import { createNoticeSubmitInventory } from '../../src/mesh/turn-ledger/notice-submit-inventory.js';
 
 const dirs: string[] = [];
@@ -133,9 +135,10 @@ describe('input consume ACK', () => {
 
     it('notice inventory lifts consumed/applicationAck only from the journal', () => {
         const { db, ack } = open(':memory:', 'b1');
-        const store = { db } as never;
-        const inv = createNoticeSubmitInventory({ store, selfDaemonId: 'd1' } as never, ack);
-        const begin = inv.begin({ meshId: 'M', writer: 'w', seq: 1 }, 's1');
+        ensureTurnLedgerSchema(db);
+        const store = new TurnStore(db);
+        const inv = createNoticeSubmitInventory({ store, selfDaemonId: 'd1' }, ack);
+        const begin = inv.begin({ meshId: 'M', writer: 'w', seq: 1 }, 's1')!;
         begin.observe('submitted');
         let ev = inv.inventory().evidence[0];
         expect(ev).toMatchObject({ nativeSubmission: 'confirmed', consumed: 'unknown', applicationAck: 'unknown', retry: 'requires_exact_not_consumed_proof' });

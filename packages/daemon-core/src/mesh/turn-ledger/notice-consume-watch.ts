@@ -1,82 +1,93 @@
-/**
- * Unconfirmed-notice recovery (live 2026-11-07). A coordinator notice that needs a decision (approval,
- * choice, ...) was typed into a codex composer, claimed `delivered`, and never reached the agent: the driver's
- * in-flight latch expired 60 s later with no confirmation and nothing retried it, so the parked worker
- * waited 35 min. This watch re-checks such a notice once the latch must have expired. When the send
- * engine/consume journal still cannot show the notice was taken, the delivery claim is released (the
- * deliver backlog then retypes it once the coordinator is idle) — exactly once per message. A confirmed
- * (`consumed`) notice is never touched, and a notice still parked in the driver FIFO is left alone.
- */
+/** Restore the consume check from the native attempt and its durable delivery claim. */
 import type { NotifyKind } from '@adhdev/mesh-shared';
 import type { ConsumeView } from '../../sessions/input-consume-ack.js';
+import type { NoticeSubmitInventory } from './notice-submit-inventory.js';
 
-/**
- * Notices whose loss strands a worker, a decision or the coordinator itself — worth a verify-and-retry.
- * `completed` / `candidate` / `no_progress` are the coordinator's only wake for a finished or silent worker:
- * the ledger already holds the outcome, so a notice typed but never taken left the coordinator waiting forever
- * on a task that was long done (completion recorded, event never consumed).
- */
-export const CONSUME_WATCHED_NOTIFY: ReadonlySet<NotifyKind> = new Set<NotifyKind>(['approval', 'choice', 'blocked', 'failed', 'late_completion', 'completed', 'candidate', 'no_progress']);
+const CONSUME_WATCHED_NOTIFY: ReadonlySet<NotifyKind> = new Set([
+    'approval', 'choice', 'blocked', 'failed', 'late_completion', 'completed', 'candidate', 'no_progress',
+]);
 
-/** The driver's in-flight latch self-expires at 60 s (providers/spec/submit-policy SEND_IN_FLIGHT_MAX_MS; not imported: mesh must not value-import providers) + slack. */
+// The driver's 60s in-flight latch plus slack.
 const LATCH_EXPIRY_PLUS_SLACK_MS = 65_000;
 
 export interface NoticeConsumeWatchDeps {
-    /** Refresh + read the consume journal for one message (SessionInputService.settleConsume). */
+    inventory: Pick<NoticeSubmitInventory, 'pending' | 'recoverable' | 'release'>;
     settle(sessionId: string, messageId: string): Promise<ConsumeView | undefined>;
-    /** Forget the input funnel's delivered-dedupe for the id so the retry is written, not answered `duplicate`. */
-    forget(messageId: string): void;
-    /** Drop one delivery claim (MeshNoticeRuntime.releaseDelivery — also schedules the backlog). */
-    release(claimEventId: string): boolean;
-    /** The driver FIFO still holds the body (not written yet) — not a loss. */
-    stillParked?(sessionId: string, messageId: string): boolean;
-    /**
-     * The session started or finished a turn after `sinceMs`: it took the input typed before then. Live 2026-11-08:
-     * a codex coordinator answered a blocked notice, but the consume journal still read `unknown`, so the notice was
-     * released and typed a second time. A turn after the write is proof enough that it was consumed.
-     */
+    stillParked(sessionId: string, messageId: string): boolean;
     sessionTurnedSince?(sessionId: string, sinceMs: number): boolean;
+    onReleased(messageId: string): void;
     delayMs?: number;
-    setTimer?: (fn: () => void, ms: number) => { unref?: () => void };
-    log?: { info(m: string): void; warn(m: string): void };
-}
-
-export interface NoticeConsumeWatchInput {
-    messageId: string;
-    sessionId: string;
-    /** Claim row ids of the primary notice and every coalesced companion. */
-    claimEventIds: readonly string[];
-    notify: NotifyKind;
+    now?: () => number;
+    signal?: AbortSignal;
+    admit?: (run: () => Promise<void>) => Promise<void>;
+    log?: { warn(m: string): void };
 }
 
 export function createNoticeConsumeWatch(deps: NoticeConsumeWatchDeps) {
     const delayMs = deps.delayMs ?? LATCH_EXPIRY_PLUS_SLACK_MS;
-    const setTimer = deps.setTimer ?? ((fn, ms) => setTimeout(fn, ms));
-    const retried = new Set<string>();
-    const log = deps.log;
-    async function check(input: NoticeConsumeWatchInput, writtenAt = 0): Promise<'consumed' | 'parked' | 'released' | 'unreleased'> {
-        if (deps.stillParked?.(input.sessionId, input.messageId)) return 'parked';
-        let view: ConsumeView | undefined;
-        try { view = await deps.settle(input.sessionId, input.messageId); } catch { view = undefined; }
-        if (view?.state === 'consumed') return 'consumed';
-        if (view?.state === 'queued') return 'parked';
-        let turned = false;
-        try { turned = writtenAt > 0 && deps.sessionTurnedSince?.(input.sessionId, writtenAt) === true; } catch { turned = false; }
-        if (turned) return 'consumed';
-        retried.add(input.messageId);
-        deps.forget(input.messageId);
-        let released = 0;
-        for (const id of input.claimEventIds) { try { if (deps.release(id)) released++; } catch { /* keep going */ } }
-        log?.warn(`notice ${input.messageId} (${input.notify}) not confirmed consumed ${delayMs}ms after write (state=${view?.state ?? 'none'}) — claim released for one redelivery`);
-        return released > 0 ? 'released' : 'unreleased';
+    const now = deps.now ?? Date.now;
+    const timers = new Map<string, ReturnType<typeof setTimeout>>();
+    const lastChecked = new Map<string, number>();
+
+    deps.signal?.addEventListener('abort', () => {
+        for (const timer of timers.values()) clearTimeout(timer);
+        timers.clear();
+    }, { once: true });
+
+    async function check(operationId: string): Promise<void> {
+        if (deps.signal?.aborted) return;
+        const item = deps.inventory.pending(operationId);
+        if (!item) return;
+        const { row, claim } = item;
+        const parked = () => deps.stillParked(row.session_id, row.message_id);
+        if (parked()) return;
+        const view = await deps.settle(row.session_id, row.message_id);
+        if (deps.signal?.aborted || parked() || !view || view.sessionId !== row.session_id || view.state === 'consumed') return;
+        const fifoOnly = item.restored && row.fifo_only === 1 && row.state === 'queued';
+        if (!fifoOnly && (!claim || view.state !== 'not_consumed' || deps.sessionTurnedSince?.(row.session_id, claim.recordedAt))) return;
+        if (deps.inventory.release(operationId, fifoOnly ? undefined : view)) {
+            deps.onReleased(row.message_id);
+            deps.log?.warn(`notice ${row.message_id} returned to backlog (${fifoOnly ? 'restored FIFO' : 'proven unconsumed'})`);
+        }
     }
-    return {
-        check,
-        watch(input: NoticeConsumeWatchInput): void {
-            if (!CONSUME_WATCHED_NOTIFY.has(input.notify) || retried.has(input.messageId)) return;
-            const writtenAt = Date.now();
-            const t = setTimer(() => { void check(input, writtenAt).catch(() => undefined); }, delayMs);
-            t.unref?.();
-        },
-    };
+
+    function watch(operationId: string, notify: NotifyKind): void {
+        if (deps.signal?.aborted || timers.has(operationId)) return;
+        const item = deps.inventory.pending(operationId);
+        if (!item) return;
+        const { row } = item;
+        const fifoOnly = row.fifo_only === 1 && row.state === 'queued';
+        if (fifoOnly ? !item.restored : !CONSUME_WATCHED_NOTIFY.has(notify)) return;
+        if (row.outcome === 'queued' && !fifoOnly && !['started', 'submitted', 'uncertain'].includes(row.state)) return;
+
+        const due = fifoOnly ? now() : Math.max(item.claim?.recordedAt ?? 0, row.write_started_at ?? 0) + delayMs;
+        const checked = lastChecked.get(operationId);
+        const wait = Math.max(0, due - now(), checked === undefined ? 0 : checked + delayMs - now());
+        const timer = setTimeout(() => {
+            const run = async () => {
+                lastChecked.set(operationId, now());
+                await check(operationId);
+            };
+            void (deps.admit ? deps.admit(run) : run()).catch(error => {
+                deps.log?.warn(`notice recovery check failed: ${(error as Error).message}`);
+            }).finally(() => timers.delete(operationId));
+        }, wait);
+        timers.set(operationId, timer);
+        timer.unref?.();
+    }
+
+    function restore(since: number, identify: (meshId: string, writer: string, seq: number) => NotifyKind | undefined): void {
+        for (const [id, at] of lastChecked) {
+            if (at < since) lastChecked.delete(id);
+        }
+        for (const id of deps.inventory.recoverable(since)) {
+            const item = deps.inventory.pending(id);
+            if (!item) continue;
+            const { row } = item;
+            const notify = identify(row.mesh_id, row.writer, row.seq);
+            if (notify) watch(id, notify);
+        }
+    }
+
+    return { restore, watch };
 }

@@ -18,7 +18,7 @@ import { gzipSync } from 'node:zlib';
 import { ArtifactStore } from '../../src/artifacts/artifact-store.js';
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js';
 import { createProductionStagePorts, defaultStageGit, setStageArtifactRegistrar } from '../../src/mesh/stage-ports-default.js';
-import { diffDigest, readStageDiffPage, stageDiffArgs, STAGE_DIFF_MAX_BYTES, writeStageDiffManifest, type StageDiffScope } from '../../src/mesh/stage-diff-manifest.js';
+import { diffDigest, readStageDiffPage, StageDiffBlocked, stageDiffArgs, STAGE_DIFF_MAX_BYTES, writeStageDiffManifest, type StageDiffScope } from '../../src/mesh/stage-diff-manifest.js';
 import { attestStageReviewInput, currentStageReviewScope, stageReviewArtifactGrants } from '../../src/mesh/stage-review-input.js';
 import { verifyAndReadArtifactBuffer } from '../../src/artifacts/artifact-store-read.js';
 import { hashStageGit, registerStageDiff, singleStageDiff } from '../../src/mesh/stage-diff-stream.js';
@@ -483,4 +483,308 @@ it('resumes a zero-child handoff with large generated evidence and binds the det
     fs.truncateSync(privateFile, 1);
     expect(() => validateStageSourceGeneratedRead({ db }, state.parent, child)).toThrow();
     expect(ports.queue.reviewInputValid!(state.parent, child)).toBe(false);
+}, 120_000);
+
+it('self-check bounce and owner-authorized revise_once handle stale source-generated manifests without weakening checkout matching or burning grants', async () => {
+    const root = join(state.config, 'rev-root'), upstream = join(state.config, 'rev-oss-history');
+    fs.mkdirSync(root);
+    fs.mkdirSync(upstream);
+    const git = (cwd: string, ...args: string[]) => execFileSync('git',
+        ['-c', 'user.name=vilmire', '-c', 'user.email=vilmire@users.noreply.github.com', '-c', 'protocol.file.allow=always', ...args],
+        { cwd, encoding: 'utf8', windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    const generatedPath = 'packages/daemon-standalone/vendor/example.bin';
+    const output = (seed: Buffer) => Buffer.alloc(1024, seed[0]);
+    fs.mkdirSync(join(upstream, 'packages/daemon-standalone/vendor'), { recursive: true });
+    fs.writeFileSync(join(upstream, 'seed.txt'), 'a');
+    fs.writeFileSync(join(upstream, generatedPath), output(Buffer.from('a')));
+    git(upstream, 'init', '-b', 'main');
+    git(upstream, 'add', '.');
+    git(upstream, 'commit', '-m', 'Fixture OSS base');
+    git(root, 'init', '-b', 'main');
+    git(root, 'submodule', 'add', upstream, 'oss');
+    git(root, 'commit', '-m', 'Fixture root base');
+    const base = git(root, 'rev-parse', 'HEAD');
+
+    // Prior round head (analogous to 4b0297db)
+    fs.writeFileSync(join(upstream, 'seed.txt'), 'b');
+    fs.writeFileSync(join(upstream, generatedPath), output(Buffer.from('b')));
+    git(upstream, 'commit', '-am', 'Fixture OSS prior head');
+    git(join(root, 'oss'), 'fetch', 'origin');
+    git(join(root, 'oss'), 'checkout', '--detach', 'origin/main');
+    fs.writeFileSync(join(root, 'root.txt'), 'round 4 source\n');
+    git(root, 'add', 'oss', 'root.txt');
+    git(root, 'commit', '-m', 'Fixture root prior head');
+    const head1 = git(root, 'rev-parse', 'HEAD');
+
+    let allowHead2Receipt = true;
+    setStageGeneratedRecipe({
+        matches: (repo, file) => repo === 'oss' && file === generatedPath,
+        reproduce(objects, s) {
+            if (s.headSha !== head1 && !allowHead2Receipt) throw new StageDiffBlocked('review_source_generated_producer_authority', {});
+            const commits = [s.gitlinks.base, s.gitlinks.head].map(line => line.split(' ')[2].split('\t')[0]);
+            const seeds = commits.map(commit => objects.blob('oss', git(upstream, 'rev-parse', commit + ':seed.txt'), 16));
+            return {
+                producerSha256: diffDigest('fixture-revision-producer'),
+                configSha256: diffDigest('fixture-revision-config'),
+                inputGraphSha256: diffDigest(Buffer.concat(seeds)),
+                outputs: new Map([['oss:' + generatedPath, { before: output(seeds[0]), after: output(seeds[1]) }]]),
+            };
+        },
+    });
+
+    state.mesh = { id: 'mesh-test', repoIdentity: 'fixture/repo', nodes: [{ id: 'fixture-node', workspace: root, daemonId: 'host-test' }] };
+    state.parent.missionId = 'fixture-mission';
+    const ports = createProductionStagePorts({ statusInstanceId: 'host-test' });
+    // Register coordinator-supplied input artifact (must survive revision grant replacement) and historical round-4 artifacts.
+    const coordDir = join(state.config, 'coord-inputs');
+    fs.mkdirSync(coordDir, { recursive: true });
+    fs.writeFileSync(join(coordDir, 'rca.md'), '# Historical RCA\n');
+    const coordArtId = store.register({
+        sessionId: 'coord:1', workspaceRoot: coordDir, path: 'rca.md', taskId: 'other-task', meshId: 'mesh-test',
+        missionId: 'fixture-mission', producerRole: 'worker', originDaemonId: 'host-test', title: 'RCA',
+    }).record.artifactId;
+    const oldVerdict = ports.artifacts.register({
+        meshId: 'mesh-test', missionId: 'fixture-mission', taskId: 'parent', kind: 'review_verdict',
+        title: 'Verdict r4', ext: '.json', content: JSON.stringify({ round: 4, verdict: 'changes_requested' }), operationKey: 'review_verdict-r4',
+    });
+    if (!oldVerdict.ok) throw new Error(oldVerdict.code);
+
+    // Capture historical source-generated manifest pinned to head1 (4b0297db) while checkout is at head1.
+    const oldDiff = await registerStageDiff({
+        git: defaultStageGit, artifacts: ports.artifacts, workspace: root, base, head: head1,
+        meshId: 'mesh-test', taskId: 'parent', missionId: 'fixture-mission', round: 4, originDaemonId: 'host-test',
+        operationKey: 'diff-stage-round4-old', sourceGenerated: ports.sourceGenerated,
+    });
+    const oldDiffIds = [oldDiff.artifactId, ...('sourceChunks' in oldDiff.manifest ? oldDiff.manifest.sourceChunks.map(c => c.id) : [])];
+
+    // Now the clean registered writer advances the worktree to head2 (analogous to db5f2419).
+    fs.writeFileSync(join(upstream, 'seed.txt'), 'c');
+    fs.writeFileSync(join(upstream, generatedPath), output(Buffer.from('c')));
+    git(upstream, 'commit', '-am', 'Fixture OSS advanced head');
+    git(join(root, 'oss'), 'fetch', 'origin');
+    git(join(root, 'oss'), 'checkout', '--detach', 'origin/main');
+    fs.writeFileSync(join(root, 'root.txt'), 'round 5 advanced source\n');
+    git(root, 'add', 'oss', 'root.txt');
+    git(root, 'commit', '-m', 'Fixture root advanced head');
+    const head2 = git(root, 'rev-parse', 'HEAD');
+
+    // Proof that checkout matching is NOT weakened: validating the historical head1 manifest against head2 STILL fails review_source_generated_checkout.
+    Object.assign(state.parent, {
+        missionId: 'fixture-mission', status: 'assigned', message: 'Original implementation task',
+        assignedNodeId: 'fixture-node', assignedProviderType: 'codex-cli', assignedSessionId: 'impl-session',
+        attemptId: 'att-5', dispatchNonce: 5, revision: 10,
+        inputArtifactIds: [coordArtId, ...oldDiffIds, oldVerdict.artifactId],
+        stagePlan: { review: true, maxRevisions: 2, independence: 'different_provider' },
+        stageState: {
+            phase: 'revising', round: 4, selfCheckBounces: 0, reviewRevisions: 2,
+            startedAt: new Date().toISOString(), phaseSince: new Date().toISOString(),
+            baseSha: base, stageHeads: [{ round: 4, rootSha: head1 }],
+            reviewTaskIds: ['rev-r4'], openFindingIds: ['F1'],
+            openFindings: [{ id: 'F1', severity: 'major', claim: 'Keep old finding' }],
+            artifacts: { diff: [oldDiff.artifactId], selfCheck: [], verdict: [oldVerdict.artifactId] },
+            handledAttemptIds: ['att-4'],
+        },
+    });
+    expect(() => stageReviewArtifactGrants({ db }, state.parent, [oldDiff.artifactId])).toThrow('review_source_generated_checkout');
+
+    // Scenario 1: Normal automatic self-check bounce after impl_completed on head2.
+    setStagePorts({ selfCheck: { run: async () => ({ status: 'failed', log: 'unit test failed on head2' }) } });
+    const rt = new StagePipelineRuntime(ports);
+    await rt.onImplCompleted('mesh-test', 'parent', 'att-5');
+    await rt.idle();
+
+    expect(state.parent.status).toBe('pending');
+    expect(state.parent.attemptId).toBeUndefined();
+    expect(state.parent.assignedSessionId).toBeUndefined();
+    expect(state.parent.targetNodeId).toBe('fixture-node');
+    expect(state.parent.stageState.phase).toBe('revising');
+    expect(state.parent.stageState.selfCheckBounces).toBe(1);
+    expect(state.parent.stageState.selfCheck).toBe('failed');
+    // Historical artifacts and findings preserved; new current manifest appended.
+    expect(state.parent.stageState.artifacts.diff).toHaveLength(2);
+    expect(state.parent.stageState.artifacts.diff[0]).toBe(oldDiff.artifactId);
+    expect(state.parent.stageState.artifacts.verdict).toEqual([oldVerdict.artifactId]);
+    expect(state.parent.stageState.openFindings).toEqual([{ id: 'F1', severity: 'major', claim: 'Keep old finding' }]);
+    const newDiffId = state.parent.stageState.artifacts.diff[1];
+    const newManifest = decodeStageSourceGenerated(verifyAndReadArtifactBuffer(store.get(newDiffId)!).buffer)!;
+    expect(newManifest.scope.headSha).toBe(head2);
+    expect(newManifest.scope.baseSha).toBe(base);
+    // Scoped grants: coordinator input + new manifest + new chunks + selfCheck + verdict; stale old manifest/chunks pruned.
+    expect(state.parent.inputArtifactIds).toContain(coordArtId);
+    expect(state.parent.inputArtifactIds).toContain(newDiffId);
+    for (const c of newManifest.sourceChunks) expect(state.parent.inputArtifactIds).toContain(c.id);
+    expect(state.parent.inputArtifactIds).toContain(oldVerdict.artifactId);
+    expect(state.parent.inputArtifactIds).toContain(state.parent.stageState.artifacts.selfCheck[0]);
+    for (const staleId of oldDiffIds) expect(state.parent.inputArtifactIds).not.toContain(staleId);
+    // Duplicate-free re-entry: repeated tick() does not re-dispatch or re-capture.
+    const nonceAfterBounce = state.parent.dispatchNonce;
+    await rt.tick(); await rt.idle();
+    expect(state.parent.status).toBe('pending');
+    expect(state.parent.dispatchNonce).toBe(nonceAfterBounce);
+
+    // Scenario 2: Explicit owner-authorized decide('revise_once') on a blocked parent with stale manifest + missing/restored proof.
+    const selfCheckId = state.parent.stageState.artifacts.selfCheck[0];
+    // Reset parent to the exact rc.17 blocked ceiling state (diff still pinned to old head1, stageHeads at head2).
+    const baseBlockedState = {
+        phase: 'done' as const, round: 4, selfCheckBounces: 1, reviewRevisions: 3, coordinatorGrants: 1, extraRevisions: 1,
+        startedAt: new Date().toISOString(), phaseSince: new Date().toISOString(),
+        baseSha: base, stageHeads: [{ round: 4, rootSha: head1 }, { round: 5, rootSha: head2 }],
+        reviewTaskIds: ['rev-r4'], openFindingIds: ['F1'],
+        openFindings: [{ id: 'F1', severity: 'major', claim: 'Keep old finding' }],
+        artifacts: { diff: [oldDiff.artifactId], selfCheck: [selfCheckId], verdict: [oldVerdict.artifactId] },
+        handledAttemptIds: ['att-4', 'att-5'], selfCheck: 'failed' as const,
+        blockedReason: 'stage_pipeline_ceiling' as const, released: true,
+    };
+    Object.assign(state.parent, {
+        status: 'blocked', assignedNodeId: 'fixture-node', assignedProviderType: 'codex-cli', assignedSessionId: 'impl-session',
+        attemptId: 'att-5', dispatchNonce: 6, revision: 20,
+        inputArtifactIds: [coordArtId, ...oldDiffIds, oldVerdict.artifactId, selfCheckId],
+        stageState: structuredClone(baseBlockedState),
+    });
+    ports.queue.ownerRoundGrantRefusal = (_p, decisionId) => decisionId === 'owner-dec-1' ? null : 'stage_owner_authorization_required';
+    // Remove previously registered head2 manifest from SQLite lookup by testing with missing replay receipt first on a fresh round (round 5).
+    state.parent.stageState.round = 5;
+    allowHead2Receipt = false;
+    const missingProof = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(missingProof.ok).toBe(false);
+    expect(missingProof.error).toMatch(/^revision_input_blocked: review_source_generated_producer_authority\./);
+    // Parent NEVER appears assigned; owner grant is retained; history untouched.
+    expect(state.parent.status).toBe('blocked');
+    expect(state.parent.stageState.phase).toBe('done');
+    expect(state.parent.stageState.released).toBe(true);
+    expect(state.parent.stageState.blockedReason).toBe('stage_pipeline_ceiling');
+    expect(state.parent.stageState.blockedDetail).toContain('review_source_generated_producer_authority');
+    expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
+    expect(state.parent.stageState.reviewRevisions).toBe(3);
+    expect(state.parent.stageState.artifacts.diff).toEqual([oldDiff.artifactId]);
+
+    // Dirty checkout is also refused without consuming owner grant.
+    allowHead2Receipt = true;
+    fs.writeFileSync(join(root, 'root.txt'), 'uncommitted edit\n');
+    const dirtyRefusal = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(dirtyRefusal.ok).toBe(false);
+    expect(dirtyRefusal.error).toMatch(/^revision_input_blocked: review_input_dirty\./);
+    expect(state.parent.status).toBe('blocked');
+    expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
+    git(root, 'checkout', '--', 'root.txt');
+
+    // Unrecorded HEAD drift beyond stageHeads is refused (never forgives unverified provenance).
+    fs.writeFileSync(join(root, 'root.txt'), 'unrecorded head\n');
+    git(root, 'commit', '-am', 'Unrecorded head');
+    const driftedRefusal = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(driftedRefusal.ok).toBe(false);
+    expect(driftedRefusal.error).toMatch(/^revision_input_blocked: review_input_head_changed\./);
+    expect(state.parent.status).toBe('blocked');
+    expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
+    git(root, 'reset', '--hard', head2);
+
+    // Proof restored: retry with the SAME retained ownerDecisionId succeeds atomically (blocked -> pending).
+    const restored = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(restored).toEqual({ ok: true });
+    expect(state.parent.status).toBe('pending');
+    expect(state.parent.attemptId).toBeUndefined();
+    expect(state.parent.stageState.phase).toBe('revising');
+    expect(state.parent.stageState.released).toBe(false);
+    expect(state.parent.stageState.blockedReason).toBeUndefined();
+    expect(state.parent.stageState.ownerGrantDecisionIds).toEqual(['owner-dec-1']);
+    expect(state.parent.stageState.artifacts.diff).toHaveLength(2);
+    expect(state.parent.stageState.artifacts.diff[0]).toBe(oldDiff.artifactId);
+    const r5DiffId = state.parent.stageState.artifacts.diff[1];
+    expect(state.parent.inputArtifactIds).toContain(r5DiffId);
+    expect(state.parent.inputArtifactIds).toContain(coordArtId);
+    for (const staleId of oldDiffIds) expect(state.parent.inputArtifactIds).not.toContain(staleId);
+    // Duplicate decide is refused cleanly.
+    expect(await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' })).toEqual({ ok: false, error: 'stage_task_not_blocked' });
+
+    // Scenario 3: Stranded pre-fix assigned/revising row with old handled attempt recovers on tick() and reuses immutable manifest without duplicate capture.
+    Object.assign(state.parent, {
+        status: 'assigned', assignedNodeId: 'fixture-node', assignedProviderType: 'codex-cli', assignedSessionId: 'impl-session',
+        attemptId: 'att-5', dispatchNonce: 9, revision: 30,
+        inputArtifactIds: [coordArtId, ...oldDiffIds, oldVerdict.artifactId, selfCheckId],
+        stageState: {
+            ...structuredClone(baseBlockedState),
+            phase: 'revising', round: 5, released: false, blockedReason: undefined,
+            artifacts: { diff: [oldDiff.artifactId], selfCheck: [selfCheckId], verdict: [oldVerdict.artifactId] },
+        },
+    });
+    const collectSpy = vi.fn(() => { throw new Error('unexpected duplicate sourceGenerated capture'); });
+    ports.sourceGenerated = collectSpy;
+    const restarted = new StagePipelineRuntime(ports);
+    await restarted.tick();
+    await restarted.idle();
+    expect(collectSpy).not.toHaveBeenCalled();
+    expect(state.parent.status).toBe('pending');
+    expect(state.parent.stageState.artifacts.diff).toEqual([oldDiff.artifactId, r5DiffId]);
+    expect(state.parent.inputArtifactIds).toContain(r5DiffId);
+    for (const staleId of oldDiffIds) expect(state.parent.inputArtifactIds).not.toContain(staleId);
+
+    // Scenario 4 (REV-1): Even when the retained generated manifest already matches head2 (revisionDiffCurrent=true),
+    // revision dispatch still authenticates the current checkout, ownershipScope, and writer before dispatching.
+    const matchingBlocked = {
+        ...structuredClone(baseBlockedState),
+        round: 5,
+        artifacts: { diff: [oldDiff.artifactId, r5DiffId], selfCheck: [selfCheckId], verdict: [oldVerdict.artifactId] },
+    };
+    Object.assign(state.parent, {
+        status: 'blocked', assignedNodeId: 'fixture-node', assignedProviderType: 'codex-cli', assignedSessionId: 'impl-session',
+        attemptId: 'att-5', dispatchNonce: 11, revision: 40, ownershipScope: undefined,
+        inputArtifactIds: [coordArtId, r5DiffId, oldVerdict.artifactId, selfCheckId],
+        stageState: structuredClone(matchingBlocked),
+    });
+    expect(ports.queue.revisionDiffCurrent!(state.parent)).toBe(true);
+    // 4a: Dirty checkout with matching generated manifest must still refuse and retain grant.
+    fs.writeFileSync(join(root, 'root.txt'), 'dirty while matching manifest\n');
+    const matchingDirty = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(matchingDirty.ok).toBe(false);
+    expect(matchingDirty.error).toMatch(/^revision_input_blocked: review_input_dirty\./);
+    expect(state.parent.status).toBe('blocked');
+    expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
+    git(root, 'checkout', '--', 'root.txt');
+
+    // 4b: Open writer attempt with matching generated manifest must still refuse review_input_busy.
+    const openAttempt = { attemptId: 'att-open', meshId: 'mesh-test', taskId: 'parent', scope: 'mesh_queue', state: 'generating', sessionId: 'impl-session' };
+    Object.assign(MeshRuntimeStore.getInstance(), {
+        turnStore: () => ({
+            findLatestAttemptForTask: () => openAttempt,
+            listOpenAttempts: () => [openAttempt],
+        }),
+    });
+    const matchingBusy = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(matchingBusy.ok).toBe(false);
+    expect(matchingBusy.error).toMatch(/^review_input_busy\b/);
+    expect(state.parent.status).toBe('blocked');
+    expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
+    Object.assign(MeshRuntimeStore.getInstance(), {
+        turnStore: () => ({
+            findLatestAttemptForTask: () => null,
+            listOpenAttempts: () => [],
+        }),
+    });
+
+    // 4c: Mismatched ownershipScope worktree with matching generated manifest must refuse.
+    state.parent.ownershipScope = {
+        version: 1, repoIdentity: 'fixture/repo', machineId: 'host-test', nodeId: 'fixture-node',
+        worktree: join(state.config, 'other-worktree'), phase: 'source', declaration: [], resources: [],
+    };
+    const matchingScope = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(matchingScope.ok).toBe(false);
+    expect(matchingScope.error).toMatch(/^revision_input_blocked: review_source_generated_checkout\./);
+    expect(state.parent.status).toBe('blocked');
+    state.parent.ownershipScope = undefined;
+
+    // 4d: Foreign daemon host with matching generated manifest must refuse.
+    state.mesh = { id: 'mesh-test', repoIdentity: 'fixture/repo', nodes: [{ id: 'fixture-node', workspace: root, daemonId: 'foreign-host' }] };
+    const matchingForeign = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(matchingForeign.ok).toBe(false);
+    expect(matchingForeign.error).toMatch(/^revision_input_blocked: review_input_local_context_required\./);
+    expect(state.parent.status).toBe('blocked');
+    state.mesh = { id: 'mesh-test', repoIdentity: 'fixture/repo', nodes: [{ id: 'fixture-node', workspace: root, daemonId: 'host-test' }] };
+
+    // 4e: Authenticated local checkout + idle writer with matching generated manifest dispatches cleanly without re-capturing.
+    const matchingOk = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
+    expect(matchingOk).toEqual({ ok: true });
+    expect(collectSpy).not.toHaveBeenCalled();
+    expect(state.parent.status).toBe('pending');
+    expect(state.parent.stageState.pendingRevision).toBeUndefined();
+    expect(state.parent.stageState.ownerGrantDecisionIds).toEqual(['owner-dec-1']);
 }, 120_000);

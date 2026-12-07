@@ -72,8 +72,51 @@ const RETRYABLE_REFUSALS: Record<WorkerDeliveryKind, ReadonlySet<string>> = {
   progress: new Set(['forward_failed', 'storage_failed', 'relay_result_malformed', 'worker_protocol_unsupported', 'worker_protocol_provenance_required', 'worker_delivery_identity_conflict']),
 };
 
+/** Fresh provenance window for retrying a failed first prepare (matches daemon worker_bridge_prepare). */
+const WORKER_PREPARE_FRESH_WINDOW_MS = 60_000;
+
 /** A handler-level catch-all (`{ success:false, error: e.message }`) that names a transient condition. */
 const TRANSIENT_ERROR_TEXT = /SQLITE_BUSY|database is locked|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EPIPE/i;
+
+/** Transport failures that prove the first prepare never reached the daemon. */
+const PREPARE_NOT_SENT_ERROR_TEXT = /Cannot connect to daemon IPC|daemon IPC unreachable|Failed to create IPC connection|ECONNREFUSED/i;
+
+/** Mid-flight transport failures where the daemon may already have persisted the prepared claim. */
+const PREPARE_AMBIGUOUS_TRANSPORT_ERROR_TEXT = /fetch failed|timed out|ETIMEDOUT|ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT/i;
+
+function isUnambiguousConnRefusedCause(cause: unknown): boolean {
+  if (!cause || typeof cause !== 'object') return false;
+  const c = cause as { code?: unknown; errors?: unknown; cause?: unknown };
+  if (c.code === 'ECONNREFUSED') return true;
+  if (Array.isArray(c.errors) && c.errors.length > 0 && c.errors.every((sub) => isUnambiguousConnRefusedCause(sub))) {
+    return true;
+  }
+  return c.cause !== undefined && c.cause !== cause && isUnambiguousConnRefusedCause(c.cause);
+}
+
+function classifyPrepareTransportError(err: unknown): 'not_sent' | 'ambiguous' | 'non_retryable' {
+  if (!err || typeof err !== 'object') return 'non_retryable';
+  const e = err as { ipcNotSent?: unknown; ipcTimeout?: unknown; status?: unknown; code?: unknown; message?: unknown; cause?: unknown };
+  if (e.status === 401 || e.status === 403) return 'non_retryable';
+  if (e.ipcNotSent === true) return 'not_sent';
+  if (e.ipcTimeout === true) return 'ambiguous';
+  if (e.code === 'ECONNREFUSED' || isUnambiguousConnRefusedCause(e.cause)) return 'not_sent';
+  if (typeof e.code === 'string' && /^(ETIMEDOUT|ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT)$/.test(e.code)) return 'ambiguous';
+  const causeCode = (e.cause as { code?: unknown } | undefined)?.code;
+  if (typeof causeCode === 'string' && /^(ETIMEDOUT|ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT)$/.test(causeCode)) return 'ambiguous';
+  const msg = typeof e.message === 'string' ? e.message : '';
+  if (PREPARE_NOT_SENT_ERROR_TEXT.test(msg)) return 'not_sent';
+  if (PREPARE_AMBIGUOUS_TRANSPORT_ERROR_TEXT.test(msg)) return 'ambiguous';
+  return 'non_retryable';
+}
+
+function isValidPreparedProof(entry: WorkerOutboxEntry, proof: any): boolean {
+  if (proof?.success !== true || proof?.protocol !== 1 || !proof?.prepared || typeof proof.prepared !== 'object' || Array.isArray(proof.prepared)) {
+    return false;
+  }
+  const prepared = proof.prepared as Record<string, unknown>;
+  return prepared.deliveryId === entry.id && prepared.reportedAtMs === entry.createdAtMs;
+}
 
 interface WorkerOutboxEntry {
   v: 1;
@@ -137,7 +180,11 @@ export class WorkerOutboxStore {
   private ackUnknownFiles: string[] = [];
 
 
-  constructor(private readonly dir: string | null, private readonly log: (line: string) => void = () => {}) {
+  constructor(
+    private readonly dir: string | null,
+    private readonly log: (line: string) => void = () => {},
+    private readonly strict = false,
+  ) {
     this.diskOk = !!dir;
     if (!dir) return;
     try {
@@ -257,25 +304,45 @@ export class WorkerOutboxStore {
   get quarantinedFileCount(): number { return this.corruptFiles; }
   get durable(): boolean { return this.diskOk; }
 
-  put(entry: WorkerOutboxEntry): void {
-    this.entries.set(entry.id, entry);
-    if (!this.diskOk) return;
+  private cloneEntry(entry: WorkerOutboxEntry): WorkerOutboxEntry {
+    return JSON.parse(JSON.stringify(entry)) as WorkerOutboxEntry;
+  }
+
+  put(entry: WorkerOutboxEntry): boolean {
+    if (!this.strict) {
+      this.entries.set(entry.id, entry);
+      if (!this.diskOk) return false;
+    } else if (!this.diskOk) {
+      return false;
+    }
+    const snapshot = this.strict ? this.cloneEntry(entry) : entry;
+    const file = this.fileFor(entry.id);
+    const tmp = `${file}.${process.pid}.tmp`;
+    let renamed = false;
     try {
-      const file = this.fileFor(entry.id);
-      const tmp = `${file}.${process.pid}.tmp`;
       const fd = fs.openSync(tmp, 'w', 0o600);
-      const bytes=JSON.stringify(entry);
+      const bytes = JSON.stringify(snapshot);
       try { fs.writeFileSync(fd, bytes); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
-      fs.renameSync(tmp, file);this.fileDigests.set(path.basename(file),createHash('sha256').update(bytes).digest('hex'));
+      fs.renameSync(tmp, file);
+      renamed = true;
       // Persist the rename before claiming write-ahead durability. Windows
       // cannot fsync directories; file fsync + atomic rename covers process death.
       if (process.platform !== 'win32') {
         const parent = fs.openSync(this.dir!, 'r');
         try { fs.fsyncSync(parent); } finally { fs.closeSync(parent); }
       }
+      this.fileDigests.set(path.basename(file), createHash('sha256').update(bytes).digest('hex'));
+      if (this.strict) this.entries.set(entry.id, snapshot);
+      return true;
     } catch (e: any) {
+      if (!renamed) {
+        try { fs.rmSync(tmp, { force: true }); } catch { /* best-effort cleanup of failed temp write */ }
+      }
       this.diskOk = false;
-      this.log(`could not persist outbox entry ${entry.id} (${e?.message || e}); it is kept in memory only`);
+      this.log(this.strict
+        ? `could not persist strict outbox entry ${entry.id} (${e?.message || e}); refusing memory-only fallback`
+        : `could not persist outbox entry ${entry.id} (${e?.message || e}); it is kept in memory only`);
+      return false;
     }
   }
 
@@ -286,12 +353,15 @@ export class WorkerOutboxStore {
   }
 
   list(): WorkerOutboxEntry[] {
-    return [...this.entries.values()].sort((a, b) => a.createdAtMs - b.createdAtMs);
+    const items = [...this.entries.values()].sort((a, b) => a.createdAtMs - b.createdAtMs);
+    return this.strict ? items.map((entry) => this.cloneEntry(entry)) : items;
   }
 
   findByHash(kind: WorkerDeliveryKind, payloadHash: string): WorkerOutboxEntry | undefined {
     for (const entry of this.entries.values()) {
-      if (entry.kind === kind && entry.payloadHash === payloadHash) return entry;
+      if (entry.kind === kind && entry.payloadHash === payloadHash) {
+        return this.strict ? this.cloneEntry(entry) : entry;
+      }
     }
     return undefined;
   }
@@ -301,7 +371,10 @@ export type WorkerSubmitOutcome =
   | { status: 'answered'; result: any; attempts: number }
   | { status: 'queued'; entryId: string; error: string; attempts: number };
 
-type SendAttempt = { kind: 'answered'; result: any } | { kind: 'retryable'; error: string };
+type SendAttempt =
+  | { kind: 'answered'; result: any }
+  | { kind: 'retryable'; error: string }
+  | { kind: 'storage_failed' };
 
 interface WorkerReportDeliveryOptions {
   transport: CommandTransport;
@@ -344,12 +417,14 @@ export class WorkerReportDelivery {
   private lastTransportFailureAt = 0;
   private disposed = false;
   private activeSubmits = 0;
+  private readonly activeEntryIds = new Set<string>();
 
   constructor(private readonly opts: WorkerReportDeliveryOptions) {
     this.log = opts.log ?? ((line) => { process.stderr.write(`[adhdev-mcp] worker-outbox: ${line}\n`); });
     this.store = new WorkerOutboxStore(
       opts.dir === undefined ? resolveWorkerOutboxDir(opts.credentials) : opts.dir,
       this.log,
+      opts.strictProtocol === true,
     );
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
@@ -409,41 +484,110 @@ export class WorkerReportDelivery {
         payload,
       };
     }
-    const resumePreparation = entry.preparationIntent === true;
-    if (this.opts.strictProtocol) { entry.preparationIntent = true; this.store.put(entry); }
-    if (this.opts.strictProtocol && !this.store.durable) return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'No report was sent; repair local durable storage and call again.' }, attempts: entry.attempts };
-    if (this.opts.strictProtocol && !entry.prepared && !entry.legacyMode && !entry.quarantined) {
-      try {
-        const proof: any = await this.opts.transport.command('worker_bridge_prepare', { ...this.opts.credentials, deliveryId: entry.id, reportedAtMs: entry.createdAtMs, resume: resumePreparation });
-        if (proof?.success === true && proof?.protocol === 0 && proof?.legacy === true) entry.legacyMode = true;
-        else {
-          if (proof?.success !== true || proof?.protocol !== 1 || !proof?.prepared) throw new Error('worker_protocol_provenance_required');
-          entry.prepared = proof.prepared;
+    this.activeEntryIds.add(entry.id);
+    try {
+      const resumePreparation = entry.preparationIntent === true;
+      if (this.opts.strictProtocol) {
+        entry.preparationIntent = true;
+        if (!this.store.put(entry) || !this.store.durable) {
+          return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'No report was sent; repair local durable storage and call again.' }, attempts: entry.attempts };
         }
-      } catch { entry.quarantined = 'provenance_unavailable_at_creation'; }
-    }
-    this.store.put(entry);
-    if (entry.quarantined) { this.schedule(); return { status: 'answered', result: { success: false, error: 'worker_delivery_quarantined', detail: entry.quarantined }, attempts: entry.attempts }; }
-
-    let lastError = '';
-    for (let i = 0; i < this.inlineAttempts; i += 1) {
-      const attempt = await this.sendOnce(entry);
-      if (attempt.kind === 'answered') {
-        if (!attempt.result?.receiptPending) { this.store.acknowledge(entry,attempt.result); this.store.remove(entry.id); }
-        else this.schedule();
-        return { status: 'answered', result: attempt.result, attempts: entry.attempts };
       }
-      lastError = attempt.error;
-      if (i < this.inlineAttempts - 1) await this.sleep(this.inlineBackoffMs);
+      if (this.opts.strictProtocol && !entry.prepared && !entry.legacyMode && !entry.quarantined) {
+        await this.prepareStrictEntry(entry, resumePreparation);
+      }
+      const persisted = this.store.put(entry);
+      if (this.opts.strictProtocol && (!persisted || !this.store.durable)) {
+        return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'No report was sent; repair local durable storage and call again.' }, attempts: entry.attempts };
+      }
+      if (entry.quarantined) { this.schedule(); return { status: 'answered', result: { success: false, error: 'worker_delivery_quarantined', detail: entry.quarantined }, attempts: entry.attempts }; }
+
+      let lastError = '';
+      for (let i = 0; i < this.inlineAttempts; i += 1) {
+        if (this.opts.strictProtocol && !this.store.durable) {
+          return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'Local durable outbox storage failed; repair local durable storage before retrying.' }, attempts: entry.attempts };
+        }
+        const attempt = await this.sendOnce(entry);
+        if (attempt.kind === 'storage_failed') {
+          return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'Local durable outbox storage failed; repair local durable storage before retrying.' }, attempts: entry.attempts };
+        }
+        if (attempt.kind === 'answered') {
+          if (!attempt.result?.receiptPending) { this.store.acknowledge(entry, attempt.result); this.store.remove(entry.id); }
+          else if (!this.opts.strictProtocol || this.store.durable) this.schedule();
+          return { status: 'answered', result: attempt.result, attempts: entry.attempts };
+        }
+        lastError = attempt.error;
+        if (this.opts.strictProtocol && !this.store.durable) {
+          return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'Local durable outbox storage failed; repair local durable storage before retrying.' }, attempts: entry.attempts };
+        }
+        if (i < this.inlineAttempts - 1) await this.sleep(this.inlineBackoffMs);
+      }
+      if (this.opts.strictProtocol && !this.store.durable) {
+        return { status: 'answered', result: { success: false, error: 'outbox_storage_failed', hint: 'Local durable outbox storage failed; repair local durable storage before retrying.' }, attempts: entry.attempts };
+      }
+      this.log(`${kind} ${entry.id} queued after ${entry.attempts} failed send(s): ${lastError}`);
+      this.schedule();
+      return { status: 'queued', entryId: entry.id, error: lastError, attempts: entry.attempts };
+    } finally {
+      this.activeEntryIds.delete(entry.id);
     }
-    this.log(`${kind} ${entry.id} queued after ${entry.attempts} failed send(s): ${lastError}`);
-    this.schedule();
-    return { status: 'queued', entryId: entry.id, error: lastError, attempts: entry.attempts };
+  }
+
+  private async prepareStrictEntry(entry: WorkerOutboxEntry, resumePreparation: boolean): Promise<void> {
+    let nextResume = resumePreparation;
+    for (let attempt = 0; attempt < this.inlineAttempts; attempt += 1) {
+      if (!this.store.durable) return;
+      let proof: any;
+      try {
+        proof = await this.opts.transport.command('worker_bridge_prepare', {
+          ...this.opts.credentials,
+          deliveryId: entry.id,
+          reportedAtMs: entry.createdAtMs,
+          resume: nextResume,
+        });
+      } catch (err) {
+        this.lastTransportFailureAt = this.now();
+        const failureKind = classifyPrepareTransportError(err);
+        const canRetryInline = !resumePreparation && entry.attempts === 0 && !this.disposed
+          && this.store.durable && attempt < this.inlineAttempts - 1 && failureKind !== 'non_retryable';
+        if (canRetryInline) {
+          await this.sleep(this.inlineBackoffMs);
+          const ageMs = this.now() - entry.createdAtMs;
+          const fresh = ageMs >= 0 && ageMs <= WORKER_PREPARE_FRESH_WINDOW_MS;
+          if (!this.disposed && this.store.durable) {
+            if (!nextResume && failureKind === 'not_sent' && fresh) {
+              // Provably failed before reaching the daemon and still inside the fresh creation window.
+              nextResume = false;
+              continue;
+            }
+            if (failureKind === 'ambiguous' || nextResume) {
+              // Request may have reached the daemon (lost ACK): only recover an already-stored claim, never invent new provenance.
+              nextResume = true;
+              continue;
+            }
+          }
+        }
+        entry.quarantined = 'provenance_unavailable_at_creation';
+        return;
+      }
+      if (proof?.success === true && proof?.protocol === 0 && proof?.legacy === true) {
+        entry.legacyMode = true;
+        return;
+      }
+      if (isValidPreparedProof(entry, proof)) {
+        entry.prepared = proof.prepared;
+        return;
+      }
+      // Daemon refused provenance or returned an unconfirmed/mismatched proof: never retry with resume=false.
+      entry.quarantined = 'provenance_unavailable_at_creation';
+      return;
+    }
   }
 
   /** Start a background flush if anything is queued (fire-and-forget). */
   kick(): void {
     if (this.disposed || !this.store.list().length) return;
+    if (this.opts.strictProtocol && !this.store.durable) return;
     void this.flush();
   }
 
@@ -453,49 +597,78 @@ export class WorkerReportDelivery {
    */
   flush(): Promise<void> {
     if (this.flushing) return this.flushing;
-    this.flushing = (async () => {
-      try {
-        for (const entry of this.store.list()) {
-          if (entry.quarantined === 'provenance_unavailable_at_creation' && this.now() - entry.createdAtMs <= this.maxAgeMs) {
-            try {
-              const proof: any = await this.opts.transport.command('worker_bridge_prepare', { ...this.opts.credentials, deliveryId: entry.id, reportedAtMs: entry.createdAtMs, resume: true });
-              if (proof?.success === true && proof?.protocol === 1 && proof?.prepared) { entry.prepared = proof.prepared; delete entry.quarantined; this.store.put(entry); }
-            } catch { /* retain the unbound report; never infer a new attempt */ }
-          }
-          if (entry.quarantined && entry.quarantined !== 'provenance_unavailable_at_creation') continue;
-          if (this.now() - entry.createdAtMs > this.maxAgeMs) {
-            if (entry.quarantined === 'expired_undelivered') continue;
-            entry.quarantined = 'expired_undelivered';
-            this.store.put(entry);
-            const what = entry.kind === 'report' ? 'completion report' : 'progress note';
-            this.notices.push(
-              `A queued ${what} (${entry.id}) could not be delivered within ${Math.round(this.maxAgeMs / 60_000)} min `
-              + `(last error: ${entry.lastError || 'unknown'}) is quarantined locally for review; it was not dropped or accepted.`,
-            );
-            this.log(`${entry.kind} ${entry.id} expired undelivered`);
-            continue;
-          }
-          if (entry.quarantined) continue;
-          const attempt = await this.sendOnce(entry);
-          if (attempt.kind === 'answered') {
-            if (attempt.result?.receiptPending) { this.store.put(entry); continue; }
-            this.store.acknowledge(entry,attempt.result);
-            this.store.remove(entry.id);
-            const rendered = this.opts.describeAnswer?.(entry.kind, attempt.result)
-              ?? (attempt.result?.success === true ? 'delivered' : `refused (${attempt.result?.error || 'unknown_error'})`);
-            const what = entry.kind === 'report' ? 'completion report' : 'progress note';
-            this.notices.push(`Your queued ${what} (${entry.id}) reached the daemon after ${entry.attempts} attempt(s): ${rendered}`);
-            this.log(`${entry.kind} ${entry.id} delivered from the outbox after ${entry.attempts} attempt(s)`);
-            continue;
-          }
-          break;
-        }
-      } finally {
-        this.flushing = null;
-        if (this.store.list().some((entry) => !entry.quarantined || entry.quarantined === 'provenance_unavailable_at_creation')) this.schedule();
+    const run = this.flushInternal().finally(() => {
+      if (this.flushing === run) this.flushing = null;
+      if ((!this.opts.strictProtocol || this.store.durable)
+        && this.store.list().some((entry) => !entry.quarantined || entry.quarantined === 'provenance_unavailable_at_creation')) {
+        this.schedule();
       }
-    })();
-    return this.flushing;
+    });
+    this.flushing = run;
+    return run;
+  }
+
+  private async flushInternal(): Promise<void> {
+    if (this.opts.strictProtocol && !this.store.durable) return;
+    for (const entry of this.store.list()) {
+      if (this.opts.strictProtocol && !this.store.durable) break;
+      if (this.activeEntryIds.has(entry.id)) continue;
+      const needsStrictResume = this.opts.strictProtocol && !entry.prepared && !entry.legacyMode
+        && (!entry.quarantined || entry.quarantined === 'provenance_unavailable_at_creation');
+      if (needsStrictResume && this.now() - entry.createdAtMs <= this.maxAgeMs) {
+        if (!this.store.durable) break;
+        try {
+          const proof: any = await this.opts.transport.command('worker_bridge_prepare', { ...this.opts.credentials, deliveryId: entry.id, reportedAtMs: entry.createdAtMs, resume: true });
+          if (isValidPreparedProof(entry, proof)) {
+            entry.prepared = proof.prepared;
+            delete entry.quarantined;
+            if (!this.store.put(entry) || !this.store.durable) break;
+          } else if (!entry.quarantined) {
+            entry.quarantined = 'provenance_unavailable_at_creation';
+            if (!this.store.put(entry) || !this.store.durable) break;
+          }
+        } catch {
+          /* retain the unbound report; never infer a new attempt */
+          if (!entry.quarantined) {
+            entry.quarantined = 'provenance_unavailable_at_creation';
+            if (!this.store.put(entry) || !this.store.durable) break;
+          }
+        }
+      }
+      if (entry.quarantined && entry.quarantined !== 'provenance_unavailable_at_creation') continue;
+      if (this.now() - entry.createdAtMs > this.maxAgeMs) {
+        if (entry.quarantined === 'expired_undelivered') continue;
+        entry.quarantined = 'expired_undelivered';
+        if (!this.store.put(entry) && this.opts.strictProtocol) break;
+        const what = entry.kind === 'report' ? 'completion report' : 'progress note';
+        this.notices.push(
+          `A queued ${what} (${entry.id}) could not be delivered within ${Math.round(this.maxAgeMs / 60_000)} min `
+          + `(last error: ${entry.lastError || 'unknown'}) is quarantined locally for review; it was not dropped or accepted.`,
+        );
+        this.log(`${entry.kind} ${entry.id} expired undelivered`);
+        continue;
+      }
+      if (entry.quarantined) continue;
+      if (this.opts.strictProtocol && !entry.prepared && !entry.legacyMode) continue;
+      if (this.opts.strictProtocol && !this.store.durable) break;
+      const attempt = await this.sendOnce(entry);
+      if (attempt.kind === 'storage_failed') break;
+      if (attempt.kind === 'answered') {
+        if (attempt.result?.receiptPending) {
+          if (!this.store.put(entry) && this.opts.strictProtocol) break;
+          continue;
+        }
+        this.store.acknowledge(entry, attempt.result);
+        this.store.remove(entry.id);
+        const rendered = this.opts.describeAnswer?.(entry.kind, attempt.result)
+          ?? (attempt.result?.success === true ? 'delivered' : `refused (${attempt.result?.error || 'unknown_error'})`);
+        const what = entry.kind === 'report' ? 'completion report' : 'progress note';
+        this.notices.push(`Your queued ${what} (${entry.id}) reached the daemon after ${entry.attempts} attempt(s): ${rendered}`);
+        this.log(`${entry.kind} ${entry.id} delivered from the outbox after ${entry.attempts} attempt(s)`);
+        continue;
+      }
+      break;
+    }
   }
 
   /** Stop the background timer (entries stay on disk for a successor process). */
@@ -519,6 +692,9 @@ export class WorkerReportDelivery {
   }
 
   private async sendOnce(entry: WorkerOutboxEntry): Promise<SendAttempt> {
+    if (this.opts.strictProtocol && !this.store.durable) {
+      return { kind: 'storage_failed' };
+    }
     entry.attempts += 1;
     let result: any;
     try {

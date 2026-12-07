@@ -1170,6 +1170,7 @@
                     "review_unresolved": "허용된 라운드가 지나도 리뷰 지적이 해결되지 않았습니다. 수락할지, 한 번 더 수정할지, 폐기할지 결정하세요.",
                     "review_rejected_approach": "리뷰어가 접근 방식 자체를 거부했습니다. 다시 시도하기 전에 작업 방향을 재검토하세요.",
                     "review_unavailable": "리뷰어를 시작하지 못했습니다. 프로바이더 상태를 확인한 뒤 리뷰를 다시 시도하세요.",
+                    "revision_dispatch_failed": "수정 작업을 배정하지 못했습니다. 오류 사유와 체크아웃 상태를 확인한 뒤 다음 조치(revise_once, accept, abandon)를 결정하세요.",
                     "self_check_failed": "작업자의 자체 점검이 실패해 리뷰를 시작하지 않았습니다.",
                     "stage_pipeline_ceiling": "리뷰 파이프라인이 라운드 한도에 도달했습니다.",
                     "reviewer_mutated_source": "읽기만 해야 하는 리뷰어가 코드를 수정해 판정이 무효가 되었습니다.",

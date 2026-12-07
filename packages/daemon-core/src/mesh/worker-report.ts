@@ -758,11 +758,11 @@ export function recordRefusedWorkerReport(
 export function recordRefusedWorkerReportForIdentity(
     identity: WorkerTokenExchangeResult,
     refusal: { fields: readonly string[]; summaryLength: number | null; outcome?: unknown },
-    opts: { nowMs?: number; reportedAtMs?: unknown; deliveryId?: string; generation?: number } = {},
+    opts: { nowMs?: number; reportedAtMs?: unknown; deliveryId?: string; generation?: number; throwOnLookupError?: boolean } = {},
 ): WorkerReportRefusalReceipt | null {
     const nowMs = opts.nowMs ?? Date.now();
     const reportedAt = normalizeWorkerReportedAtMs(opts.reportedAtMs, nowMs);
-    if (reportedAt === 'too_old' || (typeof reportedAt === 'number' && workerIdentityPostdates(identity, reportedAt))) return null;
+    if (reportedAt === 'too_old') return null;
     let attemptId: string | undefined;
     let generation: number | null = null;
     try {
@@ -772,9 +772,11 @@ export function recordRefusedWorkerReportForIdentity(
         const attempt = turns.getAttempt(attemptId);
         if (!attempt || attempt.meshId !== identity.meshId || attempt.taskId !== identity.taskId
             || attempt.sessionId !== identity.sessionId || (opts.generation !== undefined && opts.generation !== attempt.generation)
+            || (typeof reportedAt === 'number' && attempt.acceptedAt > reportedAt)
             || turns.findLatestAttemptForTask(identity.meshId, identity.taskId)?.attemptId !== attemptId) return null;
         generation = attempt.generation;
-    } catch {
+    } catch (e) {
+        if (opts.throwOnLookupError) throw e;
         return null;
     }
 

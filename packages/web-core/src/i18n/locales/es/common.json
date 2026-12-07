@@ -1173,6 +1173,7 @@
                     "review_unresolved": "Quedan observaciones sin resolver tras las rondas permitidas. Decide si aceptar, revisar una vez más o descartar.",
                     "review_rejected_approach": "El revisor rechazó el enfoque completo. Replantea la tarea antes de reintentar.",
                     "review_unavailable": "No se pudo iniciar ningún revisor. Comprueba la disponibilidad del proveedor y reintenta la revisión.",
+                    "revision_dispatch_failed": "No se pudo despachar la revisión de corrección. Comprueba el detalle del error y el estado del checkout, luego decide (revise_once, accept o abandon).",
                     "self_check_failed": "Las comprobaciones propias del trabajador fallaron, así que no se inició la revisión.",
                     "stage_pipeline_ceiling": "El flujo de revisión alcanzó su límite de rondas.",
                     "reviewer_mutated_source": "El revisor modificó el código que solo debía leer, por lo que su veredicto quedó anulado.",

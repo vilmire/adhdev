@@ -26,7 +26,7 @@ describe('Codex native lifecycle provenance', () => {
         expect(read.openTurn()?.turnId).toBe('one');
         const marker = read({ type: 'task_complete', turn_id: 'one' }, 110,
             { receivedAt: 110, outcome: 'completed', summary: '', turnId: 'one' });
-        expect(marker).toMatchObject({ inputDigest: digest, inputAt: 102, outcome: 'completed' });
+        expect(marker).toMatchObject({ inputDigest: digest, inputAt: 102, inputSource: 'response_item', outcome: 'completed' });
         expect(read.openTurn()).toBeUndefined();
     });
     it('does not bind a foreign turn or infer response input without an ACK', () => {
@@ -43,7 +43,7 @@ describe('Codex native lifecycle provenance', () => {
         read({ type: 'user_message', message: input }, 101);
         const marker = read({ type: 'task_complete', turn_id: 'one', error: { codex_error_info: 'server_overloaded' } }, 110,
             { receivedAt: 110, outcome: 'completed', summary: '', turnId: 'one' });
-        expect(marker).toMatchObject({ outcome: 'failed', providerFailure: 'server_overloaded', inputDigest: digest });
+        expect(marker).toMatchObject({ outcome: 'failed', providerFailure: 'server_overloaded', inputDigest: digest, inputSource: 'user_message' });
         expect(read.openTurn()).toBeUndefined();
     });
     it('cuts old turn state on task reuse and rejects late foreign terminals', () => {
@@ -55,6 +55,31 @@ describe('Codex native lifecycle provenance', () => {
         read(user(input, 'two'), 202); expect(read.openTurn()?.turnId).toBe('two');
         read({ type: 'turn_aborted', turn_id: 'two' }, 203, { receivedAt: 203, outcome: 'aborted', summary: '', turnId: 'two' });
         expect(read.openTurn()).toBeUndefined();
+    });
+    it('rejects late feedback injected after foreign input, assistant/tool activity, or an already-bound input in the same turn', () => {
+        const afterForeign = createCodexTurnProvenance('native', digest);
+        afterForeign({ type: 'task_started', turn_id: 'one' }, 100);
+        afterForeign(user('Different earlier prompt', 'one'), 101);
+        afterForeign(user(input, 'one'), 102);
+        expect(afterForeign.openTurn()).toBeUndefined();
+        expect(afterForeign({ type: 'task_complete', turn_id: 'one' }, 110,
+            { receivedAt: 110, outcome: 'completed', summary: '', turnId: 'one' })?.startedAt).toBe(0);
+
+        const afterAssistant = createCodexTurnProvenance('native', digest);
+        afterAssistant({ type: 'task_started', turn_id: 'one' }, 100);
+        afterAssistant({ type: 'message', role: 'assistant', content: 'working' }, 101);
+        afterAssistant(user(input, 'one'), 102);
+        expect(afterAssistant.openTurn()).toBeUndefined();
+        expect(afterAssistant({ type: 'task_complete', turn_id: 'one' }, 110,
+            { receivedAt: 110, outcome: 'completed', summary: '', turnId: 'one' })?.startedAt).toBe(0);
+
+        const afterBound = createCodexTurnProvenance('native', digest);
+        afterBound({ type: 'task_started', turn_id: 'one' }, 100);
+        afterBound(user(input, 'one'), 101);
+        afterBound(user('Late feedback steering', 'one'), 105);
+        expect(afterBound.openTurn()).toBeUndefined();
+        expect(afterBound({ type: 'task_complete', turn_id: 'one' }, 110,
+            { receivedAt: 110, outcome: 'completed', summary: '', turnId: 'one' })?.startedAt).toBe(0);
     });
 });
 

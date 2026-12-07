@@ -30473,6 +30473,7 @@ ${renderWorkerProtocolFooter2(input)}`;
           "review_unresolved",
           "review_rejected_approach",
           "review_unavailable",
+          "revision_dispatch_failed",
           "self_check_failed",
           "stage_pipeline_ceiling",
           "reviewer_mutated_source",
@@ -35049,7 +35050,7 @@ ${renderWorkerProtocolFooter2(input)}`;
       return env2;
     }
     function runGit2(cwd, args, { input, env: env2, onStdout } = {}) {
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         const child = (0, import_node_child_process3.spawn)("git", ["--no-replace-objects", "-C", cwd, ...args], {
           cwd,
           env: gitEnv(env2),
@@ -35083,7 +35084,7 @@ ${renderWorkerProtocolFooter2(input)}`;
                 return reject(e);
               }
             }
-            return resolve83(stdout);
+            return resolve84(stdout);
           }
           reject(new Error(`git ${args.slice(0, 3).join(" ")} exited ${code}: ${Buffer.concat(err2).toString("utf-8").trim().slice(0, 500)}`));
         });
@@ -35494,8 +35495,8 @@ ${renderWorkerProtocolFooter2(input)}`;
       });
       return {
         read(name) {
-          return new Promise((resolve83, reject) => {
-            waiter = { resolve: resolve83, reject };
+          return new Promise((resolve84, reject) => {
+            waiter = { resolve: resolve84, reject };
             if (dead) return settle2();
             child.stdin.write(`${name}
 `);
@@ -38310,7 +38311,7 @@ ${tail}`;
       const { execFile: execFile24 } = await import("child_process");
       const run4 = async (args, input) => {
         let child;
-        const result = new Promise((resolve83, reject) => {
+        const result = new Promise((resolve84, reject) => {
           child = execFile24(GIT, args, {
             cwd: submodulePath,
             encoding: "utf8",
@@ -38318,7 +38319,7 @@ ${tail}`;
             windowsHide: true,
             env: realGitEnv(),
             maxBuffer: REFINE_PATCH_EQUIVALENCE_OUTPUT_LIMIT_BYTES
-          }, (error, stdout) => error ? reject(error) : resolve83(String(stdout || "")));
+          }, (error, stdout) => error ? reject(error) : resolve84(String(stdout || "")));
           child.stdin?.on("error", () => {
           });
           child.stdin?.end(input);
@@ -39385,19 +39386,19 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
       return null;
     }
     function execAsync(cmd, timeoutMs = 5e3) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const child = (0, import_child_process4.exec)(cmd, {
           encoding: "utf-8",
           timeout: timeoutMs,
           ...process.platform === "win32" ? { windowsHide: true } : {}
         }, (err2, stdout) => {
           if (err2 || !stdout?.trim()) {
-            resolve83(null);
+            resolve84(null);
           } else {
-            resolve83(stdout.trim());
+            resolve84(stdout.trim());
           }
         });
-        child.on("error", () => resolve83(null));
+        child.on("error", () => resolve84(null));
       });
     }
     async function resolveVersion(candidates) {
@@ -39644,8 +39645,8 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
       try {
         const timedResult = await Promise.race([
           inFlight10.then((items) => ({ timedOut: false, items })),
-          new Promise((resolve83) => {
-            timer = setTimeout(() => resolve83({ timedOut: true }), budgetMs);
+          new Promise((resolve84) => {
+            timer = setTimeout(() => resolve84({ timedOut: true }), budgetMs);
           })
         ]);
         if (!timedResult.timedOut) {
@@ -39852,13 +39853,13 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
       return path9.join(getConfigDir2(), "version-history.json");
     }
     async function runCommand(cmd, timeout = 1e4) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         hiddenExec(cmd, {
           encoding: "utf-8",
           timeout
         }, (error, stdout) => {
-          if (error) return resolve83(null);
-          resolve83(stdout.trim());
+          if (error) return resolve84(null);
+          resolve84(stdout.trim());
         });
       });
     }
@@ -40249,7 +40250,7 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
       return `Antigravity quota is only supported on macOS, Windows, and Linux (this machine reports platform "${platform10}").`;
     }
     function runCredStoreCommand(deps, command, args) {
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         let child;
         try {
           child = deps.spawn(command, args, { env: deps.env });
@@ -40286,7 +40287,7 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
         });
         child.on("error", (err2) => finish(() => reject(err2)));
         child.on("exit", (code) => {
-          finish(() => resolve83({ code, stdout: stdout.trim(), stderr: stderr.trim() }));
+          finish(() => resolve84({ code, stdout: stdout.trim(), stderr: stderr.trim() }));
         });
         child.stdin.end();
       });
@@ -41986,7 +41987,7 @@ child.on('exit', () => process.exit(0));
     }
     async function fetchCodexQuotaFromAppServer(overrides2 = {}) {
       const deps = resolveDeps(overrides2);
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         let child;
         try {
           child = deps.spawn(
@@ -41996,7 +41997,7 @@ child.on('exit', () => process.exit(0));
           );
         } catch (err2) {
           const message = err2 instanceof Error ? err2.message : String(err2);
-          resolve83(
+          resolve84(
             quotaFailure("codex-cli", "unavailable", `Codex CLI could not be started: ${message}`, {
               source: "app-server",
               collectorScope: "background-collector",
@@ -42032,7 +42033,7 @@ child.on('exit', () => process.exit(0));
           } catch {
           }
           void killHandle;
-          resolve83(quota);
+          resolve84(quota);
         };
         const handleLine = (line) => {
           let message;
@@ -42328,7 +42329,7 @@ child.on('exit', () => process.exit(0));
       }
     }
     function runKeychainRead(deps, service) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         let child;
         try {
           child = deps.spawn(
@@ -42337,7 +42338,7 @@ child.on('exit', () => process.exit(0));
             { env: deps.env }
           );
         } catch {
-          resolve83(null);
+          resolve84(null);
           return;
         }
         let settled = false;
@@ -42346,7 +42347,7 @@ child.on('exit', () => process.exit(0));
           if (settled) return;
           settled = true;
           deps.clearTimeout(timer);
-          resolve83(value);
+          resolve84(value);
         };
         const timer = deps.setTimeout(() => {
           try {
@@ -43256,7 +43257,7 @@ child.on('exit', () => process.exit(0));
     }
     async function fetchOpencodeUsage(overrides2 = {}) {
       const deps = resolveDeps(overrides2);
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         let child;
         try {
           child = deps.spawn(
@@ -43266,7 +43267,7 @@ child.on('exit', () => process.exit(0));
           );
         } catch (err2) {
           const message = err2 instanceof Error ? err2.message : String(err2);
-          resolve83(quotaFailure("opencode", "unavailable", `opencode could not be started: ${message}`, {
+          resolve84(quotaFailure("opencode", "unavailable", `opencode could not be started: ${message}`, {
             source: SOURCE3,
             failureKind: "cli-unavailable"
           }));
@@ -43283,7 +43284,7 @@ child.on('exit', () => process.exit(0));
             child.kill();
           } catch {
           }
-          resolve83(quota);
+          resolve84(quota);
         };
         const timeoutHandle = deps.setTimeout(() => {
           finish(quotaFailure("opencode", "error", `opencode stats timed out after ${TIMEOUT_MS}ms`, {
@@ -51141,7 +51142,7 @@ ${error.message || ""}`;
       if (offset !== m.bytes || m.sections[0].baseSha !== s2.baseSha || m.sections[0].headSha !== s2.headSha) throw new Error("review_diff_scope");
       return m;
     }
-    function validateStageDiffManifest(manifest, expected, resolve83) {
+    function validateStageDiffManifest(manifest, expected, resolve84) {
       const m = decodeStageDiffManifest(JSON.stringify(manifest));
       if (!m || JSON.stringify(m.scope) !== JSON.stringify(expected)) throw new Error("review_diff_scope");
       if (m.bytes > STAGE_DIFF_SCAN_BYTES) throw new StageDiffBlocked("review_diff_scan_budget_exceeded", { bytes: m.bytes });
@@ -51149,7 +51150,7 @@ ${error.message || ""}`;
       const whole = (0, import_node_crypto8.createHash)("sha256");
       const sections = m.sections.map(() => (0, import_node_crypto8.createHash)("sha256"));
       for (const c of m.chunks) {
-        const b = resolve83(c);
+        const b = resolve84(c);
         if (b.length !== c.bytes || diffDigest(b) !== c.sha256) throw new Error("review_diff_chunk_hash");
         whole.update(b);
         scan2.push(b);
@@ -51161,12 +51162,12 @@ ${error.message || ""}`;
       if (whole.digest("hex") !== m.sha256 || sections.some((h, i) => h.digest("hex") !== m.sections[i].sha256)) throw new Error("review_diff_whole_hash");
       assertStageDiffContent(Buffer.concat(scan2, m.bytes));
     }
-    function readStageDiffPage(manifest, resolve83, offset = 0, limit = 256 * 1024) {
+    function readStageDiffPage(manifest, resolve84, offset = 0, limit = 256 * 1024) {
       if (!Number.isSafeInteger(offset) || offset < 0 || !Number.isSafeInteger(limit) || limit <= 0) throw new Error("review_diff_page_range");
       const start = Math.min(offset, manifest.bytes), end = Math.min(start + Math.min(limit, 256 * 1024), manifest.bytes);
       const page = Buffer.alloc(end - start);
       validateStageDiffManifest(manifest, manifest.scope, (c) => {
-        const b = resolve83(c), lo = Math.max(start, c.offset), hi = Math.min(end, c.offset + c.bytes);
+        const b = resolve84(c), lo = Math.max(start, c.offset), hi = Math.min(end, c.offset + c.bytes);
         if (hi > lo) b.copy(page, lo - start, lo - c.offset, hi - c.offset);
         return b;
       });
@@ -51901,10 +51902,10 @@ ${error.message || ""}`;
       if (offset !== input.source.bytes || offset > STAGE_DIFF_SCAN_BYTES) return deny2("review_source_generated_manifest");
       return input;
     }
-    function readStageSourceGenerated(input, resolve83) {
+    function readStageSourceGenerated(input, resolve84) {
       const patch = verifyStageSourceGenerated(input, input.scope, hostFor(input.scope));
       for (const chunk of input.sourceChunks) {
-        if (!resolve83(chunk).equals(patch.subarray(chunk.offset, chunk.offset + chunk.bytes))) deny2("review_source_generated_chunk");
+        if (!resolve84(chunk).equals(patch.subarray(chunk.offset, chunk.offset + chunk.bytes))) deny2("review_source_generated_chunk");
       }
     }
     function prepareStageSourceGenerated(scope2, write) {
@@ -51995,9 +51996,9 @@ ${error.message || ""}`;
       child.stderr.on("data", (b) => {
         stderr = (stderr + b.toString("utf8")).slice(-64 * 1024);
       });
-      const exited2 = new Promise((resolve83, reject) => {
+      const exited2 = new Promise((resolve84, reject) => {
         child.once("error", reject);
-        child.once("close", (code, signal) => resolve83({ code, signal }));
+        child.once("close", (code, signal) => resolve84({ code, signal }));
       });
       void exited2.catch(() => void 0);
       const timer = setTimeout(() => child.kill("SIGKILL"), 12e4);
@@ -52204,7 +52205,7 @@ ${error.message || ""}`;
           if (bundle) {
             const row2 = artifactRow(store5, id4);
             if (bundle.scope.meshId !== parent.meshId || bundle.scope.taskId !== parent.id || bundle.scope.parentTaskId !== parent.id || bundle.scope.missionId !== parent.missionId || (row2?.mission_id ?? void 0) !== bundle.scope.missionId || row2?.producer_role !== "pipeline" || row2.session_id !== `stage:${parent.id}` || row2.origin_daemon_id !== bundle.scope.originDaemonId || row2.task_id !== parent.id) throw new Error("review_input_artifact_unauthorized_manifest");
-            const resolve83 = (c) => {
+            const resolve84 = (c) => {
               if (c.id === id4) throw new Error("review_diff_recursive_manifest");
               const chunkRow = artifactRow(store5, c.id);
               if (!chunkRow || chunkRow.mesh_id !== parent.meshId || chunkRow.task_id !== parent.id || chunkRow.session_id !== row2.session_id || chunkRow.producer_role !== "pipeline" || chunkRow.mission_id !== row2.mission_id || chunkRow.origin_daemon_id !== row2.origin_daemon_id || chunkRow.workspace_root !== row2.workspace_root) throw new Error("review_input_artifact_unauthorized_chunk");
@@ -52213,8 +52214,8 @@ ${error.message || ""}`;
               expanded.push(chunk);
               return readStageReviewArtifact(chunk);
             };
-            if ("sourceChunks" in bundle) readStageSourceGenerated(bundle, resolve83);
-            else validateStageDiffManifest(bundle, bundle.scope, resolve83);
+            if ("sourceChunks" in bundle) readStageSourceGenerated(bundle, resolve84);
+            else validateStageDiffManifest(bundle, bundle.scope, resolve84);
           }
           for (const item of expanded) if (!grants.some((g3) => g3.id === item.id)) grants.push(item);
         } catch (e) {
@@ -52287,14 +52288,14 @@ ${error.message || ""}`;
         const current5 = stageDiffSources(workspace, manifest.scope.baseSha, manifest.scope.headSha, {});
         if (!("sourceChunks" in manifest) && JSON.stringify(current5.checkout) !== JSON.stringify(manifest.scope.checkout) || JSON.stringify(current5.gitlinks) !== JSON.stringify(manifest.scope.gitlinks)) throw new Error("review_diff_checkout_drift");
       }
-      const resolve83 = (c) => {
+      const resolve84 = (c) => {
         const chunk = artifacts.find((a) => a.id === c.id);
         if (!chunk) throw new Error("review_diff_chunk_missing");
         if (chunk.size !== c.bytes || chunk.sha256 !== c.sha256) throw new Error("review_diff_chunk_metadata");
         return readStageReviewArtifact(chunk);
       };
-      if ("sourceChunks" in manifest) readStageSourceGenerated(manifest, resolve83);
-      else validateStageDiffManifest(manifest, manifest.scope, resolve83);
+      if ("sourceChunks" in manifest) readStageSourceGenerated(manifest, resolve84);
+      else validateStageDiffManifest(manifest, manifest.scope, resolve84);
     }
     function validateStageReviewRetainedGrants(store5, parent, ids) {
       const grants = stageReviewArtifactGrants(store5, parent, ids);
@@ -55759,7 +55760,7 @@ ${line}`;
       const waiters = /* @__PURE__ */ new Set();
       return {
         wait(meshId2, untilMs, signal) {
-          return new Promise((resolve83, reject) => {
+          return new Promise((resolve84, reject) => {
             if (signal.aborted) {
               reject(signal.reason ?? new Error("aborted"));
               return;
@@ -55774,7 +55775,7 @@ ${line}`;
                 waiters.delete(waiter);
                 timers.clearTimeout(handle);
                 signal.removeEventListener("abort", onAbort);
-                resolve83(v);
+                resolve84(v);
               }
             };
             const onAbort = () => {
@@ -55876,8 +55877,13 @@ ${line}`;
             log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=acked_elsewhere waitedMs=${now() - startedAt}`);
             return { outcome: "acked_elsewhere" };
           }
-          const coordinators = deps.coordinators(entry.meshId).filter((c) => !refusedSessions.has(c.sessionId));
-          const route = routeNotice({ targetSessionId: str5(p.targetSessionId) ?? null, coordinators, pastCeiling: !backlog && now() >= deadline });
+          const recovering = backlog && deps.submitInventory?.reopened(entry) === true;
+          const coordinators = deps.coordinators(entry.meshId).filter((c) => !refusedSessions.has(c.sessionId) && (!recovering || c.idle && !c.modalParked));
+          const route = routeNotice({
+            targetSessionId: str5(p.targetSessionId) ?? null,
+            coordinators,
+            pastCeiling: (!backlog || recovering) && now() >= deadline
+          });
           if (backlog && route.kind !== "deliver") return { outcome: "not_now" };
           if (route.kind === "none") {
             counters4.noCoordinator++;
@@ -55892,12 +55898,31 @@ ${line}`;
             continue;
           }
           const messageId = `notify:${entry.meshId}:${entry.writer}:${entry.seq}`;
+          if (deps.submitInventory && !deps.submitInventory.canSubmit(entry)) {
+            counters4.ackedElsewhere++;
+            return { outcome: "acked_elsewhere" };
+          }
           const extras = backlog ? [] : gatherCoalesced(deps, entry, p, wakeKey);
           const text13 = extras.length > 0 ? composeCoalesced(deps, entry.meshId, renderNotice({ ...deps, statusLine: void 0 }, entry.meshId, p, row2).text, notify2, rendered.event, extras) : rendered.text;
+          const companions = extras.map((extra) => ({ ...extra, meshId: entry.meshId }));
           let outcome;
-          const submitMetadata = deps.submitInventory?.begin(entry, route.sessionId);
+          const submitMetadata = deps.submitInventory?.begin(entry, route.sessionId, companions);
+          if (deps.submitInventory && !submitMetadata) {
+            counters4.ackedElsewhere++;
+            return { outcome: "acked_elsewhere" };
+          }
+          const watch6 = () => {
+            if (!submitMetadata) return;
+            try {
+              deps.onNoticeWritten?.(submitMetadata.operationId, notify2);
+            } catch {
+            }
+          };
           try {
-            const submit = submitMetadata && deps.port.submitNotice ? (msg) => deps.port.submitNotice(msg, submitMetadata.observe) : (msg) => deps.port.submit(msg);
+            const submit = submitMetadata && deps.port.submitNotice ? (msg) => deps.port.submitNotice(msg, (state2) => {
+              submitMetadata.observe(state2);
+              if (state2 !== "parked") watch6();
+            }) : (msg) => deps.port.submit(msg);
             outcome = await submit({
               messageId,
               sessionId: route.sessionId,
@@ -55906,7 +55931,7 @@ ${line}`;
               input: { parts: [{ type: "text", text: text13 }], textFallback: text13 },
               createdAt: now()
             });
-            submitMetadata?.outcome(outcome.kind);
+            if (outcome.kind === "refused") submitMetadata?.outcome(outcome.kind);
           } catch (error) {
             submitMetadata?.failed();
             counters4.submitFailures++;
@@ -55928,20 +55953,30 @@ ${line}`;
             log.warn(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify2} outcome=refused:${outcome.reason} session=${route.sessionId}`);
             return { outcome: "refused", reason: outcome.reason };
           }
-          const claimed = deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...wakeKey ? { wakeKey } : {} });
-          if (!claimed) counters4.duplicates++;
-          for (const extra of extras) {
-            deps.ledger.claimDelivery({ writer: extra.writer, seq: extra.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...extra.wakeKey ? { wakeKey: extra.wakeKey } : {} });
-            stats?.recordDelivered(entry.meshId, extra.notify);
-          }
-          stats?.recordDelivered(entry.meshId, notify2);
-          if (outcome.kind === "delivered" || outcome.kind === "queued") stats?.recordWake(entry.meshId, extras.length);
-          if (outcome.kind === "delivered" && deps.onNoticeWritten) {
-            try {
-              deps.onNoticeWritten({ messageId, sessionId: route.sessionId, notify: notify2, claimEventIds: [entry, ...extras].map((n) => deliveryClaimId(entry.meshId, n.writer, n.seq)) });
-            } catch {
+          const claim = (writer, seq2, wakeKey2) => deps.ledger.claimDelivery({
+            writer,
+            seq: seq2,
+            meshId: entry.meshId,
+            sessionId: route.sessionId,
+            outcome: outcome.kind,
+            ...wakeKey2 ? { wakeKey: wakeKey2 } : {},
+            ...submitMetadata ? { noticeOperationId: submitMetadata.operationId } : {}
+          });
+          const record8 = () => {
+            submitMetadata?.outcome(outcome.kind);
+            if (!claim(entry.writer, entry.seq, wakeKey)) counters4.duplicates++;
+            if (outcome.kind !== "duplicate") {
+              for (const extra of extras) claim(extra.writer, extra.seq, extra.wakeKey);
             }
+          };
+          if (submitMetadata) store5.db.transaction(record8).immediate();
+          else record8();
+          stats?.recordDelivered(entry.meshId, notify2);
+          if (outcome.kind === "delivered" || outcome.kind === "queued") {
+            for (const extra of extras) stats?.recordDelivered(entry.meshId, extra.notify);
+            stats?.recordWake(entry.meshId, extras.length);
           }
+          watch6();
           if (outcome.kind === "delivered") counters4.delivered++;
           else if (outcome.kind === "queued") counters4.queued++;
           else counters4.duplicates++;
@@ -55971,6 +56006,7 @@ ${line}`;
         const entry = isRecord11(row2.payload.entry) ? row2.payload.entry : null;
         if (!entry || targetOf(entry.targetSessionId) !== wantSession) continue;
         if (deps.ledger.store.isDeliveryClaimed(primary.meshId, row2.srcWriter, row2.publishedSeq)) continue;
+        if (deps.submitInventory && !deps.submitInventory.canSubmit({ meshId: primary.meshId, writer: row2.srcWriter, seq: row2.publishedSeq }, true)) continue;
         const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
         const attemptId = str5(entry.attemptId);
         const attempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
@@ -56016,7 +56052,8 @@ ${line}`;
           event: rendered.event ?? rendered.notify,
           taskId: str5(entry.taskId) ?? null,
           deliveredAt: claim.recordedAt,
-          sessionId: str5(claim.payload.sessionId) ?? null,
+          detectOnly: !!claim.payload.noticeOperationId || ctx.submitInventory?.hasSubmit({ meshId: meshId2, writer: coords.writer, seq: coords.seq }),
+          sessionId: claim.sessionId || str5(claim.payload.sessionId) || null,
           text: rendered.text
         });
       }
@@ -56042,6 +56079,7 @@ ${line}`;
         const writer = row2.srcWriter;
         const seq2 = row2.publishedSeq;
         if (!writer || seq2 === null) continue;
+        if (deps.submitInventory && !deps.submitInventory.canSubmit({ meshId: meshId2, writer, seq: seq2 })) continue;
         const entry = row2.payload.entry;
         const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
         const attemptId = str5(entry.attemptId);
@@ -56168,6 +56206,14 @@ ${line}`;
       const runtime2 = boundNoticeRuntime;
       if (!runtime2) return 0;
       return runtime2.retract(meshId2, (event, meta2) => event === "mesh:dispatch_blocked" && str5(meta2.taskId) === taskId);
+    }
+    function identifyNoticeForRecovery(deps, meshId2, writer, seq2) {
+      const row2 = deps.ledger.store.findPublishedEvent(writer, seq2, meshId2);
+      if (row2?.kind !== "notify" || !isRecord11(row2.payload.entry)) return void 0;
+      const entry = row2.payload.entry;
+      if (!isSelf(deps.selfDaemonIds(), str5(entry.targetDaemonId))) return void 0;
+      const notify2 = isNotifyKind2(entry.notify) ? entry.notify : "mesh_event";
+      return isStageInternalNotice(meshId2, str5(entry.taskId), notify2) ? void 0 : notify2;
     }
     var import_crypto7;
     var NOOP_LOG;
@@ -59349,6 +59395,7 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       return plan.maxRevisions + STAGE_COORDINATOR_GRANTS_MAX + ownerGrants(state2);
     }
     function stageDecisionNeedsGrant(plan, state2, action2) {
+      if (action2 === "revise_once" && state2.pendingRevision) return false;
       const owner = ownerGrants(state2);
       return action2 === "revise_once" ? stageRevisionsRun(state2) >= plan.maxRevisions + owner : state2.round >= plan.maxRevisions + 1 + owner;
     }
@@ -59367,6 +59414,7 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       };
     }
     function stageDecideRefusal(taskId, plan, state2, action2, ownerDecisionId) {
+      if (action2 === "revise_once" && state2.pendingRevision) return null;
       if (ownerDecisionId) {
         return state2.ownerGrantDecisionIds?.includes(ownerDecisionId) ? `stage_owner_decision_already_used: decision ${ownerDecisionId} already authorized a round on task ${taskId}; ask the owner again for another one.` : null;
       }
@@ -59392,6 +59440,27 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
         state2.coordinatorGrants = used2 + (needsGrant ? 1 : 0);
       }
     }
+    function rollbackStageGrant(state2, rollback) {
+      if (!rollback) return;
+      if (rollback.ownerDecisionId && state2.ownerGrantDecisionIds?.length) {
+        const idx = state2.ownerGrantDecisionIds.lastIndexOf(rollback.ownerDecisionId);
+        if (idx >= 0) {
+          state2.ownerGrantDecisionIds = [
+            ...state2.ownerGrantDecisionIds.slice(0, idx),
+            ...state2.ownerGrantDecisionIds.slice(idx + 1)
+          ];
+        }
+      }
+      if (rollback.coordinatorGrant && typeof state2.coordinatorGrants === "number" && state2.coordinatorGrants > 0) {
+        state2.coordinatorGrants -= 1;
+      }
+      if (rollback.extraRevision && typeof state2.extraRevisions === "number" && state2.extraRevisions > 0) {
+        state2.extraRevisions -= 1;
+      }
+      if (rollback.roundIncremented && state2.round > 0) {
+        state2.round -= 1;
+      }
+    }
     function reduceStage(plan, prev, event) {
       const state2 = clone(prev);
       const noop = { state: prev, effects: [] };
@@ -59403,6 +59472,7 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
             if (state2.handledAttemptIds?.includes(event.attemptId)) return noop;
             state2.handledAttemptIds = [...state2.handledAttemptIds ?? [], event.attemptId].slice(-16);
           }
+          delete state2.pendingRevision;
           if (!event.hasDiff && state2.round === 0) {
             state2.selfCheck = void 0;
             enter(state2, "done", event.at);
@@ -59419,8 +59489,10 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
               state2.selfCheck = "failed";
               return block(state2, "self_check_failed", event.at);
             }
+            if (typeof state2.reviewRevisions !== "number") state2.reviewRevisions = stageRevisionsRun(prev);
             state2.selfCheckBounces += 1;
             state2.selfCheck = "failed";
+            state2.pendingRevision = { reason: "self_check", counted: true };
             enter(state2, "revising", event.at);
             return { state: state2, effects: [{ kind: "send_revision", reason: "self_check", round: state2.round }] };
           }
@@ -59462,7 +59534,8 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
           state2.openFindingIds = blocking.map((f) => f.id);
           state2.openFindings = blocking.map(slim);
           if (state2.round > maxRounds(plan, state2) || stageRevisionsRun(state2) >= stageRevisionCap(plan, state2)) return block(state2, "review_unresolved", event.at);
-          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+          state2.reviewRevisions = stageRevisionsRun(prev) + 1;
+          state2.pendingRevision = { reason: "review", counted: true };
           enter(state2, "revising", event.at);
           return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
         }
@@ -59484,33 +59557,84 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
         }
         case "review_input_failed": {
           if (state2.phase !== "reviewing" && state2.phase !== "awaiting_review") return noop;
+          rollbackStageGrant(state2, event.rollbackGrant);
           const r = block(state2, "review_unavailable", event.at);
           r.state.blockedDetail = event.detail.slice(0, 300);
           return r;
         }
+        case "revision_dispatch_failed": {
+          if (state2.phase !== "revising") return noop;
+          if (event.rollbackGrant) {
+            if (event.reason === "self_check" && state2.selfCheckBounces > 0) {
+              state2.selfCheckBounces -= 1;
+            } else if (event.reason === "review" && typeof state2.reviewRevisions === "number" && state2.reviewRevisions > 0) {
+              state2.reviewRevisions -= 1;
+            }
+            rollbackStageGrant(state2, event.rollbackGrant);
+            delete state2.pendingRevision;
+          } else {
+            if (typeof state2.reviewRevisions !== "number") state2.reviewRevisions = stageRevisionsRun(prev);
+            const reason = state2.pendingRevision?.reason ?? event.reason;
+            state2.pendingRevision = { reason, counted: true };
+          }
+          const r = block(state2, "revision_dispatch_failed", event.at);
+          r.state.blockedDetail = event.detail.slice(0, 300);
+          return r;
+        }
         case "ceiling": {
+          if (state2.pendingRevision && typeof state2.reviewRevisions !== "number") state2.reviewRevisions = stageRevisionsRun(prev);
           return block(state2, "stage_pipeline_ceiling", event.at);
         }
         case "decide_revise_once": {
           if (state2.phase !== "done" || !state2.blockedReason) return noop;
           if (stageDecideRefusal("", plan, prev, "revise_once", event.ownerDecisionId)) return noop;
-          if (stageRevisionsRun(state2) >= stageRevisionCap(plan, state2) && !event.ownerDecisionId) return noop;
-          const needsGrant = stageDecisionNeedsGrant(plan, state2, "revise_once");
-          recordGrant(state2, needsGrant, event.ownerDecisionId);
-          if (needsGrant || event.ownerDecisionId) state2.extraRevisions = (state2.extraRevisions ?? 0) + 1;
-          state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+          const resumingAuthorized = !!prev.pendingRevision;
+          if (!resumingAuthorized && stageRevisionsRun(state2) >= stageRevisionCap(plan, state2) && !event.ownerDecisionId) return noop;
+          let reason = "review";
+          let needsGrant = false;
+          let addedExtra = false;
+          if (resumingAuthorized) {
+            reason = prev.pendingRevision.reason;
+            if (!prev.pendingRevision.counted) {
+              if (reason === "self_check") state2.selfCheckBounces += 1;
+              else state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+            }
+            state2.pendingRevision = { reason, counted: true };
+          } else {
+            needsGrant = stageDecisionNeedsGrant(plan, state2, "revise_once");
+            recordGrant(state2, needsGrant, event.ownerDecisionId);
+            addedExtra = needsGrant || !!event.ownerDecisionId;
+            if (addedExtra) state2.extraRevisions = (state2.extraRevisions ?? 0) + 1;
+            state2.reviewRevisions = stageRevisionsRun(state2) + 1;
+            state2.pendingRevision = { reason: "review", counted: true };
+          }
           state2.startedAt = event.at;
           delete state2.blockedReason;
           delete state2.blockedDetail;
           state2.released = false;
           enter(state2, "revising", event.at);
-          return { state: state2, effects: [{ kind: "send_revision", reason: "review", round: state2.round }] };
+          const rollbackGrant = {
+            ...needsGrant && !event.ownerDecisionId ? { coordinatorGrant: true } : {},
+            ...event.ownerDecisionId ? { ownerDecisionId: event.ownerDecisionId } : {},
+            ...addedExtra ? { extraRevision: true } : {}
+          };
+          return {
+            state: state2,
+            effects: [{
+              kind: "send_revision",
+              reason,
+              round: state2.round,
+              ...!resumingAuthorized && Object.keys(rollbackGrant).length ? { rollbackGrant } : {}
+            }]
+          };
         }
         case "decide_rereview": {
           if (state2.phase !== "done" || !state2.blockedReason) return noop;
           if (stageDecideRefusal("", plan, prev, "rereview", event.ownerDecisionId)) return noop;
+          delete state2.pendingRevision;
+          const needsGrant = stageDecisionNeedsGrant(plan, state2, "rereview");
           state2.reviewRevisions = stageRevisionsRun(state2);
-          recordGrant(state2, stageDecisionNeedsGrant(plan, state2, "rereview"), event.ownerDecisionId);
+          recordGrant(state2, needsGrant, event.ownerDecisionId);
           state2.startedAt = event.at;
           delete state2.blockedReason;
           delete state2.blockedDetail;
@@ -59519,7 +59643,19 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
           state2.reviewerFailures = 0;
           state2.round += 1;
           enter(state2, "awaiting_review", event.at);
-          return { state: state2, effects: [{ kind: "create_review_child", round: state2.round }] };
+          const rollbackGrant = {
+            ...needsGrant && !event.ownerDecisionId ? { coordinatorGrant: true } : {},
+            ...event.ownerDecisionId ? { ownerDecisionId: event.ownerDecisionId } : {},
+            roundIncremented: true
+          };
+          return {
+            state: state2,
+            effects: [{
+              kind: "create_review_child",
+              round: state2.round,
+              rollbackGrant
+            }]
+          };
         }
         default:
           return noop;
@@ -60661,8 +60797,8 @@ ${rendered.join("\n\n")}`,
       return {
         acquire() {
           if (held < max && waiters.length === 0) return Promise.resolve(grant());
-          return new Promise((resolve83) => {
-            waiters.push(resolve83);
+          return new Promise((resolve84) => {
+            waiters.push(resolve84);
           });
         },
         inflight: () => held,
@@ -62497,7 +62633,7 @@ ${rendered.join("\n\n")}`,
               const through = this.deps.store.maxRowid(topic);
               if (this.deps.store.cursorGet(name, topic) >= through)
                 return Promise.resolve({ throughRowid: through });
-              return new Promise((resolve83, reject) => c.waiters.push({ through, resolve: resolve83, reject }));
+              return new Promise((resolve84, reject) => c.waiters.push({ through, resolve: resolve84, reject }));
             } catch (e) {
               return Promise.reject(e);
             }
@@ -63862,7 +63998,7 @@ ${rendered.join("\n\n")}`,
             } catch (e) {
               return Promise.reject(e);
             }
-            return new Promise((resolve83, reject) => {
+            return new Promise((resolve84, reject) => {
               this.push({
                 t: "append",
                 topic,
@@ -63872,7 +64008,7 @@ ${rendered.join("\n\n")}`,
                 causal: o?.causal,
                 causalProvider: o?.causalProvider,
                 ref: o?.ref,
-                resolve: resolve83,
+                resolve: resolve84,
                 reject
               });
             });
@@ -63882,8 +64018,8 @@ ${rendered.join("\n\n")}`,
               throw new SeqscribeError("ERR_MISUSE", "node is closed");
             validateEntry(entry, this.constants);
             this.topics.get(entry.topic);
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "external", entry, via, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "external", entry, via, resolve: resolve84, reject });
             });
           }
           // §6.4 fork path ② (HAVE contradiction) is detected outside the queue but the
@@ -63891,8 +64027,8 @@ ${rendered.join("\n\n")}`,
           sealStream(topic, writer) {
             if (this.closed)
               throw new SeqscribeError("ERR_MISUSE", "node is closed");
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "seal", topic, writer, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "seal", topic, writer, resolve: resolve84, reject });
             });
           }
           setOnApplied(hook) {
@@ -63915,15 +64051,15 @@ ${rendered.join("\n\n")}`,
           applyCert(cert) {
             if (this.closed)
               throw new SeqscribeError("ERR_MISUSE", "node is closed");
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "cert", cert, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "cert", cert, resolve: resolve84, reject });
             });
           }
           applyDirective(directive) {
             if (this.closed)
               throw new SeqscribeError("ERR_MISUSE", "node is closed");
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "directive", directive, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "directive", directive, resolve: resolve84, reject });
             });
           }
           // §7.8 snapshot adoption: stream heads jump to the cut (chains continue from
@@ -63931,8 +64067,8 @@ ${rendered.join("\n\n")}`,
           adoptSnapshotCut(topic, cut) {
             if (this.closed)
               throw new SeqscribeError("ERR_MISUSE", "node is closed");
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "adopt", topic, cut, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "adopt", topic, cut, resolve: resolve84, reject });
             });
           }
           // C7-7 writer-row GC. Local housekeeping only — no signed authority, no
@@ -63951,8 +64087,8 @@ ${rendered.join("\n\n")}`,
             if (entry.policy.replication === "full-sync") {
               return Promise.reject(misuse(`retireTopic: full-sync topics are not GC-eligible (${topic})`));
             }
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "retireTopic", topic, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "retireTopic", topic, resolve: resolve84, reject });
             });
           }
           // Local entry prune (host-guide `pruneTopic`, REQUESTED EDIT). Unlike
@@ -63986,13 +64122,13 @@ ${rendered.join("\n\n")}`,
             if (o.olderThanMs === void 0 && o.keepNewest === void 0) {
               return Promise.reject(misuse(`pruneTopic: at least one of olderThanMs/keepNewest is required`));
             }
-            return new Promise((resolve83, reject) => {
+            return new Promise((resolve84, reject) => {
               this.push({
                 t: "pruneTopic",
                 topic,
                 olderThanMs: o.olderThanMs,
                 keepNewest: o.keepNewest,
-                resolve: resolve83,
+                resolve: resolve84,
                 reject
               });
             });
@@ -64028,14 +64164,14 @@ ${rendered.join("\n\n")}`,
             } catch (e) {
               return Promise.reject(e);
             }
-            return new Promise((resolve83, reject) => {
+            return new Promise((resolve84, reject) => {
               this.push({
                 t: "pruneSuperseded",
                 topic,
                 uptoRowid: o.uptoRowid,
                 maxRows: Math.min(o.maxRows ?? PRUNE_SUPERSEDED_DEFAULT_MAX_ROWS, PRUNE_SUPERSEDED_MAX_ROWS_CAP),
                 supersedeOtherWriters: o.supersedeOtherWriters === true,
-                resolve: resolve83,
+                resolve: resolve84,
                 reject
               });
             });
@@ -64064,13 +64200,13 @@ ${rendered.join("\n\n")}`,
             } catch (e) {
               return Promise.reject(e);
             }
-            return new Promise((resolve83, reject) => {
+            return new Promise((resolve84, reject) => {
               this.push({
                 t: "pruneAcked",
                 topic,
                 o,
                 maxRows: Math.min(o.maxRows ?? ACKED_PRUNE_DEFAULT_MAX_ROWS, ACKED_PRUNE_MAX_ROWS_CAP),
-                resolve: resolve83,
+                resolve: resolve84,
                 reject
               });
             });
@@ -64078,8 +64214,8 @@ ${rendered.join("\n\n")}`,
           adoptFloor(topic, writer, seq2, chain2) {
             if (this.closed)
               return Promise.reject(new SeqscribeError("ERR_MISUSE", "node is closed"));
-            return new Promise((resolve83, reject) => {
-              this.push({ t: "adoptFloor", topic, writer, seq: seq2, chain: chain2, resolve: resolve83, reject });
+            return new Promise((resolve84, reject) => {
+              this.push({ t: "adoptFloor", topic, writer, seq: seq2, chain: chain2, resolve: resolve84, reject });
             });
           }
           // This node's retention floor for a stream (rows ≤ seq are not held), or null.
@@ -71521,7 +71657,7 @@ ${mergeTreeErr?.stderr || ""}`;
       const keep = /* @__PURE__ */ new Set();
       const fallbackBaseRef = `origin/${env2.defaultBranch}`;
       for (const [index, target2] of targets.entries()) {
-        await new Promise((resolve83) => setImmediate(resolve83));
+        await new Promise((resolve84) => setImmediate(resolve84));
         keep.add(`${target2.itemId}\0${target2.refKey}`);
         const prior = existing.get(`${target2.itemId}\0${target2.refKey}`);
         const outcome = index >= MAX_EVALUATED_REFS_PER_MISSION ? { verdict: { status: "unknown", detail: { unknownReason: "budget" } } } : await evaluateTarget(target2, prior?.pinnedSha, env2);
@@ -75845,14 +75981,211 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         FINGERPRINT_V2 = "fp2";
       }
     });
+    function replaceControlCharsWithSpace(text13) {
+      let out = "";
+      for (let i = 0; i < text13.length; i++) {
+        const code = text13.charCodeAt(i);
+        out += code < 32 || code === 127 ? " " : text13[i];
+      }
+      return out;
+    }
+    function sanitizeSingleLine(text13, maxLen) {
+      const clean3 = replaceControlCharsWithSpace(redactCredentialString(text13)).replace(/\s+/g, " ").trim();
+      return clean3.length > maxLen ? `${clean3.slice(0, maxLen - 1)}\u2026` : clean3;
+    }
+    function extractStructuredCode(error, rawMessage) {
+      const explicit = typeof error?.code === "string" ? String(error.code).trim() : "";
+      if (explicit && SAFE_CODE_RE.test(explicit)) return explicit;
+      const trimmed3 = rawMessage.trim();
+      const wrapped = /^revision_input_blocked:\s*([a-z][a-z0-9_]{2,80})(?:\s*[:.\s(]|$)/.exec(trimmed3);
+      if (wrapped?.[1]) return wrapped[1];
+      const match = LEADING_CODE_RE.exec(trimmed3);
+      return match?.[1];
+    }
+    function safeGuidanceForCode(effectKind, code) {
+      const phase = effectKind === "send_revision" ? "revision dispatch" : "review dispatch";
+      const retryAction = effectKind === "send_revision" ? "Restore the pinned checkout/artifacts or decide next action (revise_once, accept, or abandon)." : "Restore the pinned checkout/artifacts and request rereview.";
+      if (code === "review_source_generated_checkout") {
+        return `pinned source checkout or submodule HEAD changed before ${phase}. ${retryAction}`;
+      }
+      if (code === "review_source_generated_producer_authority") {
+        return `signed vendor replay evidence is missing or invalid before ${phase}. ${retryAction}`;
+      }
+      if (code.startsWith("review_source_generated_")) {
+        return `generated review input verification failed before ${phase}. ${retryAction}`;
+      }
+      if (code.startsWith("review_detached_")) {
+        return "detached reviewer checkout could not be prepared from the pinned source. Restore the checkout and request rereview.";
+      }
+      if (code === "review_input_head_changed" || code === "review_input_dirty" || code === "review_input_hidden_changes" || code.startsWith("review_input_submodule_")) {
+        return `source checkout changed or became dirty before ${phase}. ${retryAction}`;
+      }
+      if (code === "secret_file_refused") {
+        return `sensitive content was detected in the stage diff before ${phase}. Produce a clean revision before retrying.`;
+      }
+      if (code === "review_self_check_evidence_missing") {
+        return "required self-check evidence is missing or invalid. Re-run or decide next action.";
+      }
+      if (code.startsWith("review_input_artifact")) {
+        return `required stage input artifact failed verification before ${phase}. ${retryAction}`;
+      }
+      return `stage diff evidence failed verification before ${phase}. ${retryAction}`;
+    }
+    function formatSafePreDispatchDetail(effectKind, code, rawMessage) {
+      const trimmed3 = rawMessage.trim();
+      if (code === "review_diff_capture_blocked") {
+        return sanitizeSingleLine(trimmed3, STAGE_EFFECT_DETAIL_MAX);
+      }
+      if (effectKind === "create_review_child" && (code === "review_input_artifacts_missing" || code === "review_unsupported_for_light_task")) {
+        return code;
+      }
+      const artMatch = SAFE_ARTIFACT_DETAIL_RE.exec(trimmed3);
+      if (artMatch && artMatch[1] === code) {
+        return `${artMatch[1]}: ${artMatch[2]}`;
+      }
+      return sanitizeSingleLine(`${code}: ${safeGuidanceForCode(effectKind, code)}`, STAGE_EFFECT_DETAIL_MAX);
+    }
+    function classifyStageEffectFailure(effectKind, error) {
+      const rawMessage = String(error?.message ?? error ?? "");
+      const code = extractStructuredCode(error, rawMessage);
+      const definitePreDispatch = !!code && (DEFINITE_PRE_DISPATCH_SHARED_CODES.has(code) || effectKind === "create_review_child" && DEFINITE_PRE_REVIEW_CHILD_CODES.has(code));
+      if (definitePreDispatch && code) {
+        const safeDetail = formatSafePreDispatchDetail(effectKind, code, rawMessage);
+        return { code, definitePreDispatch: true, safeDetail, safeLogDetail: safeDetail };
+      }
+      const safeLogDetail = code && KNOWN_NON_DEFINITE_CODES.has(code) ? code : sanitizeSingleLine(rawMessage || "stage_effect_failed", STAGE_EFFECT_LOG_MAX) || "stage_effect_failed";
+      return {
+        ...code ? { code } : {},
+        definitePreDispatch: false,
+        safeDetail: safeLogDetail,
+        safeLogDetail
+      };
+    }
+    function sanitizeEscalationDetail(effectKind, count3, safeLogDetail) {
+      return sanitizeSingleLine(`${effectKind} failed ${count3}x in a row: ${safeLogDetail}`, STAGE_EFFECT_DETAIL_MAX);
+    }
     var STAGE_EFFECT_FAILURE_ESCALATION_THRESHOLD;
+    var STAGE_EFFECT_DETAIL_MAX;
+    var STAGE_EFFECT_LOG_MAX;
+    var SAFE_CODE_RE;
+    var LEADING_CODE_RE;
+    var SAFE_ARTIFACT_DETAIL_RE;
+    var WAITING_OR_ACTIVE_CODES;
     var isWaitingError;
+    var DEFINITE_PRE_DISPATCH_SHARED_CODES;
+    var DEFINITE_PRE_REVIEW_CHILD_CODES;
+    var KNOWN_NON_DEFINITE_CODES;
     var StageEffectFailureTracker;
     var init_stage_effect_failures = __esm2({
       "src/mesh/stage-effect-failures.ts"() {
         "use strict";
+        init_credential_redactor();
         STAGE_EFFECT_FAILURE_ESCALATION_THRESHOLD = 8;
-        isWaitingError = (detail) => /^review_input_busy\b/.test(detail) || detail === "stage_review_writer_checkpoint_pending";
+        STAGE_EFFECT_DETAIL_MAX = 300;
+        STAGE_EFFECT_LOG_MAX = 180;
+        SAFE_CODE_RE = /^[a-z][a-z0-9_]{2,80}$/;
+        LEADING_CODE_RE = /^([a-z][a-z0-9_]{2,80})(?:\s*[:.\s]|$)/;
+        SAFE_ARTIFACT_DETAIL_RE = /^(review_input_artifact(?:_unauthorized|_path|_hash)):\s*(art_[a-zA-Z0-9_-]{1,64})$/;
+        WAITING_OR_ACTIVE_CODES = /* @__PURE__ */ new Set([
+          "review_input_busy",
+          "stage_review_writer_checkpoint_pending",
+          "stage_review_already_started",
+          "stage_revision_writer_active"
+        ]);
+        isWaitingError = (detail) => {
+          const code = LEADING_CODE_RE.exec(detail)?.[1];
+          return !!code && WAITING_OR_ACTIVE_CODES.has(code);
+        };
+        DEFINITE_PRE_DISPATCH_SHARED_CODES = /* @__PURE__ */ new Set([
+          // Source-generated diff manifest & checkout verification
+          "review_source_generated_checkout",
+          "review_source_generated_manifest",
+          "review_source_generated_chunk",
+          "review_source_generated_scope",
+          "review_source_generated_inventory",
+          "review_source_generated_classification",
+          "review_source_generated_producer",
+          "review_source_generated_producer_authority",
+          "review_source_generated_parity",
+          "review_source_generated_retention",
+          "review_source_generated_source",
+          "review_source_generated_path_conflict",
+          "review_source_generated_budget",
+          "review_source_generated_bytes",
+          "review_source_generated_git",
+          "review_source_generated_provider_required",
+          // Stage input artifact verification
+          "review_input_artifacts_missing",
+          "review_input_artifact_unauthorized",
+          "review_input_artifact_unauthorized_manifest",
+          "review_input_artifact_unauthorized_chunk",
+          "review_input_artifact_path",
+          "review_input_artifact_hash",
+          "review_input_artifact_size",
+          "review_input_artifact_symlink",
+          "review_input_artifact_changed",
+          // Diff capture & manifest verification
+          "review_diff_capture_blocked",
+          "review_diff_manifest_size",
+          "review_diff_manifest_invalid",
+          "review_diff_recursive_manifest",
+          "review_diff_chunk_order",
+          "review_diff_chunk_metadata",
+          "review_diff_chunk_missing",
+          "review_diff_chunk_hash",
+          "review_diff_total_size",
+          "review_diff_section",
+          "review_diff_scope",
+          "review_diff_whole_hash",
+          "review_diff_metadata_missing",
+          "review_diff_latest_missing",
+          "review_diff_parent_drift",
+          "review_diff_checkout_drift",
+          "review_diff_registered_grant_changed",
+          "review_diff_scan_budget_exceeded",
+          "review_diff_scan_encoding_unsupported",
+          "review_diff_scan_incomplete",
+          "review_diff_scan_timeout",
+          "review_diff_budget_exceeded",
+          "review_diff_budget_invalid",
+          "review_diff_pin_required",
+          "review_diff_root_head_changed",
+          "review_diff_oss_checkout",
+          "review_diff_oss_head_changed",
+          "review_diff_gitlink_invalid",
+          "review_diff_other_gitlink_changed",
+          "review_diff_checkout_changed",
+          "review_diff_task_path",
+          "review_diff_registration_unverified",
+          "review_diff_staging_unverified",
+          "review_diff_staging_unavailable",
+          "review_diff_journal_unavailable",
+          "secret_file_refused",
+          // Checkout drift / dirty state (applies to both review & revision dispatch)
+          "review_input_head_changed",
+          "review_input_dirty",
+          "review_input_hidden_changes",
+          "review_input_submodule_limit",
+          "review_input_submodule_changed"
+        ]);
+        DEFINITE_PRE_REVIEW_CHILD_CODES = /* @__PURE__ */ new Set([
+          "review_unsupported_for_light_task",
+          "review_detached_checkout_required",
+          "review_detached_source",
+          "review_detached_object_format",
+          "review_detached_objects",
+          "review_detached_path",
+          "review_detached_link",
+          "review_self_check_evidence_missing"
+        ]);
+        KNOWN_NON_DEFINITE_CODES = /* @__PURE__ */ new Set([
+          ...WAITING_OR_ACTIVE_CODES,
+          "stage_review_stale_parent",
+          "review_input_local_context_required",
+          "review_input_unavailable",
+          "stage_revision_stale_parent",
+          "stage_revision_already_dispatched"
+        ]);
         StageEffectFailureTracker = class {
           constructor(threshold = STAGE_EFFECT_FAILURE_ESCALATION_THRESHOLD) {
             this.threshold = threshold;
@@ -75881,11 +76214,199 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         };
       }
     });
+    function formatRevisionInputError(error) {
+      const raw = String(error?.message || error);
+      if (raw.startsWith("revision_input_blocked:") || raw === "stage_revision_stale_parent" || raw.startsWith("stage_decide_not_applied:") || /^review_input_busy\b/.test(raw)) {
+        return raw;
+      }
+      const code = error?.code ?? raw;
+      const reason = code && /^[a-z][a-z0-9_]+$/.test(code) ? code : "";
+      const details = error?.details;
+      let evidence = "";
+      if ((reason === "artifact_storage_budget_exceeded" || reason === "review_diff_budget_invalid") && details && typeof details === "object") {
+        const parts = [];
+        if (typeof details.scope === "string" && /^[a-z0-9_]+$/.test(details.scope)) parts.push(`scope=${details.scope}`);
+        if (typeof details.reason === "string" && /^[a-z0-9_]+$/.test(details.reason)) parts.push(`reason=${details.reason}`);
+        for (const [k, label2] of [["currentBytes", "usage"], ["deltaBytes", "delta"], ["limitBytes", "limit"], ["freeBytes", "free"], ["reserveBytes", "reserve"], ["minBytes", "min"], ["maxBytes", "max"]]) {
+          const v = details[k];
+          if (typeof v === "number" && Number.isSafeInteger(v) && v >= 0) parts.push(`${label2}=${v}`);
+        }
+        if (parts.length) evidence = ` (${parts.join(", ")})`;
+      }
+      const next = reason.startsWith("review_source_generated_producer") ? "Restore signed vendor replay evidence for the pinned base and head, then retry revise_once." : reason === "review_source_generated_parity" ? "Rebuild generated outputs to match signed vendor replay evidence for the pinned head, then retry revise_once." : reason === "review_input_dirty" || reason === "review_input_hidden_changes" ? "Clean or commit tracked changes in the registered checkout, then retry revise_once." : reason === "review_input_local_context_required" ? "Run revision dispatch on the mesh host that owns the registered writer checkout, then retry revise_once." : reason === "secret_file_refused" ? "Remove secret-shaped content from the source diff before retrying revise_once." : reason === "artifact_storage_budget_exceeded" || reason === "review_diff_budget_invalid" ? "Restore artifact storage headroom, then retry revise_once." : "Restore the registered checkout to the pinned stage head and verified stage evidence, then retry revise_once.";
+      return `revision_input_blocked: ${reason || raw}${evidence}. ${next}`;
+    }
+    async function prepareStageRevisionInput(ports, parent, round) {
+      const st = parent.stageState;
+      let capturedDiffId;
+      try {
+        if (ports.git.diffStream && ports.queue.revisionDiffCurrent) {
+          if (!ports.queue.revisionDiffCurrent(parent)) {
+            const validatedWorkspace = ports.queue.validateRevisionCapture?.(parent);
+            const workspace = validatedWorkspace || ports.workspaceOf(parent);
+            const head = st.stageHeads.at(-1)?.rootSha ?? "";
+            const originDaemonId = ports.artifactOrigin?.();
+            if (!workspace || !head || !st.baseSha || !originDaemonId) {
+              throw new Error("review_diff_pin_required");
+            }
+            const operationKey = `diff-stage-${(0, import_node_crypto21.createHash)("sha256").update(JSON.stringify([st.baseSha, head, round]), "utf8").digest("hex").slice(0, 40)}`;
+            capturedDiffId = ports.queue.findCapturedReviewDiff?.(parent, operationKey) ?? (await registerStageDiff({
+              git: ports.git,
+              artifacts: ports.artifacts,
+              workspace,
+              head,
+              base: st.baseSha,
+              meshId: parent.meshId,
+              taskId: parent.id,
+              missionId: parent.missionId,
+              round,
+              originDaemonId,
+              operationKey,
+              sourceGenerated: ports.sourceGenerated
+            })).artifactId;
+          } else if (st.artifacts.diff.length > 0) {
+            ports.queue.validateRevisionCapture?.(parent);
+          }
+        }
+        const nextDiff = capturedDiffId && !st.artifacts.diff.includes(capturedDiffId) ? [...st.artifacts.diff, capturedDiffId] : st.artifacts.diff;
+        const inputArtifactIds = [
+          ...selectStageInputArtifacts({ ...st, artifacts: { ...st.artifacts, diff: nextDiff } }),
+          ...(st.workerArtifactIds ?? []).slice(-4)
+        ];
+        ports.queue.validateRevisionInput?.(parent, inputArtifactIds, capturedDiffId);
+        return { ...capturedDiffId ? { capturedDiffId } : {}, inputArtifactIds };
+      } catch (error) {
+        throw new Error(formatRevisionInputError(error));
+      }
+    }
+    async function executeDecideReviseOnce(opts) {
+      const { ports, failures, iso, meshId: meshId2, parentId, parent, ownerDecisionId } = opts;
+      const recordRefusal = (error) => {
+        const classified = classifyStageEffectFailure("send_revision", error);
+        const refusalText2 = classified.definitePreDispatch ? classified.safeDetail : formatRevisionInputError(error);
+        let updated = null;
+        ports.queue.mutate(meshId2, parentId, (current5) => {
+          if (current5.status !== "blocked" || !current5.stageState?.blockedReason) return;
+          if (classified.definitePreDispatch) {
+            current5.stageState.blockedReason = "revision_dispatch_failed";
+            current5.stageState.phaseSince = iso();
+          }
+          current5.stageState.blockedDetail = refusalText2.slice(0, 300);
+          updated = current5;
+        });
+        ports.events.progress(meshId2, parentId, `stage: revise_once refused \u2014 ${refusalText2}`);
+        if (classified.definitePreDispatch && updated) {
+          const u = updated;
+          const st = u.stageState;
+          const summary = peekStageReport(meshId2, parentId)?.summary ?? "Stage task finished.";
+          const text13 = buildFinalReport({
+            outcome: "blocked",
+            implementerSummary: summary,
+            state: st,
+            plan: u.stagePlan,
+            skippedNoDiff: false,
+            blockedDetail: st.blockedDetail,
+            reviewerProvider: st.reviewerProvider
+          });
+          ports.events.notifyParentTerminal(u, "blocked", text13);
+        }
+        return refusalText2;
+      };
+      let prepared;
+      try {
+        prepared = await prepareStageRevisionInput(ports, parent, parent.stageState.round);
+      } catch (e) {
+        return { ok: false, error: recordRefusal(e) };
+      }
+      const event = { kind: "decide_revise_once", at: iso(), ...ownerDecisionId ? { ownerDecisionId } : {} };
+      const reviseReason = parent.stageState.pendingRevision?.reason ?? "review";
+      const memo = buildRevisionMemo({
+        reason: reviseReason,
+        round: parent.stageState.round,
+        findings: parent.stageState.openFindings ?? [],
+        verdictArtifactIds: parent.stageState.artifacts.verdict.slice(-1),
+        selfCheckLog: reviseReason === "self_check" ? "see self-check artifact: " + (parent.stageState.artifacts.selfCheck.slice(-1)[0] ?? "") : void 0
+      });
+      const sameSessionId = ports.queue.sessionAlive(parent.assignedSessionId) ? parent.assignedSessionId : void 0;
+      if (ports.queue.dispatchRevision) {
+        try {
+          ports.queue.dispatchRevision(parent, memo, {
+            ...sameSessionId ? { sameSessionId } : {},
+            inputArtifactIds: prepared.inputArtifactIds,
+            expectedRevision: parent.revision,
+            expectedStatus: "blocked",
+            ...prepared.capturedDiffId ? { capturedDiffId: prepared.capturedDiffId } : {},
+            applyStageState: (e) => {
+              if (!e.stagePlan || !e.stageState) return null;
+              const r = reduceStage(e.stagePlan, e.stageState, event);
+              return r.state === e.stageState ? null : r.state;
+            }
+          });
+        } catch (e) {
+          if (String(e?.message || e) === "stage_revision_stale_parent") {
+            return { ok: false, error: "stage_decide_not_applied: parent changed before the decision was recorded" };
+          }
+          return { ok: false, error: recordRefusal(e) };
+        }
+        failures.clear(meshId2, parentId, "send_revision");
+        ports.events.progress(meshId2, parentId, `stage: revising (${reviseReason})`);
+        return { ok: true };
+      }
+      const prevStatus = parent.status;
+      const prevState = structuredClone(parent.stageState);
+      let applied = false;
+      ports.queue.mutate(meshId2, parentId, (e) => {
+        if (!e.stagePlan || !e.stageState || e.status !== "blocked" || e.revision !== parent.revision) return;
+        const r = reduceStage(e.stagePlan, e.stageState, event);
+        if (r.state === e.stageState) return;
+        if (prepared.capturedDiffId && !r.state.artifacts.diff.includes(prepared.capturedDiffId)) {
+          r.state.artifacts.diff.push(prepared.capturedDiffId);
+        }
+        r.state.originalMessage ??= e.message;
+        e.stageState = r.state;
+        e.status = "assigned";
+        applied = true;
+      });
+      if (!applied) {
+        return { ok: false, error: "stage_decide_not_applied: parent changed before the decision was recorded" };
+      }
+      try {
+        ports.queue.requeueForRevision(ports.queue.get(meshId2, parentId), memo, {
+          ...sameSessionId ? { sameSessionId } : {},
+          inputArtifactIds: prepared.inputArtifactIds
+        });
+      } catch (e) {
+        ports.queue.mutate(meshId2, parentId, (e2) => {
+          e2.status = prevStatus;
+          e2.stageState = prevState;
+        });
+        return { ok: false, error: recordRefusal(e) };
+      }
+      ports.queue.mutate(meshId2, parentId, (e) => {
+        delete e.stageState?.pendingRevision;
+      });
+      failures.clear(meshId2, parentId, "send_revision");
+      ports.events.progress(meshId2, parentId, `stage: revising (${reviseReason})`);
+      return { ok: true };
+    }
+    var import_node_crypto21;
+    var init_stage_revision_input = __esm2({
+      "src/mesh/stage-revision-input.ts"() {
+        "use strict";
+        import_node_crypto21 = require("crypto");
+        init_stage_diff_stream();
+        init_stage_state();
+        init_stage_pipeline();
+        init_stage_synthesis();
+        init_stage_report_stash();
+        init_stage_effect_failures();
+      }
+    });
     function holdKey(operationKey, sha2564) {
       return `${operationKey}#${sha2564}`;
     }
     function contentSha256(content) {
-      return (0, import_node_crypto21.createHash)("sha256").update(content, "utf8").digest("hex");
+      return (0, import_node_crypto222.createHash)("sha256").update(content, "utf8").digest("hex");
     }
     function recordStageArtifactFailure(ports, meshId2, parentId, kind, art, opts) {
       const opKey = opts.operationKey;
@@ -76045,11 +76566,11 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
       const st = before.stageState, current5 = after.stageState;
       return sameStageOwner(before, after) && !!st && !!current5 && current5.phase === st.phase && current5.round === st.round && st.baseSha === current5.baseSha && st.stageHeads.at(-1)?.rootSha === current5.stageHeads.at(-1)?.rootSha;
     }
-    var import_node_crypto21;
+    var import_node_crypto222;
     var STAGE_PARENT_ENDED;
     var SELF_CHECK_LOG_MAX;
     var INLINE_EVIDENCE_MAX;
-    var isLastingReviewInputError;
+    var isPendingBlockedRelease;
     var SOURCE_SETTLEMENT_PENDING;
     var PRIOR_CHECKPOINT_PENDING;
     var reviewAdmissionHolds;
@@ -76057,7 +76578,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
     var init_stage_pipeline_runtime = __esm2({
       "src/mesh/stage-pipeline-runtime.ts"() {
         "use strict";
-        import_node_crypto21 = require("crypto");
+        import_node_crypto222 = require("crypto");
         init_stage_review_recovery();
         init_dist();
         init_stage_pipeline();
@@ -76067,13 +76588,14 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         init_stage_state();
         init_stage_independence();
         init_stage_diff_stream();
+        init_stage_revision_input();
         init_stage_effect_failures();
         init_mesh_queue_hold();
         init_stage_state();
         STAGE_PARENT_ENDED = /* @__PURE__ */ new Set(["completed", "failed", "blocked", "cancelled"]);
         SELF_CHECK_LOG_MAX = 6e4;
         INLINE_EVIDENCE_MAX = 256e3;
-        isLastingReviewInputError = (detail) => /^(review_diff_capture_blocked|review_input_artifact(s_missing|_unauthorized|_path|_hash)|review_unsupported_for_light_task)\b/.test(detail);
+        isPendingBlockedRelease = (st) => isStageReviewAdmissionCeiling(st) || st.phase === "done" && !!st.blockedReason;
         SOURCE_SETTLEMENT_PENDING = "review_input_busy: source writer settlement pending";
         PRIOR_CHECKPOINT_PENDING = "stage_review_writer_checkpoint_pending";
         reviewAdmissionHolds = {
@@ -76364,7 +76886,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             for (const parent of this.ports.queue.listStageParents()) {
               const st = parent.stageState;
               if (this.chains.has(this.key(parent.meshId, parent.id))) continue;
-              if (parent.status === "assigned" && isStageReviewAdmissionCeiling(st)) {
+              if (parent.status === "assigned" && isPendingBlockedRelease(st)) {
                 void this.serial(parent.meshId, parent.id, () => this.resumeOne(parent.meshId, parent.id));
                 continue;
               }
@@ -76410,19 +76932,39 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             }
             return promoted;
           }
+          isDispatchActive(current5, effect) {
+            if (this.ports.queue.stageDispatchActive?.(current5, effect.kind, effect.round) === true) return true;
+            if (current5.assignedSessionId && this.ports.writerActivity?.(current5.assignedSessionId) === "GENERATING") return true;
+            if (effect.kind === "create_review_child" && current5.stageState) {
+              for (const cid of current5.stageState.reviewTaskIds) {
+                const c = this.ports.queue.get(current5.meshId, cid);
+                if (c?.stageRound === effect.round && (c.status === "pending" || c.status === "assigned")) return true;
+              }
+            }
+            return false;
+          }
           async resumeOne(meshId2, parentId) {
             const parent = this.ports.queue.get(meshId2, parentId);
             if (!parent || !isStageParent(parent) || STAGE_PARENT_ENDED.has(parent.status)) return;
             const st = parent.stageState;
-            if (parent.status === "assigned" && isStageReviewAdmissionCeiling(st)) {
-              await this.runEffects(meshId2, parentId, [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked" }]);
+            if (parent.status === "assigned" && isPendingBlockedRelease(st)) {
+              await this.runEffects(meshId2, parentId, [{ kind: "cancel_review_children" }, { kind: "release", status: "blocked", ...st.blockedReason ? { blockedReason: st.blockedReason } : {} }]);
             } else if (st.phase === "self_checking") await this.runEffects(meshId2, parentId, [{ kind: "run_self_check" }]);
-            else if (st.phase === "awaiting_review" || st.phase === "reviewing") {
+            else if (parent.status === "assigned" && !st.released && st.phase === "revising" && (!!st.pendingRevision || !!parent.attemptId && !!st.handledAttemptIds?.includes(parent.attemptId))) {
+              const reason = st.pendingRevision?.reason ?? (st.selfCheck === "failed" && (!st.openFindings?.length || (st.stageHeads.at(-1)?.round ?? 0) > st.round) ? "self_check" : "review");
+              await this.runEffects(meshId2, parentId, [{ kind: "send_revision", reason, round: st.round }]);
+            } else if (st.phase === "awaiting_review" || st.phase === "reviewing") {
               const child = this.currentReviewChild(parent);
               if (!child) {
                 await this.runEffects(meshId2, parentId, [{ kind: "create_review_child", round: st.round }]);
               } else if (child.status === "completed" || child.status === "failed" || child.status === "blocked" || child.status === "cancelled") {
                 void this.onChildTerminal(meshId2, child.id);
+              }
+            } else if (st.phase === "revising" && parent.status === "assigned" && !!parent.attemptId && !!st.handledAttemptIds?.includes(parent.attemptId)) {
+              const reason = st.lastVerdict === "changes_requested" ? "review" : st.selfCheck === "failed" ? "self_check" : "review";
+              const effect = { kind: "send_revision", reason, round: st.round };
+              if (!this.isDispatchActive(parent, effect)) {
+                await this.runEffects(meshId2, parentId, [effect]);
               }
             }
           }
@@ -76499,6 +77041,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                     parent = this.ports.queue.mutate(meshId2, parentId, (e) => {
                       delete e.stageState.blockedReason;
                       delete e.stageState.blockedDetail;
+                      delete e.stageState.pendingRevision;
                     }) ?? parent;
                     this.ports.queue.commitParent(parent, "completed", { finalSummary: `Accepted by coordinator${note2 ? `: ${note2}` : ""}` }, "stage_decide:accept");
                   } else {
@@ -76520,14 +77063,33 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                   result = { ok: false, error: refusal2 };
                   return;
                 }
+                if (action2 === "revise_once") {
+                  result = await executeDecideReviseOnce({
+                    ports: this.ports,
+                    failures: this.failures,
+                    iso: () => this.iso(),
+                    meshId: meshId2,
+                    parentId,
+                    parent,
+                    ownerDecisionId
+                  });
+                  return;
+                }
                 const reopened = await this.apply(
                   meshId2,
                   parentId,
-                  { kind: action2 === "revise_once" ? "decide_revise_once" : "decide_rereview", at: this.iso(), ...ownerDecisionId ? { ownerDecisionId } : {} },
+                  { kind: "decide_rereview", at: this.iso(), ...ownerDecisionId ? { ownerDecisionId } : {} },
                   void 0,
                   (current5) => current5.status === "blocked" && current5.revision === parent.revision
                 );
-                if (!reopened) result = { ok: false, error: "stage_decide_not_applied: parent changed before the decision was recorded" };
+                if (!reopened) {
+                  result = { ok: false, error: "stage_decide_not_applied: parent changed before the decision was recorded" };
+                } else {
+                  const after = this.ports.queue.get(meshId2, parentId);
+                  if (after?.status === "blocked" && after.stageState?.released && after.stageState?.blockedReason) {
+                    result = { ok: false, error: after.stageState.blockedDetail || after.stageState.blockedReason };
+                  }
+                }
               } catch (e) {
                 result = { ok: false, error: String(e?.message || e) };
               }
@@ -76560,22 +77122,54 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                 if (effect.kind === "create_review_child") this.updateReviewAdmissionHold(parent);
                 this.failures.clear(meshId2, parentId, effect.kind);
               } catch (e) {
-                const detail = String(e?.message || e);
-                if (effect.kind === "create_review_child") {
-                  const wait = detail === SOURCE_SETTLEMENT_PENDING || detail === PRIOR_CHECKPOINT_PENDING ? detail : void 0;
-                  this.updateReviewAdmissionHold(parent, wait);
+                if (effect.kind === "send_revision" || effect.kind === "create_review_child") {
+                  const rawDetail = String(e?.message || e);
+                  if (effect.kind === "create_review_child") {
+                    const wait = rawDetail === SOURCE_SETTLEMENT_PENDING || rawDetail === PRIOR_CHECKPOINT_PENDING ? rawDetail : void 0;
+                    this.updateReviewAdmissionHold(parent, wait);
+                  }
+                  const classified = classifyStageEffectFailure(effect.kind, e);
+                  const verdict2 = this.failures.record(meshId2, parentId, effect.kind, classified.safeLogDetail);
+                  if (verdict2.log && !verdict2.escalate) {
+                    this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} failed: ${classified.safeLogDetail}`);
+                  }
+                  const current5 = this.ports.queue.get(meshId2, parentId);
+                  const preDispatchConfirmed = !!current5 && sameStageSource(parent, current5) && !this.isDispatchActive(current5, effect);
+                  if (effect.kind === "send_revision") {
+                    if (classified.definitePreDispatch && preDispatchConfirmed) {
+                      await this.apply(meshId2, parentId, {
+                        kind: "revision_dispatch_failed",
+                        detail: classified.safeDetail,
+                        reason: effect.reason,
+                        at: this.iso(),
+                        ...effect.rollbackGrant ? { rollbackGrant: effect.rollbackGrant } : {}
+                      }, void 0, (row2) => sameStageSource(parent, row2));
+                      this.failures.clear(meshId2, parentId);
+                    }
+                  } else if (classified.definitePreDispatch && preDispatchConfirmed) {
+                    await this.apply(meshId2, parentId, {
+                      kind: "review_input_failed",
+                      detail: classified.safeDetail,
+                      at: this.iso(),
+                      ...effect.rollbackGrant ? { rollbackGrant: effect.rollbackGrant } : {}
+                    }, void 0, (row2) => sameStageSource(parent, row2));
+                    this.failures.clear(meshId2, parentId);
+                  } else if (verdict2.escalate && preDispatchConfirmed) {
+                    const text13 = sanitizeEscalationDetail(effect.kind, verdict2.count, classified.safeLogDetail);
+                    this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} gave up: ${text13}`);
+                    await this.apply(meshId2, parentId, {
+                      kind: "review_input_failed",
+                      detail: text13,
+                      at: this.iso(),
+                      ...effect.rollbackGrant ? { rollbackGrant: effect.rollbackGrant } : {}
+                    }, void 0, (row2) => sameStageSource(parent, row2));
+                    this.failures.clear(meshId2, parentId);
+                  }
+                  continue;
                 }
+                const detail = String(e?.message || e);
                 const verdict = this.failures.record(meshId2, parentId, effect.kind, detail);
                 if (verdict.log && !verdict.escalate) this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} failed: ${detail}`);
-                if (effect.kind === "create_review_child" && isLastingReviewInputError(detail)) {
-                  await this.apply(meshId2, parentId, { kind: "review_input_failed", detail, at: this.iso() }, void 0, (current5) => sameStageSource(parent, current5));
-                  this.failures.clear(meshId2, parentId);
-                } else if (effect.kind === "create_review_child" && verdict.escalate) {
-                  const text13 = `create_review_child failed ${verdict.count}x in a row: ${detail}`;
-                  this.ports.events.progress(meshId2, parentId, `stage effect ${effect.kind} gave up: ${text13}`);
-                  await this.apply(meshId2, parentId, { kind: "review_input_failed", detail: text13, at: this.iso() }, void 0, (current5) => sameStageSource(parent, current5));
-                  this.failures.clear(meshId2, parentId);
-                }
               }
             }
           }
@@ -76786,28 +77380,50 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 return;
               }
               case "send_revision": {
-                const stash2 = peekStageReport(meshId2, id4);
+                if (parent.status !== "assigned" || st.released || st.phase !== "revising") return;
+                if (!st.pendingRevision && parent.attemptId && st.handledAttemptIds?.length && !st.handledAttemptIds.includes(parent.attemptId)) return;
+                const prepared = await prepareStageRevisionInput(this.ports, parent, effect.round);
+                const current5 = this.ports.queue.get(meshId2, id4);
+                if (!current5 || !sameStageSource(parent, current5)) throw new Error("stage_revision_stale_parent");
                 const memo = buildRevisionMemo({
                   reason: effect.reason,
                   round: effect.round,
-                  findings: st.openFindings ?? [],
-                  verdictArtifactIds: st.artifacts.verdict.slice(-1),
-                  selfCheckLog: effect.reason === "self_check" ? "see self-check artifact: " + (st.artifacts.selfCheck.slice(-1)[0] ?? "") : void 0
+                  findings: current5.stageState.openFindings ?? [],
+                  verdictArtifactIds: current5.stageState.artifacts.verdict.slice(-1),
+                  selfCheckLog: effect.reason === "self_check" ? "see self-check artifact: " + (current5.stageState.artifacts.selfCheck.slice(-1)[0] ?? "") : void 0
                 });
-                void stash2;
-                this.ports.queue.mutate(meshId2, id4, (e) => {
-                  e.stageState.originalMessage ??= e.message;
-                });
-                this.ports.queue.requeueForRevision(parent, memo, {
-                  ...this.ports.queue.sessionAlive(parent.assignedSessionId) ? { sameSessionId: parent.assignedSessionId } : {},
-                  inputArtifactIds: [...selectStageInputArtifacts(st), ...(st.workerArtifactIds ?? []).slice(-4)]
-                });
+                const sameSessionId = this.ports.queue.sessionAlive(current5.assignedSessionId) ? current5.assignedSessionId : void 0;
+                if (this.ports.queue.dispatchRevision) {
+                  this.ports.queue.dispatchRevision(current5, memo, {
+                    ...sameSessionId ? { sameSessionId } : {},
+                    inputArtifactIds: prepared.inputArtifactIds,
+                    expectedRevision: current5.revision,
+                    expectedStatus: "assigned",
+                    ...prepared.capturedDiffId ? { capturedDiffId: prepared.capturedDiffId } : {}
+                  });
+                } else {
+                  if (prepared.capturedDiffId) {
+                    this.ports.queue.mutate(meshId2, id4, (e) => {
+                      if (!e.stageState.artifacts.diff.includes(prepared.capturedDiffId)) e.stageState.artifacts.diff.push(prepared.capturedDiffId);
+                    });
+                  }
+                  this.ports.queue.mutate(meshId2, id4, (e) => {
+                    e.stageState.originalMessage ??= e.message;
+                  });
+                  this.ports.queue.requeueForRevision(this.ports.queue.get(meshId2, id4), memo, {
+                    ...sameSessionId ? { sameSessionId } : {},
+                    inputArtifactIds: prepared.inputArtifactIds
+                  });
+                  this.ports.queue.mutate(meshId2, id4, (e) => {
+                    delete e.stageState?.pendingRevision;
+                  });
+                }
                 this.ports.events.progress(meshId2, id4, `stage: revising (${effect.reason})`);
                 return;
               }
               case "release": {
-                const admissionCeiling = isStageReviewAdmissionCeiling(st);
-                if (admissionCeiling && parent.status !== "assigned") return;
+                const pendingBlocked = effect.status === "blocked" && isPendingBlockedRelease(st);
+                if (pendingBlocked && parent.status !== "assigned") return;
                 const skipped = st.round === 0 && effect.status === "completed";
                 const summary = peekStageReport(meshId2, id4)?.summary ?? "Stage task finished.";
                 const text13 = buildFinalReport({
@@ -76821,14 +77437,14 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 });
                 let released = false;
                 const lifted = this.ports.queue.mutate(meshId2, id4, (e) => {
-                  if (admissionCeiling && (e.status !== "assigned" || e.stageState?.phaseSince !== st.phaseSince || e.stageState?.round !== st.round || e.stageState?.blockedDetail !== st.blockedDetail)) return;
+                  if (pendingBlocked && (e.status !== "assigned" || e.stageState?.phaseSince !== st.phaseSince || e.stageState?.round !== st.round || e.stageState?.blockedDetail !== st.blockedDetail)) return;
                   e.stageState.released = true;
                   if (isStageReviewAdmissionHold(e.hold)) delete e.hold;
                   released = true;
                 });
                 if (!lifted || !released) return;
-                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text13, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
-                if (admissionCeiling && this.ports.queue.get(meshId2, id4)?.status !== effect.status) return;
+                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text13, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...st.blockedDetail ? { blockedDetail: st.blockedDetail } : {}, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
+                if (pendingBlocked && this.ports.queue.get(meshId2, id4)?.status !== effect.status) return;
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text13);
                 if (effect.status === "completed") this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId2, id4);
@@ -76938,10 +77554,10 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
     });
     function listProcessesPs() {
       if (process.platform === "win32") return Promise.resolve([]);
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         (0, import_node_child_process20.execFile)("ps", ["-A", "-o", "pid=,ppid=,command="], { encoding: "utf8", windowsHide: true, timeout: 1e4, maxBuffer: 16 * 1024 * 1024 }, (error, stdout) => {
           if (error || typeof stdout !== "string") {
-            resolve83([]);
+            resolve84([]);
             return;
           }
           const rows = [];
@@ -76949,7 +77565,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
             const m = line.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
             if (m) rows.push({ pid: Number(m[1]), ppid: Number(m[2]), command: m[3] });
           }
-          resolve83(rows);
+          resolve84(rows);
         });
       });
     }
@@ -76958,11 +77574,11 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
     }
     function waitForExit(child, ms3) {
       if (exited(child)) return Promise.resolve(true);
-      return new Promise((resolve83) => {
-        const timer = setTimeout(() => resolve83(exited(child)), ms3);
+      return new Promise((resolve84) => {
+        const timer = setTimeout(() => resolve84(exited(child)), ms3);
         child.once("exit", () => {
           clearTimeout(timer);
-          resolve83(true);
+          resolve84(true);
         });
       });
     }
@@ -77916,7 +78532,7 @@ ${asText(streams.stderr)}
         env: { ...sanitizeRefineGateChildEnv(), CI: process.env.CI || "1", ...refineGateChildEnv(), ...control?.env || {}, ...candidate.env || {}, ...control?.approvedRuntime ? { PATH: control.approvedRuntime.path } : {} },
         ...spawn14.windowsVerbatimArguments ? { windowsVerbatimArguments: true } : {}
       };
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         let timer;
         let idleTimedOut = false;
         let childRef;
@@ -77956,7 +78572,7 @@ ${asText(streams.stderr)}
             reject(err2);
             return;
           }
-          resolve83({ stdout, stderr });
+          resolve84({ stdout, stderr });
         });
         execOptions.timeout = idleTimeoutMs;
         childRef = child;
@@ -79890,7 +80506,7 @@ ${asText(streams.stderr)}
     });
     function awaitWithWarmupDeadline(work, opts) {
       const pollMs = Math.max(1, Math.min(opts.pollIntervalMs ?? 200, opts.connectTimeoutMs));
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         let done = false;
         let poll2;
         let responseTimer;
@@ -79940,7 +80556,7 @@ ${asText(streams.stderr)}
           if (typeof poll2.unref === "function") poll2.unref();
         }
         work.then(
-          (val) => settle2(() => resolve83(val)),
+          (val) => settle2(() => resolve84(val)),
           (err2) => settle2(() => reject(err2))
         );
       });
@@ -80033,7 +80649,7 @@ ${asText(streams.stderr)}
           const connection = args.getConnection?.(args.daemonId);
           if (args.getConnection && readMeshConnectionState(connection) !== "connected") break;
           if (connection) args.onConnection?.(connection);
-          await new Promise((resolve83) => setTimeout(resolve83, 250 * 2 ** (attempt - 1)));
+          await new Promise((resolve84) => setTimeout(resolve84, 250 * 2 ** (attempt - 1)));
         }
         try {
           const remoteGit = await probeRemoteMeshGitStatus({
@@ -84504,7 +85120,7 @@ ${asText(streams.stderr)}
       if (typeof input.operationKey === "string" && input.operationKey.trim()) {
         return input.operationKey.trim().replace(/[^A-Za-z0-9_.-]/g, "_").slice(0, 80);
       }
-      const digest9 = (0, import_node_crypto222.createHash)("sha256").update(input.kind).update("\0").update(input.content).digest("hex").slice(0, 16);
+      const digest9 = (0, import_node_crypto23.createHash)("sha256").update(input.kind).update("\0").update(input.content).digest("hex").slice(0, 16);
       return `${input.kind}-${digest9}`;
     }
     function setStagePorts(next) {
@@ -84519,6 +85135,43 @@ ${asText(streams.stderr)}
       const segment2 = taskId.replace(/[^A-Za-z0-9_.-]/g, "_");
       if (!segment2 || segment2 === "." || segment2 === "..") throw new StageDiffBlocked("review_diff_task_path", { taskId });
       return path41.join(getConfigDir2(), "stage-artifacts", segment2);
+    }
+    function mergeRevisionInputArtifactIds(store5, entry, revisionGrants) {
+      const keep = new Set(revisionGrants);
+      const superseded = /* @__PURE__ */ new Set();
+      const stageSessionId = `stage:${entry.id}`;
+      const diffIds = entry.stageState?.artifacts.diff ?? [];
+      const lookup3 = store5.db.prepare(
+        "SELECT task_id, mesh_id, session_id, producer_role, workspace_root, rel_path, sha256, size_bytes FROM session_artifacts WHERE artifact_id = ?"
+      );
+      for (const diffId of diffIds) {
+        if (keep.has(diffId)) continue;
+        superseded.add(diffId);
+        try {
+          const row2 = lookup3.get(diffId);
+          if (!row2) continue;
+          const raw = readStageReviewArtifact({ id: diffId, file: path41.resolve(row2.workspace_root, row2.rel_path), sha256: row2.sha256, size: row2.size_bytes });
+          const sg = decodeStageSourceGenerated(raw);
+          if (sg) for (const c of sg.sourceChunks) if (!keep.has(c.id)) superseded.add(c.id);
+          else {
+            const dm = decodeStageDiffManifest(raw);
+            if (dm) {
+              for (const c2 of dm.chunks) if (!keep.has(c2.id)) superseded.add(c2.id);
+            }
+          }
+        } catch {
+        }
+      }
+      const retained = [];
+      for (const id4 of entry.inputArtifactIds ?? []) {
+        if (keep.has(id4) || superseded.has(id4)) continue;
+        const row2 = lookup3.get(id4);
+        if (row2 && row2.mesh_id === entry.meshId && row2.task_id === entry.id && row2.session_id === stageSessionId && row2.producer_role === "pipeline" && row2.rel_path.startsWith("diff-")) {
+          continue;
+        }
+        retained.push(id4);
+      }
+      return [.../* @__PURE__ */ new Set([...retained, ...revisionGrants])];
     }
     function createProductionStagePorts(components) {
       const store5 = () => MeshRuntimeStore.getInstance();
@@ -84544,6 +85197,108 @@ ${asText(streams.stderr)}
           }
           return child.status === "completed" || !attempt && !child.attemptId && !child.assignedSessionId && !child.autoLaunch?.sessionId && child.autoLaunch?.status !== "started";
         });
+      };
+      const assertRevisionWriterIdle = (parent) => {
+        if (typeof store5().turnStore === "function" && findOpenQueueAttempt(store5().turnStore(), parent.meshId, parent.id)) {
+          throw new Error("review_input_busy: source writer attempt active");
+        }
+        if (parent.assignedSessionId && writerActivity(parent.assignedSessionId) === "GENERATING") {
+          throw new Error("review_input_busy: source writer generating");
+        }
+      };
+      const stageDispatchActive = (parent, kind, round) => {
+        const s2 = store5();
+        if (isTaskDispatchInFlight(parent.meshId, parent.id)) return true;
+        const turns = typeof s2.turnStore === "function" ? s2.turnStore() : void 0;
+        if (turns && findOpenQueueAttempt(turns, parent.meshId, parent.id)) return true;
+        if (kind === "create_review_child" && parent.stageState) {
+          for (const cid of parent.stageState.reviewTaskIds) {
+            const c = s2.findQueueEntryById(parent.meshId, cid);
+            if (!c || c.stageRound !== round) continue;
+            if (c.status === "pending" || c.status === "assigned" || isTaskDispatchInFlight(parent.meshId, c.id) || turns && findOpenQueueAttempt(turns, parent.meshId, c.id)) {
+              return true;
+            }
+          }
+        }
+        if (parent.assignedSessionId) {
+          const verdict = writerActivity(parent.assignedSessionId);
+          if (verdict === "GENERATING") return true;
+          const attempt = turns?.findLatestAttemptForTask(parent.meshId, parent.id);
+          if (attempt && !isTerminalTurnState(attempt.state)) return true;
+          const stop = attempt?.data.writerStop;
+          if (stop && (!stop.confirmed || stop.settledBy)) return true;
+          if (verdict === "UNKNOWN" && parent.attemptId && attempt?.attemptId === parent.attemptId && attempt.state === "completed") {
+            const observedEnd = attempt.terminal?.strength === "genuine" && ["turn_end", "transcript_final"].includes(attempt.terminal.reason);
+            const stopConfirmed = stop?.confirmed === true && !stop.settledBy;
+            if (!observedEnd && !stopConfirmed) {
+              const nodeId = parent.assignedNodeId ?? parent.targetNodeId;
+              const node = nodeId ? getMesh(parent.meshId)?.nodes?.find((n) => meshNodeIdMatches7({ id: n.id }, nodeId)) : void 0;
+              const ended = !!node?.workspace && (() => {
+                try {
+                  return !!readStageWriterEnd(s2, attempt, node.workspace);
+                } catch {
+                  return false;
+                }
+              })();
+              if (!ended) return true;
+            }
+          }
+        }
+        return false;
+      };
+      const validateRevisionCheckout = (parent) => {
+        const st = parent.stageState;
+        const head = st.stageHeads.at(-1)?.rootSha ?? "";
+        if (!/^[a-f0-9]{40,64}$/.test(st.baseSha) || !/^[a-f0-9]{40,64}$/.test(head)) throw new Error("review_diff_pin_required");
+        const nodeId = parent.assignedNodeId ?? parent.targetNodeId ?? parent.ownershipScope?.nodeId;
+        const mesh = getMesh(parent.meshId);
+        const node = nodeId ? mesh?.nodes?.find((n) => meshNodeIdMatches7({ id: n.id }, nodeId)) : void 0;
+        const machineId = getMachineId();
+        const originDaemonId = components.statusInstanceId;
+        if (!nodeId || !node?.workspace || !mesh?.repoIdentity || !machineId || !originDaemonId || !daemonIdsEquivalent5(node.daemonId, originDaemonId)) {
+          throw new Error("review_input_local_context_required");
+        }
+        let canonicalWorkspace3;
+        try {
+          canonicalWorkspace3 = fs29.realpathSync.native(node.workspace);
+        } catch {
+          throw new Error("review_source_generated_checkout");
+        }
+        if (parent.ownershipScope) {
+          if (parent.ownershipScope.machineId !== machineId || parent.ownershipScope.repoIdentity !== mesh.repoIdentity || parent.ownershipScope.worktree !== canonicalWorkspace3 || parent.ownershipScope.nodeId && !meshNodeIdMatches7({ id: node.id }, parent.ownershipScope.nodeId) || parent.ownedPaths && !currentPhysicalScope(parent.ownershipScope, parent.ownedPaths)) {
+            throw new Error("review_source_generated_checkout");
+          }
+        }
+        assertRevisionWriterIdle(parent);
+        const proof = attestStageReviewCheckoutForRecovery(parent, {
+          repoIdentity: mesh.repoIdentity,
+          machineId,
+          nodeId: node.id,
+          workspace: canonicalWorkspace3
+        }, []);
+        if (typeof store5().getQueueEntries === "function" && reviewInputBusy(parent, proof.checkout, store5().getQueueEntries(parent.meshId, ["assigned", "pending"]), true, store5(), writerActivity)) {
+          throw new Error("review_input_busy");
+        }
+        try {
+          (0, import_node_child_process23.execFileSync)("git", ["--no-replace-objects", "-C", canonicalWorkspace3, "merge-base", "--is-ancestor", st.baseSha, head], {
+            env: gitChildEnv(),
+            windowsHide: true,
+            timeout: 5e3,
+            stdio: ["ignore", "pipe", "pipe"]
+          });
+        } catch {
+          throw new Error("review_diff_checkout_changed");
+        }
+        if (st.artifacts.diff.length > 0) {
+          const manifest = retainedStageDiff(store5(), parent);
+          if (manifest && manifest.scope.round === st.round && manifest.scope.headSha === head && manifest.scope.baseSha === st.baseSha) {
+            const live = stageDiffSources(canonicalWorkspace3, manifest.scope.baseSha, manifest.scope.headSha, defaultStageGit);
+            if (JSON.stringify(live.checkout) !== JSON.stringify(manifest.scope.checkout) || JSON.stringify(live.gitlinks) !== JSON.stringify(manifest.scope.gitlinks)) {
+              throw new Error("review_source_generated_checkout");
+            }
+          }
+        }
+        return canonicalWorkspace3;
       };
       const detached = createDetachedStageReviewerWorkspace(() => path41.join(getConfigDir2(), "stage-review-checkouts"));
       return {
@@ -84582,7 +85337,7 @@ ${asText(streams.stderr)}
                   size += n;
                 }
                 if (size !== stat2.size) return null;
-                sha2564 = (0, import_node_crypto222.createHash)("sha256").update(bytes.subarray(0, size)).digest("hex");
+                sha2564 = (0, import_node_crypto23.createHash)("sha256").update(bytes.subarray(0, size)).digest("hex");
               } finally {
                 fs29.closeSync(fd);
               }
@@ -84618,7 +85373,7 @@ ${asText(streams.stderr)}
               if (fs29.existsSync(full)) {
                 let identical = false;
                 try {
-                  readStageReviewArtifact({ id: opKey, file: full, size: nextBuf.length, sha256: (0, import_node_crypto222.createHash)("sha256").update(nextBuf).digest("hex") });
+                  readStageReviewArtifact({ id: opKey, file: full, size: nextBuf.length, sha256: (0, import_node_crypto23.createHash)("sha256").update(nextBuf).digest("hex") });
                   identical = true;
                 } catch {
                 }
@@ -84723,7 +85478,7 @@ ${asText(streams.stderr)}
             if (!opKey) return { ok: false, code: "artifact_storage_unavailable", message: "recovery operationKey required" };
             const ext = input.ext.startsWith(".") ? input.ext : `.${input.ext}`;
             const buf = Buffer.isBuffer(input.content) ? input.content : Buffer.from(input.content, "utf8");
-            const sha2564 = (0, import_node_crypto222.createHash)("sha256").update(buf).digest("hex");
+            const sha2564 = (0, import_node_crypto23.createHash)("sha256").update(buf).digest("hex");
             const digest12 = sha2564.slice(0, 12);
             const fileName = `${opKey}.${digest12}${ext}`;
             try {
@@ -84742,7 +85497,7 @@ ${asText(streams.stderr)}
                   code: "artifact_revision_conflict",
                   message: `Recovery path "${fileName}" exists with different content`,
                   preserved: true,
-                  existingSha256: (0, import_node_crypto222.createHash)("sha256").update(existing).digest("hex")
+                  existingSha256: (0, import_node_crypto23.createHash)("sha256").update(existing).digest("hex")
                 };
               }
               try {
@@ -84794,7 +85549,7 @@ ${asText(streams.stderr)}
                 const ordered = [...prefer, ...entries3.filter((e) => !prefer.includes(e))];
                 for (const entry of ordered) {
                   const raw = fs29.readFileSync(path41.join(base, entry));
-                  if ((0, import_node_crypto222.createHash)("sha256").update(raw).digest("hex") === want) return raw.toString("utf8");
+                  if ((0, import_node_crypto23.createHash)("sha256").update(raw).digest("hex") === want) return raw.toString("utf8");
                 }
                 return null;
               }
@@ -84806,6 +85561,7 @@ ${asText(streams.stderr)}
         },
         queue: {
           reviewReplacementReady,
+          stageDispatchActive,
           reviewWriterSettled: (parent) => stageReviewWriterSettled(store5(), parent, writerActivity),
           validateReviewCapture(parent) {
             if (parent.stageState.selfCheck === "passed") readStagePassedSelfCheck(store5(), parent, components.statusInstanceId ?? "");
@@ -84835,6 +85591,33 @@ ${asText(streams.stderr)}
             const manifest = retainedStageDiff(store5(), parent);
             return manifest?.scope.round === st.round && manifest.scope.headSha === st.stageHeads.at(-1)?.rootSha && manifest.scope.baseSha === st.baseSha;
           },
+          revisionDiffCurrent(parent) {
+            const st = parent.stageState;
+            if (!st.artifacts.diff.length) return true;
+            const manifest = retainedStageDiff(store5(), parent);
+            if (!manifest) return true;
+            return manifest.scope.round === st.round && manifest.scope.headSha === st.stageHeads.at(-1)?.rootSha && manifest.scope.baseSha === st.baseSha;
+          },
+          validateRevisionCapture(parent) {
+            return validateRevisionCheckout(parent);
+          },
+          validateRevisionInput(parent, inputArtifactIds, capturedDiffId) {
+            assertRevisionWriterIdle(parent);
+            if (!inputArtifactIds.length) return;
+            const candidate = structuredClone(parent);
+            if (capturedDiffId && candidate.stageState && !candidate.stageState.artifacts.diff.includes(capturedDiffId)) {
+              candidate.stageState.artifacts.diff.push(capturedDiffId);
+            }
+            const { grants } = stageReviewArtifactGrantsWithheld(
+              store5(),
+              candidate,
+              inputArtifactIds,
+              new Set(candidate.stageState?.workerArtifactIds ?? [])
+            );
+            if (candidate.stageState?.artifacts.diff.length && retainedStageDiff(store5(), candidate)) {
+              validateCurrentDiff(candidate, grants);
+            }
+          },
           requiresDetachedReview(parent) {
             const manifest = retainedStageDiff(store5(), parent);
             return !!manifest && "sourceChunks" in manifest;
@@ -84860,7 +85643,7 @@ ${asText(streams.stderr)}
             const out = [];
             for (const mesh of listMeshes()) {
               try {
-                out.push(...store5().getQueueEntries(mesh.id, ["assigned", "pending"]).filter((e) => isStageParent(e) && (!e.stageState.released || isStageReviewAdmissionCeiling(e.stageState))));
+                out.push(...store5().getQueueEntries(mesh.id, ["assigned", "pending"]).filter((e) => isStageParent(e) && (!e.stageState.released || isStageReviewAdmissionCeiling(e.stageState) || e.status === "assigned" && e.stageState.phase === "done" && !!e.stageState.blockedReason)));
               } catch {
               }
             }
@@ -84967,31 +85750,106 @@ Note: implementer artifact(s) ${withheld.join(", ")} changed or disappeared afte
           },
           requeueForRevision: (parent, memo, opts) => {
             withQueueLock(parent.meshId, () => {
-              const e = store5().findQueueEntryById(parent.meshId, parent.id);
-              if (!e || !e.stageState) return;
-              const revisionGrants = opts.inputArtifactIds.length ? stageReviewArtifactGrantsWithheld(store5(), e, opts.inputArtifactIds, new Set(e.stageState.workerArtifactIds ?? [])).grants.map((g3) => g3.id) : [];
-              e.stageState.originalMessage ??= e.message;
-              if (e.assignedNodeId) e.targetNodeId = e.assignedNodeId;
-              if (opts.sameSessionId) e.targetSessionId = opts.sameSessionId;
-              else delete e.targetSessionId;
-              delete e.assignedNodeId;
-              delete e.assignedSessionId;
-              delete e.assignedProviderType;
-              delete e.assignedModel;
-              delete e.dispatchTimestamp;
-              delete e.autoLaunch;
-              delete e.attemptId;
-              e.dispatchNonce = (e.dispatchNonce || 0) + 1;
-              e.message = `${memo}
+              const run4 = (fn) => typeof store5().transaction === "function" ? store5().transaction(fn) : fn();
+              run4(() => {
+                const existing = store5().findQueueEntryById(parent.meshId, parent.id);
+                if (!existing || !existing.stageState) return;
+                if (existing.status === "pending" && !existing.stageState.released && existing.stageState.round === parent.stageState?.round && (existing.dispatchNonce ?? 0) > (parent.dispatchNonce ?? 0)) {
+                  return;
+                }
+                if (existing.status !== "assigned" || existing.stageState.released || existing.stageState.phase !== parent.stageState?.phase || existing.stageState.round !== parent.stageState?.round || existing.attemptId !== parent.attemptId || existing.dispatchNonce !== parent.dispatchNonce || existing.assignedSessionId !== parent.assignedSessionId || existing.assignedNodeId !== parent.assignedNodeId) {
+                  throw new Error("stage_revision_stale_parent");
+                }
+                if (stageDispatchActive(existing, "send_revision", existing.stageState.round)) {
+                  throw new Error("stage_revision_writer_active");
+                }
+                const e = structuredClone(existing);
+                const revisionGrants = opts.inputArtifactIds.length ? stageReviewArtifactGrantsWithheld(store5(), e, opts.inputArtifactIds, new Set(e.stageState.workerArtifactIds ?? [])).grants.map((g3) => g3.id) : [];
+                e.stageState.originalMessage ??= e.message;
+                delete e.stageState.pendingRevision;
+                if (e.assignedNodeId) e.targetNodeId = e.assignedNodeId;
+                if (opts.sameSessionId) e.targetSessionId = opts.sameSessionId;
+                else delete e.targetSessionId;
+                delete e.assignedNodeId;
+                delete e.assignedSessionId;
+                delete e.assignedProviderType;
+                delete e.assignedModel;
+                delete e.dispatchTimestamp;
+                delete e.autoLaunch;
+                delete e.attemptId;
+                e.dispatchNonce = (e.dispatchNonce || 0) + 1;
+                e.message = `${memo}
 
 (Original task, for reference:)
 ${e.stageState.originalMessage}`;
-              e.inputArtifactIds = [.../* @__PURE__ */ new Set([...e.inputArtifactIds ?? [], ...revisionGrants])];
-              e.status = "pending";
-              e.requeuedAt = (/* @__PURE__ */ new Date()).toISOString();
-              e.updatedAt = e.requeuedAt;
-              store5().updateQueueEntry(e);
-              endTaskDispatchInFlight(parent.meshId, parent.id);
+                e.inputArtifactIds = mergeRevisionInputArtifactIds(store5(), e, revisionGrants);
+                e.status = "pending";
+                e.requeuedAt = (/* @__PURE__ */ new Date()).toISOString();
+                e.updatedAt = e.requeuedAt;
+                store5().updateQueueEntry(e);
+                endTaskDispatchInFlight(parent.meshId, parent.id);
+              });
+            });
+          },
+          dispatchRevision: (parent, memo, opts) => {
+            withQueueLock(parent.meshId, () => {
+              const run4 = (fn) => typeof store5().transaction === "function" ? store5().transaction(fn) : fn();
+              run4(() => {
+                const existing = store5().findQueueEntryById(parent.meshId, parent.id);
+                if (!existing || !existing.stageState) throw new Error("stage_revision_stale_parent");
+                if (opts.expectedRevision !== void 0 && (existing.revision ?? 0) !== opts.expectedRevision) {
+                  throw new Error("stage_revision_stale_parent");
+                }
+                if (opts.expectedStatus !== void 0 && existing.status !== opts.expectedStatus) {
+                  throw new Error("stage_revision_stale_parent");
+                }
+                if (stageDispatchActive(existing, "send_revision", existing.stageState.round)) {
+                  throw new Error("stage_revision_writer_active");
+                }
+                const e = structuredClone(existing);
+                if (opts.applyStageState) {
+                  const nextState = opts.applyStageState(e);
+                  if (!nextState) throw new Error("stage_revision_stale_parent");
+                  e.stageState = nextState;
+                }
+                if (opts.capturedDiffId && !e.stageState.artifacts.diff.includes(opts.capturedDiffId)) {
+                  e.stageState.artifacts.diff.push(opts.capturedDiffId);
+                }
+                assertRevisionWriterIdle(e);
+                const hasManifest = e.stageState.artifacts.diff.length > 0 && !!retainedStageDiff(store5(), e);
+                if (hasManifest) {
+                  validateRevisionCheckout(e);
+                }
+                const inputIds = opts.inputArtifactIds ?? [...selectStageInputArtifacts(e.stageState), ...(e.stageState.workerArtifactIds ?? []).slice(-4)];
+                const { grants } = inputIds.length ? stageReviewArtifactGrantsWithheld(store5(), e, inputIds, new Set(e.stageState.workerArtifactIds ?? [])) : { grants: [] };
+                if (hasManifest) {
+                  validateCurrentDiff(e, grants);
+                }
+                const revisionGrants = grants.map((g3) => g3.id);
+                e.stageState.originalMessage ??= e.message;
+                delete e.stageState.pendingRevision;
+                if (e.assignedNodeId) e.targetNodeId = e.assignedNodeId;
+                if (opts.sameSessionId) e.targetSessionId = opts.sameSessionId;
+                else delete e.targetSessionId;
+                delete e.assignedNodeId;
+                delete e.assignedSessionId;
+                delete e.assignedProviderType;
+                delete e.assignedModel;
+                delete e.dispatchTimestamp;
+                delete e.autoLaunch;
+                delete e.attemptId;
+                e.dispatchNonce = (e.dispatchNonce || 0) + 1;
+                e.message = `${memo}
+
+(Original task, for reference:)
+${e.stageState.originalMessage}`;
+                e.inputArtifactIds = mergeRevisionInputArtifactIds(store5(), e, revisionGrants);
+                e.status = "pending";
+                e.requeuedAt = (/* @__PURE__ */ new Date()).toISOString();
+                e.updatedAt = e.requeuedAt;
+                store5().updateQueueEntry(e);
+                endTaskDispatchInFlight(parent.meshId, parent.id);
+              });
             });
           },
           ownerRoundGrantRefusal: (parent, decisionId2) => ownerRoundGrantRefusal(store5(), parent, decisionId2),
@@ -85033,6 +85891,8 @@ ${e.stageState.originalMessage}`;
             const message = `[System] Stage task ${parent.id} ${status}.
 ${report}`;
             try {
+              const st = parent.stageState;
+              const suffix = status === "blocked" && st ? `:r${st.round}:${st.blockedReason ?? "blocked"}:${st.phaseSince}` : "";
               notifyMeshCoordinator({
                 meshId: parent.meshId,
                 event: "mesh:stage_terminal",
@@ -85041,7 +85901,7 @@ ${report}`;
                 metadataEvent: { source: "stage_pipeline", taskId: parent.id, status, coordinatorMessage: message },
                 coordinatorMessage: message,
                 queuedAt: Date.now(),
-                eventId: isStageReviewAdmissionCeiling(parent.stageState) ? `stage-terminal:${parent.id}:${status}:review-admission:${parent.stageState.round}` : `stage-terminal:${parent.id}:${status}`,
+                eventId: isStageReviewAdmissionCeiling(parent.stageState) ? `stage-terminal:${parent.id}:${status}:review-admission:${parent.stageState.round}` : `stage-terminal:${parent.id}:${status}${suffix}`,
                 ...parent.sourceCoordinatorSessionId ? { targetCoordinatorSessionId: parent.sourceCoordinatorSessionId } : {}
               });
             } catch (e) {
@@ -85089,7 +85949,7 @@ ${report}`;
     }
     var import_node_child_process23;
     var import_node_util12;
-    var import_node_crypto222;
+    var import_node_crypto23;
     var fs29;
     var path41;
     var SELF_CHECK_LOG_MAX2;
@@ -85111,8 +85971,9 @@ ${report}`;
         init_stage_review_detached();
         init_stage_source_generated_provider();
         import_node_child_process23 = require("child_process");
+        init_git_locale();
         import_node_util12 = require("util");
-        import_node_crypto222 = require("crypto");
+        import_node_crypto23 = require("crypto");
         fs29 = __toESM2(require("fs"));
         path41 = __toESM2(require("path"));
         init_mesh_runtime_store();
@@ -85124,6 +85985,8 @@ ${report}`;
         init_mesh_task_terminal();
         init_mesh_queue_hold();
         init_mesh_task_inflight();
+        init_mesh_queue_attempt_guard();
+        init_stage_review_writer_end();
         init_config();
         init_mesh_config();
         init_deliver();
@@ -85147,6 +86010,7 @@ ${report}`;
         init_mesh_candidacy_predicates();
         init_mesh_task_routing_contract();
         init_dist();
+        init_mesh_physical_ownership();
         init_mesh_difficulty_floor();
         init_mesh_node_slots();
         SELF_CHECK_LOG_MAX2 = 6e4;
@@ -85191,7 +86055,7 @@ ${report}`;
             const deadline = Date.now() + budgetMs;
             try {
               const g3 = (args, max = 64 * 1024 * 1024) => git7(workspace, ["-c", "core.fsmonitor=false", ...args], max);
-              const sha8 = (text13) => (0, import_node_crypto222.createHash)("sha256").update(text13).digest("hex");
+              const sha8 = (text13) => (0, import_node_crypto23.createHash)("sha256").update(text13).digest("hex");
               const head = (await g3(["rev-parse", "HEAD"])).trim();
               const legacy = limits.legacy === true;
               const status = await g3(["status", "--porcelain=v1", "--untracked-files=all", ...legacy ? ["--ignored=matching"] : []]);
@@ -88092,7 +88956,7 @@ ${block3.text}`,
     function recordRefusedWorkerReportForIdentity(identity5, refusal2, opts = {}) {
       const nowMs2 = opts.nowMs ?? Date.now();
       const reportedAt = normalizeWorkerReportedAtMs(opts.reportedAtMs, nowMs2);
-      if (reportedAt === "too_old" || typeof reportedAt === "number" && workerIdentityPostdates(identity5, reportedAt)) return null;
+      if (reportedAt === "too_old") return null;
       let attemptId;
       let generation = null;
       try {
@@ -88100,9 +88964,10 @@ ${block3.text}`,
         attemptId = identity5.attemptId ?? turns.findLatestAttemptForTask(identity5.meshId, identity5.taskId)?.attemptId;
         if (!attemptId) return null;
         const attempt = turns.getAttempt(attemptId);
-        if (!attempt || attempt.meshId !== identity5.meshId || attempt.taskId !== identity5.taskId || attempt.sessionId !== identity5.sessionId || opts.generation !== void 0 && opts.generation !== attempt.generation || turns.findLatestAttemptForTask(identity5.meshId, identity5.taskId)?.attemptId !== attemptId) return null;
+        if (!attempt || attempt.meshId !== identity5.meshId || attempt.taskId !== identity5.taskId || attempt.sessionId !== identity5.sessionId || opts.generation !== void 0 && opts.generation !== attempt.generation || typeof reportedAt === "number" && attempt.acceptedAt > reportedAt || turns.findLatestAttemptForTask(identity5.meshId, identity5.taskId)?.attemptId !== attemptId) return null;
         generation = attempt.generation;
-      } catch {
+      } catch (e) {
+        if (opts.throwOnLookupError) throw e;
         return null;
       }
       const fields = safeRefusalFields(refusal2.fields);
@@ -88534,6 +89399,7 @@ ${block3.text}`,
       const attemptId = tokenAttemptId || reqAttemptId || stampAttemptId;
       const nodeId = trim2(effectiveStamp.nodeId) || trim2(stamp2?.nodeId) || binding?.nodeId || directToken?.nodeId;
       const generation = Number.isInteger(effectiveStamp.generation) ? effectiveStamp.generation : Number.isInteger(stamp2?.generation) ? stamp2?.generation : void 0;
+      const injectedAt = typeof effectiveStamp.injectedAt === "number" && Number.isFinite(effectiveStamp.injectedAt) && effectiveStamp.injectedAt > 0 ? effectiveStamp.injectedAt : void 0;
       return {
         meshId: meshId2,
         sessionId,
@@ -88541,7 +89407,8 @@ ${block3.text}`,
         ...taskId ? { taskId } : {},
         ...attemptId ? { attemptId } : {},
         ...generation !== void 0 ? { generation } : {},
-        ...nodeId ? { nodeId } : {}
+        ...nodeId ? { nodeId } : {},
+        ...injectedAt !== void 0 ? { injectedAt } : {}
       };
     }
     function resolveForwardedWorkerIdentity(claim, sender, nowMs2 = Date.now(), isSelfDaemon) {
@@ -88961,7 +89828,7 @@ ${block3.text}`,
       return JSON.stringify(value) ?? "null";
     }
     function bridgeDigest(envelope) {
-      return (0, import_node_crypto23.createHash)("sha256").update(stableBridgeJson(envelope)).digest("hex");
+      return (0, import_node_crypto24.createHash)("sha256").update(stableBridgeJson(envelope)).digest("hex");
     }
     function ensureBridgeSchema(db3) {
       db3.exec(`CREATE TABLE IF NOT EXISTS worker_bridge_policy (mesh_id TEXT PRIMARY KEY, policy_json TEXT NOT NULL);
@@ -89019,7 +89886,7 @@ ${block3.text}`,
         openAttempts: attempts.filter((a) => a.terminal_outcome === null).length,
         correctionOrLivenessHolds: holds.length,
         pendingDeliveries: pending.n,
-        ledgerDigest: (0, import_node_crypto23.createHash)("sha256").update(stableBridgeJson({ attempts, holds })).digest("hex")
+        ledgerDigest: (0, import_node_crypto24.createHash)("sha256").update(stableBridgeJson({ attempts, holds })).digest("hex")
       };
     }
     function findBridgeMemberDelivery(db3, senderId, deliveryId) {
@@ -89051,7 +89918,7 @@ ${block3.text}`,
       }
     }
     async function queryBridgePeer(dispatch2, peerId, meshId2, policy, deliveryClaim) {
-      const nonce = (0, import_node_crypto23.randomUUID)();
+      const nonce = (0, import_node_crypto24.randomUUID)();
       const reply2 = unwrapMeshRelayResult(await dispatch2(peerId, BRIDGE_CAPABILITY_COMMAND, { meshId: meshId2, nonce, ...deliveryClaim ? { deliveryClaim } : {} }), { command: BRIDGE_CAPABILITY_COMMAND, peerDaemonId: peerId });
       const valid = reply2.success === true && reply2.protocol === BRIDGE_PROTOCOL && reply2.meshId === meshId2 && reply2.nonce === nonce && reply2.rolloutId === policy.rolloutId && typeof reply2.daemonId === "string" && daemonIdsEquivalent5(reply2.daemonId, peerId) && admitted(policy, reply2);
       return valid ? reply2 : null;
@@ -89131,7 +89998,7 @@ ${block3.text}`,
       const pending = db3.prepare("SELECT envelope_json FROM worker_bridge_delivery WHERE side='member' AND state!='receipted' AND (reason IS NULL OR reason!='delivery_time_expired')").all();
       for (const item of pending) await sendBridgeDelivery(db3, JSON.parse(item.envelope_json), dispatch2);
     }
-    var import_node_crypto23;
+    var import_node_crypto24;
     var BRIDGE_CAPABILITY_COMMAND;
     var BRIDGE_DELIVERY_COMMAND;
     var BRIDGE_MAX_AGE_MS;
@@ -89142,7 +90009,7 @@ ${block3.text}`,
       "src/mesh/worker-bridge.ts"() {
         "use strict";
         init_worker_bridge_transaction();
-        import_node_crypto23 = require("crypto");
+        import_node_crypto24 = require("crypto");
         init_dist();
         init_mesh_runtime_store();
         init_build_info();
@@ -90893,7 +91760,7 @@ ${includeRefs[0]}`;
       verifyMcpSessionCredential: () => verifyMcpSessionCredential
     });
     function hashMcpSessionCredential(token) {
-      return (0, import_node_crypto24.createHash)("sha256").update(token, "utf8").digest("hex");
+      return (0, import_node_crypto25.createHash)("sha256").update(token, "utf8").digest("hex");
     }
     function installMcpSessionCredentialFilePersistence(configDir) {
       if (credentialPersistenceTestOwned) return;
@@ -91007,7 +91874,7 @@ ${includeRefs[0]}`;
         throw new Error("mintMcpSessionCredential requires a non-empty sessionId");
       }
       dropCredential(sessionId);
-      const token = `mcp_sess_${(0, import_node_crypto24.randomBytes)(24).toString("base64url")}`;
+      const token = `mcp_sess_${(0, import_node_crypto25.randomBytes)(24).toString("base64url")}`;
       const meshId2 = trimString2(scope2.meshId) || void 0;
       const entry = {
         tokenHash: hashMcpSessionCredential(token),
@@ -91282,7 +92149,7 @@ ${includeRefs[0]}`;
       if (capability.workspaceRoot === void 0) capability.workspaceRoot = workspaceRoot;
       return capability.workspaceRoot === workspaceRoot;
     }
-    var import_node_crypto24;
+    var import_node_crypto25;
     var import_node_path20;
     var ARTIFACT_COMMANDS;
     var MCP_ATTRIBUTED_COMMANDS;
@@ -91303,7 +92170,7 @@ ${includeRefs[0]}`;
     var init_mcp_command_ingress = __esm2({
       "src/commands/mcp-command-ingress.ts"() {
         "use strict";
-        import_node_crypto24 = require("crypto");
+        import_node_crypto25 = require("crypto");
         import_node_path20 = require("path");
         init_dist();
         init_coordinator_registry();
@@ -92470,7 +93337,7 @@ ${includeRefs[0]}`;
           if (e.code !== "EEXIST") throw e;
         }
         syncDir3();
-        const tmp = path45.join(configDir, `${MAINTENANCE_FILE}.${(0, import_node_crypto25.randomUUID)()}.tmp`), fd = fs33.openSync(tmp, "wx", 384);
+        const tmp = path45.join(configDir, `${MAINTENANCE_FILE}.${(0, import_node_crypto26.randomUUID)()}.tmp`), fd = fs33.openSync(tmp, "wx", 384);
         try {
           fs33.writeFileSync(fd, JSON.stringify(state2));
           fs33.fsyncSync(fd);
@@ -92492,12 +93359,12 @@ ${includeRefs[0]}`;
       const h = s2.retainedHost;
       if (facts.pid !== h.pid || facts.socketOwnerPid !== h.pid || facts.birth !== h.birth || facts.entryPath !== h.entryPath || facts.nodePath !== h.nodePath || facts.hostEntryPath !== h.entryPath || facts.hostStartedAt !== h.hostStartedAt || facts.endpoint !== h.endpoint) throw new Error("maintenance_retained_host_identity_changed");
       for (const f of h.files) {
-        if (fs33.realpathSync(f.path) !== f.path || !fs33.statSync(f.path).isFile() || (0, import_node_crypto25.createHash)("sha256").update(fs33.readFileSync(f.path)).digest("hex") !== f.sha256) throw new Error("maintenance_retained_dependency_changed");
+        if (fs33.realpathSync(f.path) !== f.path || !fs33.statSync(f.path).isFile() || (0, import_node_crypto26.createHash)("sha256").update(fs33.readFileSync(f.path)).digest("hex") !== f.sha256) throw new Error("maintenance_retained_dependency_changed");
       }
     }
     var fs33;
     var path45;
-    var import_node_crypto25;
+    var import_node_crypto26;
     var import_node_async_hooks;
     var MAINTENANCE_BOOT_NONCE;
     var MAINTENANCE_FILE;
@@ -92513,18 +93380,18 @@ ${includeRefs[0]}`;
         "use strict";
         fs33 = __toESM2(require("fs"));
         path45 = __toESM2(require("path"));
-        import_node_crypto25 = require("crypto");
+        import_node_crypto26 = require("crypto");
         import_node_async_hooks = require("async_hooks");
         init_dist();
         init_config();
         init_load_better_sqlite3();
-        MAINTENANCE_BOOT_NONCE = (0, import_node_crypto25.randomUUID)();
+        MAINTENANCE_BOOT_NONCE = (0, import_node_crypto26.randomUUID)();
         MAINTENANCE_FILE = "cooperative-maintenance.json";
         marker = "cooperative-maintenance.enrolled";
         seen = /* @__PURE__ */ new Set();
         context = new import_node_async_hooks.AsyncLocalStorage();
         activeAdmissions = 0;
-        sha3 = (s2) => (0, import_node_crypto25.createHash)("sha256").update(s2).digest("hex");
+        sha3 = (s2) => (0, import_node_crypto26.createHash)("sha256").update(s2).digest("hex");
         hash2 = (s2) => typeof s2 === "string" && /^[a-f0-9]{64}$/.test(s2);
         id3 = (s2) => typeof s2 === "string" && !!s2 && s2.trim() === s2;
       }
@@ -92534,7 +93401,7 @@ ${includeRefs[0]}`;
       const timeoutMs = opts.timeoutMs ?? REMOTE_LAUNCH_READY_TIMEOUT_MS;
       const pollMs = opts.pollMs ?? REMOTE_LAUNCH_READY_POLL_MS;
       const now = opts.now ?? (() => Date.now());
-      const sleep3 = opts.sleep ?? ((ms3) => new Promise((resolve83) => setTimeout(resolve83, ms3)));
+      const sleep3 = opts.sleep ?? ((ms3) => new Promise((resolve84) => setTimeout(resolve84, ms3)));
       const deadline = now() + timeoutMs;
       for (; ; ) {
         let ready2 = false;
@@ -95338,14 +96205,14 @@ ${includeRefs[0]}`;
       return { records: collected, readAllFiles };
     }
     function historyBoundaryDigest(message) {
-      return (0, import_node_crypto26.createHash)("sha256").update(JSON.stringify([
+      return (0, import_node_crypto27.createHash)("sha256").update(JSON.stringify([
         buildHistoryMessageIdentity(message),
         message.role,
         message.receivedAt,
         message.content
       ])).digest("hex");
     }
-    var import_node_crypto26;
+    var import_node_crypto27;
     var fs36;
     var path48;
     var BOUNDED_TAIL_CACHE_MAX_ENTRIES;
@@ -95362,7 +96229,7 @@ ${includeRefs[0]}`;
     var init_chat_history_tail = __esm2({
       "src/config/chat-history-tail.ts"() {
         "use strict";
-        import_node_crypto26 = require("crypto");
+        import_node_crypto27 = require("crypto");
         init_chat_history_messages();
         init_chat_message_normalization();
         fs36 = __toESM2(require("fs"));
@@ -96640,7 +97507,7 @@ ${includeRefs[0]}`;
       } else {
         inputs.push("git:absent");
       }
-      const fingerprint = (0, import_node_crypto27.createHash)("sha256").update(inputs.join("\n")).digest("hex").slice(0, 32);
+      const fingerprint = (0, import_node_crypto28.createHash)("sha256").update(inputs.join("\n")).digest("hex").slice(0, 32);
       return { workspace, fingerprint, ready: !blockers.some((b) => b.preparable || b.transient), blockers };
     }
     function keyOf2(workspace) {
@@ -96753,7 +97620,7 @@ ${includeRefs[0]}`;
       void prepareDispatchReadiness(mesh, workspace, opts?.runner ? { runner: opts.runner } : void 0).catch(() => void 0);
       return { defer: true, reason: `dispatch_readiness_preparing: ${diagnosis.blockers.filter((b) => b.preparable).map((b) => b.detail).join("; ")}`, diagnostics };
     }
-    var import_node_crypto27;
+    var import_node_crypto28;
     var import_node_fs24;
     var import_node_path21;
     var DISPATCH_READINESS_FRESH_LOCK_MS;
@@ -96765,7 +97632,7 @@ ${includeRefs[0]}`;
     var init_mesh_dispatch_readiness = __esm2({
       "src/mesh/mesh-dispatch-readiness.ts"() {
         "use strict";
-        import_node_crypto27 = require("crypto");
+        import_node_crypto28 = require("crypto");
         import_node_fs24 = require("fs");
         import_node_path21 = require("path");
         init_dist();
@@ -98576,7 +99443,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       const deadline = Date.now() + LOCAL_LAUNCH_READY_TIMEOUT_MS;
       while (Date.now() < deadline) {
         if (adapter.isReady() || adapter.currentStatus === "idle") return;
-        await new Promise((resolve83) => setTimeout(resolve83, LOCAL_LAUNCH_READY_POLL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, LOCAL_LAUNCH_READY_POLL_MS));
       }
       LOG.warn("MeshQueue", `Auto-launched session ${sessionId} not interactive after ${LOCAL_LAUNCH_READY_TIMEOUT_MS}ms; dispatching anyway (adapter queue-until-ready will buffer)`);
     }
@@ -100268,7 +101135,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
       const SCAN_STILL_RUNNING = /* @__PURE__ */ Symbol("scan_still_running");
       const raced = await Promise.race([
         autoLaunchPromise,
-        new Promise((resolve83) => setImmediate(() => resolve83(SCAN_STILL_RUNNING)))
+        new Promise((resolve84) => setImmediate(() => resolve84(SCAN_STILL_RUNNING)))
       ]);
       const autoLaunchScanInFlight = raced === SCAN_STILL_RUNNING;
       autoLaunchStarted = raced === SCAN_STILL_RUNNING ? false : raced;
@@ -102677,8 +103544,8 @@ ${continuationNotice}` } : dispatchTask,
           drain: currentDrain
         };
       }
-      const holdId2 = requestedHoldId ?? `hold_${(0, import_node_crypto28.randomUUID)()}`;
-      const holderToken = requestedHolderToken ?? `htok_${(0, import_node_crypto28.randomUUID)()}`;
+      const holdId2 = requestedHoldId ?? `hold_${(0, import_node_crypto29.randomUUID)()}`;
+      const holderToken = requestedHolderToken ?? `htok_${(0, import_node_crypto29.randomUUID)()}`;
       const freshDrain = collectNewWorkHoldDrainSummary({
         meshIds: requestedScope === "mesh" ? requestedMeshIds : void 0,
         active: true,
@@ -103166,13 +104033,13 @@ ${continuationNotice}` } : dispatchTask,
         nextAction: "Do not retry immediately in a tight loop. Enqueue new tasks via mesh_enqueue_task (which stays pending while held) or wait until maintenance_new_work_hold_status reports held=false."
       };
     }
-    var import_node_crypto28;
+    var import_node_crypto29;
     var NewWorkHeldError;
     var init_new_work_hold = __esm2({
       "src/maintenance/new-work-hold.ts"() {
         "use strict";
         init_new_work_hold_storage();
-        import_node_crypto28 = require("crypto");
+        import_node_crypto29 = require("crypto");
         init_command_args();
         init_new_work_hold_storage();
         init_new_work_hold_lifecycle();
@@ -105926,14 +106793,14 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       return out;
     }
     function withTimeout(p, ms3) {
-      return new Promise((resolve83) => {
-        const timer = setTimeout(() => resolve83(null), ms3);
+      return new Promise((resolve84) => {
+        const timer = setTimeout(() => resolve84(null), ms3);
         p.then((v) => {
           clearTimeout(timer);
-          resolve83(v);
+          resolve84(v);
         }, () => {
           clearTimeout(timer);
-          resolve83(null);
+          resolve84(null);
         });
       });
     }
@@ -107461,6 +108328,70 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
         GIT_TIMEOUT_MS3 = 15e3;
       }
     });
+    function resolveNativeCompletionSignalSpec(nativeHistory) {
+      if (!nativeHistory || typeof nativeHistory !== "object") return null;
+      const declared = nativeHistory.completionSignal;
+      if (!declared || typeof declared !== "object") return null;
+      const spec = declared;
+      const recordType = typeof spec.recordType === "string" ? spec.recordType.trim() : "";
+      if (!recordType) return null;
+      const abortRecordType = typeof spec.abortRecordType === "string" ? spec.abortRecordType.trim() : "";
+      const summaryField = typeof spec.summaryField === "string" ? spec.summaryField.trim() : "";
+      const turnIdField = typeof spec.turnIdField === "string" ? spec.turnIdField.trim() : "";
+      return {
+        recordType,
+        ...abortRecordType ? { abortRecordType } : {},
+        ...summaryField ? { summaryField } : {},
+        ...turnIdField ? { turnIdField } : {}
+      };
+    }
+    function providerHasNativeTurnSignal(provider) {
+      if (!provider) return false;
+      if (resolveNativeCompletionSignalSpec(provider.nativeHistory)) return true;
+      const type2 = typeof provider.type === "string" ? provider.type.trim() : "";
+      return !!type2 && BUILTIN_TURN_SIGNAL_PROVIDER_TYPES.has(type2);
+    }
+    function selectTurnTerminalMarker(markers, turnStartedAt, binding) {
+      if (!Array.isArray(markers) || markers.length === 0) return null;
+      const startedAt = typeof turnStartedAt === "number" && Number.isFinite(turnStartedAt) && turnStartedAt > 0 ? turnStartedAt : 0;
+      if (!startedAt) return null;
+      if (binding) {
+        if (binding.turnStartedAt !== startedAt || !binding.sessionId || !binding.nativeSessionId || !binding.inputDigest || !Number.isFinite(binding.inputAt) || binding.inputAt <= 0) return null;
+        const submittedAt = binding.submittedAt;
+        if (submittedAt === void 0 && binding.inputAt > startedAt) return null;
+        if (submittedAt !== void 0 && !(Number.isFinite(submittedAt) && submittedAt > 0 && submittedAt <= startedAt)) return null;
+        const matches = markers.filter((m) => {
+          if (m.nativeSessionId !== binding.nativeSessionId) return false;
+          if (!m.turnId || binding.nativeTurnId && m.turnId !== binding.nativeTurnId) return false;
+          if (m.inputDigest !== binding.inputDigest) return false;
+          if (!Number.isFinite(m.inputAt) || binding.nativeInputAt !== void 0 && m.inputAt !== binding.nativeInputAt) return false;
+          if (!Number.isFinite(m.startedAt) || m.startedAt <= 0 || m.startedAt > m.inputAt || m.startedAt > startedAt) return false;
+          if (!Number.isFinite(m.receivedAt) || m.inputAt > m.receivedAt || m.receivedAt < startedAt || m.supersededAt !== void 0) return false;
+          if (submittedAt === void 0) return m.startedAt >= binding.inputAt && m.inputAt >= binding.inputAt;
+          return m.startedAt >= submittedAt && m.previousStartedAt !== void 0 && m.previousStartedAt >= 0 && m.previousStartedAt < submittedAt && m.inputSource === "response_item" && m.inputAt <= Math.max(binding.inputAt, startedAt);
+        });
+        return matches.length === 1 ? matches[0] : null;
+      }
+      for (let i = markers.length - 1; i >= 0; i--) {
+        const m = markers[i];
+        if (!m) continue;
+        if (!Number.isFinite(m.receivedAt) || m.receivedAt < startedAt) continue;
+        if (m.startedAt !== void 0 && (!Number.isFinite(m.startedAt) || m.startedAt < startedAt)) continue;
+        return m;
+      }
+      return null;
+    }
+    function nativeInputSubmittedAt(write, binding, owner) {
+      if (!binding.inputMessageId || !write || write.messageId !== binding.inputMessageId || write.inputDigest !== binding.inputDigest || write.owner !== owner || write.nativeSessionId && write.nativeSessionId !== binding.nativeSessionId || !write.submit || !Number.isFinite(write.submit.submittedAt) || write.submit.submittedAt <= 0 || write.submit.submittedAt > binding.turnStartedAt || !write.submit.isCurrent()) return void 0;
+      return write.submit.submittedAt;
+    }
+    var BUILTIN_TURN_SIGNAL_PROVIDER_TYPES;
+    var init_native_turn_signal = __esm2({
+      "src/chat/native-turn-signal.ts"() {
+        "use strict";
+        BUILTIN_TURN_SIGNAL_PROVIDER_TYPES = /* @__PURE__ */ new Set(["codex-cli", "kimi"]);
+      }
+    });
     function extractExecToken(raw) {
       const trimmed3 = raw.trim();
       if (!trimmed3) return "";
@@ -108217,8 +109148,8 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
           try {
             const settled = await Promise.race([
               pending,
-              new Promise((resolve83) => {
-                timer = setTimeout(() => resolve83("timeout"), maxWaitMs);
+              new Promise((resolve84) => {
+                timer = setTimeout(() => resolve84("timeout"), maxWaitMs);
                 timer.unref?.();
               })
             ]);
@@ -108887,16 +109818,101 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
         stale: false
       });
     }
+    function snapshotLocalProbeBinding(inst) {
+      if (!inst || inst.disposed) return void 0;
+      const inputDigest = str7(inst.lastAcknowledgedInputDigest);
+      const inputAt = typeof inst.lastAcknowledgedUserInputAt === "number" && Number.isFinite(inst.lastAcknowledgedUserInputAt) ? inst.lastAcknowledgedUserInputAt : 0;
+      if (!SHA256_HEX.test(inputDigest) || !(inputAt > 0)) return void 0;
+      let currentRef = null;
+      let currentTaskId;
+      try {
+        currentRef = inst.currentAttemptRef?.() ?? null;
+        currentTaskId = inst.completingTurnTaskId?.();
+      } catch {
+        return void 0;
+      }
+      return {
+        nativeSessionId: str7(inst.providerSessionId),
+        inputAt,
+        inputDigest,
+        inputMessageId: str7(inst.lastAcknowledgedInputMessageId),
+        owner: JSON.stringify([currentTaskId, currentRef]),
+        write: inst.lastNativeInputWrite
+      };
+    }
+    function buildLocalProbeNativeBinding(attempt, inst, payload, before) {
+      if (!inst || inst.disposed || !payload || inst.adapter?.getInteractivePromptTransport?.() === "wire") return void 0;
+      const instType = str7(inst.type);
+      const attemptType = str7(attempt.providerType);
+      if (instType && instType !== "codex-cli" || attemptType && attemptType !== "codex-cli" || !instType && !attemptType) {
+        return void 0;
+      }
+      const boundary = turnStartBoundary(attempt);
+      if (!Number.isFinite(boundary) || boundary <= 0) return void 0;
+      const sessionId = str7(inst.instanceId);
+      if (!sessionId || !sessionIdsEquivalent(sessionId, attempt.sessionId)) return void 0;
+      const nativeSessionId = str7(inst.providerSessionId);
+      if (!nativeSessionId) return void 0;
+      const payloadNativeSessionId = str7(payload.providerSessionId);
+      if (payloadNativeSessionId && payloadNativeSessionId !== nativeSessionId) return void 0;
+      if (before?.nativeSessionId && before.nativeSessionId !== nativeSessionId) return void 0;
+      const inputDigest = str7(inst.lastAcknowledgedInputDigest);
+      const inputAt = typeof inst.lastAcknowledgedUserInputAt === "number" && Number.isFinite(inst.lastAcknowledgedUserInputAt) ? inst.lastAcknowledgedUserInputAt : 0;
+      const ackMessageId = str7(inst.lastAcknowledgedInputMessageId);
+      if (!SHA256_HEX.test(inputDigest) || inputAt <= 0) return void 0;
+      if (before && (before.inputAt !== inputAt || before.inputDigest !== inputDigest || before.inputMessageId !== ackMessageId)) return void 0;
+      let currentRef = null;
+      let currentTaskId;
+      try {
+        currentRef = inst.currentAttemptRef?.() ?? null;
+        currentTaskId = inst.completingTurnTaskId?.();
+      } catch {
+        return void 0;
+      }
+      const expectedOwner = JSON.stringify([currentTaskId, currentRef]);
+      if (inst.lastAcknowledgedTurnOwner !== expectedOwner) return void 0;
+      if (before && before.owner !== expectedOwner) return void 0;
+      if (before && before.write !== inst.lastNativeInputWrite) return void 0;
+      const binding = {
+        sessionId,
+        nativeSessionId,
+        turnStartedAt: boundary,
+        inputAt,
+        inputDigest,
+        inputMessageId: ackMessageId,
+        attemptRef: null
+      };
+      if (attempt.scope === "plain") {
+        if (currentRef !== null || currentTaskId) return void 0;
+        if (!requiresLocalNativeWrite(attempt, inst)) return inputAt <= boundary ? binding : void 0;
+      } else {
+        if (!currentRef || currentRef.attemptId !== attempt.attemptId || currentRef.generation !== attempt.generation) return void 0;
+        if (attempt.taskId && currentTaskId !== attempt.taskId) return void 0;
+        if (!Number.isFinite(attempt.acceptedAt) || attempt.acceptedAt <= 0 || attempt.acceptedAt > inputAt) return void 0;
+        if (!ackMessageId || ackMessageId !== attempt.messageId || inst.currentDispatchMessageId?.() !== ackMessageId) return void 0;
+        binding.attemptRef = { attemptId: currentRef.attemptId, generation: currentRef.generation };
+      }
+      if (payloadNativeSessionId !== nativeSessionId) return void 0;
+      const submittedAt = nativeInputSubmittedAt(inst.lastNativeInputWrite, binding, expectedOwner);
+      if (submittedAt === void 0 || attempt.scope !== "plain" && submittedAt < attempt.acceptedAt) return void 0;
+      return { ...binding, submittedAt };
+    }
+    function requiresLocalNativeWrite(attempt, inst) {
+      if (!inst || (inst.type || attempt.providerType) !== "codex-cli" || inst.adapter?.getInteractivePromptTransport?.() === "wire") return false;
+      const messageId = inst.lastAcknowledgedInputMessageId;
+      return attempt.scope === "plain" ? Boolean(messageId && (inst.trackedNativeInputMessageId === messageId || inst.lastNativeInputWrite?.messageId === messageId)) : Boolean(attempt.messageId && (messageId || inst.trackedNativeInputMessageId === attempt.messageId));
+    }
     function createComponentsProbeReader(components, options) {
       const inspectTree = options.inspectProcessTree ?? ((pid, opts) => readSessionBackgroundProcesses(pid, {
         ...options.processSource ? { source: options.processSource } : {},
         startedAfterMs: opts.startedAfterMs
       }));
-      const analyze = (payload, attempt) => {
+      const analyze = (payload, attempt, nativeBinding) => {
         if (!payload || payload.success === false) return null;
         return options.analyzer(payload, {
           turnStartedAtMs: turnStartBoundary(attempt),
-          ...attempt.providerType ? { providerType: attempt.providerType } : {}
+          ...attempt.providerType ? { providerType: attempt.providerType } : {},
+          ...nativeBinding !== void 0 ? { nativeBinding } : {}
         });
       };
       async function readLocalBackgroundProcesses(attempt, instanceKey, fallbackInstance) {
@@ -108947,9 +109963,16 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
           return { presence: "present", ...status ? { status } : {} };
         }
         const ptyOutputAt = attempt.scope === "plain" ? void 0 : readLocalPtyOutputAt(instanceKey, instance);
+        const liveBefore = components.instanceManager.getInstance(instanceKey);
+        const bindingBefore = snapshotLocalProbeBinding(liveBefore);
+        const writeRequiredBefore = requiresLocalNativeWrite(attempt, liveBefore);
         try {
           const result = await components.commandHandler.handle("read_chat", readArgsFor(attempt));
-          const transcript = analyze(unwrapReadChatPayload(result), attempt);
+          const payload = unwrapReadChatPayload(result);
+          const liveAfter = components.instanceManager.getInstance(instanceKey);
+          const nativeBinding = liveBefore === liveAfter && bindingBefore ? buildLocalProbeNativeBinding(attempt, liveAfter, payload, bindingBefore) : void 0;
+          const writeRequired = writeRequiredBefore || requiresLocalNativeWrite(attempt, liveAfter);
+          const transcript = analyze(payload, attempt, nativeBinding ?? (writeRequired ? null : void 0));
           const outputAtMs = outputAtFor(ptyOutputAt, transcript);
           return {
             presence: "present",
@@ -109021,9 +110044,12 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
     var TRANSCRIPT_PROBE_HOLDS;
     var HELD_ABSENCE_MARGIN_MS;
     var EMPTY_HELD_ABSENCE_GRACE_MS;
+    var SHA256_HEX;
     var init_probe = __esm2({
       "src/mesh/turn-ledger/probe.ts"() {
         "use strict";
+        init_dist();
+        init_native_turn_signal();
         init_session_process_tree();
         init_process_table_snapshot();
         init_transcript_daemon_consumer_read();
@@ -109033,6 +110059,7 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
         TRANSCRIPT_PROBE_HOLDS = ["weak_candidate", "live_pending", "transcript_quiet"];
         HELD_ABSENCE_MARGIN_MS = 1e4;
         EMPTY_HELD_ABSENCE_GRACE_MS = 2 * 6e4;
+        SHA256_HEX = /^[a-f0-9]{64}$/;
       }
     });
     function rowNodeId(row2) {
@@ -109285,7 +110312,7 @@ Check mesh_task_history / git, then use mesh_requeue_task with this task_id and 
           }
           const realByDispatch = /* @__PURE__ */ new Map();
           const approvalByDispatch = /* @__PURE__ */ new Map();
-          const resolve83 = (queries, buckets, bucketKind, output) => {
+          const resolve84 = (queries, buckets, bucketKind, output) => {
             for (const [key7, bucketQueries] of queries) {
               const terminals = buckets.get(key7)?.[bucketKind];
               if (!terminals?.length) continue;
@@ -109301,9 +110328,9 @@ Check mesh_task_history / git, then use mesh_requeue_task with this task_id and 
               }
             }
           };
-          resolve83(taskQueries, taskBuckets, "real", realByDispatch);
-          resolve83(sessionQueries, sessionBuckets, "real", realByDispatch);
-          resolve83(nodeQueries, nodeBuckets, "real", realByDispatch);
+          resolve84(taskQueries, taskBuckets, "real", realByDispatch);
+          resolve84(sessionQueries, sessionBuckets, "real", realByDispatch);
+          resolve84(nodeQueries, nodeBuckets, "real", realByDispatch);
           const resolveLatestApproval = (queries, buckets) => {
             for (const [key7, bucketQueries] of queries) {
               const transitions2 = buckets.get(key7)?.approval;
@@ -116958,7 +117985,13 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         if (typeof marker2.turnId === "string") normalized.turnId = marker2.turnId;
         if (typeof marker2.nativeSessionId === "string" && marker2.nativeSessionId.length <= 512) normalized.nativeSessionId = marker2.nativeSessionId;
         if (typeof marker2.inputDigest === "string" && /^[a-f0-9]{64}$/.test(marker2.inputDigest)) normalized.inputDigest = marker2.inputDigest;
-        for (const key7 of ["startedAt", "errorAt", "inputAt", "supersededAt"]) {
+        if (marker2.inputSource !== void 0) {
+          if (marker2.inputSource !== "response_item" && marker2.inputSource !== "user_message") {
+            throw new Error(`${source2}: invalid inputSource`);
+          }
+          normalized.inputSource = marker2.inputSource;
+        }
+        for (const key7 of ["startedAt", "previousStartedAt", "errorAt", "inputAt", "supersededAt"]) {
           if (marker2[key7] !== void 0) {
             if (!isFiniteNumber4(marker2[key7])) throw new Error(`${source2}: invalid ${key7}`);
             normalized[key7] = marker2[key7];
@@ -120620,54 +121653,6 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         "use strict";
       }
     });
-    function resolveNativeCompletionSignalSpec(nativeHistory) {
-      if (!nativeHistory || typeof nativeHistory !== "object") return null;
-      const declared = nativeHistory.completionSignal;
-      if (!declared || typeof declared !== "object") return null;
-      const spec = declared;
-      const recordType = typeof spec.recordType === "string" ? spec.recordType.trim() : "";
-      if (!recordType) return null;
-      const abortRecordType = typeof spec.abortRecordType === "string" ? spec.abortRecordType.trim() : "";
-      const summaryField = typeof spec.summaryField === "string" ? spec.summaryField.trim() : "";
-      const turnIdField = typeof spec.turnIdField === "string" ? spec.turnIdField.trim() : "";
-      return {
-        recordType,
-        ...abortRecordType ? { abortRecordType } : {},
-        ...summaryField ? { summaryField } : {},
-        ...turnIdField ? { turnIdField } : {}
-      };
-    }
-    function providerHasNativeTurnSignal(provider) {
-      if (!provider) return false;
-      if (resolveNativeCompletionSignalSpec(provider.nativeHistory)) return true;
-      const type2 = typeof provider.type === "string" ? provider.type.trim() : "";
-      return !!type2 && BUILTIN_TURN_SIGNAL_PROVIDER_TYPES.has(type2);
-    }
-    function selectTurnTerminalMarker(markers, turnStartedAt, binding) {
-      if (!Array.isArray(markers) || markers.length === 0) return null;
-      const startedAt = typeof turnStartedAt === "number" && Number.isFinite(turnStartedAt) && turnStartedAt > 0 ? turnStartedAt : 0;
-      if (!startedAt) return null;
-      if (binding) {
-        if (binding.turnStartedAt !== startedAt || !binding.sessionId || !binding.nativeSessionId || !binding.inputDigest || !(binding.inputAt > 0 && binding.inputAt <= startedAt)) return null;
-        const matches = markers.filter((m) => m.nativeSessionId === binding.nativeSessionId && !!m.turnId && (!binding.nativeTurnId || m.turnId === binding.nativeTurnId) && m.inputDigest === binding.inputDigest && Number.isFinite(m.inputAt) && m.inputAt >= binding.inputAt && Number.isFinite(m.startedAt) && m.startedAt >= binding.inputAt && m.startedAt <= startedAt && Number.isFinite(m.receivedAt) && m.inputAt <= m.receivedAt && m.receivedAt >= startedAt && !m.supersededAt);
-        return matches.length === 1 ? matches[0] : null;
-      }
-      for (let i = markers.length - 1; i >= 0; i--) {
-        const m = markers[i];
-        if (!m) continue;
-        if (!Number.isFinite(m.receivedAt) || m.receivedAt < startedAt) continue;
-        if (m.startedAt !== void 0 && (!Number.isFinite(m.startedAt) || m.startedAt < startedAt)) continue;
-        return m;
-      }
-      return null;
-    }
-    var BUILTIN_TURN_SIGNAL_PROVIDER_TYPES;
-    var init_native_turn_signal = __esm2({
-      "src/chat/native-turn-signal.ts"() {
-        "use strict";
-        BUILTIN_TURN_SIGNAL_PROVIDER_TYPES = /* @__PURE__ */ new Set(["codex-cli", "kimi"]);
-      }
-    });
     function picksByLabel(manifestValueMap) {
       return !!manifestValueMap && Object.keys(manifestValueMap).length > 0;
     }
@@ -120904,7 +121889,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     async function discoverByCommand(provider, binary2, spec, deps) {
       const timeoutMs = spec.timeoutMs ?? MODEL_DISCOVERY_TIMEOUT_MS;
       const started = deps.now();
-      const result = await new Promise((resolve83) => {
+      const result = await new Promise((resolve84) => {
         let stdout = "";
         let stderr = "";
         let settled = false;
@@ -120913,7 +121898,7 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
           if (settled) return;
           settled = true;
           if (timer) clearTimeout(timer);
-          resolve83(value);
+          resolve84(value);
         };
         let child;
         try {
@@ -122065,7 +123050,7 @@ ${result.stderr}`, result.code);
       while (Date.now() - start < timeoutMs) {
         try {
           process.kill(pid, 0);
-          await new Promise((resolve83) => setTimeout(resolve83, 250));
+          await new Promise((resolve84) => setTimeout(resolve84, 250));
         } catch {
           return true;
         }
@@ -122373,17 +123358,17 @@ ${result.stderr}`, result.code);
       return getTrackIdentity(resolveBuildTrack(env2)).defaultPort;
     }
     function fetchLocalJson(port2, pathname) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const req = http2.get(`http://127.0.0.1:${port2}${pathname}`, { timeout: 1500 }, (res) => {
           let body = "";
           res.setEncoding("utf8");
           res.on("data", (chunk) => {
             body += chunk;
           });
-          res.on("end", () => resolve83({ ok: res.statusCode === 200, body }));
+          res.on("end", () => resolve84({ ok: res.statusCode === 200, body }));
         });
         req.on("timeout", () => req.destroy());
-        req.on("error", () => resolve83({ ok: false, body: "" }));
+        req.on("error", () => resolve84({ ok: false, body: "" }));
       });
     }
     async function fetchLocalHealth(port2) {
@@ -122837,7 +123822,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
               loggedVersionPending = true;
               options.log(`Health gate: replacement reports version ${version2} (want ${targetVersion}) at ${elapsedMs}ms`);
             }
-            await new Promise((resolve83) => setTimeout(resolve83, 500));
+            await new Promise((resolve84) => setTimeout(resolve84, 500));
           }
           options.log(`Health gate timed out after ${Date.now() - startedAt}ms (${attempt} probe(s), budget ${healthTimeoutMs}ms) waiting for pid ${pid} to report ${targetVersion}`);
           return false;
@@ -126287,7 +127272,7 @@ ${body}`;
     });
     var import_node_fs34;
     var import_node_path28;
-    var import_node_crypto35;
+    var import_node_crypto36;
     var ID;
     var MAX_AGE;
     var AssistantDriverStaging;
@@ -126296,7 +127281,7 @@ ${body}`;
         "use strict";
         import_node_fs34 = require("fs");
         import_node_path28 = require("path");
-        import_node_crypto35 = require("crypto");
+        import_node_crypto36 = require("crypto");
         init_config();
         init_store_guards();
         init_activation_store();
@@ -126320,7 +127305,7 @@ ${body}`;
             this.expire();
             const existing = this.list().find((r) => r.type === module22.type && r.treeDigest === digest9);
             if (existing) return existing.id;
-            const id4 = `driver-activation-${this.now().getTime()}-${(0, import_node_crypto35.randomBytes)(8).toString("hex")}`;
+            const id4 = `driver-activation-${this.now().getTime()}-${(0, import_node_crypto36.randomBytes)(8).toString("hex")}`;
             const rec8 = {
               kind: "driver_activation",
               id: id4,
@@ -126612,7 +127597,7 @@ ${body}`;
     }
     var import_node_fs35;
     var import_node_path29;
-    var import_node_crypto36;
+    var import_node_crypto37;
     var MAX_LAUNCH_FALLBACKS;
     var entryKeys;
     var origins;
@@ -126623,7 +127608,7 @@ ${body}`;
         "use strict";
         import_node_fs35 = require("fs");
         import_node_path29 = require("path");
-        import_node_crypto36 = require("crypto");
+        import_node_crypto37 = require("crypto");
         init_owned_lock();
         init_validate();
         MAX_LAUNCH_FALLBACKS = 3;
@@ -126723,7 +127708,7 @@ ${body}`;
             }
           }
           persist(document, previous, warnings, lowersToolLock) {
-            const temp = `${this.path}.tmp-${process.pid}-${(0, import_node_crypto36.randomUUID)()}`;
+            const temp = `${this.path}.tmp-${process.pid}-${(0, import_node_crypto37.randomUUID)()}`;
             let committed = false;
             try {
               const fd = (0, import_node_fs35.openSync)(temp, "wx", 384);
@@ -126865,7 +127850,7 @@ ${body}`;
       });
     }
     function digest3(value) {
-      return (0, import_node_crypto37.createHash)("sha256").update(JSON.stringify(value)).digest("hex");
+      return (0, import_node_crypto38.createHash)("sha256").update(JSON.stringify(value)).digest("hex");
     }
     function syncDir(dir) {
       if (process.platform === "win32") return;
@@ -126878,7 +127863,7 @@ ${body}`;
     }
     var import_node_fs36;
     var import_node_path30;
-    var import_node_crypto37;
+    var import_node_crypto38;
     var ID2;
     var proposalKeys;
     var text;
@@ -126889,7 +127874,7 @@ ${body}`;
         "use strict";
         import_node_fs36 = require("fs");
         import_node_path30 = require("path");
-        import_node_crypto37 = require("crypto");
+        import_node_crypto38 = require("crypto");
         init_project_write_cut();
         init_config();
         init_launch_defaults();
@@ -126925,7 +127910,7 @@ ${body}`;
             const body = {
               version: 1,
               createdAt: this.now().toISOString(),
-              generation: (0, import_node_crypto37.randomBytes)(16).toString("hex"),
+              generation: (0, import_node_crypto38.randomBytes)(16).toString("hex"),
               documentRevision,
               ...proposal
             };
@@ -126936,7 +127921,7 @@ ${body}`;
             syncDir(this.configDir);
             (0, import_node_fs36.mkdirSync)(this.dir, { recursive: true, mode: 448 });
             syncDir(assistantDir);
-            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto37.randomBytes)(8).toString("hex")}`;
+            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto38.randomBytes)(8).toString("hex")}`;
             try {
               const fd = (0, import_node_fs36.openSync)(tmp, "wx", 384);
               try {
@@ -127363,8 +128348,8 @@ ${body}`;
           try {
             const raw = await Promise.race([
               dispatch2(readText(m.meshHost.hostDaemonId), "get_mesh", { meshId: m.id, membershipOnly: true }),
-              new Promise((resolve83) => {
-                timer = setTimeout(() => resolve83(null), DESCRIPTOR_FETCH_TIMEOUT_MS);
+              new Promise((resolve84) => {
+                timer = setTimeout(() => resolve84(null), DESCRIPTOR_FETCH_TIMEOUT_MS);
                 timer.unref?.();
               })
             ]);
@@ -127468,7 +128453,7 @@ ${body}`;
     }
     function key5(credential) {
       const value = credential.bind ?? credential.token;
-      return typeof value === "string" && value ? (0, import_node_crypto38.createHash)("sha256").update(value).digest("hex") : "";
+      return typeof value === "string" && value ? (0, import_node_crypto39.createHash)("sha256").update(value).digest("hex") : "";
     }
     function rememberPreparedDelivery(db3, credential, claim) {
       schema2(db3);
@@ -127487,11 +128472,11 @@ ${body}`;
       const saved = readPreparedDelivery(db3, args, args.deliveryId);
       return saved && saved.reportedAtMs === args.reportedAtMs && stableBridgeJson(saved) === stableBridgeJson(args.prepared) ? saved : null;
     }
-    var import_node_crypto38;
+    var import_node_crypto39;
     var init_worker_bridge_prepared = __esm2({
       "src/mesh/worker-bridge-prepared.ts"() {
         "use strict";
-        import_node_crypto38 = require("crypto");
+        import_node_crypto39 = require("crypto");
         init_worker_report_idempotency();
         init_worker_bridge();
       }
@@ -128288,19 +129273,19 @@ ${body}`;
       db3.prepare("UPDATE mesh_holder_attaches SET phase='committed' WHERE operation_id=?").run(op.operationId);
       return { success: true, committed: true };
     }
-    var import_node_crypto39;
+    var import_node_crypto40;
     var BOOT;
     var init_mesh_holder_attach = __esm2({
       "src/commands/mesh-holder-attach.ts"() {
         "use strict";
         init_mesh_pinned_node_identity();
-        import_node_crypto39 = require("crypto");
+        import_node_crypto40 = require("crypto");
         init_dist();
         init_mesh_runtime_store();
         init_cli_provider_mesh_assignment();
         init_provider_instance_manager();
         init_mesh_writer_stop_journal();
-        BOOT = (0, import_node_crypto39.randomUUID)();
+        BOOT = (0, import_node_crypto40.randomUUID)();
       }
     });
     var worker_report_validation_exports = {};
@@ -132644,7 +133629,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       }
     });
     function sha1(text13) {
-      return (0, import_node_crypto40.createHash)("sha1").update(text13).digest("base64");
+      return (0, import_node_crypto41.createHash)("sha1").update(text13).digest("base64");
     }
     function headChangeKey(head, text13) {
       const fields = {
@@ -132673,7 +133658,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     function jcsBytesOf(payload) {
       return utf8Bytes(jcs(payload));
     }
-    var import_node_crypto40;
+    var import_node_crypto41;
     var HEAD_OVERHEAD_BYTES;
     var TRIPWIRE_REWRITE_SHARE;
     var TRIPWIRE_MIN_LIVE;
@@ -132684,7 +133669,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     var init_transcript_keyed_frame = __esm2({
       "src/seqscribe/transcript-keyed-frame.ts"() {
         "use strict";
-        import_node_crypto40 = require("crypto");
+        import_node_crypto41 = require("crypto");
         init_dist2();
         init_fractional_index();
         init_transcript_keyed_codec();
@@ -133548,7 +134533,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       return env2.ADHDEV_TRANSCRIPT_TRIPWIRE === "throw" || env2.NODE_ENV === "development";
     }
     function newProducerEpoch() {
-      return (0, import_node_crypto41.randomUUID)().replace(/-/g, "").slice(0, 12);
+      return (0, import_node_crypto422.randomUUID)().replace(/-/g, "").slice(0, 12);
     }
     function configureTranscriptProjection(deps) {
       activeService?.dispose();
@@ -133574,7 +134559,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       activeService?.markPtyOutputActivity(sessionId);
     }
     var fs87;
-    var import_node_crypto41;
+    var import_node_crypto422;
     var MAX_TRACKED_SESSIONS;
     var TRANSCRIPT_PTY_DIRTY_THROTTLE_MS;
     var TRANSCRIPT_STAT_POLL_INTERVAL_MS;
@@ -133584,7 +134569,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       "src/seqscribe/transcript-publisher.ts"() {
         "use strict";
         fs87 = __toESM2(require("fs"));
-        import_node_crypto41 = require("crypto");
+        import_node_crypto422 = require("crypto");
         init_logger();
         init_message_identity_ledger();
         init_transcript_keyed_codec();
@@ -134042,7 +135027,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               throw new Error("sessionId is required to publish artifact bubble");
             }
             while (this.inFlight.has(sessionId)) {
-              await new Promise((resolve83) => setImmediate(resolve83));
+              await new Promise((resolve84) => setImmediate(resolve84));
             }
             if (!this.admitSession(sessionId)) {
               this.counters.publishFailed++;
@@ -137191,11 +138176,16 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     function assignmentStampReader(ctx) {
       return (sessionId) => {
         let settings2;
+        let injectedAt;
         try {
           const instance = ctx?.deps?.instanceManager?.getInstance?.(sessionId);
           if (instance) recoverHolderAttachRollback(instance);
           const state2 = instance?.getState?.();
           settings2 = state2?.settings && typeof state2.settings === "object" ? state2.settings : void 0;
+          const rawInjectedAt = instance?.meshTaskInjectedAt;
+          if (typeof rawInjectedAt === "number" && Number.isFinite(rawInjectedAt) && rawInjectedAt > 0) {
+            injectedAt = rawInjectedAt;
+          }
         } catch {
           return null;
         }
@@ -137211,7 +138201,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           ownerDaemonId,
           ...taskId ? { taskId } : {},
           ...attemptRef ? { attemptId: attemptRef.attemptId, generation: attemptRef.generation } : {},
-          ...nodeId ? { nodeId } : {}
+          ...nodeId ? { nodeId } : {},
+          ...injectedAt !== void 0 ? { injectedAt } : {}
         };
       };
     }
@@ -137536,8 +138527,11 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const remote = local ? null : await resolveRemoteWorker(ctx, { bind: args?.bind });
             const proven = local ?? remote;
             const db3 = MeshRuntimeStore.getInstance().db;
-            if (proven && !readBridgePolicy(db3, proven.meshId)) return { success: true, protocol: 0, legacy: true };
-            if (!proven || !proven.taskId || !proven.attemptId || !proven.sessionId || !proven.nodeId || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > Date.now() + 6e4 || Date.now() - args.reportedAtMs > 6e4 || local && workerIdentityPostdates2(local, args.reportedAtMs)) {
+            const policy = proven ? readBridgePolicy(db3, proven.meshId) : null;
+            if (proven && !policy) return { success: true, protocol: 0, legacy: true };
+            const nowMs2 = Date.now();
+            const remotePostdates = Boolean(remote && typeof remote.injectedAt === "number" && Number.isSafeInteger(args?.reportedAtMs) && remote.injectedAt > args.reportedAtMs);
+            if (!proven || !proven.taskId || !proven.attemptId || !proven.sessionId || !proven.nodeId || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > nowMs2 + 6e4 || nowMs2 - args.reportedAtMs > 6e4 || local && workerIdentityPostdates2(local, args.reportedAtMs) || remotePostdates) {
               if (local) {
                 try {
                   const { recordRefusedWorkerReportForIdentity: recordRefusedWorkerReportForIdentity2 } = await Promise.resolve().then(() => (init_worker_report(), worker_report_exports));
@@ -137546,6 +138540,23 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                     { fields: ["(root)"], summaryLength: null },
                     { deliveryId: typeof args?.deliveryId === "string" ? args.deliveryId : void 0, reportedAtMs: args?.reportedAtMs }
                   );
+                } catch {
+                }
+              } else if (remote && !remotePostdates && remote.taskId && remote.attemptId && remote.nodeId && typeof remote.generation === "number" && Number.isSafeInteger(remote.generation) && remote.generation >= 0 && !selfDaemonPredicate(ctx)?.(remote.ownerDaemonId) && (!policy?.ownerDaemonId || daemonIdsEquivalent5(policy.ownerDaemonId, remote.ownerDaemonId)) && (!policy?.roster || policy.roster.some((node) => meshNodeIdMatches7({ id: node.nodeId }, remote.nodeId) && daemonIdsEquivalent5(node.daemonId, ctx.deps.statusInstanceId ?? "")))) {
+                try {
+                  const { normalizeWorkerReportedAtMs: normalizeWorkerReportedAtMs2 } = await Promise.resolve().then(() => (init_worker_report(), worker_report_exports));
+                  const deliveryId = normalizeWorkerDeliveryId(args?.deliveryId);
+                  const rawReportedAtMs = args?.reportedAtMs;
+                  const normalizedReportedAt = Number.isSafeInteger(rawReportedAtMs) ? normalizeWorkerReportedAtMs2(rawReportedAtMs, nowMs2) : void 0;
+                  if (deliveryId && typeof normalizedReportedAt === "number" && normalizedReportedAt === rawReportedAtMs) {
+                    await forwardToOwner(ctx, remote, WORKER_REFUSAL_FORWARD_COMMAND, {
+                      generation: remote.generation,
+                      fields: ["(root)"],
+                      summaryLength: null,
+                      deliveryId,
+                      reportedAtMs: rawReportedAtMs
+                    }, "prepare refusal");
+                  }
                 } catch {
                 }
               }
@@ -138176,7 +139187,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           };
           async send(message) {
             if (this.closed || !this.child.stdin?.writable) throw new DriverMcpError("connection_closed", "Driver stdio is closed");
-            await new Promise((resolve83, reject) => this.child.stdin.write((0, import_stdio3.serializeMessage)(message), (error) => error ? reject(error) : resolve83()));
+            await new Promise((resolve84, reject) => this.child.stdin.write((0, import_stdio3.serializeMessage)(message), (error) => error ? reject(error) : resolve84()));
           }
           async close() {
             if (this.closed) return;
@@ -138273,8 +139284,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 detached: process.platform !== "win32"
               });
               this.child = child;
-              this.exited = new Promise((resolve83) => child.once("close", () => {
-                resolve83();
+              this.exited = new Promise((resolve84) => child.once("close", () => {
+                resolve84();
                 if (this.child === child && !this.stopping && this.state !== "stopped") this.fail(new DriverMcpError("connection_closed", "Driver process exited"));
               }));
               child.on("error", (error) => this.fail(error));
@@ -138378,13 +139389,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 try {
                   if (process.platform !== "win32" && child.pid) process.kill(-child.pid, name);
                   else if (child.pid) {
-                    await new Promise((resolve83) => {
+                    await new Promise((resolve84) => {
                       const killer = hiddenSpawn("taskkill", ["/PID", String(child.pid), "/T", "/F"], { stdio: "ignore" });
                       killer.once("error", () => {
                         child.kill(name);
-                        resolve83();
+                        resolve84();
                       });
-                      killer.once("close", () => resolve83());
+                      killer.once("close", () => resolve84());
                     });
                   } else child.kill(name);
                 } catch {
@@ -138393,8 +139404,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               const wait = async (ms3) => {
                 let timer;
                 try {
-                  await Promise.race([this.exited, new Promise((resolve83) => {
-                    timer = setTimeout(resolve83, ms3);
+                  await Promise.race([this.exited, new Promise((resolve84) => {
+                    timer = setTimeout(resolve84, ms3);
                   })]);
                 } finally {
                   clearTimeout(timer);
@@ -138680,7 +139691,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       const entry = policy[type2];
       return Array.isArray(entry?.actions) && entry.actions.includes(action2);
     }
-    var import_node_crypto422;
+    var import_node_crypto43;
     var import_node_os10;
     var import_node_path35;
     var refused2;
@@ -138689,7 +139700,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     var init_driver_service = __esm2({
       "src/drivers/driver-service.ts"() {
         "use strict";
-        import_node_crypto422 = require("crypto");
+        import_node_crypto43 = require("crypto");
         import_node_os10 = require("os");
         import_node_path35 = require("path");
         init_managed_mcp_process();
@@ -138968,7 +139979,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               this.instances.set(input.type, instance);
             }
             const record8 = {
-              invocationId: (0, import_node_crypto422.randomUUID)(),
+              invocationId: (0, import_node_crypto43.randomUUID)(),
               driverType: input.type,
               action: input.action,
               activationDigest: installed2.treeDigest,
@@ -139064,7 +140075,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         };
       }
     });
-    var import_node_crypto43;
+    var import_node_crypto44;
     var import_node_fs39;
     var import_node_path36;
     var ID4;
@@ -139073,7 +140084,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     var init_staged_action = __esm2({
       "src/drivers/staged-action.ts"() {
         "use strict";
-        import_node_crypto43 = require("crypto");
+        import_node_crypto44 = require("crypto");
         import_node_fs39 = require("fs");
         import_node_path36 = require("path");
         init_config();
@@ -139093,7 +140104,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const record8 = {
               ...structuredClone(input),
               kind: "driver_action_request",
-              id: `driver-action-${(0, import_node_crypto43.randomUUID)()}`,
+              id: `driver-action-${(0, import_node_crypto44.randomUUID)()}`,
               requesterTaskId: input.requester.taskId,
               createdAt: this.now(),
               expiresAt: this.now() + DRIVER_ACTION_TTL_MS,
@@ -139162,7 +140173,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       };
       walk("");
       if (!files.length) throw new Error("Empty driver tree");
-      const hash4 = (0, import_node_crypto44.createHash)("sha256");
+      const hash4 = (0, import_node_crypto45.createHash)("sha256");
       for (const rel of files.sort()) {
         const bytes = (0, import_node_fs40.readFileSync)((0, import_node_path37.join)(dir, rel));
         hash4.update(`driver/${(0, import_node_path37.basename)(dir)}/${rel}\0${bytes.length}\0`).update(bytes);
@@ -139185,13 +140196,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       if (!validateDriverProviderManifest(module22).ok || module22.type !== type2 || digest9 !== computeDriverTreeDigest(dir)) return null;
       return { module: { ...module22, _sourceTrust: meta2._sourceTrust }, treeDigest: digest9 };
     }
-    var import_node_crypto44;
+    var import_node_crypto45;
     var import_node_fs40;
     var import_node_path37;
     var init_installed_driver = __esm2({
       "src/drivers/installed-driver.ts"() {
         "use strict";
-        import_node_crypto44 = require("crypto");
+        import_node_crypto45 = require("crypto");
         import_node_fs40 = require("fs");
         import_node_path37 = require("path");
         init_manifest();
@@ -140070,7 +141081,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         bytes,
         mime: sniffed,
         ext: EXT_BY_MIME[sniffed],
-        sha256: (0, import_node_crypto47.createHash)("sha256").update(bytes).digest("hex"),
+        sha256: (0, import_node_crypto48.createHash)("sha256").update(bytes).digest("hex"),
         width: dims.width,
         height: dims.height
       };
@@ -140080,7 +141091,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       if (!decoded.ok) return decoded;
       return validateOwnerUploadBytes(decoded.bytes, input.mimeType);
     }
-    var import_node_crypto47;
+    var import_node_crypto48;
     var OWNER_UPLOAD_MAX_FILES;
     var OWNER_UPLOAD_MAX_FILE_BYTES;
     var OWNER_UPLOAD_MAX_TOTAL_BYTES;
@@ -140092,7 +141103,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     var init_owner_upload_image = __esm2({
       "src/artifacts/owner-upload-image.ts"() {
         "use strict";
-        import_node_crypto47 = require("crypto");
+        import_node_crypto48 = require("crypto");
         init_types6();
         OWNER_UPLOAD_MAX_FILES = 5;
         OWNER_UPLOAD_MAX_FILE_BYTES = MAX_ARTIFACT_BYTES;
@@ -140130,7 +141141,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         const existing = fs92.lstatSync(filePath2);
         if (!existing.isFile() || existing.isSymbolicLink()) throw new Error("owner upload target is not a regular file");
         const prior = fs92.readFileSync(filePath2);
-        if ((0, import_node_crypto48.createHash)("sha256").update(prior).digest("hex") !== opts.image.sha256) throw new Error("owner upload target holds different bytes");
+        if ((0, import_node_crypto49.createHash)("sha256").update(prior).digest("hex") !== opts.image.sha256) throw new Error("owner upload target holds different bytes");
       }
       return store5.register({
         sessionId: opts.sessionId,
@@ -140252,7 +141263,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         "Pass these ids unchanged in input_artifact_ids when a worker needs them; do not copy their bytes into messages. Read an attachment yourself only when your own routing needs it, and then a small page (artifact_read limit) \u2014 workers read them with their own grant."
       ].join("\n");
     }
-    var import_node_crypto48;
+    var import_node_crypto49;
     var fs92;
     var path97;
     var OWNER_UPLOAD_SESSION_PREFIX;
@@ -140264,14 +141275,14 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     var init_owner_upload = __esm2({
       "src/artifacts/owner-upload.ts"() {
         "use strict";
-        import_node_crypto48 = require("crypto");
+        import_node_crypto49 = require("crypto");
         fs92 = __toESM2(require("fs"));
         path97 = __toESM2(require("path"));
         init_owner_upload_image();
         OWNER_UPLOAD_SESSION_PREFIX = "owner-upload:";
         OWNER_UPLOAD_ATTACH_TTL_MS = 60 * 60 * 1e3;
         OWNER_UPLOAD_WIRE_MAX_CHARS = 12e6;
-        digest4 = (s2, len = 24) => (0, import_node_crypto48.createHash)("sha256").update(s2, "utf8").digest("hex").slice(0, len);
+        digest4 = (s2, len = 24) => (0, import_node_crypto49.createHash)("sha256").update(s2, "utf8").digest("hex").slice(0, len);
         stagedUploadSessionId = (assistantSessionId, ownerMessageId) => `${OWNER_UPLOAD_SESSION_PREFIX}${assistantSessionId}:${ownerMessageId}`;
         committedUploadSessionId = (meshId2, clientId) => `${OWNER_UPLOAD_SESSION_PREFIX}${meshId2}:${digest4(clientId, 16)}`;
       }
@@ -142746,12 +143757,13 @@ ${detail.join("\n")}` : stripped;
             });
           }
           writeAttempt;
+          foreignInputEpoch = 0;
           writeObservers = /* @__PURE__ */ new Map();
           observeSendWrite(messageId, observer) {
             this.writeObservers.set(messageId, observer);
           }
-          notifyWrite(attempt, state2) {
-            attempt.observer?.(state2);
+          notifyWrite(attempt, state2, submit) {
+            attempt.observer?.(state2, submit);
             if (state2 === "submitted" && this.writeObservers.get(attempt.messageId) === attempt.observer) this.writeObservers.delete(attempt.messageId);
           }
           /** A recovery write: only if the session host's input stream is still the
@@ -142769,6 +143781,10 @@ ${detail.join("\n")}` : stripped;
             return result;
           }
           writeKeys(text13, submit = false, attempt = this.writeAttempt) {
+            const adapter = this.host.adapter;
+            const nativeWrite = attempt?.nativeWrite;
+            if (attempt && nativeWrite && nativeWrite.writeCount !== adapter.getWriteCount?.()) attempt.nativeWrite = void 0;
+            const submittedAt = Date.now();
             let result;
             try {
               result = this.host.adapter.send_keys(text13);
@@ -142778,6 +143794,10 @@ ${detail.join("\n")}` : stripped;
             }
             this.verdicts.noteOwnWrite();
             if (!attempt) return;
+            if (attempt.nativeWrite) {
+              if (adapter.getWriteCount() === attempt.nativeWrite.writeCount + 1) attempt.nativeWrite.writeCount++;
+              else attempt.nativeWrite = void 0;
+            }
             const confirmed = result && typeof result.then === "function" ? Promise.resolve(result).then((value) => value !== false, () => false) : Promise.resolve(result === true);
             if (!submit) attempt.bodyWrites.push(confirmed);
             if (submit && !attempt.bodyFinished) {
@@ -142785,8 +143805,15 @@ ${detail.join("\n")}` : stripped;
               return;
             }
             if (submit) {
+              const write = attempt.nativeWrite;
+              const submittedWriteCount = write?.writeCount;
+              const proof = write && write.provenance !== null ? {
+                submittedAt,
+                isCurrent: () => this.writeAttempt === attempt && this.foreignInputEpoch === write.foreignInputEpoch && adapter.getWriteCount() === submittedWriteCount && adapter.inputProvenanceKey() === write.provenance
+              } : void 0;
               void Promise.all([...attempt.bodyWrites, confirmed]).then((writes) => {
-                this.notifyWrite(attempt, writes.every(Boolean) ? "submitted" : "uncertain");
+                if (writes.every(Boolean)) this.notifyWrite(attempt, "submitted", proof);
+                else this.notifyWrite(attempt, "uncertain");
                 if ((writes.slice(0, -1).some((written) => !written) || this.win32SubmitTimer === null) && this.writeObservers.get(attempt.messageId) === attempt.observer) this.writeObservers.delete(attempt.messageId);
               });
             }
@@ -142836,6 +143863,7 @@ ${detail.join("\n")}` : stripped;
           }
           /** Any input into this PTY that is not the engine's own revokes composer ownership. */
           noteForeignInput() {
+            this.foreignInputEpoch++;
             this.verdicts.noteForeignInput();
           }
           /** Number of bodies still parked, for shutdown logging. */
@@ -142976,18 +144004,17 @@ ${detail.join("\n")}` : stripped;
            * (see the SEND-OVERLAP note above the constants).
            */
           handleSendMessage(text13, bracketedPaste, messageId) {
-            if (!this.canSendNow()) {
-              const id4 = messageId || `anon:${++this.anonymousSendCounter}`;
-              this.pendingSends.push({ messageId: id4, text: text13, bracketedPaste });
-              const reason = this.sendBlockedReason();
-              LOG.info(
-                "FsmDriver",
-                `[${this.host.specTag()}] send queued \u2014 ${reason} (len=${text13.length}, queued=${this.pendingSends.length})`
-              );
-              return { status: "queued", queueDepth: this.pendingSends.length, reason };
-            }
-            this.beginSend(text13, bracketedPaste, messageId);
-            return { status: "delivered" };
+            const ready2 = this.canSendNow();
+            if (ready2 && this.beginSend(text13, bracketedPaste, messageId)) return { status: "delivered" };
+            const id4 = messageId || `anon:${++this.anonymousSendCounter}`;
+            this.pendingSends.push({ messageId: id4, text: text13, bracketedPaste });
+            const reason = ready2 ? "write-start observer unavailable" : this.sendBlockedReason();
+            if (ready2) this.drainPendingSends();
+            LOG.info(
+              "FsmDriver",
+              `[${this.host.specTag()}] send queued \u2014 ${reason} (len=${text13.length}, queued=${this.pendingSends.length})`
+            );
+            return { status: "queued", queueDepth: this.pendingSends.length, reason };
           }
           /** True when the most recent canSendNow() check blocked on an anchored
            *  sign-in viewport while the FSM still reported idle. */
@@ -143040,13 +144067,31 @@ ${detail.join("\n")}` : stripped;
           }
           /** Mark a send as in flight and write it. */
           beginSend(text13, bracketedPaste, messageId) {
-            this.writeAttempt = messageId ? { messageId, bodyWrites: [], bodyFinished: false, observer: this.writeObservers.get(messageId) } : void 0;
-            if (this.writeAttempt) this.notifyWrite(this.writeAttempt, "started");
+            const observer = messageId ? this.writeObservers.get(messageId) : void 0;
+            this.writeAttempt = messageId ? {
+              messageId,
+              bodyWrites: [],
+              bodyFinished: false,
+              observer,
+              ...observer ? { nativeWrite: {
+                writeCount: this.host.adapter.getWriteCount?.() ?? -1,
+                provenance: this.host.adapter.inputProvenanceKey?.() ?? null,
+                foreignInputEpoch: this.foreignInputEpoch
+              } } : {}
+            } : void 0;
+            try {
+              if (this.writeAttempt) this.notifyWrite(this.writeAttempt, "started");
+            } catch (error) {
+              this.writeAttempt = void 0;
+              LOG.warn("FsmDriver", `[${this.host.specTag()}] native write start could not be recorded: ${error.message}`);
+              return false;
+            }
             this.sendInFlight = true;
             this.sendInFlightAt = Date.now();
             this.armLatchWatchdog(SEND_IN_FLIGHT_MAX_MS + LATCH_WATCHDOG_SLACK_MS);
             this.verdicts.begin(messageId, text13, bracketedPaste);
             this.actuallySendMessage(text13, bracketedPaste);
+            return true;
           }
           /**
            * QUEUE-WEDGE (live 2026-10-10, claude-cli/win32). The in-flight latch
@@ -143113,7 +144158,9 @@ ${detail.join("\n")}` : stripped;
                 }
                 return;
               }
-              this.beginSend(next.text, next.bracketedPaste, next.messageId);
+              if (!this.beginSend(next.text, next.bracketedPaste, next.messageId)) {
+                this.pendingSends.unshift(next);
+              }
             }, 50);
             this.sendInFlight = true;
             this.sendInFlightAt = Date.now();
@@ -143175,14 +144222,14 @@ ${detail.join("\n")}` : stripped;
           whenSubmitDrained(timeoutMs) {
             if (!this.hasInFlightSubmit()) return Promise.resolve(true);
             const deadline = Date.now() + Math.max(0, timeoutMs);
-            return new Promise((resolve83) => {
+            return new Promise((resolve84) => {
               const poll2 = () => {
                 if (!this.hasInFlightSubmit()) {
-                  resolve83(true);
+                  resolve84(true);
                   return;
                 }
                 if (Date.now() >= deadline) {
-                  resolve83(false);
+                  resolve84(false);
                   return;
                 }
                 setTimeout(poll2, 100);
@@ -144367,13 +145414,13 @@ ${detail.join("\n")}` : stripped;
       }
     });
     function remoteProjectKey(meshId2, identity5) {
-      return (0, import_node_crypto49.createHash)("sha256").update(`${meshId2}\0${identity5}`).digest("hex").slice(0, 24);
+      return (0, import_node_crypto50.createHash)("sha256").update(`${meshId2}\0${identity5}`).digest("hex").slice(0, 24);
     }
-    var import_node_crypto49;
+    var import_node_crypto50;
     var init_remote_project_key = __esm2({
       "src/assistant/remote-project-key.ts"() {
         "use strict";
-        import_node_crypto49 = require("crypto");
+        import_node_crypto50 = require("crypto");
       }
     });
     function githubRemote(value) {
@@ -144579,7 +145626,7 @@ ${detail.join("\n")}` : stripped;
         throw busy();
       }
       const ownerPath = (0, import_node_path40.join)(guard2, "owner");
-      const self = { pid: process.pid, nonce: (0, import_node_crypto50.randomUUID)() };
+      const self = { pid: process.pid, nonce: (0, import_node_crypto51.randomUUID)() };
       try {
         await (0, import_promises12.writeFile)(ownerPath, JSON.stringify(self), { flag: "wx" });
       } catch (e) {
@@ -144605,7 +145652,7 @@ ${detail.join("\n")}` : stripped;
           if (current5.nonce !== old.nonce || current5.pid !== old.pid) throw recovery();
           await (0, import_promises12.rm)(lockPath);
         }
-        const owner = { pid: process.pid, nonce: (0, import_node_crypto50.randomUUID)() };
+        const owner = { pid: process.pid, nonce: (0, import_node_crypto51.randomUUID)() };
         await (0, import_promises12.writeFile)(lockPath, JSON.stringify(owner), { flag: "wx" });
         return owner;
       });
@@ -144727,7 +145774,7 @@ ${detail.join("\n")}` : stripped;
     }
     var import_node_child_process29;
     var import_node_util17;
-    var import_node_crypto50;
+    var import_node_crypto51;
     var import_promises12;
     var import_node_path40;
     var exec6;
@@ -144746,7 +145793,7 @@ ${detail.join("\n")}` : stripped;
         "use strict";
         import_node_child_process29 = require("child_process");
         import_node_util17 = require("util");
-        import_node_crypto50 = require("crypto");
+        import_node_crypto51 = require("crypto");
         init_remote_project_key();
         import_promises12 = require("fs/promises");
         import_node_path40 = require("path");
@@ -145249,8 +146296,8 @@ ${detail.join("\n")}` : stripped;
       const limit = resolveRefineMaxConcurrentJobs();
       if (activeExecutions >= limit) {
         LOG.info("Mesh", `[Refinery] ${label2} QUEUED \u2014 ${activeExecutions} refine job(s) already executing (limit ${limit}), ${waitQueue.length + 1} waiting. It starts automatically; do not re-invoke.`);
-        await new Promise((resolve83) => {
-          waitQueue.push(resolve83);
+        await new Promise((resolve84) => {
+          waitQueue.push(resolve84);
         });
         LOG.info("Mesh", `[Refinery] ${label2} dequeued \u2014 starting now (${activeExecutions} other job(s) still executing).`);
       }
@@ -146876,7 +147923,7 @@ ${excerpt}` : "\n--- git output ---\n(none captured)");
       requireApproval(actual.root === expected.root && actual.oss === expected.oss && actual.gitlink === `160000 commit ${expected.oss}	oss`, "approved_source_changed");
     }
     function hash22(bytes) {
-      return (0, import_node_crypto59.createHash)("sha256").update(bytes).digest("hex");
+      return (0, import_node_crypto60.createHash)("sha256").update(bytes).digest("hex");
     }
     function verifyRuntimePayload(bootstrap, refine, policy, approvedPath) {
       const candidates = structuredClone({ worktreeBootstrapConfig: bootstrap, refineConfig: refine });
@@ -147104,7 +148151,7 @@ ${excerpt}` : "\n--- git output ---\n(none captured)");
       };
     }
     var import_node_child_process33;
-    var import_node_crypto59;
+    var import_node_crypto60;
     var import_node_fs49;
     var import_node_util20;
     var import_node_path42;
@@ -147129,7 +148176,7 @@ ${excerpt}` : "\n--- git output ---\n(none captured)");
       "src/commands/med-family/refine-approved-runtime.ts"() {
         "use strict";
         import_node_child_process33 = require("child_process");
-        import_node_crypto59 = require("crypto");
+        import_node_crypto60 = require("crypto");
         import_node_fs49 = require("fs");
         import_node_util20 = require("util");
         import_node_path42 = require("path");
@@ -149077,7 +150124,7 @@ ${tail}` : ""
       const r = c.task.lightResult;
       return { taskId: c.task.id, landing: r.landing, touchedPaths: r.touchedPaths, outsideOwned: outsideOwned(c.task), applyCheck: r.applyCheck?.head.status, branch: r.branch };
     }
-    var import_node_crypto60;
+    var import_node_crypto61;
     var fail7;
     var text3;
     var lightLand;
@@ -149086,7 +150133,7 @@ ${tail}` : ""
     var init_light_land_ipc = __esm2({
       "src/commands/low-family/light-land-ipc.ts"() {
         "use strict";
-        import_node_crypto60 = require("crypto");
+        import_node_crypto61 = require("crypto");
         init_config();
         init_light_task_admission();
         init_light_land();
@@ -149124,7 +150171,7 @@ ${tail}` : ""
               for (const c of v.candidates) await removeLightWorkspace({ path: c.ws.path, checkoutRoot: admission.checkoutRoot, config: admission.config, db: dbh, workspaceId: c.ws.workspaceId, submodules: Object.keys(c.ws.submoduleBases) });
               return { success: true, mode, applied: res.applied, note: "Changes are applied and staged in your checkout, NOT committed. Verify and commit them yourself." };
             }
-            const batchId = (0, import_node_crypto60.randomUUID)();
+            const batchId = (0, import_node_crypto61.randomUUID)();
             const prep = await prepareLightLandBatch({ db: dbh, meshId: meshId2, batchId, checkoutRoot: admission.checkoutRoot, config: admission.config, candidates: v.candidates });
             const landCtx = { db: dbh, checkoutRoot: admission.checkoutRoot, config: admission.config };
             const landedCandidates = v.candidates.filter((c) => prep.landed.includes(c.task.id));
@@ -151302,7 +152349,7 @@ ${tail}` : ""
     }
     var import_node_fs55;
     var import_node_path46;
-    var import_node_crypto66;
+    var import_node_crypto67;
     var MAX_FILE_BYTES;
     var MAX_FILES;
     var MAX_BYTES;
@@ -151314,11 +152361,11 @@ ${tail}` : ""
         "use strict";
         import_node_fs55 = require("fs");
         import_node_path46 = require("path");
-        import_node_crypto66 = require("crypto");
+        import_node_crypto67 = require("crypto");
         MAX_FILE_BYTES = 1024 * 1024;
         MAX_FILES = 1e3;
         MAX_BYTES = 20 * 1024 * 1024;
-        digest8 = (data) => (0, import_node_crypto66.createHash)("sha256").update(data).digest("hex");
+        digest8 = (data) => (0, import_node_crypto67.createHash)("sha256").update(data).digest("hex");
         record5 = (v) => v && typeof v === "object" && !Array.isArray(v) ? v : null;
         verifyExisting = (path151, data) => {
           const stat2 = (0, import_node_fs55.lstatSync)(path151);
@@ -152440,7 +153487,7 @@ ${tail}` : ""
         return ports.store.withSnapshot((stored) => {
           if (stored.status !== "ok") return resolveLaunchSelection({ role, stored, override: override2, ...ignoreDefault ? { ignoreDefault } : {} }, ports.validation);
           if (projectId && !ports.projects) return unavailable3("project_storage_unavailable");
-          const resolve83 = () => {
+          const resolve84 = () => {
             let hasHostInventory = false;
             if (projectId) {
               try {
@@ -152469,7 +153516,7 @@ ${tail}` : ""
               } } : {}
             }, ports.validation);
           };
-          return projectId && ports.projects ? ports.projects.withWriteLock(resolve83) : resolve83();
+          return projectId && ports.projects ? ports.projects.withWriteLock(resolve84) : resolve84();
         });
       } catch {
         return unavailable3("launch_snapshot_unavailable");
@@ -152665,7 +153712,7 @@ ${tail}` : ""
       const maxWaitMs = Math.max(minSettleMs, opts.maxWaitMs ?? INJECTION_CLEANUP_MAX_WAIT_MS);
       const pollMs = opts.pollMs ?? INJECTION_CLEANUP_POLL_MS;
       const startedAt = Date.now();
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const tick2 = () => {
           const elapsed = Date.now() - startedAt;
           let ready2 = true;
@@ -152678,7 +153725,7 @@ ${tail}` : ""
           }
           if (ready2 || elapsed >= maxWaitMs) {
             removeInjectionFiles(effect, ready2 ? "session ready" : `session not ready after ${maxWaitMs}ms`, opts.label);
-            resolve83();
+            resolve84();
             return;
           }
           const t2 = setTimeout(tick2, pollMs);
@@ -155555,13 +156602,13 @@ ${e?.message || ""}`;
       if (!daemonIdsEquivalent5(str13(grant.target), selfId) || !daemonIdsEquivalent5(str13(grant.host), hostId) || grant.meshId !== meshId2 || grant.identity !== identity5) return false;
       const now = Date.now();
       if (typeof grant.exp !== "number" || !Number.isFinite(grant.exp) || grant.exp <= now || grant.exp > now + 6e5 || !/^[0-9a-f]{64}$/.test(str13(grant.sig))) return false;
-      const key7 = (0, import_node_crypto67.createHash)("sha256").update(secret).digest("hex");
-      const expected = (0, import_node_crypto67.createHmac)("sha256", key7).update(`${grant.target}
+      const key7 = (0, import_node_crypto68.createHash)("sha256").update(secret).digest("hex");
+      const expected = (0, import_node_crypto68.createHmac)("sha256", key7).update(`${grant.target}
 ${grant.host}
 ${grant.meshId}
 ${grant.identity}
 ${grant.exp}`).digest("hex");
-      return (0, import_node_crypto67.timingSafeEqual)(Buffer.from(grant.sig, "hex"), Buffer.from(expected, "hex"));
+      return (0, import_node_crypto68.timingSafeEqual)(Buffer.from(grant.sig, "hex"), Buffer.from(expected, "hex"));
     }
     function authorizeHost(ctx, args, identity5) {
       const hostId = str13(args?.hostDaemonId);
@@ -155598,7 +156645,7 @@ ${grant.exp}`).digest("hex");
     }
     var import_node_fs58;
     var import_node_path48;
-    var import_node_crypto67;
+    var import_node_crypto68;
     var str13;
     var fail10;
     var attachRemoteProject;
@@ -155609,7 +156656,7 @@ ${grant.exp}`).digest("hex");
         "use strict";
         import_node_fs58 = require("fs");
         import_node_path48 = require("path");
-        import_node_crypto67 = require("crypto");
+        import_node_crypto68 = require("crypto");
         init_dist();
         init_config();
         init_mesh_config();
@@ -156049,7 +157096,7 @@ ${grant.exp}`).digest("hex");
     function getStagedControlStore() {
       return shared2 ?? (shared2 = new StagedControlStore());
     }
-    var import_node_crypto68;
+    var import_node_crypto69;
     var import_node_fs59;
     var import_node_path49;
     var STAGED_CONTROL_TTL_MS;
@@ -156059,7 +157106,7 @@ ${grant.exp}`).digest("hex");
     var init_staged_control = __esm2({
       "src/assistant/staged-control.ts"() {
         "use strict";
-        import_node_crypto68 = require("crypto");
+        import_node_crypto69 = require("crypto");
         import_node_fs59 = require("fs");
         import_node_path49 = require("path");
         init_project_write_cut();
@@ -156086,10 +157133,10 @@ ${grant.exp}`).digest("hex");
           }
           writeUnlocked(proposal) {
             const at = this.now();
-            const id4 = `ctl-${(0, import_node_crypto68.randomBytes)(12).toString("hex")}`;
+            const id4 = `ctl-${(0, import_node_crypto69.randomBytes)(12).toString("hex")}`;
             const record8 = { version: 1, id: id4, createdAt: at, expiresAt: at + STAGED_CONTROL_TTL_MS, ...proposal };
             (0, import_node_fs59.mkdirSync)(this.dir, { recursive: true, mode: 448 });
-            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto68.randomBytes)(6).toString("hex")}`;
+            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto69.randomBytes)(6).toString("hex")}`;
             const fd = (0, import_node_fs59.openSync)(tmp, "wx", 384);
             try {
               (0, import_node_fs59.writeFileSync)(fd, JSON.stringify(record8, null, 2));
@@ -156987,7 +158034,7 @@ ${b.text}`).join("\n\n");
       if (typeof reference !== "string") return false;
       try {
         const parts = JSON.parse(reference);
-        const digest9 = (0, import_node_crypto69.createHash)("sha256").update(body).digest("hex");
+        const digest9 = (0, import_node_crypto70.createHash)("sha256").update(body).digest("hex");
         return Array.isArray(parts) && parts.length === 8 && parts[0] === ATTEMPT_EVIDENCE_VERSION && Number.isSafeInteger(parts[1]) && parts[1] >= 0 && (generation === void 0 || parts[1] === generation) && Number.isSafeInteger(parts[2]) && Number.isFinite(new Date(parts[2]).getTime()) && [parts[3], parts[5]].every((v) => typeof v === "string" && v.length > 0 && v.length <= 512) && [parts[4], parts[6]].every((v) => typeof v === "string" && /^[a-f0-9]{64}$/.test(v)) && parts[7] === ADAPTER_FINAL_REF + digest9;
       } catch {
         return false;
@@ -157024,7 +158071,7 @@ ${b.text}`).join("\n\n");
         bubbles.push({ at, chars, text: text13 });
       }
       if (offset !== points.length || renderNativeReplies(bubbles) !== body) return null;
-      const digest9 = (0, import_node_crypto69.createHash)("sha256").update(JSON.stringify(bubbles)).digest("hex");
+      const digest9 = (0, import_node_crypto70.createHash)("sha256").update(JSON.stringify(bubbles)).digest("hex");
       return ref2[7] === VERIFIED_WINDOW_REF + digest9 ? bubbles : null;
     }
     function verifiedNativeRead(read3, sessionId) {
@@ -157111,8 +158158,8 @@ ${b.text}`).join("\n\n");
         try {
           return await Promise.race([
             Promise.resolve().then(() => execute(command, args)),
-            new Promise((resolve83) => {
-              timer = setTimeout(() => resolve83(null), remaining2);
+            new Promise((resolve84) => {
+              timer = setTimeout(() => resolve84(null), remaining2);
             })
           ]);
         } catch {
@@ -157329,7 +158376,7 @@ ${b.text}`).join("\n\n");
         payload = originalPayload;
         evidence = originalEvidence;
       }
-      const hash4 = (text13) => (0, import_node_crypto69.createHash)("sha256").update(text13).digest("hex");
+      const hash4 = (text13) => (0, import_node_crypto70.createHash)("sha256").update(text13).digest("hex");
       const stable = [
         ATTEMPT_EVIDENCE_VERSION,
         attempt.generation,
@@ -157406,7 +158453,7 @@ ${b.text}`).join("\n\n");
       if (anchorOutside) return { body: null, source: "unavailable", reason: "native_reference_outside_attempt" };
       return { body: null, source: "unavailable", reason: "original_native_bubble_unavailable" };
     }
-    var import_node_crypto69;
+    var import_node_crypto70;
     var rec7;
     var ATTEMPT_EVIDENCE_VERSION;
     var VERIFIED_WINDOW_REF;
@@ -157418,7 +158465,7 @@ ${b.text}`).join("\n\n");
       "src/assistant/attempt-report-recovery.ts"() {
         "use strict";
         init_chat_history_tail();
-        import_node_crypto69 = require("crypto");
+        import_node_crypto70 = require("crypto");
         init_assistant_relay_sqlite_store();
         init_assistant_relay_store();
         init_logger();
@@ -160513,8 +161560,8 @@ ${committed.block}`;
             try {
               const records = await Promise.race([
                 Promise.resolve().then(() => sessionHostControl.listSessions()),
-                new Promise((resolve83) => {
-                  timer = setTimeout(() => resolve83(timedOut), SESSION_HOST_LIVENESS_PROBE_TIMEOUT_MS);
+                new Promise((resolve84) => {
+                  timer = setTimeout(() => resolve84(timedOut), SESSION_HOST_LIVENESS_PROBE_TIMEOUT_MS);
                   timer.unref?.();
                 })
               ]);
@@ -161617,7 +162664,7 @@ ${committed.block}`;
       }
     });
     async function switchCoordinator(input, ports) {
-      const handoffId = input.handoffId ?? (0, import_node_crypto70.randomUUID)();
+      const handoffId = input.handoffId ?? (0, import_node_crypto71.randomUUID)();
       const { meshId: meshId2, oldSessionId, selection } = input;
       const fail22 = (code, error) => ({ success: false, code, error, handoffId });
       ports.setDraining(oldSessionId, true);
@@ -161658,13 +162705,13 @@ ${committed.block}`;
       ports.rebind?.(meshId2, oldSessionId, newSessionId);
       return { success: true, newSessionId, previousSessionId: oldSessionId, quiescence: stopped.success ? stopped.quiescence : "pending", handoffId };
     }
-    var import_node_crypto70;
+    var import_node_crypto71;
     var COORDINATOR_READY_TIMEOUT_MS;
     var sentBriefs;
     var init_coordinator_switch = __esm2({
       "src/assistant/coordinator-switch.ts"() {
         "use strict";
-        import_node_crypto70 = require("crypto");
+        import_node_crypto71 = require("crypto");
         COORDINATOR_READY_TIMEOUT_MS = 9e4;
         sentBriefs = /* @__PURE__ */ new Set();
       }
@@ -162179,7 +163226,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       ].join("\0"), "utf8");
     }
     function signHostTransferCertificate(unsigned, privateKey) {
-      const signature = import_node_crypto71.default.sign(null, certificatePayload(unsigned), privateKey).toString("base64url");
+      const signature = import_node_crypto72.default.sign(null, certificatePayload(unsigned), privateKey).toString("base64url");
       return { ...unsigned, signature };
     }
     function verifyHostTransferCertificate(cert, view2) {
@@ -162190,7 +163237,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       if (!key7) return { ok: false, code: "certificate_invalid" };
       const { signature, ...unsigned } = cert;
       try {
-        return import_node_crypto71.default.verify(null, certificatePayload(unsigned), key7, Buffer.from(signature, "base64url")) ? { ok: true } : { ok: false, code: "certificate_invalid" };
+        return import_node_crypto72.default.verify(null, certificatePayload(unsigned), key7, Buffer.from(signature, "base64url")) ? { ok: true } : { ok: false, code: "certificate_invalid" };
       } catch {
         return { ok: false, code: "certificate_invalid" };
       }
@@ -162205,11 +163252,11 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       if (!verdict.ok) return verdict;
       return { ok: true, next: { hostDaemonId: cert.newHostDaemonId, ...cert.newHostNodeId ? { hostNodeId: cert.newHostNodeId } : {}, hostPublicKey: cert.newHostPublicKey, hostEpoch: cert.hostEpoch } };
     }
-    var import_node_crypto71;
+    var import_node_crypto72;
     var init_certificate = __esm2({
       "src/mesh/host-handoff/certificate.ts"() {
         "use strict";
-        import_node_crypto71 = __toESM2(require("crypto"));
+        import_node_crypto72 = __toESM2(require("crypto"));
         init_dist();
         init_origin_grant_keypair();
       }
@@ -163927,7 +164974,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       const journal2 = new SqliteHandoffJournal(MeshRuntimeStore.getInstance().db);
       const mesh = createLiveMeshPort(host2.selfDaemonId);
       const data = createLiveDataPort();
-      const clock = { now: () => Date.now(), newId: () => (0, import_node_crypto72.randomUUID)() };
+      const clock = { now: () => Date.now(), newId: () => (0, import_node_crypto73.randomUUID)() };
       const certificate = liveCertificatePort(host2);
       const log = (line) => host2.log(line);
       const sourceDeps = {
@@ -163970,13 +165017,13 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       };
     }
     var import_node_fs61;
-    var import_node_crypto72;
+    var import_node_crypto73;
     var HOLD_TTL_MS;
     var init_live_env = __esm2({
       "src/mesh/host-handoff/live-env.ts"() {
         "use strict";
         import_node_fs61 = require("fs");
-        import_node_crypto72 = require("crypto");
+        import_node_crypto73 = require("crypto");
         init_dist();
         init_config();
         init_mesh_config_store();
@@ -164099,7 +165146,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       return evidence;
     }
     async function runTargetCanary(provider, selection, options = {}) {
-      const startedAt = Date.now(), canaryId = (0, import_node_crypto73.randomUUID)();
+      const startedAt = Date.now(), canaryId = (0, import_node_crypto74.randomUUID)();
       const bounds = { enforcement: "host", hostTimeoutMs: HANDOFF_CANARY_HOST_TIMEOUT_MS, hostMaxOutputBytes: HANDOFF_CANARY_HOST_MAX_OUTPUT_BYTES, nativeTurnCap: false, nativeOutputTokenCap: false };
       const result = (ok, terminated, code, detail) => ({
         ok,
@@ -164129,7 +165176,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       }
       const env2 = Object.fromEntries(Object.entries(options.env ?? process.env).filter(([key7]) => !key7.startsWith("ADHDEV_")));
       Object.assign(env2, { ADHDEV_CONFIG_DIR: config, ADHDEV_SESSION_HOST_NAME: `canary-${canaryId}`, PWD: workspace, INIT_CWD: workspace });
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const child = (0, import_node_child_process40.spawn)(provider.spawn.command, args, { cwd: workspace, env: env2, detached: true, shell: false, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
         let output = "", bytes = 0, failure8, finished = false;
         const groupAlive = () => {
@@ -164180,7 +165227,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           finished = true;
           clearTimeout(timer);
           const terminated = groupAlive() === false;
-          resolve83(result(
+          resolve84(result(
             !failure8 && code === 0 && output.trim() === HANDOFF_CANARY_OUTPUT && terminated,
             terminated,
             !terminated ? "canary_cleanup_unconfirmed" : failure8 ?? (code !== 0 ? "canary_failed" : output.trim() !== HANDOFF_CANARY_OUTPUT ? "canary_reply_mismatch" : void 0)
@@ -164206,7 +165253,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
     var import_node_fs62;
     var import_node_os15;
     var import_node_path51;
-    var import_node_crypto73;
+    var import_node_crypto74;
     var HANDOFF_CANARY_PROMPT;
     var HANDOFF_CANARY_OUTPUT;
     var HANDOFF_CANARY_TIMEOUT_MS;
@@ -164219,7 +165266,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         import_node_fs62 = require("fs");
         import_node_os15 = require("os");
         import_node_path51 = require("path");
-        import_node_crypto73 = require("crypto");
+        import_node_crypto74 = require("crypto");
         init_host_handoff_canary_contract();
         HANDOFF_CANARY_PROMPT = "Reply exactly ADHDEV_HANDOFF_READY. Do not use tools, read files, run commands, or modify any state.";
         HANDOFF_CANARY_OUTPUT = "ADHDEV_HANDOFF_READY";
@@ -164507,8 +165554,8 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         ownerJobs.set(key7, job = created);
       }
       let timer;
-      await Promise.race([job.run, new Promise((resolve83) => {
-        timer = setTimeout(resolve83, OWNER_JOB_ANSWER_WAIT_MS);
+      await Promise.race([job.run, new Promise((resolve84) => {
+        timer = setTimeout(resolve84, OWNER_JOB_ANSWER_WAIT_MS);
       })]);
       if (timer) clearTimeout(timer);
       if (!job.done) return { success: true, pending: true };
@@ -165075,9 +166122,9 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       return out;
     }
     function newHandoffId() {
-      return (0, import_node_crypto74.randomUUID)();
+      return (0, import_node_crypto75.randomUUID)();
     }
-    var import_node_crypto74;
+    var import_node_crypto75;
     var TERMINAL5;
     var sessionControlVerb;
     var ASSISTANT_QUOTA_FAILOVER_COMMAND;
@@ -165089,7 +166136,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
     var init_assistant_session_control = __esm2({
       "src/commands/high-family/assistant-session-control.ts"() {
         "use strict";
-        import_node_crypto74 = require("crypto");
+        import_node_crypto75 = require("crypto");
         init_dist();
         init_command_registry();
         init_assistant_store();
@@ -166647,9 +167694,9 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             WHERE a.session_id=? AND a.scope='plain'
         `).all(sessionId);
         const anchor = () => opts.db.prepare("SELECT attempt_id,generation,accepted_at FROM turn_attempts WHERE session_id=? AND scope='plain' ORDER BY accepted_at,attempt_id").all(sessionId);
-        const scope2 = JSON.stringify([meshId2, cliType, (0, import_node_crypto77.createHash)("sha256").update(JSON.stringify(anchor())).digest("hex")]);
+        const scope2 = JSON.stringify([meshId2, cliType, (0, import_node_crypto78.createHash)("sha256").update(JSON.stringify(anchor())).digest("hex")]);
         const window = await readNativeWindow(opts.execute, sessionId, since2, opts.now, { checkpoints, scope: scope2 });
-        const currentScope = JSON.stringify([meshId2, cliType, (0, import_node_crypto77.createHash)("sha256").update(JSON.stringify(anchor())).digest("hex")]);
+        const currentScope = JSON.stringify([meshId2, cliType, (0, import_node_crypto78.createHash)("sha256").update(JSON.stringify(anchor())).digest("hex")]);
         if (opts.isAuthorized?.(meshId2, sessionId) === false || scope2 !== currentScope) {
           checkpoints.reset(sessionId);
           return { sessionId, skipped: true };
@@ -166695,7 +167742,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             meshId: meshId2,
             messageId,
             ...attempt && window.complete && !open ? { attemptReportId: reportIds.get(attempt.attempt_id) } : {},
-            ...proof ? { nativeTurnProof: { ...proof, sessionId, contentHash: (0, import_node_crypto77.createHash)("sha256").update(bubble.text.replace(/\r\n?/g, "\n").trim()).digest("hex"), generation: null } } : {},
+            ...proof ? { nativeTurnProof: { ...proof, sessionId, contentHash: (0, import_node_crypto78.createHash)("sha256").update(bubble.text.replace(/\r\n?/g, "\n").trim()).digest("hex"), generation: null } } : {},
             messageAt: bubble.at,
             chars: Array.from(bubble.text).length,
             text: bubble.text,
@@ -166708,7 +167755,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
       if (failed && !successful) throw new Error("coordinator native audit unavailable");
       return complete ? out : Object.assign(out, { complete: false });
     }
-    var import_node_crypto77;
+    var import_node_crypto78;
     var TERMINAL6;
     var SESSION_CAP;
     var RELAY_AUDIT_RETENTION_MS;
@@ -166716,7 +167763,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
       "src/assistant/assistant-relay-audit.ts"() {
         "use strict";
         init_native_scan_checkpoint();
-        import_node_crypto77 = require("crypto");
+        import_node_crypto78 = require("crypto");
         init_assistant_native_window();
         init_report_continuation();
         init_attempt_report_recovery();
@@ -166869,15 +167916,15 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
       const target2 = { project: project2, coordinatorSessionId: last.sessionId, messageId: last.messageId, offset: 0 };
       return `[ADHDev relay gap] ${replies.length} coordinator ${replies.length === 1 ? "reply was" : "replies were"} not relayed in full (${klass}); latest at ${new Date(last.messageAt).toISOString().slice(11, 19)} UTC. Read the available message with project_read ${JSON.stringify(target2)}.`;
     }
-    var import_node_crypto78;
+    var import_node_crypto79;
     var receiptKey;
     var gapGroup;
     var RelayGapTracker;
     var init_relay_gap_tracker = __esm2({
       "src/assistant/relay-gap-tracker.ts"() {
         "use strict";
-        import_node_crypto78 = require("crypto");
-        receiptKey = (...parts) => (0, import_node_crypto78.createHash)("sha256").update(JSON.stringify(parts)).digest("hex");
+        import_node_crypto79 = require("crypto");
+        receiptKey = (...parts) => (0, import_node_crypto79.createHash)("sha256").update(JSON.stringify(parts)).digest("hex");
         gapGroup = (reply2) => receiptKey(
           "gap",
           reply2.sessionId,
@@ -167230,7 +168277,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
         };
       }
     });
-    var import_node_crypto79;
+    var import_node_crypto80;
     var ASSISTANT_RELAY_BUS_KINDS;
     var PENDING_HUMAN_MAX_AGE_MS;
     var NEW_ARTIFACTS_FIRST_WINDOW_MS;
@@ -167251,7 +168298,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
         init_assistant_relay_types();
         init_relay_gap_tracker();
         init_report_continuation();
-        import_node_crypto79 = require("crypto");
+        import_node_crypto80 = require("crypto");
         init_logger();
         init_write_fence();
         init_assistant_native_window();
@@ -167265,7 +168312,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
         NEW_ARTIFACTS_FIRST_WINDOW_MS = 2 * 60 * 6e4;
         COVERAGE_TTL_MS = RELAY_COVERAGE_TTL_MS;
         COVERAGE_MAX_ENTRIES = RELAY_COVERAGE_MAX_REPLIES;
-        replyHash = (text13) => (0, import_node_crypto79.createHash)("sha256").update(text13.replace(/\r\n?/g, "\n").trim()).digest("hex");
+        replyHash = (text13) => (0, import_node_crypto80.createHash)("sha256").update(text13.replace(/\r\n?/g, "\n").trim()).digest("hex");
         coverageKey = (sessionId, attemptId, at, text13) => JSON.stringify([sessionId, attemptId, at, replyHash(text13)]);
         RELAY_THREAD_STALE_CLOSE_MS = 7 * 24 * 60 * 6e4;
         AssistantRelay = class {
@@ -167354,9 +168401,9 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             this.attemptBodies.clear();
             this.attemptMeta.clear();
             this.attemptBodyAt.clear();
-            for (const [timer, resolve83] of this.pendingTimers) {
+            for (const [timer, resolve84] of this.pendingTimers) {
               this.clock.clearTimeout(timer);
-              resolve83();
+              resolve84();
             }
             this.pendingTimers.clear();
             this.renderedCoverage.clear();
@@ -167815,8 +168862,8 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
           /** A stopped relay resolves its waits too; late I/O cannot repopulate caches. */
           async bounded(read3, ms3, fallback) {
             let timer;
-            const timeout = new Promise((resolve83) => {
-              const finish = () => resolve83(fallback);
+            const timeout = new Promise((resolve84) => {
+              const finish = () => resolve84(fallback);
               timer = this.clock.setTimeout(finish, ms3);
               this.pendingTimers.set(timer, finish);
             });
@@ -170187,8 +171234,8 @@ ${defangRelayBody(text13)}`;
     async function withMeshRemoteAccessMutex(meshId2, fn) {
       const prev = meshRemoteAccessQueues.get(meshId2) ?? Promise.resolve();
       let release2;
-      const gate = new Promise((resolve83) => {
-        release2 = resolve83;
+      const gate = new Promise((resolve84) => {
+        release2 = resolve84;
       });
       const next = prev.then(() => gate, () => gate);
       meshRemoteAccessQueues.set(meshId2, next);
@@ -173839,7 +174886,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       return { target: target2, instance, adapter };
     }
     function sleep2(ms3) {
-      return new Promise((resolve83) => setTimeout(resolve83, ms3));
+      return new Promise((resolve84) => setTimeout(resolve84, ms3));
     }
     async function waitForCliReady(ctx, type2, instanceId, timeoutMs) {
       const startedAt = Date.now();
@@ -174651,7 +175698,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         ...options.headers ?? {}
       };
       const headers = buildDevServerAuthHeaders(baseHeaders, port2, options.configDir);
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         let settled = false;
         let deadlineTimer = null;
         const finish = (fn) => {
@@ -174709,7 +175756,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 data = { raw };
               }
               finish(
-                () => resolve83({
+                () => resolve84({
                   status,
                   ok: status >= 200 && status < 300,
                   headers: res.headers,
@@ -175064,8 +176111,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
               fn();
             };
             let settleCancelled;
-            const promise = new Promise((resolve83, reject) => {
-              settleCancelled = () => settleOnce(resolve83);
+            const promise = new Promise((resolve84, reject) => {
+              settleCancelled = () => settleOnce(resolve84);
               this.pendingStartSettle = settleCancelled;
               server.listen(port2, "127.0.0.1", () => {
                 if (this.pendingServer === server) {
@@ -175073,8 +176120,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 }
                 if (epoch !== this.startEpoch) {
                   server.closeAllConnections?.();
-                  server.close(() => settleOnce(resolve83));
-                  settleOnce(resolve83);
+                  server.close(() => settleOnce(resolve84));
+                  settleOnce(resolve84);
                   return;
                 }
                 const address = server.address();
@@ -175092,19 +176139,19 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 }
                 this.server = server;
                 this.log(`Dev server listening on http://127.0.0.1:${boundPort}`);
-                settleOnce(resolve83);
+                settleOnce(resolve84);
               });
               server.on("error", (e) => {
                 if (this.pendingServer === server) {
                   this.pendingServer = null;
                 }
                 if (epoch !== this.startEpoch) {
-                  settleOnce(resolve83);
+                  settleOnce(resolve84);
                   return;
                 }
                 if (e.code === "EADDRINUSE") {
                   this.log(`Port ${port2} in use, skipping dev server`);
-                  settleOnce(resolve83);
+                  settleOnce(resolve84);
                 } else {
                   settleOnce(() => reject(e));
                 }
@@ -175207,20 +176254,20 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
               child.stderr?.on("data", (d) => {
                 stderr += d.toString().slice(0, 2e3);
               });
-              await new Promise((resolve83) => {
+              await new Promise((resolve84) => {
                 const timer = setTimeout(() => {
                   child.kill();
-                  resolve83();
+                  resolve84();
                 }, 3e3);
                 child.on("exit", () => {
                   clearTimeout(timer);
-                  resolve83();
+                  resolve84();
                 });
                 child.stdout?.once("data", () => {
                   setTimeout(() => {
                     child.kill();
                     clearTimeout(timer);
-                    resolve83();
+                    resolve84();
                   }, 500);
                 });
               });
@@ -175759,14 +176806,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             res.end(JSON.stringify(data, null, 2));
           }
           async readBody(req) {
-            return new Promise((resolve83) => {
+            return new Promise((resolve84) => {
               let body = "";
               req.on("data", (chunk) => body += chunk);
               req.on("end", () => {
                 try {
-                  resolve83(JSON.parse(body));
+                  resolve84(JSON.parse(body));
                 } catch {
-                  resolve83({});
+                  resolve84({});
                 }
               });
             });
@@ -175961,9 +177008,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       const set22 = (d, id4, state2, evidence) => {
         d.prepare("UPDATE input_consume_ack SET state=?,evidence=COALESCE(?,evidence),pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=?").run(state2, evidence, pid, opts.bootNonce, now(), id4);
       };
-      const advanceOpen = (id4, next) => guarded(void 0, (d) => {
+      const advanceOpen = (id4, next, sessionId) => guarded(void 0, (d) => {
         const row2 = get4(d, id4);
-        if (!row2 || row2.state === "consumed" || row2.state === "not_consumed") return;
+        if (!row2 || sessionId !== void 0 && row2.session_id !== sessionId || row2.state === "consumed" || row2.state === "not_consumed") return;
         if (next === "unknown") {
           if (row2.state !== "submitted") set22(d, id4, "unknown", null);
           return;
@@ -175976,10 +177023,13 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         if (OPEN_RANK[next] > cur) set22(d, id4, next, null);
       });
       const api = {
-        begin: (messageId, sessionId) => guarded(void 0, (d) => {
+        begin: (messageId, sessionId, notice) => guarded(void 0, (d) => {
+          if (notice) d.prepare(`UPDATE input_consume_ack
+                SET session_id=?,state='queued',evidence=NULL,pid=?,boot_nonce=?,revision=revision+1,updated_at=?
+                WHERE message_id=? AND (state='queued' OR (state='written' AND retries>0))`).run(sessionId, pid, opts.bootNonce, now(), messageId);
           d.prepare("INSERT OR IGNORE INTO input_consume_ack(message_id,session_id,state,evidence,retries,pid,boot_nonce,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(messageId, sessionId, "queued", null, 0, pid, opts.bootNonce, 1, now(), now());
         }),
-        observeWrite: (id4, s2) => advanceOpen(id4, s2 === "started" ? "written" : s2 === "submitted" ? "submitted" : "unknown"),
+        observeWrite: (id4, s2, sessionId) => advanceOpen(id4, s2 === "started" ? "written" : s2 === "submitted" ? "submitted" : "unknown", sessionId),
         noteQueued: (id4) => advanceOpen(id4, "queued"),
         recordConsumed: (id4, evidence) => guarded(void 0, (d) => {
           if (!CONSUMED_EVIDENCE.includes(evidence)) return;
@@ -176011,9 +177061,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             updatedAt: row2.updated_at
           };
         }),
-        claimRetry: (id4) => guarded(false, (d) => d.prepare(
-          "UPDATE input_consume_ack SET state='written',evidence=NULL,retries=retries+1,pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=? AND state='not_consumed' AND retries<?"
-        ).run(pid, opts.bootNonce, now(), id4, MAX_PROVEN_RESENDS).changes === 1)
+        claimRetry: (id4, expected) => guarded(false, (d) => d.prepare(
+          "UPDATE input_consume_ack SET state='written',evidence=NULL,retries=retries+1,pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=? AND state='not_consumed' AND retries<? AND session_id=COALESCE(?,session_id) AND revision=COALESCE(?,revision)"
+        ).run(pid, opts.bootNonce, now(), id4, MAX_PROVEN_RESENDS, expected?.sessionId ?? null, expected?.revision ?? null).changes === 1)
       };
       return api;
     }
@@ -176785,7 +177835,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           source: "input_service",
           verdict: "recorded",
           dedupeKey: input.meshId ? `${input.meshId}:${input.writer}:${input.seq}` : `${input.writer}:${input.seq}`,
-          payload: { ...input.meshId ? { meshId: input.meshId } : {}, ...input.outcome ? { outcome: input.outcome } : {}, ...input.wakeKey ? { wakeKey: input.wakeKey } : {} },
+          payload: { ...input.meshId ? { meshId: input.meshId } : {}, ...input.outcome ? { outcome: input.outcome } : {}, ...input.wakeKey ? { wakeKey: input.wakeKey } : {}, ...input.noticeOperationId ? { noticeOperationId: input.noticeOperationId } : {} },
           srcWriter: input.writer,
           srcSeq: input.seq,
           publishState: "none",
@@ -177242,8 +178292,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         try {
           read3 = await Promise.race([
             probe.reader.read(attempt, location, target2.holds),
-            new Promise((resolve83) => {
-              deadline = setTimeout(() => resolve83({ presence: "unknown" }), endProbeGraceMs(policy));
+            new Promise((resolve84) => {
+              deadline = setTimeout(() => resolve84({ presence: "unknown" }), endProbeGraceMs(policy));
             })
           ]);
         } catch (error) {
@@ -177886,77 +178936,207 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     });
     function createNoticeConsumeWatch(deps) {
       const delayMs = deps.delayMs ?? LATCH_EXPIRY_PLUS_SLACK_MS;
-      const setTimer = deps.setTimer ?? ((fn, ms3) => setTimeout(fn, ms3));
-      const retried = /* @__PURE__ */ new Set();
-      const log = deps.log;
-      async function check(input, writtenAt = 0) {
-        if (deps.stillParked?.(input.sessionId, input.messageId)) return "parked";
-        let view2;
-        try {
-          view2 = await deps.settle(input.sessionId, input.messageId);
-        } catch {
-          view2 = void 0;
+      const now = deps.now ?? Date.now;
+      const timers = /* @__PURE__ */ new Map();
+      const lastChecked = /* @__PURE__ */ new Map();
+      deps.signal?.addEventListener("abort", () => {
+        for (const timer of timers.values()) clearTimeout(timer);
+        timers.clear();
+      }, { once: true });
+      async function check(operationId) {
+        if (deps.signal?.aborted) return;
+        const item = deps.inventory.pending(operationId);
+        if (!item) return;
+        const { row: row2, claim } = item;
+        const parked = () => deps.stillParked(row2.session_id, row2.message_id);
+        if (parked()) return;
+        const view2 = await deps.settle(row2.session_id, row2.message_id);
+        if (deps.signal?.aborted || parked() || !view2 || view2.sessionId !== row2.session_id || view2.state === "consumed") return;
+        const fifoOnly = item.restored && row2.fifo_only === 1 && row2.state === "queued";
+        if (!fifoOnly && (!claim || view2.state !== "not_consumed" || deps.sessionTurnedSince?.(row2.session_id, claim.recordedAt))) return;
+        if (deps.inventory.release(operationId, fifoOnly ? void 0 : view2)) {
+          deps.onReleased(row2.message_id);
+          deps.log?.warn(`notice ${row2.message_id} returned to backlog (${fifoOnly ? "restored FIFO" : "proven unconsumed"})`);
         }
-        if (view2?.state === "consumed") return "consumed";
-        if (view2?.state === "queued") return "parked";
-        let turned = false;
-        try {
-          turned = writtenAt > 0 && deps.sessionTurnedSince?.(input.sessionId, writtenAt) === true;
-        } catch {
-          turned = false;
-        }
-        if (turned) return "consumed";
-        retried.add(input.messageId);
-        deps.forget(input.messageId);
-        let released = 0;
-        for (const id4 of input.claimEventIds) {
-          try {
-            if (deps.release(id4)) released++;
-          } catch {
-          }
-        }
-        log?.warn(`notice ${input.messageId} (${input.notify}) not confirmed consumed ${delayMs}ms after write (state=${view2?.state ?? "none"}) \u2014 claim released for one redelivery`);
-        return released > 0 ? "released" : "unreleased";
       }
-      return {
-        check,
-        watch(input) {
-          if (!CONSUME_WATCHED_NOTIFY.has(input.notify) || retried.has(input.messageId)) return;
-          const writtenAt = Date.now();
-          const t = setTimer(() => {
-            void check(input, writtenAt).catch(() => void 0);
-          }, delayMs);
-          t.unref?.();
+      function watch6(operationId, notify2) {
+        if (deps.signal?.aborted || timers.has(operationId)) return;
+        const item = deps.inventory.pending(operationId);
+        if (!item) return;
+        const { row: row2 } = item;
+        const fifoOnly = row2.fifo_only === 1 && row2.state === "queued";
+        if (fifoOnly ? !item.restored : !CONSUME_WATCHED_NOTIFY.has(notify2)) return;
+        if (row2.outcome === "queued" && !fifoOnly && !["started", "submitted", "uncertain"].includes(row2.state)) return;
+        const due = fifoOnly ? now() : Math.max(item.claim?.recordedAt ?? 0, row2.write_started_at ?? 0) + delayMs;
+        const checked = lastChecked.get(operationId);
+        const wait = Math.max(0, due - now(), checked === void 0 ? 0 : checked + delayMs - now());
+        const timer = setTimeout(() => {
+          const run4 = async () => {
+            lastChecked.set(operationId, now());
+            await check(operationId);
+          };
+          void (deps.admit ? deps.admit(run4) : run4()).catch((error) => {
+            deps.log?.warn(`notice recovery check failed: ${error.message}`);
+          }).finally(() => timers.delete(operationId));
+        }, wait);
+        timers.set(operationId, timer);
+        timer.unref?.();
+      }
+      function restore2(since2, identify2) {
+        for (const [id4, at] of lastChecked) {
+          if (at < since2) lastChecked.delete(id4);
         }
-      };
+        for (const id4 of deps.inventory.recoverable(since2)) {
+          const item = deps.inventory.pending(id4);
+          if (!item) continue;
+          const { row: row2 } = item;
+          const notify2 = identify2(row2.mesh_id, row2.writer, row2.seq);
+          if (notify2) watch6(id4, notify2);
+        }
+      }
+      return { restore: restore2, watch: watch6 };
     }
     var CONSUME_WATCHED_NOTIFY;
     var LATCH_EXPIRY_PLUS_SLACK_MS;
     var init_notice_consume_watch = __esm2({
       "src/mesh/turn-ledger/notice-consume-watch.ts"() {
         "use strict";
-        CONSUME_WATCHED_NOTIFY = /* @__PURE__ */ new Set(["approval", "choice", "blocked", "failed", "late_completion", "completed", "candidate", "no_progress"]);
+        CONSUME_WATCHED_NOTIFY = /* @__PURE__ */ new Set([
+          "approval",
+          "choice",
+          "blocked",
+          "failed",
+          "late_completion",
+          "completed",
+          "candidate",
+          "no_progress"
+        ]);
         LATCH_EXPIRY_PLUS_SLACK_MS = 65e3;
       }
     });
-    function createNoticeSubmitInventory(ledger, consume) {
-      const db3 = ledger.store.db, active = /* @__PURE__ */ new Set();
+    function createNoticeSubmitInventory(ledger, consume, { pid = process.pid, bootNonce = MAINTENANCE_BOOT_NONCE, now = Date.now, pidAlive: pidAlive3 = isPidAlive2 } = {}) {
+      const { store: store5, selfDaemonId } = ledger;
+      const db3 = store5.db;
+      const active = /* @__PURE__ */ new Set();
       db3.exec(`CREATE TABLE IF NOT EXISTS turn_notice_submit_metadata(
-  operation_id TEXT PRIMARY KEY,message_id TEXT NOT NULL,mesh_id TEXT NOT NULL,writer TEXT NOT NULL,seq INTEGER NOT NULL,
-  session_id TEXT NOT NULL,daemon_id TEXT NOT NULL,pid INTEGER NOT NULL,boot_nonce TEXT NOT NULL,
-  state TEXT NOT NULL,outcome TEXT,revision INTEGER NOT NULL,updated_at INTEGER NOT NULL)`);
-      function begin(entry, sessionId) {
-        const operationId = (0, import_node_crypto89.randomUUID)(), messageId = `notify:${entry.meshId}:${entry.writer}:${entry.seq}`;
-        db3.prepare("INSERT INTO turn_notice_submit_metadata VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)").run(operationId, messageId, entry.meshId, entry.writer, entry.seq, sessionId, ledger.selfDaemonId, process.pid, MAINTENANCE_BOOT_NONCE, "intent", null, 1, Date.now());
-        const update = (state2, outcome) => {
-          db3.prepare("UPDATE turn_notice_submit_metadata SET state=?,outcome=COALESCE(?,outcome),revision=revision+1,updated_at=? WHERE operation_id=? AND state!='submitted'").run(state2, outcome ?? null, Date.now(), operationId);
-        };
-        return { observe: (state2) => update(state2), outcome: (kind) => update(kind === "queued" ? "queued" : "unknown", kind), failed: () => update("unknown", "submit_threw") };
+        operation_id TEXT PRIMARY KEY,message_id TEXT NOT NULL,mesh_id TEXT NOT NULL,writer TEXT NOT NULL,seq INTEGER NOT NULL,
+        session_id TEXT NOT NULL,daemon_id TEXT NOT NULL,pid INTEGER NOT NULL,boot_nonce TEXT NOT NULL,
+        state TEXT NOT NULL,outcome TEXT,revision INTEGER NOT NULL,updated_at INTEGER NOT NULL)`);
+      db3.transaction(() => {
+        const columns = db3.pragma("table_info(turn_notice_submit_metadata)");
+        if (!columns.some((c) => c.name === "fifo_only")) db3.exec("ALTER TABLE turn_notice_submit_metadata ADD COLUMN fifo_only INTEGER NOT NULL DEFAULT 0");
+        if (!columns.some((c) => c.name === "write_started_at")) db3.exec("ALTER TABLE turn_notice_submit_metadata ADD COLUMN write_started_at INTEGER");
+        if (!columns.some((c) => c.name === "recovery")) db3.exec("ALTER TABLE turn_notice_submit_metadata ADD COLUMN recovery TEXT");
+        db3.exec(`CREATE INDEX IF NOT EXISTS ix_notice_submit_message ON turn_notice_submit_metadata(message_id);
+            CREATE INDEX IF NOT EXISTS ix_notice_submit_recent ON turn_notice_submit_metadata(updated_at);
+            CREATE TABLE IF NOT EXISTS turn_notice_submit_companions(
+                message_id TEXT NOT NULL, operation_id TEXT NOT NULL,
+                PRIMARY KEY(message_id, operation_id))`);
+      }).immediate();
+      const messageIdFor = ({ meshId: meshId2, writer, seq: seq2 }) => `notify:${meshId2}:${writer}:${seq2}`;
+      const latest = db3.prepare(`SELECT m.* FROM turn_notice_submit_metadata m
+        WHERE m.rowid IN (SELECT rowid FROM turn_notice_submit_metadata WHERE message_id=?
+                UNION ALL SELECT op.rowid FROM turn_notice_submit_companions c
+                JOIN turn_notice_submit_metadata op ON op.operation_id=c.operation_id WHERE c.message_id=?)
+        AND m.daemon_id=? AND m.outcome IS NOT 'duplicate'
+        AND NOT (m.state='intent' AND m.outcome IS 'refused') ORDER BY m.rowid DESC LIMIT 1`);
+      const latestFor = (id4) => latest.get(id4, id4, selfDaemonId);
+      const restored = (row2) => row2.pid !== pid || row2.boot_nonce !== bootNonce;
+      function canSubmit(entry, companion = false) {
+        const id4 = messageIdFor(entry);
+        if (consume?.read(id4)?.state === "consumed") return false;
+        const row2 = latestFor(id4);
+        return !row2 || !companion && row2.recovery !== null;
       }
+      const insertOperation = db3.transaction((operationId, entry, sessionId, companions) => {
+        if ([entry, ...companions].some((member, index) => store5.isDeliveryClaimed(member.meshId, member.writer, member.seq) || !canSubmit(member, index > 0))) return false;
+        db3.prepare(`INSERT INTO turn_notice_submit_metadata
+            (operation_id,message_id,mesh_id,writer,seq,session_id,daemon_id,pid,boot_nonce,state,outcome,revision,updated_at)
+            VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).run(operationId, messageIdFor(entry), entry.meshId, entry.writer, entry.seq, sessionId, selfDaemonId, pid, bootNonce, "intent", null, 1, now());
+        const insertCompanion = db3.prepare("INSERT INTO turn_notice_submit_companions VALUES(?, ?)");
+        for (const companion of companions) insertCompanion.run(messageIdFor(companion), operationId);
+        return true;
+      }).immediate;
+      function begin(entry, sessionId, companions = []) {
+        const operationId = (0, import_node_crypto91.randomUUID)();
+        if (!insertOperation(operationId, entry, sessionId, companions)) return void 0;
+        const observe = (state2) => {
+          if (state2 === "parked") {
+            db3.prepare(`UPDATE turn_notice_submit_metadata SET state='queued',fifo_only=1,revision=revision+1,updated_at=?
+                    WHERE operation_id=? AND state='intent' AND recovery IS NULL`).run(now(), operationId);
+            return;
+          }
+          db3.prepare(`UPDATE turn_notice_submit_metadata SET state=?,fifo_only=0,revision=revision+1,updated_at=?,write_started_at=COALESCE(write_started_at,?)
+                WHERE operation_id=? AND state!='submitted' AND recovery IS NULL`).run(state2, now(), now(), operationId);
+        };
+        const outcome = (kind) => {
+          db3.prepare(`UPDATE turn_notice_submit_metadata SET outcome=?,revision=revision+1,updated_at=?,
+                    state=CASE WHEN state='intent' AND ?='queued' THEN 'queued'
+                                                                WHEN state='intent' AND ? IN ('delivered','duplicate','submit_threw') THEN 'unknown' ELSE state END
+                WHERE operation_id=? AND recovery IS NULL`).run(kind, now(), kind, kind, operationId);
+        };
+        return { operationId, observe, outcome, failed: () => outcome("submit_threw") };
+      }
+      const byId = db3.prepare("SELECT * FROM turn_notice_submit_metadata WHERE operation_id=? AND daemon_id=? AND recovery IS NULL");
+      function claimFor(row2) {
+        const claim = store5.getEvent(deliveryClaimId(row2.mesh_id, row2.writer, row2.seq)) ?? store5.getEvent(deliveryClaimId(null, row2.writer, row2.seq));
+        if (!claim || claim.kind !== "delivered" || claim.meshId !== row2.mesh_id || claim.sessionId !== row2.session_id || claim.srcWriter !== row2.writer || claim.srcSeq !== row2.seq || claim.payload.outcome !== "delivered" && claim.payload.outcome !== "queued") return void 0;
+        if (claim.payload.noticeOperationId === row2.operation_id) return claim;
+        if (claim.payload.noticeOperationId === void 0 && latestFor(row2.message_id)?.operation_id === row2.operation_id && claim.payload.outcome === row2.outcome) return claim;
+        return void 0;
+      }
+      function pending(operationId) {
+        const row2 = byId.get(operationId, selfDaemonId);
+        if (!row2 || !Number.isSafeInteger(row2.pid) || row2.pid <= 0 || row2.message_id !== messageIdFor({ meshId: row2.mesh_id, writer: row2.writer, seq: row2.seq })) return void 0;
+        const claim = claimFor(row2);
+        const parkedBeforeClaim = row2.fifo_only === 1 && row2.state === "queued" && row2.outcome === null && latestFor(row2.message_id)?.operation_id === operationId && !store5.isDeliveryClaimed(row2.mesh_id, row2.writer, row2.seq);
+        if (!claim && !parkedBeforeClaim) return void 0;
+        return { row: row2, claim, restored: restored(row2) };
+      }
+      function recoverable(since2) {
+        const rows = db3.prepare(`SELECT m.operation_id FROM turn_notice_submit_metadata m
+            WHERE m.daemon_id=? AND m.recovery IS NULL AND m.updated_at>=?
+                    AND (m.outcome='delivered' OR m.fifo_only=1 OR (m.outcome='queued' AND m.state IN ('started','submitted','uncertain')))
+                    AND NOT EXISTS (SELECT 1 FROM input_consume_ack a WHERE a.message_id=m.message_id AND a.state='consumed')
+            ORDER BY m.fifo_only DESC, m.updated_at DESC LIMIT 1000`).all(selfDaemonId, since2);
+        return rows.map((row2) => row2.operation_id);
+      }
+      const release2 = db3.transaction((operationId, proof) => {
+        const item = pending(operationId);
+        if (!item) return false;
+        const { row: row2, claim } = item;
+        const view2 = consume?.read(row2.message_id);
+        if (!view2 || view2.sessionId !== row2.session_id || view2.state === "consumed" || item.restored && pidAlive3(row2.pid)) return false;
+        if (proof) {
+          const alreadyRetriedAsCompanion = db3.prepare(`SELECT 1 FROM turn_notice_submit_companions c
+                    JOIN turn_notice_submit_metadata m ON m.operation_id=c.operation_id
+                    WHERE c.message_id=? AND m.daemon_id=? AND m.recovery='proven_retry' LIMIT 1`).get(row2.message_id, selfDaemonId);
+          if (!claim || alreadyRetriedAsCompanion || proof.messageId !== row2.message_id || proof.sessionId !== row2.session_id || proof.state !== "not_consumed" || !consume?.claimRetry(row2.message_id, proof)) return false;
+        } else {
+          if (!item.restored || !view2.restored || row2.fifo_only !== 1 || row2.state !== "queued" || row2.outcome !== "queued" && row2.outcome !== null || claim && claim.payload.noticeOperationId !== operationId || !db3.prepare(`SELECT 1 FROM input_consume_ack WHERE message_id=? AND session_id=? AND state='queued'
+                                                                                            AND pid=? AND boot_nonce=?`).get(row2.message_id, row2.session_id, row2.pid, row2.boot_nonce)) return false;
+        }
+        const companions = db3.prepare(`SELECT event_id FROM turn_events WHERE kind='delivered' AND mesh_id=? AND session_id=?
+            AND json_extract(payload_json, '$.noticeOperationId')=? AND event_id!=?`).all(row2.mesh_id, row2.session_id, operationId, claim?.eventId ?? "");
+        for (const { event_id } of companions) store5.releaseDeliveryClaim(event_id);
+        if (claim && !store5.releaseDeliveryClaim(claim.eventId)) throw new Error("Notice delivery lease changed during recovery");
+        db3.prepare("UPDATE turn_notice_submit_metadata SET recovery=? WHERE operation_id=?").run(proof ? "proven_retry" : "fifo", operationId);
+        return true;
+      }).immediate;
       return {
         begin,
+        canSubmit,
+        pending,
+        recoverable,
+        release: release2,
+        reopened(entry) {
+          return !!latestFor(messageIdFor(entry))?.recovery;
+        },
+        hasSubmit(entry) {
+          return latestFor(messageIdFor(entry)) !== void 0;
+        },
         async handling(run4) {
-          const id4 = (0, import_node_crypto89.randomUUID)();
+          const id4 = (0, import_node_crypto91.randomUUID)();
           active.add(id4);
           try {
             return await run4();
@@ -177965,50 +179145,50 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           }
         },
         inventory() {
-          const rows = db3.prepare("SELECT operation_id,message_id,mesh_id,writer,seq,session_id,daemon_id,pid,boot_nonce,state,outcome,revision,updated_at FROM turn_notice_submit_metadata ORDER BY operation_id LIMIT 100001").all();
-          if (rows.length > 1e5 || rows.some((r) => !["intent", "started", "submitted", "uncertain", "queued", "unknown"].includes(r.state) || !/^[-a-f0-9]{36}$/.test(r.operation_id) || !Number.isSafeInteger(r.seq) || !Number.isSafeInteger(r.pid) || r.pid <= 0 || !Number.isSafeInteger(r.revision) || r.revision < 1 || r.message_id !== `notify:${r.mesh_id}:${r.writer}:${r.seq}` || typeof r.session_id !== "string" || r.daemon_id !== ledger.selfDaemonId)) throw Error("notice_submit_inventory_unknown");
-          const evidence = rows.map((r) => ({
-            operationId: r.operation_id,
-            messageId: r.message_id,
-            sessionId: r.session_id,
-            durableIntent: true,
-            nativeSubmission: r.state === "submitted" ? "confirmed" : "unknown",
-            ...consumeEvidence(consume, r.message_id),
-            restored: r.pid !== process.pid || r.boot_nonce !== MAINTENANCE_BOOT_NONCE,
-            retry: retryFor(consume, r.message_id)
-          }));
-          return { schema: 1, evidence, daemonId: ledger.selfDaemonId, pid: process.pid, bootNonce: MAINTENANCE_BOOT_NONCE, active: [...active].sort(), rows, pending: rows.filter((r) => r.state !== "submitted") };
+          const rows = db3.prepare(`SELECT operation_id,message_id,mesh_id,writer,seq,session_id,daemon_id,pid,boot_nonce,state,outcome,revision,updated_at,recovery
+                FROM turn_notice_submit_metadata ORDER BY operation_id LIMIT 100001`).all();
+          if (rows.length > 1e5 || rows.some((r) => !["intent", "started", "submitted", "uncertain", "queued", "unknown"].includes(r.state) || !/^[-a-f0-9]{36}$/.test(r.operation_id) || !Number.isSafeInteger(r.seq) || !Number.isSafeInteger(r.pid) || r.pid <= 0 || !Number.isSafeInteger(r.revision) || r.revision < 1 || r.message_id !== messageIdFor({ meshId: r.mesh_id, writer: r.writer, seq: r.seq }) || typeof r.session_id !== "string" || r.daemon_id !== selfDaemonId)) {
+            throw new Error("notice_submit_inventory_unknown");
+          }
+          const evidence = rows.map((r) => {
+            const view2 = consume?.read(r.message_id);
+            const ack = view2?.sessionId === r.session_id && latestFor(r.message_id)?.operation_id === r.operation_id ? view2 : void 0;
+            return {
+              operationId: r.operation_id,
+              messageId: r.message_id,
+              sessionId: r.session_id,
+              durableIntent: true,
+              nativeSubmission: r.state === "submitted" ? "confirmed" : "unknown",
+              consumed: ack?.state === "consumed" ? "confirmed" : ack?.state === "not_consumed" ? "refuted" : "unknown",
+              applicationAck: isApplicationAck(ack) ? "confirmed" : "unknown",
+              restored: restored(r),
+              retry: ack?.state === "not_consumed" && ack.retries < MAX_PROVEN_RESENDS ? "allowed_once_proven_not_consumed" : "requires_exact_not_consumed_proof"
+            };
+          });
+          const pending2 = rows.filter((row2) => row2.state !== "submitted" && row2.recovery === null);
+          const wireRow = ({ recovery: _recovery, ...row2 }) => row2;
+          return {
+            schema: 1,
+            evidence,
+            daemonId: selfDaemonId,
+            pid,
+            bootNonce,
+            active: [...active].sort(),
+            rows: rows.map(wireRow),
+            pending: pending2.map(wireRow)
+          };
         }
       };
     }
-    function consumeEvidence(consume, messageId) {
-      let v;
-      try {
-        v = consume?.read(messageId);
-      } catch {
-        v = void 0;
-      }
-      return {
-        consumed: v?.state === "consumed" ? "confirmed" : v?.state === "not_consumed" ? "refuted" : "unknown",
-        applicationAck: isApplicationAck(v) ? "confirmed" : "unknown"
-      };
-    }
-    function retryFor(consume, messageId) {
-      let v;
-      try {
-        v = consume?.read(messageId);
-      } catch {
-        v = void 0;
-      }
-      return v?.state === "not_consumed" && v.retries < 1 ? "allowed_once_proven_not_consumed" : "requires_exact_not_consumed_proof";
-    }
-    var import_node_crypto89;
+    var import_node_crypto91;
     var init_notice_submit_inventory = __esm2({
       "src/mesh/turn-ledger/notice-submit-inventory.ts"() {
         "use strict";
-        import_node_crypto89 = require("crypto");
+        import_node_crypto91 = require("crypto");
         init_cooperative_gate();
         init_input_consume_ack();
+        init_process_utils();
+        init_store();
       }
     });
     function resolveTerminationSignal(termination) {
@@ -178459,9 +179639,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           const recoverable = integrity === "full";
           let recovered2 = false;
           let recoveredBy;
-          let recoveryNote = "";
+          let recoveryNote = candidate.detectOnly ? " Recovery awaits message-bound consume evidence." : "";
           const preBootDrain = typeof deps.bootAt !== "number" || candidate.drainedAt < deps.bootAt;
-          const undrainEligible = recoverable && deps.recoveryEnabled === true && preBootDrain && session.stable === true && session.submitInFlight !== true && typeof session.clearComposer === "function" && typeof deps.undrainRow === "function";
+          const undrainEligible = recoverable && !candidate.detectOnly && deps.recoveryEnabled === true && preBootDrain && session.stable === true && session.submitInFlight !== true && typeof session.clearComposer === "function" && typeof deps.undrainRow === "function";
           if (undrainEligible) {
             try {
               session.clearComposer(candidate.coordinatorMessage.length + CLEAR_BACKSPACE_SLACK);
@@ -178485,7 +179665,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             recoveryNote = " Not undrained: viewport not confirmed stable (possible active typing / in-flight write).";
           }
           const undrainRan = undrainEligible;
-          if (!undrainRan && recoverable && deps.autoRecoverEnabled && typeof session.submitComposer === "function") {
+          if (!undrainRan && recoverable && !candidate.detectOnly && deps.autoRecoverEnabled && typeof session.submitComposer === "function") {
             try {
               session.submitComposer();
               recovered2 = true;
@@ -178612,7 +179792,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           taskId: notice.taskId,
           drainedAt: notice.deliveredAt,
           coordinatorMessage: notice.text,
-          sessionId: notice.sessionId
+          sessionId: notice.sessionId,
+          detectOnly: notice.detectOnly
         });
       }
       return candidates;
@@ -179153,7 +180334,11 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           }
           const markersPresent = "turnTerminalMarkers" in payload && Array.isArray(payload.turnTerminalMarkers);
           const nativeRead = markersPresent && providerHasNativeTurnSignal({ type: ctx.providerType });
-          const marker2 = nativeRead ? selectTurnTerminalMarker(payload.turnTerminalMarkers, turnStartedAtMs) : null;
+          const marker2 = nativeRead && ctx.nativeBinding !== null ? selectTurnTerminalMarker(
+            payload.turnTerminalMarkers,
+            turnStartedAtMs,
+            ctx.nativeBinding
+          ) : null;
           if (marker2 && (newestAgentActivityAt === void 0 || marker2.receivedAt > newestAgentActivityAt)) newestAgentActivityAt = marker2.receivedAt;
           const finalThisTurn = Number.isFinite(finalAssistantAt) && typeof turnStartedAtMs === "number" && finalAssistantAt >= turnStartedAtMs;
           const finalSummary = finalThisTurn ? evidence.finalSummary || "" : "";
@@ -179413,13 +180598,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       const noticeStats = createNoticeStats();
       const waiter = createDeliverEdgeWaiter({ now: () => Date.now() });
       const resolveHandoff = resolveHandoffOn(rt);
+      const abort = new AbortController();
       const inputPort = components.cliManager.input;
       const deliverLog = { info: (m) => LOG.info("MeshNotice", m), warn: (m) => LOG.warn("MeshNotice", m) };
       const noticeSubmitMetadata = createNoticeSubmitInventory(ledger, components.cliManager.consumeAck);
       let noticeConsumeWatch = null;
       const deliverDeps = {
         submitInventory: noticeSubmitMetadata,
-        onNoticeWritten: (info) => noticeConsumeWatch?.watch(info),
+        onNoticeWritten: (operationId, notify2) => noticeConsumeWatch?.watch(operationId, notify2),
         ledger,
         selfDaemonIds,
         port: inputPort,
@@ -179441,7 +180627,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         retract: (meshId2, match) => retractCoordinatorNotices({ ledger, selfDaemonIds }, meshId2, match),
         hasUndelivered: (meshId2) => ledger.store.hasUndeliveredNotify(meshId2, Date.now() - 24 * 60 * 60 * 1e3),
         hasLiveCliCoordinator: (meshId2) => listLocalCoordinatorSessions(components, meshId2).length > 0,
-        recentDeliveredNotices: (sinceMs) => listRecentDeliveredNotices({ ledger, resolveHandoff }, sinceMs),
+        recentDeliveredNotices: (sinceMs) => listRecentDeliveredNotices({ ledger, resolveHandoff, submitInventory: noticeSubmitMetadata }, sinceMs),
         sessionTurnedSince: (sessionId, sinceMs) => {
           const open = ledger.store.findOpenAttemptForSession(sessionId);
           if (open && open.acceptedAt > sinceMs) return true;
@@ -179471,9 +180657,16 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         quietWorkerSignals: (meshId2) => workerSessionHealthFor(components).quiet(meshId2, (attemptId) => !ledger.getAttempt(attemptId)?.terminal)
       };
       noticeConsumeWatch = createNoticeConsumeWatch({
+        inventory: noticeSubmitMetadata,
+        signal: abort.signal,
+        admit: async (run4) => {
+          if (!maintenanceHeld()) await withMaintenanceAdmission(run4);
+        },
         settle: (sessionId, messageId) => components.cliManager.input.settleConsume(sessionId, messageId),
-        forget: (messageId) => components.cliManager.input.forgetSettled(messageId),
-        release: (claimEventId) => notices.releaseDelivery?.(claimEventId) === true,
+        onReleased: (messageId) => {
+          components.cliManager.input.forgetSettled(messageId);
+          scheduleBacklog();
+        },
         stillParked: (sessionId, messageId) => components.cliManager.resolveSessionInputTarget(sessionId)?.hasQueuedSend?.(messageId) === true,
         sessionTurnedSince: (sessionId, sinceMs) => notices.sessionTurnedSince?.(sessionId, sinceMs) === true,
         log: deliverLog
@@ -179504,7 +180697,6 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         ownWriter: () => rt?.node.writerId ?? null,
         replicationPending: (meshId2) => notices.replicationPending(meshId2)
       });
-      const abort = new AbortController();
       const ingest = createTurnIngestHandler({ ledger, selfDaemonIds, releaseAttemptRef: ({ attemptId }) => releaseLocalAttemptRef(components, attemptId), counters: counters4, log: deliverLog });
       const deliver = createTurnDeliverHandler(deliverDeps);
       let consumer = null;
@@ -179528,9 +180720,20 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         LOG.warn("MeshTurnConsumer", "no seqscribe node \u2014 turn notices stay in turn_events (the MCP inbox reads them); no cross-machine delivery");
       }
       let backlogTimer = null;
+      const restoreNoticeChecks = () => {
+        try {
+          noticeConsumeWatch?.restore(
+            Date.now() - NOTICE_BACKLOG_WINDOW_MS,
+            (meshId2, writer, seq2) => identifyNoticeForRecovery(deliverDeps, meshId2, writer, seq2)
+          );
+        } catch (error) {
+          deliverLog.warn(`notice recovery scan failed: ${error.message}`);
+        }
+      };
       const deliverBacklog = async () => {
         if (maintenanceHeld()) return 0;
         return withMaintenanceAdmission(async () => {
+          restoreNoticeChecks();
           let delivered = 0;
           const meshIds = consumer?.meshIds() ?? [];
           for (const meshId2 of meshIds) {
@@ -179556,6 +180759,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         waiter.wake();
         if (event.kind === "registered" || event.kind === "status") scheduleBacklog();
       }, { name: "mesh.turn-deliver-edges" });
+      if (!maintenanceHeld()) restoreNoticeChecks();
       const republished = maintenanceHeld() ? Promise.resolve() : withMaintenanceAdmission(() => ledger.republishPending()).then(
         (report) => {
           if (report.published + report.failed + report.pending > 0) {
@@ -182615,7 +183819,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         } catch {
         }
         if (Date.now() >= deadline) return false;
-        await new Promise((resolve83) => setTimeout(resolve83, pollMs));
+        await new Promise((resolve84) => setTimeout(resolve84, pollMs));
       }
     }
     async function legacyVerifiedStop(args) {
@@ -183943,7 +185147,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     };
     init_mask_daemon_id();
     init_remote_direct_session_binding();
-    var import_node_crypto29 = require("crypto");
+    var import_node_crypto30 = require("crypto");
     var import_ws2 = __toESM2(require_ws());
     init_dist();
     init_logger();
@@ -184630,7 +185834,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       return null;
     }
     function performMeshHandshake(socket, side, opts, timeoutMs = MESH_HANDSHAKE_DEFAULT_TIMEOUT_MS) {
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         let settled = false;
         const send = (frame2) => {
           if (socket.readyState !== WS_OPEN2) return;
@@ -184690,7 +185894,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           if (settled) return;
           settled = true;
           detach();
-          resolve83(result);
+          resolve84(result);
         };
         const settleFail = (code, detail) => {
           if (settled) return;
@@ -184797,7 +186001,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         this.pingIntervalMs = options.pingIntervalMs ?? WS_MESH_PING_INTERVAL_MS;
         this.maxMissedPongs = options.maxMissedPongs ?? WS_MESH_MAX_MISSED_PONGS;
         this.connectTimeoutMs = options.connectTimeoutMs ?? CONNECT_TIMEOUT_MS;
-        this.idNonce = `${this.idNonce}_${(0, import_node_crypto29.randomBytes)(3).toString("hex")}`;
+        this.idNonce = `${this.idNonce}_${(0, import_node_crypto30.randomBytes)(3).toString("hex")}`;
       }
       // ─── Public API ─────────────────────────────────────────────────────────────
       /** Register the inbound-command handler. It returns a result or throws. */
@@ -184932,10 +186136,10 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         }
         const peer = this.getOrCreatePeer(target2, "initiator", "demand");
         peer.lastCommandAt = (/* @__PURE__ */ new Date()).toISOString();
-        return new Promise((resolve83, reject) => {
+        return new Promise((resolve84, reject) => {
           const id4 = `${this.idNonce}:${this.idSeq++}`;
           const resultTimeoutMs = typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : resultTimeoutForCommand(command);
-          const pending = { id: id4, command, args, resolve: resolve83, reject, queuedAt: (/* @__PURE__ */ new Date()).toISOString(), resultTimeoutMs };
+          const pending = { id: id4, command, args, resolve: resolve84, reject, queuedAt: (/* @__PURE__ */ new Date()).toISOString(), resultTimeoutMs };
           if (peer.state === "connected" && peer.dc.isOpen()) {
             this.writeRequest(peer, pending);
             return;
@@ -185677,7 +186881,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       * Returns multiple entries if multiple IDE windows are open on same port
       */
       static listAllTargets(port2) {
-        return new Promise((resolve83) => {
+        return new Promise((resolve84) => {
           const req = http.get(`http://127.0.0.1:${port2}/json`, (res) => {
             let data = "";
             res.on("data", (chunk) => data += chunk.toString());
@@ -185693,16 +186897,16 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                   (t) => !isNonMain(t.title || "") && t.url?.includes("workbench.html") && !t.url?.includes("agent")
                 );
                 const fallbackPages = pages.filter((t) => !isNonMain(t.title || ""));
-                resolve83(mainPages.length > 0 ? mainPages : fallbackPages);
+                resolve84(mainPages.length > 0 ? mainPages : fallbackPages);
               } catch {
-                resolve83([]);
+                resolve84([]);
               }
             });
           });
-          req.on("error", () => resolve83([]));
+          req.on("error", () => resolve84([]));
           req.setTimeout(2e3, () => {
             req.destroy();
-            resolve83([]);
+            resolve84([]);
           });
         });
       }
@@ -185742,7 +186946,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         }
       }
       findTargetOnPort(port2) {
-        return new Promise((resolve83) => {
+        return new Promise((resolve84) => {
           const req = http.get(`http://127.0.0.1:${port2}/json`, (res) => {
             let data = "";
             res.on("data", (chunk) => data += chunk.toString());
@@ -185753,7 +186957,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                   (t) => (t.type === "page" || t.type === "browser" || t.type === "Page") && t.webSocketDebuggerUrl
                 );
                 if (pages.length === 0) {
-                  resolve83(targets.find((t) => t.webSocketDebuggerUrl) || null);
+                  resolve84(targets.find((t) => t.webSocketDebuggerUrl) || null);
                   return;
                 }
                 const titleFilteredPages = pages.filter((t) => !this.isNonMainTitle(t.title || ""));
@@ -185772,25 +186976,25 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                     this._targetId = selected2.target.id;
                   }
                   this._pageTitle = selected2.target.title || "";
-                  resolve83(selected2.target);
+                  resolve84(selected2.target);
                   return;
                 }
                 if (previousTargetId) {
                   this.log(`[CDP] Target ${previousTargetId} not found in page list`);
-                  resolve83(null);
+                  resolve84(null);
                   return;
                 }
                 this._pageTitle = list6[0]?.title || "";
-                resolve83(list6[0]);
+                resolve84(list6[0]);
               } catch {
-                resolve83(null);
+                resolve84(null);
               }
             });
           });
-          req.on("error", () => resolve83(null));
+          req.on("error", () => resolve84(null));
           req.setTimeout(2e3, () => {
             req.destroy();
-            resolve83(null);
+            resolve84(null);
           });
         });
       }
@@ -185801,7 +187005,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         this.extensionProviders = providers;
       }
       connectToTarget(wsUrl) {
-        return new Promise((resolve83) => {
+        return new Promise((resolve84) => {
           this.ws = new import_ws3.default(wsUrl);
           this.ws.on("open", async () => {
             this._connected = true;
@@ -185811,17 +187015,17 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             }
             this.connectBrowserWs().catch(() => {
             });
-            resolve83(true);
+            resolve84(true);
           });
           this.ws.on("message", (data) => {
             try {
               const msg = JSON.parse(data.toString());
               if (msg.id && this.pending.has(msg.id)) {
-                const { resolve: resolve84, reject } = this.pending.get(msg.id);
+                const { resolve: resolve85, reject } = this.pending.get(msg.id);
                 this.pending.delete(msg.id);
                 this.failureCount = 0;
                 if (msg.error) reject(new Error(msg.error.message));
-                else resolve84(msg.result);
+                else resolve85(msg.result);
               } else if (msg.method === "Runtime.executionContextCreated") {
                 this.contexts.add(msg.params.context.id);
               } else if (msg.method === "Runtime.executionContextDestroyed") {
@@ -185844,7 +187048,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           this.ws.on("error", (err2) => {
             this.log(`[CDP] WebSocket error: ${err2.message}`);
             this._connected = false;
-            resolve83(false);
+            resolve84(false);
           });
         });
       }
@@ -185858,7 +187062,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             return;
           }
           this.log(`[CDP] Connecting browser WS for target discovery...`);
-          await new Promise((resolve83, reject) => {
+          await new Promise((resolve84, reject) => {
             this.browserWs = new import_ws3.default(browserWsUrl);
             this.browserWs.on("open", async () => {
               this._browserConnected = true;
@@ -185868,16 +187072,16 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
               } catch (e) {
                 this.log(`[CDP] setDiscoverTargets failed: ${e.message}`);
               }
-              resolve83();
+              resolve84();
             });
             this.browserWs.on("message", (data) => {
               try {
                 const msg = JSON.parse(data.toString());
                 if (msg.id && this.browserPending.has(msg.id)) {
-                  const { resolve: resolve84, reject: reject2 } = this.browserPending.get(msg.id);
+                  const { resolve: resolve85, reject: reject2 } = this.browserPending.get(msg.id);
                   this.browserPending.delete(msg.id);
                   if (msg.error) reject2(new Error(msg.error.message));
-                  else resolve84(msg.result);
+                  else resolve85(msg.result);
                 }
               } catch {
               }
@@ -185897,31 +187101,31 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         }
       }
       getBrowserWsUrl() {
-        return new Promise((resolve83) => {
+        return new Promise((resolve84) => {
           const req = http.get(`http://127.0.0.1:${this.port}/json/version`, (res) => {
             let data = "";
             res.on("data", (chunk) => data += chunk.toString());
             res.on("end", () => {
               try {
                 const info = JSON.parse(data);
-                resolve83(info.webSocketDebuggerUrl || null);
+                resolve84(info.webSocketDebuggerUrl || null);
               } catch {
-                resolve83(null);
+                resolve84(null);
               }
             });
           });
-          req.on("error", () => resolve83(null));
+          req.on("error", () => resolve84(null));
           req.setTimeout(3e3, () => {
             req.destroy();
-            resolve83(null);
+            resolve84(null);
           });
         });
       }
       sendBrowser(method, params = {}, timeoutMs = 15e3) {
-        return new Promise((resolve83, reject) => {
+        return new Promise((resolve84, reject) => {
           if (!this.browserWs || !this._browserConnected) return reject(new Error("Browser WS not connected"));
           const id4 = this.browserMsgId++;
-          this.browserPending.set(id4, { resolve: resolve83, reject });
+          this.browserPending.set(id4, { resolve: resolve84, reject });
           this.browserWs.send(JSON.stringify({ id: id4, method, params }));
           setTimeout(() => {
             if (this.browserPending.has(id4)) {
@@ -185961,11 +187165,11 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
       // ─── CDP Protocol ────────────────────────────────────────
       sendInternal(method, params = {}, timeoutMs = 15e3) {
-        return new Promise((resolve83, reject) => {
+        return new Promise((resolve84, reject) => {
           if (!this.ws || !this._connected) return reject(new Error("CDP not connected"));
           if (this.ws.readyState !== import_ws3.default.OPEN) return reject(new Error("WebSocket not open"));
           const id4 = this.msgId++;
-          this.pending.set(id4, { resolve: resolve83, reject });
+          this.pending.set(id4, { resolve: resolve84, reject });
           this.ws.send(JSON.stringify({ id: id4, method, params }));
           setTimeout(() => {
             if (this.pending.has(id4)) {
@@ -186214,7 +187418,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         const browserWs = this.browserWs;
         let msgId = this.browserMsgId;
         const sendWs = (method, params = {}, sessionId) => {
-          return new Promise((resolve83, reject) => {
+          return new Promise((resolve84, reject) => {
             const mid = msgId++;
             this.browserMsgId = msgId;
             const handler = (raw) => {
@@ -186223,7 +187427,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 if (msg.id === mid) {
                   browserWs.removeListener("message", handler);
                   if (msg.error) reject(new Error(msg.error.message || JSON.stringify(msg.error)));
-                  else resolve83(msg.result);
+                  else resolve84(msg.result);
                 }
               } catch {
               }
@@ -186424,14 +187628,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         if (!ws || ws.readyState !== import_ws3.default.OPEN) {
           throw new Error("CDP not connected");
         }
-        return new Promise((resolve83, reject) => {
+        return new Promise((resolve84, reject) => {
           const id4 = getNextId();
           pendingMap.set(id4, {
             resolve: (result) => {
               if (result?.result?.subtype === "error") {
                 reject(new Error(result.result.description));
               } else {
-                resolve83(result?.result?.value);
+                resolve84(result?.result?.value);
               }
             },
             reject
@@ -186463,10 +187667,10 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           throw new Error("CDP not connected");
         }
         const sendViaSession = (method, params = {}) => {
-          return new Promise((resolve83, reject) => {
+          return new Promise((resolve84, reject) => {
             const pendingMap = this._browserConnected ? this.browserPending : this.pending;
             const id4 = this._browserConnected ? this.browserMsgId++ : this.msgId++;
-            pendingMap.set(id4, { resolve: resolve83, reject });
+            pendingMap.set(id4, { resolve: resolve84, reject });
             ws.send(JSON.stringify({ id: id4, sessionId, method, params }));
             setTimeout(() => {
               if (pendingMap.has(id4)) {
@@ -186596,7 +187800,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
     };
     var crypto9 = __toESM2(require("crypto"));
-    var import_node_crypto30 = require("crypto");
+    var import_node_crypto31 = require("crypto");
     init_contracts();
     var DEFAULT_MONITOR_CONFIG = {
       approvalAlert: true,
@@ -187109,7 +188313,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             }
           } else if (agentStatus === "waiting_approval") {
             if (!this.generatingStartedAt) this.generatingStartedAt = now;
-            const modalKey = `modal:${(0, import_node_crypto30.randomUUID)()}`;
+            const modalKey = `modal:${(0, import_node_crypto31.randomUUID)()}`;
             this.currentApprovalModalKey = modalKey;
             this.pushEvent({
               event: "agent:waiting_approval",
@@ -188771,35 +189975,60 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       return count3;
     }
     init_message_source_address();
-    var import_node_crypto31 = require("crypto");
+    var import_node_crypto322 = require("crypto");
     function createCodexTurnProvenance(nativeSessionId, acknowledgedInputDigest) {
       let current5;
       let last;
+      let previousStartedAt = 0;
+      const seenTurns = /* @__PURE__ */ new Set();
       const observe = (payload, at, marker2) => {
         const id4 = marker2?.turnId ?? (typeof payload.turn_id === "string" ? payload.turn_id.trim() : "");
         if (payload.type === "task_started") {
           if (last) last.supersededAt = at;
-          current5 = { id: id4, startedAt: at };
+          const knownStart = id4 && !seenTurns.has(id4) && at > 0 && (previousStartedAt === void 0 || at >= previousStartedAt);
+          current5 = { id: id4, startedAt: knownStart ? at : 0, previousStartedAt };
+          if (id4) seenTurns.add(id4);
+          previousStartedAt = knownStart ? at : void 0;
+        }
+        if (current5 && current5.inputSource !== "response_item" && (payload.type === "message" && payload.role === "assistant" || payload.type === "agent_message" || payload.type === "function_call" || payload.type === "custom_tool_call")) {
+          current5.activityBeforeInput = true;
         }
         if (payload.type === "message" && payload.role === "user" && acknowledgedInputDigest && current5) {
           const meta2 = payload.internal_chat_message_metadata_passthrough;
-          if (meta2?.turn_id !== current5.id) return void 0;
+          if (!current5.id || meta2?.turn_id !== current5.id) return void 0;
           const blocks2 = Array.isArray(payload.content) ? payload.content : [];
           const text13 = typeof payload.content === "string" ? payload.content : blocks2.filter((b) => b?.type === "input_text" && typeof b.text === "string").map((b) => b.text).join("\n");
-          if (/^<(environment_context|context)>[\s\S]*<\/\1>\s*$/.test(text13.trim())) return void 0;
-          const digest9 = (0, import_node_crypto31.createHash)("sha256").update(text13.trim()).digest("hex");
-          if (digest9 === acknowledgedInputDigest) {
-            payload = { type: "user_message", message: text13, turn_id: current5.id };
-          } else if (current5.inputAt) {
+          const trimmed3 = text13.trim();
+          if (!trimmed3) return void 0;
+          if (/^<(environment_context|context)>[\s\S]*<\/\1>\s*$/.test(trimmed3)) return void 0;
+          if (current5.activityBeforeInput || current5.startedAt <= 0 || at < current5.startedAt) {
             current5.startedAt = 0;
+            return void 0;
           }
+          const digest9 = (0, import_node_crypto322.createHash)("sha256").update(trimmed3).digest("hex");
+          if (digest9 !== acknowledgedInputDigest || current5.inputDigest && current5.inputDigest !== digest9) {
+            current5.startedAt = 0;
+            return void 0;
+          }
+          if (current5.inputSource === "response_item") {
+            current5.startedAt = 0;
+            return void 0;
+          }
+          current5.inputAt = at;
+          current5.inputDigest = digest9;
+          current5.inputSource = "response_item";
+          return void 0;
         }
-        if (payload.type === "user_message" && current5 && (!id4 || id4 === current5.id) && typeof payload.message === "string" && at >= current5.startedAt) {
-          const digest9 = (0, import_node_crypto31.createHash)("sha256").update(payload.message.trim()).digest("hex");
-          if (current5.inputDigest && current5.inputDigest !== digest9) current5.startedAt = 0;
-          if (!current5.inputAt && (!acknowledgedInputDigest || digest9 === acknowledgedInputDigest)) {
+        if (payload.type === "user_message" && current5 && (!id4 || id4 === current5.id) && typeof payload.message === "string") {
+          const digest9 = (0, import_node_crypto322.createHash)("sha256").update(payload.message.trim()).digest("hex");
+          if (current5.activityBeforeInput || current5.startedAt <= 0 || at < current5.startedAt) {
+            current5.startedAt = 0;
+          } else if (current5.inputDigest && current5.inputDigest !== digest9 || acknowledgedInputDigest && digest9 !== acknowledgedInputDigest) {
+            current5.startedAt = 0;
+          } else if (!current5.inputAt) {
             current5.inputAt = at;
             current5.inputDigest = digest9;
+            current5.inputSource = "user_message";
           }
         }
         if (marker2 && current5 && (id4 && current5.id && id4 !== current5.id || !id4 && current5.id)) return { ...marker2, startedAt: 0 };
@@ -188823,7 +190052,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         if (!marker2) return void 0;
         const result = {
           ...marker2,
-          ...current5 ? { startedAt: current5.startedAt, inputAt: current5.inputAt, inputDigest: current5.inputDigest } : {},
+          ...current5 ? { startedAt: current5.startedAt, ...Number.isFinite(current5.previousStartedAt) ? { previousStartedAt: current5.previousStartedAt } : {}, inputAt: current5.inputAt, inputDigest: current5.inputDigest, ...current5.inputSource ? { inputSource: current5.inputSource } : {} } : {},
           nativeSessionId,
           ...current5?.failure && (!marker2.summary || payload.error) ? { outcome: "failed", providerFailure: current5.failure, errorAt: current5.errorAt } : {}
         };
@@ -188922,7 +190151,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       }
     }
     var fs46 = __toESM2(require("fs"));
-    var import_node_crypto322 = require("crypto");
+    var import_node_crypto33 = require("crypto");
     var PARSED_JSONL_CACHE_MAX_ENTRIES = 8;
     var PARSED_JSONL_CACHE_MAX_SOURCE_BYTES = 16 * 1024 * 1024;
     var parsedJsonlCache = /* @__PURE__ */ new Map();
@@ -188965,7 +190194,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         const length = Math.min(BOUNDARY_BYTES, committedBytes);
         const bytes = Buffer.allocUnsafe(length);
         if (fs46.readSync(fd, bytes, 0, length, committedBytes - length) !== length) return null;
-        return (0, import_node_crypto322.createHash)("sha256").update(bytes).digest("hex");
+        return (0, import_node_crypto33.createHash)("sha256").update(bytes).digest("hex");
       } catch {
         return null;
       } finally {
@@ -189155,14 +190384,14 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       let recordsSinceYield = 0;
       let sliceStartedAt = performance.now();
       let readTail = Buffer.alloc(0);
-      let digest9 = resume ? cached5.boundaryDigest : (0, import_node_crypto322.createHash)("sha256").update("").digest("hex");
+      let digest9 = resume ? cached5.boundaryDigest : (0, import_node_crypto33.createHash)("sha256").update("").digest("hex");
       let readAnchorBytes = from;
       let readAnchorDigest = digest9;
       try {
         if (resume && from > 0) {
           readTail = Buffer.alloc(Math.min(BOUNDARY_BYTES, from));
           const count3 = fs46.readSync(fd, readTail, 0, readTail.length, from - readTail.length);
-          if (count3 !== readTail.length || (0, import_node_crypto322.createHash)("sha256").update(readTail).digest("hex") !== digest9) {
+          if (count3 !== readTail.length || (0, import_node_crypto33.createHash)("sha256").update(readTail).digest("hex") !== digest9) {
             return yield* readProjectedJsonlRecords(p, projectionKey, project2, canStartWork);
           }
         }
@@ -189173,7 +190402,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           if (position === from) {
             const length = Math.min(BOUNDARY_BYTES, count3);
             readAnchorBytes = from + length;
-            readAnchorDigest = (0, import_node_crypto322.createHash)("sha256").update(Buffer.concat([readTail, chunk.subarray(0, length)]).subarray(-BOUNDARY_BYTES)).digest("hex");
+            readAnchorDigest = (0, import_node_crypto33.createHash)("sha256").update(Buffer.concat([readTail, chunk.subarray(0, length)]).subarray(-BOUNDARY_BYTES)).digest("hex");
           }
           parsedJsonlCacheStats.bytesRead += count3;
           position += count3;
@@ -189202,7 +190431,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           const settledEnd = committedBytes - (position - count3);
           if (settledEnd > 0) {
             const boundary = settledEnd >= BOUNDARY_BYTES ? chunk.subarray(settledEnd - BOUNDARY_BYTES, settledEnd) : Buffer.concat([readTail, chunk.subarray(0, settledEnd)]).subarray(-BOUNDARY_BYTES);
-            digest9 = (0, import_node_crypto322.createHash)("sha256").update(boundary).digest("hex");
+            digest9 = (0, import_node_crypto33.createHash)("sha256").update(boundary).digest("hex");
           }
           readTail = count3 >= BOUNDARY_BYTES ? Buffer.from(chunk.subarray(count3 - BOUNDARY_BYTES, count3)) : Buffer.concat([readTail, chunk.subarray(0, count3)]).subarray(-BOUNDARY_BYTES);
           if (position < stat2.size) {
@@ -189244,7 +190473,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
     var path59 = __toESM2(require("path"));
     var fs48 = __toESM2(require("fs"));
     init_logger();
-    var import_node_crypto33 = require("crypto");
+    var import_node_crypto34 = require("crypto");
     var MAX_PROMPTS_PER_SESSION = 20;
     var MIN_SNIPPET_CHARS = 8;
     var MIN_SHORT_INPUT_CHARS = 2;
@@ -189258,7 +190487,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
     function hasExclusiveSentInput(instanceId, userMessages, wholeInput = false, acknowledgedInputDigest) {
       const id4 = instanceId.trim();
       if (!inputsByInstance.has(id4) && !shortInputsByInstance.has(id4)) return false;
-      const users = userMessages.filter((user) => !acknowledgedInputDigest || (0, import_node_crypto33.createHash)("sha256").update(user.trim()).digest("hex") === acknowledgedInputDigest).map(normalizeInput);
+      const users = userMessages.filter((user) => !acknowledgedInputDigest || (0, import_node_crypto34.createHash)("sha256").update(user.trim()).digest("hex") === acknowledgedInputDigest).map(normalizeInput);
       let matchedOwner = "";
       for (const [sender, inputs] of inputsByInstance) {
         for (const input of inputs) {
@@ -190920,7 +192149,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       const run4 = async () => {
         let step;
         do {
-          await new Promise((resolve83) => setImmediate(resolve83));
+          await new Promise((resolve84) => setImmediate(resolve84));
           step = advanceJsonlWork(work);
         } while (!step?.done);
         return step.value;
@@ -191129,6 +192358,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
             error: payload.error && typeof payload.error === "object" ? { type: payload.error.type, codex_error_info: payload.error.codex_error_info } : payload.error,
             last_agent_message: flattenJsonlText(payload.last_agent_message)
           } };
+        } else if (input.agentType === "codex-cli" && rec8?.type === "response_item" && (rec8?.payload?.role === "assistant" || rec8?.payload?.type === "function_call" || rec8?.payload?.type === "custom_tool_call")) {
+          terminal = { type: rec8.type, timestamp: rec8.timestamp, payload: { type: rec8.payload.type, role: rec8.payload.role } };
         } else if (input.agentType === "kimi" && rec8?.type === "turn.ended") {
           terminal = { type: rec8.type, time: rec8.time, reason: rec8.reason, turnId: rec8.turnId };
         }
@@ -192223,7 +193454,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         if (type2 === "event_msg") {
           const nativeAt = extractTimestampValue(record8.timestamp) || 0;
           if (payloadType === "task_started") turnMessageStart = records.length;
-          if (payloadType === "task_started" || payloadType === "error" || payloadType === "user_message") provenance(payload, nativeAt);
+          if (payloadType === "task_started" || payloadType === "error" || payloadType === "user_message" || payloadType === "agent_message") provenance(payload, nativeAt);
           if (completionSignal) {
             const isComplete = payloadType === completionSignal.recordType;
             const isAbort = !!completionSignal.abortRecordType && payloadType === completionSignal.abortRecordType;
@@ -194871,7 +196102,7 @@ ${output}` : "";
       return e?.message || String(e);
     }
     function delay(ms3) {
-      return new Promise((resolve83) => setTimeout(resolve83, ms3));
+      return new Promise((resolve84) => setTimeout(resolve84, ms3));
     }
     var ProviderChannelRuntime = class {
       store;
@@ -195470,7 +196701,7 @@ ${output}` : "";
     }
     function defaultFetchJson(url) {
       const https = require("https");
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         const req = https.get(url, { headers: { "User-Agent": "adhdev-daemon", Accept: "application/json" }, timeout: 15e3 }, (res) => {
           if (res.statusCode !== 200) {
             reject(new Error(`HTTP ${res.statusCode}`));
@@ -195480,7 +196711,7 @@ ${output}` : "";
           res.on("data", (c) => chunks.push(c));
           res.on("end", () => {
             try {
-              resolve83(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
+              resolve84(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
             } catch (e) {
               reject(e);
             }
@@ -195506,7 +196737,7 @@ ${output}` : "";
       const https = require("https");
       const http5 = require("http");
       const { pipeline: pipeline2 } = require("stream/promises");
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         const doRequest = (reqUrl, redirectCount = 0) => {
           if (redirectCount > 5) {
             reject(new Error("Too many redirects"));
@@ -195542,7 +196773,7 @@ ${output}` : "";
             pipeline2(res, ws).then(() => {
               try {
                 promoteDownloadPartial(partialPath, destPath);
-                resolve83();
+                resolve84();
               } catch (e) {
                 discardDownloadPartial(partialPath);
                 reject(e);
@@ -197643,7 +198874,7 @@ ${output}` : "";
     var PS_TIMEOUT_MS = 3e3;
     function findRunningMacAppPids(appPaths, spawnImpl = import_child_process7.spawn) {
       if (!appPaths.some((p) => normalizeMacAppPath(p))) return Promise.resolve([]);
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         const child = spawnImpl("ps", ["axww", "-o", "pid=,args="], { stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
         const pids = [];
         const take = (completed) => {
@@ -197658,7 +198889,7 @@ ${output}` : "";
           clearTimeout(timer);
           if (error) return reject(error);
           if (line) take(line);
-          resolve83(pids);
+          resolve84(pids);
         };
         const timer = setTimeout(() => {
           child.kill();
@@ -197720,10 +198951,10 @@ ${output}` : "";
     }
     init_logger();
     async function execQuiet(command, options = {}) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         (0, import_child_process8.exec)(command, { windowsHide: true, ...options }, (error, stdout) => {
-          if (error) return resolve83("");
-          resolve83(stdout.toString());
+          if (error) return resolve84("");
+          resolve84(stdout.toString());
         });
       });
     }
@@ -197805,17 +199036,17 @@ ${output}` : "";
       throw new Error("No free port found");
     }
     function checkPortFree(port2) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const server = net.createServer();
         server.unref();
-        server.on("error", () => resolve83(false));
+        server.on("error", () => resolve84(false));
         server.listen(port2, "127.0.0.1", () => {
-          server.close(() => resolve83(true));
+          server.close(() => resolve84(true));
         });
       });
     }
     async function isCdpActive(port2) {
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const req = require("http").get(`http://127.0.0.1:${port2}/json/version`, {
           timeout: 2e3
         }, (res) => {
@@ -197824,16 +199055,16 @@ ${output}` : "";
           res.on("end", () => {
             try {
               const info = JSON.parse(data);
-              resolve83(!!info["WebKit-Version"] || !!info["Browser"]);
+              resolve84(!!info["WebKit-Version"] || !!info["Browser"]);
             } catch {
-              resolve83(false);
+              resolve84(false);
             }
           });
         });
-        req.on("error", () => resolve83(false));
+        req.on("error", () => resolve84(false));
         req.on("timeout", () => {
           req.destroy();
-          resolve83(false);
+          resolve84(false);
         });
       });
     }
@@ -198868,7 +200099,7 @@ ${output}` : "";
       for (; ; ) {
         if (isConnectedMeshPeer(getConnectionStatus(daemonId))) return true;
         if (Date.now() >= deadline) return false;
-        await new Promise((resolve83) => setTimeout(resolve83, RECONNECT_POLL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, RECONNECT_POLL_MS));
       }
     }
     async function dispatchMeshOneshotWithAckRetry(dispatch2, opts) {
@@ -198896,11 +200127,11 @@ ${output}` : "";
     init_install();
     var fs76 = __toESM2(require("fs"));
     var path81 = __toESM2(require("path"));
-    var import_node_crypto34 = require("crypto");
+    var import_node_crypto35 = require("crypto");
     var import_node_child_process28 = require("child_process");
     init_config();
     init_cooperative_gate();
-    var sha4 = (v) => (0, import_node_crypto34.createHash)("sha256").update(v).digest("hex");
+    var sha4 = (v) => (0, import_node_crypto35.createHash)("sha256").update(v).digest("hex");
     function lifecycleProcessIdentity() {
       const nodePath3 = fs76.realpathSync(process.execPath), entryPath = fs76.realpathSync(process.argv[1]);
       const birth = (0, import_node_child_process28.execFileSync)("/bin/ps", ["-o", "lstart=", "-p", String(process.pid)], { encoding: "utf8", timeout: 3e3, windowsHide: true, env: { LC_ALL: "C" } }).trim().replace(/\s+/g, " ");
@@ -198946,7 +200177,7 @@ ${output}` : "";
       return r;
     }
     function durable(file, r) {
-      const temp = file + "." + (0, import_node_crypto34.randomUUID)() + ".tmp", fd = fs76.openSync(temp, "wx", 384);
+      const temp = file + "." + (0, import_node_crypto35.randomUUID)() + ".tmp", fd = fs76.openSync(temp, "wx", 384);
       try {
         fs76.writeFileSync(fd, JSON.stringify(r));
         fs76.fsyncSync(fd);
@@ -198969,7 +200200,7 @@ ${output}` : "";
       return out;
     }
     function beginLifecycleSource(kind, fields, root = getConfigDir2()) {
-      const dir = ensureDirectory(root), operationId = (0, import_node_crypto34.randomUUID)();
+      const dir = ensureDirectory(root), operationId = (0, import_node_crypto35.randomUUID)();
       const r = { schema: 1, operationId, kind, owner: lifecycleProcessIdentity(), state: "intent", revision: 1, updatedAt: Date.now(), ...omitBlankLifecycleFields(fields) };
       durable(path81.join(dir, operationId + ".json"), r);
       return operationId;
@@ -199229,13 +200460,13 @@ ${output}` : "";
     var NPM_ASYNC_EXIT_GRACE_MS = 2e3;
     function execNpmCommandAsync(args, options = {}, surface) {
       const execOptions = surface?.execOptions || getNpmExecOptions();
-      return new Promise((resolve83, reject) => {
+      return new Promise((resolve84, reject) => {
         let hardStop = null;
         const settle2 = (error, stdout) => {
           if (hardStop) clearTimeout(hardStop);
           hardStop = null;
           if (error) reject(error);
-          else resolve83(stdout ?? "");
+          else resolve84(stdout ?? "");
         };
         const child = (0, import_child_process12.execFile)(
           surface?.npmExecutable || "npm",
@@ -199402,7 +200633,7 @@ ${marker2}`,
     }
     init_upgrade_log();
     var UPGRADE_HELPER_ENV = "ADHDEV_DAEMON_UPGRADE_HELPER";
-    var execFileSync26 = ((...args) => {
+    var execFileSync27 = ((...args) => {
       assertWorkerBridgeLifecycleAdmission("helper_exec");
       return (0, import_child_process13.execFileSync)(...args);
     });
@@ -199496,7 +200727,7 @@ ${marker2}`,
       for (const name of names) {
         const shimPath = path89.join(binDir, name);
         if (!fs83.existsSync(shimPath)) continue;
-        execFileSync26(shimPath, ["--version"], {
+        execFileSync27(shimPath, ["--version"], {
           encoding: "utf8",
           stdio: "pipe",
           timeout: 3e4,
@@ -199520,7 +200751,7 @@ ${marker2}`,
         ' for(const f of fs.readdirSync(d))if(f.endsWith(".node"))process.dlopen({exports:{}},path.join(d,f));}'
       ].join("");
       try {
-        execFileSync26(process.execPath, ["-e", script, packageRoot], {
+        execFileSync27(process.execPath, ["-e", script, packageRoot], {
           encoding: "utf8",
           stdio: "pipe",
           timeout: 3e4,
@@ -199668,7 +200899,7 @@ ${marker2}`,
           });
           return "reinstall";
         },
-        sleep: (ms3) => new Promise((resolve83) => setTimeout(resolve83, ms3)),
+        sleep: (ms3) => new Promise((resolve84) => setTimeout(resolve84, ms3)),
         now: () => Date.now(),
         log
       };
@@ -199995,7 +201226,7 @@ ${marker2}`,
             appendUpgradeLog(`Restarting the previous daemon failed after ${attempt} attempt(s): ${error?.reason ? `${error.message}: ${error.reason}` : error?.message || String(error)}`);
             return;
           }
-          await new Promise((resolve83) => setTimeout(resolve83, RELAUNCH_UNREADABLE_RETRY.delayMs));
+          await new Promise((resolve84) => setTimeout(resolve84, RELAUNCH_UNREADABLE_RETRY.delayMs));
         }
       }
     }
@@ -200138,7 +201369,7 @@ ${marker2}`,
             appendUpgradeLog(`Install attempt ${attempt} hit a file lock (${error?.code || "lock"}); clearing holders + staging and retrying after backoff`);
             await stopForeignNativeAddonHolders(installCommand.surface.packageRoot, { parentPid: payload.parentPid });
             cleanupStaleGlobalInstallDirs(payload.packageName, installCommand.surface);
-            await new Promise((resolve83) => setTimeout(resolve83, attempt * 1500));
+            await new Promise((resolve84) => setTimeout(resolve84, attempt * 1500));
             continue;
           }
           if (isRetriableInstallLockError(error)) {
@@ -200185,7 +201416,7 @@ ${marker2}`,
         }
       }
       if (process.platform === "win32") {
-        await new Promise((resolve83) => setTimeout(resolve83, 500));
+        await new Promise((resolve84) => setTimeout(resolve84, 500));
         cleanupStaleGlobalInstallDirs(payload.packageName, installCommand.surface);
         appendUpgradeLog("Post-install staging cleanup complete");
       }
@@ -201045,7 +202276,7 @@ ${marker2}`,
     }
     var fs90 = __toESM2(require("fs"));
     var path95 = __toESM2(require("path"));
-    var import_node_crypto45 = require("crypto");
+    var import_node_crypto46 = require("crypto");
     init_config();
     init_logger();
     init_debug_trace();
@@ -201285,6 +202516,7 @@ ${marker2}`,
         sessionStartedAtMs: args.sessionStartedAtMs,
         envOverrides: args.envOverrides,
         instanceId: args.instanceId,
+        acknowledgedInputDigest: args.acknowledgedInputDigest,
         excludeActivity: args.excludeActivity
       }];
       const boundProviderSessionId = typeof sessionHistory?.providerSessionId === "string" ? sessionHistory.providerSessionId.trim() : "";
@@ -202378,6 +203610,9 @@ ${marker2}`,
       const exactNativeHistoryScope = Boolean(
         typeof args?.historySessionId === "string" && args.historySessionId.trim() && args.historySessionId.trim() !== targetSessionId || typeof args?.providerSessionId === "string" && args.providerSessionId.trim() && args.providerSessionId.trim() !== targetSessionId || parsedProviderSessionId || nativeHistoryReadSessionId && nativeHistoryReadSessionId !== targetSessionId || h.currentSession?.sessionId === args?.targetSessionId && typeof h.currentSession?.providerSessionId === "string" && h.currentSession.providerSessionId.trim()
       );
+      const effectiveInstanceId = effectiveReadSessionId(h, args?.targetSessionId) || void 0;
+      const targetInstance = getTargetInstance(h, args);
+      const acknowledgedInputDigest = targetInstance && !targetInstance.disposed && targetInstance.type === adapter.cliType && (!effectiveInstanceId || !targetInstance.instanceId || targetInstance.instanceId === effectiveInstanceId) && typeof targetInstance.lastAcknowledgedInputDigest === "string" && targetInstance.lastAcknowledgedInputDigest.trim() ? targetInstance.lastAcknowledgedInputDigest.trim() : void 0;
       const readOpts = {
         canonicalHistory: provider?.nativeHistory,
         workspace,
@@ -202388,7 +203623,8 @@ ${marker2}`,
         scripts: provider?.scripts,
         excludeInProgressTurn: snap.returnedStatus === "waiting_approval",
         envOverrides: sessionSpawnEnvFromAdapter(h, args?.targetSessionId),
-        instanceId: effectiveReadSessionId(h, args?.targetSessionId) || void 0
+        instanceId: effectiveInstanceId,
+        ...acknowledgedInputDigest ? { acknowledgedInputDigest } : {}
       };
       let nativeHistory = null;
       let nativeHistoryError;
@@ -203392,7 +204628,7 @@ ${marker2}`,
     function createChatDebugBundleId(targetSessionId) {
       const timestamp2 = (/* @__PURE__ */ new Date()).toISOString().replace(/[-:.]/g, "").replace("T", "T").replace("Z", "Z");
       const sessionSegment = safeBundleIdSegment(targetSessionId, "unknown-session");
-      return `chat-debug-${timestamp2}-${sessionSegment}-${(0, import_node_crypto45.randomUUID)().slice(0, 8)}`;
+      return `chat-debug-${timestamp2}-${sessionSegment}-${(0, import_node_crypto46.randomUUID)().slice(0, 8)}`;
     }
     function buildChatDebugBundleSummary(bundle) {
       const target2 = bundle.target && typeof bundle.target === "object" ? bundle.target : {};
@@ -203686,7 +204922,7 @@ ${marker2}`,
     init_outgoing_receipt();
     var import_node_fs42 = __toESM2(require("fs"));
     var import_node_path39 = __toESM2(require("path"));
-    var import_node_crypto46 = require("crypto");
+    var import_node_crypto47 = require("crypto");
     init_logger();
     init_owned_lock();
     init_outgoing_receipt();
@@ -203708,7 +204944,7 @@ ${marker2}`,
       }
       records = /* @__PURE__ */ new Map();
       filename(id4) {
-        return import_node_path39.default.join(this.directory, (0, import_node_crypto46.createHash)("sha256").update(id4).digest("hex") + ".json");
+        return import_node_path39.default.join(this.directory, (0, import_node_crypto47.createHash)("sha256").update(id4).digest("hex") + ".json");
       }
       syncDirectory() {
         if (!this.directory || process.platform === "win32") return;
@@ -203798,7 +205034,7 @@ ${marker2}`,
           return;
         }
         const file = this.filename(receipt.messageId);
-        const staging = `${file}.${(0, import_node_crypto46.randomUUID)()}.tmp`;
+        const staging = `${file}.${(0, import_node_crypto47.randomUUID)()}.tmp`;
         const fd = import_node_fs42.default.openSync(staging, "wx", 384);
         try {
           try {
@@ -203828,8 +205064,8 @@ ${marker2}`,
             messageId,
             sessionId,
             inputDigest,
-            attemptId: (0, import_node_crypto46.randomUUID)(),
-            generation: (0, import_node_crypto46.randomUUID)(),
+            attemptId: (0, import_node_crypto47.randomUUID)(),
+            generation: (0, import_node_crypto47.randomUUID)(),
             state: unverified ? "uncertain" : "accepted",
             revision: 1,
             proof: unverified ? "none" : "acceptance"
@@ -204158,7 +205394,7 @@ ${marker2}`,
       }
     }
     function sleep(ms3) {
-      return new Promise((resolve83) => setTimeout(resolve83, ms3));
+      return new Promise((resolve84) => setTimeout(resolve84, ms3));
     }
     async function waitForIdleAfterInterrupt(target2, timeoutMs = INTERRUPT_IDLE_TIMEOUT_MS, pollMs = INTERRUPT_IDLE_POLL_MS, options) {
       const startedAt = Date.now();
@@ -204321,7 +205557,10 @@ ${marker2}`,
       }
       async function writeAndReport(target2, msg, body, opts, noticeObserver) {
         const receipt = outgoingAttempts.get(msg.messageId);
-        consumeAck?.begin(msg.messageId, msg.sessionId);
+        if (noticeObserver && consumeAck?.read(msg.messageId)?.state === "consumed") {
+          return { kind: "duplicate", of: msg.messageId };
+        }
+        consumeAck?.begin(msg.messageId, msg.sessionId, !!noticeObserver);
         let reportable = false;
         try {
           reportable = !!msg.meshAttemptRef && target2.canReportSubmitVerdict?.(msg.messageId, msg.meshAttemptRef) === true;
@@ -204341,11 +205580,14 @@ ${marker2}`,
           if (check === "consumed") consumeAck?.recordConsumed(msg.messageId, "agent_activity_since_write");
           return check;
         }) : void 0);
-        if (receipt || noticeObserver || consumeAck) target2.observeSendWrite?.(msg.messageId, (state2) => {
-          consumeAck?.observeWrite(msg.messageId, state2);
-          if (noticeObserver) {
+        const nativeWrite = target2.trackNativeInputWrite?.(msg.messageId, body.text);
+        if (receipt || noticeObserver || consumeAck || nativeWrite) target2.observeSendWrite?.(msg.messageId, (state2, submit) => {
+          if (state2 === "started") noticeObserver?.(state2);
+          nativeWrite?.(state2, submit);
+          consumeAck?.observeWrite(msg.messageId, state2, msg.sessionId);
+          if (state2 !== "started") {
             try {
-              noticeObserver(state2);
+              noticeObserver?.(state2);
             } catch {
             }
           }
@@ -204368,6 +205610,12 @@ ${marker2}`,
         if (result && result.status === "queued") {
           rememberParked(msg);
           consumeAck?.noteQueued(msg.messageId);
+          if (noticeObserver && target2.observeSendWrite && target2.hasQueuedSend?.(msg.messageId)) {
+            try {
+              noticeObserver("parked");
+            } catch {
+            }
+          }
           const position = typeof result.position === "number" && result.position > 0 ? result.position : 1;
           log("info", `submit(${msg.messageId}) ${msg.origin}/${msg.policy.mode} \u2192 queued at ${position} (session ${msg.sessionId}, route=${opts.route})`);
           return { kind: "queued", position, route: opts.route, ...detail };
@@ -204391,9 +205639,11 @@ ${marker2}`,
           body = built;
         }
         const receipt = outgoingAttempts.get(msg.messageId);
-        consumeAck?.begin(msg.messageId, msg.sessionId);
-        if (receipt || noticeObserver || consumeAck) target2.observeSendWrite?.(msg.messageId, (state2) => {
-          consumeAck?.observeWrite(msg.messageId, state2);
+        consumeAck?.begin(msg.messageId, msg.sessionId, !!noticeObserver);
+        const nativeWrite = target2.trackNativeInputWrite?.(msg.messageId, body.text);
+        if (receipt || noticeObserver || consumeAck || nativeWrite) target2.observeSendWrite?.(msg.messageId, (state2, submit) => {
+          nativeWrite?.(state2, submit);
+          consumeAck?.observeWrite(msg.messageId, state2, msg.sessionId);
           if (noticeObserver) {
             try {
               noticeObserver(state2);
@@ -204638,14 +205888,19 @@ ${marker2}`,
           return submitOwned({ ...msg }, void 0, observe);
         },
         async settleConsume(sessionId, messageId) {
-          if (!consumeAck) return void 0;
+          const before = consumeAck?.read(messageId);
+          if (!consumeAck || before?.sessionId !== sessionId) return void 0;
           try {
             const target2 = await deps.resolveSession(sessionId);
-            const state2 = target2?.submitState?.(messageId);
-            if (state2) consumeAck.noteEngineState(messageId, state2);
+            const current5 = consumeAck.read(messageId);
+            if (current5?.sessionId === sessionId && current5.revision === before.revision) {
+              const state2 = target2?.submitState?.(messageId);
+              if (state2) consumeAck.noteEngineState(messageId, state2);
+            }
           } catch {
           }
-          return consumeAck.read(messageId);
+          const view2 = consumeAck.read(messageId);
+          return view2?.sessionId === sessionId ? view2 : void 0;
         },
         forgetSettled: (messageId) => {
           settled.delete(messageId);
@@ -204881,6 +206136,9 @@ ${marker2}`,
           return void 0;
         }
       };
+      if (instance && typeof instance.trackNativeInputWrite === "function") {
+        target2.trackNativeInputWrite = (messageId, text13) => instance.trackNativeInputWrite(messageId, text13);
+      }
       if (instance && typeof instance.recordAcknowledgedUserInput === "function") {
         target2.recordAcknowledgedUserInput = (input, sourceMessageId, receipt) => instance.recordAcknowledgedUserInput(toInputEnvelope(input), sourceMessageId, receipt);
       }
@@ -204925,7 +206183,7 @@ ${marker2}`,
     async function getStableExtensionBaseline(h) {
       const first = await readExtensionChatState(h);
       if (getStateMessageCount(first) > 0 || getStateLastSignature(first)) return first;
-      await new Promise((resolve83) => setTimeout(resolve83, 150));
+      await new Promise((resolve84) => setTimeout(resolve84, 150));
       const second = await readExtensionChatState(h);
       return getStateMessageCount(second) >= getStateMessageCount(first) ? second : first;
     }
@@ -204933,7 +206191,7 @@ ${marker2}`,
       const beforeCount = getStateMessageCount(before);
       const beforeSignature = getStateLastSignature(before);
       for (let attempt = 0; attempt < 12; attempt += 1) {
-        await new Promise((resolve83) => setTimeout(resolve83, 250));
+        await new Promise((resolve84) => setTimeout(resolve84, 250));
         const state2 = await readExtensionChatState(h);
         if (state2?.status === "waiting_approval") return true;
         const afterCount = getStateMessageCount(state2);
@@ -206673,7 +207931,7 @@ ${marker2}`,
             const enterCount = cliCommand.enterCount || 1;
             await adapter.writeRaw(cliCommand.text + "\r");
             for (let i = 1; i < enterCount; i += 1) {
-              await new Promise((resolve83) => setTimeout(resolve83, 50));
+              await new Promise((resolve84) => setTimeout(resolve84, 50));
               await adapter.writeRaw("\r");
             }
           }
@@ -208135,7 +209393,7 @@ ${marker2}`,
     init_mesh_sender();
     init_mcp_command_ingress();
     init_router_internal_args();
-    var import_node_crypto58 = require("crypto");
+    var import_node_crypto59 = require("crypto");
     var fs110 = __toESM2(require("fs"));
     var path115 = __toESM2(require("path"));
     init_dist();
@@ -208364,7 +209622,7 @@ ${marker2}`,
       audit: 30 * 24 * 36e5
     });
     var MAX_FRAME_PAYLOAD_BYTES = TRANSFER_LIMITS.maxFrameBytes - TRANSFER_LIMITS.frameHeaderBytes;
-    var import_node_crypto51 = require("crypto");
+    var import_node_crypto522 = require("crypto");
     var TransferFsError = class extends Error {
       reason;
       code;
@@ -208936,7 +210194,7 @@ ${marker2}`,
         this.name = "ManifestError";
       }
     };
-    var SHA256_HEX = /^[0-9a-f]{64}$/;
+    var SHA256_HEX2 = /^[0-9a-f]{64}$/;
     var TRANSFER_ID_RE = /^[0-9a-f]{32}$/;
     function isTransferId(v) {
       return typeof v === "string" && TRANSFER_ID_RE.test(v);
@@ -208949,7 +210207,7 @@ ${marker2}`,
       return `{${keys2.map((k) => `${JSON.stringify(k)}:${canonicalJson2(obj[k])}`).join(",")}}`;
     }
     function sha256Hex3(text13) {
-      return (0, import_node_crypto51.createHash)("sha256").update(text13, "utf8").digest("hex");
+      return (0, import_node_crypto522.createHash)("sha256").update(text13, "utf8").digest("hex");
     }
     function byteCompare(a, b) {
       return Buffer.compare(Buffer.from(a, "utf8"), Buffer.from(b, "utf8"));
@@ -209052,7 +210310,7 @@ ${marker2}`,
         const w = want[i];
         if (matchSecretPath(f.path) !== null) throw new ManifestError("SECRET_PATH_REJECTED", "content path matches a secret exclusion rule");
         if (f.path !== w.path || f.size !== w.size) throw new ManifestError("SOURCE_CHANGED", "file differs from approved selection");
-        if (!SHA256_HEX.test(f.sha256) || !Array.isArray(f.blockHashes) || f.blockHashes.length !== blockCount(f.size) || !f.blockHashes.every((h) => SHA256_HEX.test(h))) {
+        if (!SHA256_HEX2.test(f.sha256) || !Array.isArray(f.blockHashes) || f.blockHashes.length !== blockCount(f.size) || !f.blockHashes.every((h) => SHA256_HEX2.test(h))) {
           throw new ManifestError("MANIFEST_INVALID", "bad file hashes");
         }
       });
@@ -210036,7 +211294,7 @@ ${marker2}`,
     }
     var fs104 = __toESM2(require("fs"));
     var path110 = __toESM2(require("path"));
-    var import_node_crypto522 = require("crypto");
+    var import_node_crypto53 = require("crypto");
     init_config();
     init_logger();
     var TRANSFER_ID = /^[0-9a-f]{32}$/;
@@ -210046,7 +211304,7 @@ ${marker2}`,
       const from = findWorkspace(str10(a.fromWorkspace), engine2.selfId());
       if (!from || !allowedSourceWorkspaceIds?.has(from.id)) return bad3("WORKSPACE_NOT_IN_SCOPE", "fromWorkspace is not a workspace of this project on that machine (use its workspace id or label)");
       sweepHandoffStaging(configDir);
-      const hex = (0, import_node_crypto522.randomBytes)(16).toString("hex");
+      const hex = (0, import_node_crypto53.randomBytes)(16).toString("hex");
       const stageDir = path110.join(handoffStagingRoot(configDir), hex);
       const made = await createHandoffBundles({ repoPath: from.path, stageDir, fromNodeId: str10(a.fromNodeId), branch: str10(a.branch), base: str10(a.base) });
       if (!made.ok) {
@@ -210165,7 +211423,7 @@ ${marker2}`,
       for (const k of REQUEST_FIELDS) if (given[k] !== void 0) pick[k] = given[k];
       return reply(await requestLocal(engine2, caller, pick, new Set(scope2.workspaces.map((w) => w.id))));
     }
-    var import_node_crypto53 = require("crypto");
+    var import_node_crypto54 = require("crypto");
     var fs105 = __toESM2(require("fs"));
     var path111 = __toESM2(require("path"));
     var OverwriteError = class extends Error {
@@ -210214,7 +211472,7 @@ ${marker2}`,
         if (id4.isReparsePoint || id4.linkCount > 1) throw new OverwriteError("TARGET_PATH_UNSAFE", "the existing target file is a link");
         const size = Number(id4.size);
         if (size > TRANSFER_LIMITS.maxFileBytes) throw new OverwriteError("TARGET_PATH_UNSAFE", "the existing target file is too large to replace");
-        const h = (0, import_node_crypto53.createHash)("sha256");
+        const h = (0, import_node_crypto54.createHash)("sha256");
         const buf = Buffer.allocUnsafe(CHUNK);
         for (let o = 0; o < size; ) {
           const n = readHandle(fh, buf, 0, Math.min(CHUNK, size - o), o);
@@ -210255,7 +211513,7 @@ ${marker2}`,
     }
     function overwriteDigest(targetDir, newFiles, replaced) {
       const cmp = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
-      return (0, import_node_crypto53.createHash)("sha256").update(canonicalJson2({
+      return (0, import_node_crypto54.createHash)("sha256").update(canonicalJson2({
         v: 1,
         targetDir,
         newFiles: [...newFiles].sort(cmp),
@@ -210317,7 +211575,7 @@ ${marker2}`,
         const size = Number(getIdentity(fh).size);
         fs105.mkdirSync(path111.dirname(dest), { recursive: true, mode: 448 });
         fd = fs105.openSync(dest, "w", 384);
-        const h = (0, import_node_crypto53.createHash)("sha256");
+        const h = (0, import_node_crypto54.createHash)("sha256");
         const buf = Buffer.allocUnsafe(CHUNK);
         for (let o = 0; o < size; ) {
           const n = readHandle(fh, buf, 0, Math.min(CHUNK, size - o), o);
@@ -210350,14 +211608,14 @@ ${marker2}`,
     }
     function replaceLeafWithFile(rootH, rel, source2, createDirs) {
       const chain2 = resolveParentDirHandle(rootH, rel, { createDirs });
-      const tmp = `.adhdev-replace-${process.pid}-${(0, import_node_crypto53.randomBytes)(6).toString("hex")}.tmp`;
+      const tmp = `.adhdev-replace-${process.pid}-${(0, import_node_crypto54.randomBytes)(6).toString("hex")}.tmp`;
       let th = null;
       let made = false;
       try {
         th = createExcl(chain2.parentHandle, tmp, { allowProtectedMetadata: true });
         made = true;
         const buf = Buffer.allocUnsafe(CHUNK);
-        const h = (0, import_node_crypto53.createHash)("sha256");
+        const h = (0, import_node_crypto54.createHash)("sha256");
         for (let o = 0; o < source2.size; ) {
           const n = fs105.readSync(source2.fd, buf, 0, Math.min(CHUNK, source2.size - o), o);
           if (n <= 0) throw new OverwriteError("BACKUP_FAILED", "backup is shorter than recorded");
@@ -210481,9 +211739,9 @@ ${marker2}`,
       }
       return out;
     }
-    var import_node_crypto57 = require("crypto");
+    var import_node_crypto58 = require("crypto");
     var fs109 = __toESM2(require("fs"));
-    var import_node_crypto54 = require("crypto");
+    var import_node_crypto55 = require("crypto");
     var FRAME_MAGIC = Buffer.from("ATF1", "ascii");
     var FrameError = class extends Error {
       constructor(code, message) {
@@ -210550,17 +211808,17 @@ ${marker2}`,
     }
     function computeBindingTag(linkKey, transferId, linkGen, fpA, fpB, role) {
       const [lo, hi] = [fpA, fpB].sort();
-      return (0, import_node_crypto54.createHmac)("sha256", linkKey).update(`adhdev-file/1|${role}|${transferId}|${linkGen}|${lo}|${hi}`).digest("hex");
+      return (0, import_node_crypto55.createHmac)("sha256", linkKey).update(`adhdev-file/1|${role}|${transferId}|${linkGen}|${lo}|${hi}`).digest("hex");
     }
     function bindingTagsEqual(a, b) {
       const x = Buffer.from(a, "hex");
       const y = Buffer.from(b, "hex");
-      return x.length === 32 && x.length === y.length && (0, import_node_crypto54.timingSafeEqual)(x, y);
+      return x.length === 32 && x.length === y.length && (0, import_node_crypto55.timingSafeEqual)(x, y);
     }
-    var import_node_crypto56 = require("crypto");
+    var import_node_crypto57 = require("crypto");
     var fs108 = __toESM2(require("fs"));
     var path114 = __toESM2(require("path"));
-    var import_node_crypto55 = require("crypto");
+    var import_node_crypto56 = require("crypto");
     var fs107 = __toESM2(require("fs"));
     var path113 = __toESM2(require("path"));
     var fs106 = __toESM2(require("fs"));
@@ -210800,7 +212058,7 @@ ${marker2}`,
           const out = fs107.openSync(spoolFilePath(spoolDir, i), "wx", 384);
           try {
             if (Number(src.identity.size) !== entry.size) throw new ManifestError("SOURCE_CHANGED", "file size changed since preview");
-            const whole = (0, import_node_crypto55.createHash)("sha256");
+            const whole = (0, import_node_crypto56.createHash)("sha256");
             const blockHashes = [];
             const buf = Buffer.allocUnsafe(TRANSFER_LIMITS.blockBytes);
             let done = 0;
@@ -210818,7 +212076,7 @@ ${marker2}`,
               }
               fs107.writeSync(out, buf, 0, got);
               whole.update(buf.subarray(0, got));
-              blockHashes.push((0, import_node_crypto55.createHash)("sha256").update(buf.subarray(0, got)).digest("hex"));
+              blockHashes.push((0, import_node_crypto56.createHash)("sha256").update(buf.subarray(0, got)).digest("hex"));
               done += got;
               await tick();
             }
@@ -210951,7 +212209,7 @@ ${marker2}`,
               if (n <= 0) break;
               got += n;
             }
-            if (got !== len || (0, import_node_crypto56.createHash)("sha256").update(buf.subarray(0, len)).digest("hex") !== f.blockHashes[b]) break;
+            if (got !== len || (0, import_node_crypto57.createHash)("sha256").update(buf.subarray(0, len)).digest("hex") !== f.blockHashes[b]) break;
             ok = b + 1;
           }
         } catch {
@@ -211053,8 +212311,8 @@ ${marker2}`,
           for (const h of chain2.intermediateHandles.reverse()) safeClose3(h);
           throw err2;
         }
-        const whole = (0, import_node_crypto56.createHash)("sha256");
-        this.cur = { index: i, parentChain: chain2, handle, blockHash: (0, import_node_crypto56.createHash)("sha256"), whole, blockFill: 0 };
+        const whole = (0, import_node_crypto57.createHash)("sha256");
+        this.cur = { index: i, parentChain: chain2, handle, blockHash: (0, import_node_crypto57.createHash)("sha256"), whole, blockFill: 0 };
       }
       closeCur() {
         if (!this.cur) return;
@@ -211109,7 +212367,7 @@ ${marker2}`,
         if (got !== f.blockHashes[b] || got !== senderHashHex) throw new ReceiverError("HASH_MISMATCH", `block ${b} of file ${c.index} failed verification`);
         fullFsync(c.handle);
         this.blocksDone[c.index] = b + 1;
-        c.blockHash = (0, import_node_crypto56.createHash)("sha256");
+        c.blockHash = (0, import_node_crypto57.createHash)("sha256");
         c.blockFill = 0;
         this.onCheckpoint?.(c.index, b + 1, this.bytesDone);
         const fileDone = b + 1 >= blockCount(f.size);
@@ -211140,7 +212398,7 @@ ${marker2}`,
             fh = openFileRead(chain2.parentHandle, chain2.leafName);
             const id4 = getIdentity(fh);
             if (Number(id4.size) !== f.size) throw new ReceiverError("VERIFY_FAILED", "size mismatch");
-            const h = (0, import_node_crypto56.createHash)("sha256");
+            const h = (0, import_node_crypto57.createHash)("sha256");
             const buf = Buffer.allocUnsafe(TRANSFER_LIMITS.blockBytes);
             for (let o = 0; o < f.size; ) {
               const n = readHandle(fh, buf, 0, Math.min(buf.length, f.size - o), o);
@@ -211309,8 +212567,8 @@ ${marker2}`,
         this.linkGen = linkGen;
         this.linkKey = linkKey;
         this.roleName = roleName;
-        this.promise = new Promise((resolve83, reject) => {
-          this.settle = { resolve: resolve83, reject };
+        this.promise = new Promise((resolve84, reject) => {
+          this.settle = { resolve: resolve84, reject };
         });
         this.promise.catch(() => {
         });
@@ -211471,7 +212729,7 @@ ${marker2}`,
               if (this.done) return;
               const start = b * TRANSFER_LIMITS.blockBytes;
               const end = Math.min(f.size, start + TRANSFER_LIMITS.blockBytes);
-              const hash4 = (0, import_node_crypto57.createHash)("sha256");
+              const hash4 = (0, import_node_crypto58.createHash)("sha256");
               for (let o = start; o < end; ) {
                 const len = Math.min(buf.length, end - o);
                 const n = fs109.readSync(fd, buf, 0, len, o);
@@ -211575,7 +212833,7 @@ ${marker2}`,
       }
       store;
       rate;
-      restartEpoch = (0, import_node_crypto58.randomBytes)(8).toString("hex");
+      restartEpoch = (0, import_node_crypto59.randomBytes)(8).toString("hex");
       records = /* @__PURE__ */ new Map();
       runs = /* @__PURE__ */ new Map();
       now() {
@@ -211876,7 +213134,7 @@ ${marker2}`,
           const scan2 = scanSelection(ws.path, input.selected.map(String));
           manifest = validateSelectionManifest({
             v: 1,
-            transferId: (0, import_node_crypto58.randomBytes)(16).toString("hex"),
+            transferId: (0, import_node_crypto59.randomBytes)(16).toString("hex"),
             sourceDaemonId: self,
             targetDaemonId: input.targetDaemonId,
             sourceWorkspaceId: ws.id,
@@ -212116,7 +213374,7 @@ ${marker2}`,
         const factory = this.ports.linkFactory;
         if (!factory) throw new SessionError("LINK_UNAVAILABLE", "no link factory");
         if (run4.relay) this.checkRelayLimits(rec8);
-        run4.linkKey = (0, import_node_crypto58.randomBytes)(32);
+        run4.linkKey = (0, import_node_crypto59.randomBytes)(32);
         rec8.linkGen += 1;
         LOG.info(LOG_TAG, `${idTag(rec8)} link attempt ${rec8.linkGen} started (retries=${run4.retries}${run4.relay ? ", relay allowed" : ""})`);
         this.setState(rec8, "linking");
@@ -213588,13 +214846,13 @@ ${marker2}`,
       const session = new Session2();
       try {
         session.connect();
-        const post = (method, params) => new Promise((resolve83, reject) => {
-          session.post(method, params ?? {}, (e, r) => e ? reject(e) : resolve83(r));
+        const post = (method, params) => new Promise((resolve84, reject) => {
+          session.post(method, params ?? {}, (e, r) => e ? reject(e) : resolve84(r));
         });
         await post("Profiler.enable");
         await post("Profiler.setSamplingInterval", { interval: SAMPLE_INTERVAL_US });
         await post("Profiler.start");
-        await new Promise((resolve83) => setTimeout(resolve83, Math.min(Math.max(seconds, 1), MAX_PROFILE_SECONDS) * 1e3));
+        await new Promise((resolve84) => setTimeout(resolve84, Math.min(Math.max(seconds, 1), MAX_PROFILE_SECONDS) * 1e3));
         const { profile } = await post("Profiler.stop");
         return summarizeCpuProfile(profile);
       } finally {
@@ -213855,8 +215113,16 @@ ${marker2}`,
         return toProgressResponse(result);
       }
       if (Object.keys(payload).sort().join() !== "fields,summaryLength" || !Array.isArray(payload.fields) || payload.fields.length > 16 || stableFields(payload.fields) !== stableFields(safeRefusalFields(payload.fields)) || !(payload.summaryLength === null || Number.isSafeInteger(payload.summaryLength) && Number(payload.summaryLength) >= 0)) return { success: false, error: "invalid_worker_bridge_payload" };
-      const receipt = recordRefusedWorkerReportForIdentity(proven, { fields: payload.fields, summaryLength: payload.summaryLength }, { generation: e.generation, deliveryId: e.deliveryId, reportedAtMs: e.reportedAtMs });
-      return receipt?.recorded ? { success: false, error: "invalid_report", receipt } : { success: false, error: "storage_failed" };
+      try {
+        const receipt = recordRefusedWorkerReportForIdentity(
+          proven,
+          { fields: payload.fields, summaryLength: payload.summaryLength },
+          { generation: e.generation, deliveryId: e.deliveryId, reportedAtMs: e.reportedAtMs, throwOnLookupError: true }
+        );
+        return receipt ? receipt.recorded ? { success: false, error: "invalid_report", receipt } : { success: false, error: "storage_failed" } : { success: false, error: "stale_report" };
+      } catch {
+        return { success: false, error: "storage_failed" };
+      }
     }
     function stableFields(value) {
       return JSON.stringify(value);
@@ -213936,24 +215202,24 @@ ${marker2}`,
     var import_node_child_process35 = require("child_process");
     var fs117 = __toESM2(require("fs"));
     var path122 = __toESM2(require("path"));
-    var import_node_crypto64 = require("crypto");
+    var import_node_crypto65 = require("crypto");
     init_dist();
     init_mesh_queue_trigger();
     init_mesh_queue_autolaunch();
     var fs115 = __toESM2(require("fs"));
     var path120 = __toESM2(require("path"));
-    var import_node_crypto62 = require("crypto");
+    var import_node_crypto63 = require("crypto");
     init_config();
     init_cooperative_gate();
     var fs114 = __toESM2(require("fs"));
     var path119 = __toESM2(require("path"));
     init_config();
-    var import_node_crypto61 = require("crypto");
+    var import_node_crypto62 = require("crypto");
     var import_session_host_core11 = require_dist();
     init_dist();
     init_cooperative_gate();
     init_coordinator_registry();
-    var digest6 = (value) => (0, import_node_crypto61.createHash)("sha256").update(JSON.stringify(value)).digest("hex");
+    var digest6 = (value) => (0, import_node_crypto62.createHash)("sha256").update(JSON.stringify(value)).digest("hex");
     var text6 = (v) => typeof v === "string" ? v.trim() : "";
     function freshCoordinators(state2) {
       const select = (e) => ({ sessionId: e.sessionId, meshId: e.meshId, workspace: e.workspace, cliType: e.cliType, startedAt: e.startedAt });
@@ -214167,7 +215433,7 @@ ${marker2}`,
     }
     var ACTOR_CONFIG_FILE = "cooperative-maintenance-actor.json";
     var used = /* @__PURE__ */ new Map();
-    var hash3 = (s2) => (0, import_node_crypto62.createHash)("sha256").update(s2).digest("hex");
+    var hash3 = (s2) => (0, import_node_crypto63.createHash)("sha256").update(s2).digest("hex");
     function privateFile(file) {
       const s2 = fs115.lstatSync(file);
       if (!s2.isFile() || s2.isSymbolicLink() || s2.nlink !== 1 || s2.size > 256 * 1024 || s2.mode & 63 || process.getuid && s2.uid !== process.getuid() || fs115.realpathSync(file) !== file) throw new Error("maintenance_actor_private_pin_required");
@@ -214187,8 +215453,8 @@ ${marker2}`,
       if (key7.length !== 32 || hash3(key7) !== config.observationKey?.sha256) throw new Error("maintenance_actor_key_changed");
       if (request2.schema !== 1 || request2.operation !== operation || request2.daemonId !== state2.daemonId || request2.planDigest !== state2.planDigest || request2.epoch !== state2.epoch || !/^[a-f0-9-]{36}$/.test(request2.nonce) || !Number.isSafeInteger(request2.sentAt) || Math.abs(Date.now() - request2.sentAt) > 1e4 || !/^[a-f0-9]{64}$/.test(request2.mac)) throw new Error("maintenance_actor_challenge_invalid");
       if ((request2.body !== void 0 || request2.bodyDigest !== void 0) && (request2.bodyDigest !== hash3(JSON.stringify(request2.body)) || JSON.stringify(request2.body).length > 256 * 1024)) throw new Error("maintenance_collection_body_invalid");
-      const expected = (0, import_node_crypto62.createHmac)("sha256", key7).update(actorObservationChallengeBytes(request2)).digest();
-      if (!(0, import_node_crypto62.timingSafeEqual)(expected, Buffer.from(request2.mac, "hex"))) throw new Error("maintenance_actor_authentication_required");
+      const expected = (0, import_node_crypto63.createHmac)("sha256", key7).update(actorObservationChallengeBytes(request2)).digest();
+      if (!(0, import_node_crypto63.timingSafeEqual)(expected, Buffer.from(request2.mac, "hex"))) throw new Error("maintenance_actor_authentication_required");
       for (const [nonce, at] of used) if (Date.now() - at > 2e4) used.delete(nonce);
       const replayKey = `${root}:${request2.nonce}`;
       if (used.has(replayKey) || used.size >= 4096) throw new Error("maintenance_actor_challenge_replayed");
@@ -214208,7 +215474,7 @@ ${marker2}`,
           entryPath: process.argv[1],
           observedAt: Date.now()
         };
-        return { success: true, reply: reply2, mac: (0, import_node_crypto62.createHmac)("sha256", key7).update(JSON.stringify(reply2)).digest("hex") };
+        return { success: true, reply: reply2, mac: (0, import_node_crypto63.createHmac)("sha256", key7).update(JSON.stringify(reply2)).digest("hex") };
       } };
     }
     async function authenticatedActorObservation(host2, request2) {
@@ -214218,8 +215484,8 @@ ${marker2}`,
     }
     var fs116 = __toESM2(require("fs"));
     var path121 = __toESM2(require("path"));
-    var import_node_crypto63 = require("crypto");
-    var sha6 = (x) => (0, import_node_crypto63.createHash)("sha256").update(JSON.stringify(x)).digest("hex");
+    var import_node_crypto64 = require("crypto");
+    var sha6 = (x) => (0, import_node_crypto64.createHash)("sha256").update(JSON.stringify(x)).digest("hex");
     function validateMcpIdentity(value) {
       if (!value || typeof value.birth !== "string" || !/^\w{3} \w{3} \d{1,2} \d{2}:\d{2}:\d{2} \d{4}$/.test(value.birth) || !Number.isSafeInteger(value.pid) || value.pid <= 0 || !/^[a-f0-9-]{36}$/.test(value.bootNonce) || !Number.isSafeInteger(value.startedAt) || value.startedAt <= 0 || !path121.isAbsolute(value.entryPath ?? "") || !path121.isAbsolute(value.nodePath ?? "") || ![value.entrySha256, value.nodeSha256].every((v) => /^[a-f0-9]{64}$/.test(v))) throw new Error("maintenance_mcp_identity_invalid");
       return { pid: value.pid, bootNonce: value.bootNonce, birth: value.birth, startedAt: value.startedAt, entryPath: value.entryPath, entrySha256: value.entrySha256, nodePath: value.nodePath, nodeSha256: value.nodeSha256 };
@@ -214298,14 +215564,14 @@ ${marker2}`,
       });
       const records = readRecords3();
       if (new Set(records.map((r) => r.pid)).size !== records.length) throw new Error("maintenance_mcp_pid_incarnation_ambiguous");
-      const membershipDigest = sha6(records), members = await Promise.all(records.map((identity5) => new Promise((resolve83) => {
+      const membershipDigest = sha6(records), members = await Promise.all(records.map((identity5) => new Promise((resolve84) => {
         const name = `${root}:${key6(identity5)}`;
         if (waiting.has(name)) throw new Error("maintenance_mcp_collection_in_flight");
-        const nonce = (0, import_node_crypto63.randomUUID)(), timer = setTimeout(() => {
+        const nonce = (0, import_node_crypto64.randomUUID)(), timer = setTimeout(() => {
           waiting.delete(name);
-          resolve83({ identity: identity5, observed: false, reason: "mcp_incarnation_unreachable", challenge: nonce });
+          resolve84({ identity: identity5, observed: false, reason: "mcp_incarnation_unreachable", challenge: nonce });
         }, deadlineMs);
-        waiting.set(name, { identity: identity5, nonce, epoch: state2.epoch, resolve: resolve83, timer });
+        waiting.set(name, { identity: identity5, nonce, epoch: state2.epoch, resolve: resolve84, timer });
       })));
       if (sha6(fs116.readdirSync(dir).sort()) !== sha6(names) || sha6(readRecords3()) !== membershipDigest) throw new Error("maintenance_mcp_membership_changed");
       return { observed: members.every((m) => m.observed), reason: members.some((m) => !m.observed) ? "mcp_incarnation_unreachable" : void 0, membershipDigest, members, nativeCensusRequired: true };
@@ -214314,7 +215580,7 @@ ${marker2}`,
     init_new_work_hold();
     var MAINTENANCE_DRAIN_CHANNELS = ["runnableQueue", "claims", "launches", "submits", "attempts", "corrections", "livenessHolds", "reportOutboxes", "progressOutboxes", "unreadableOutboxes", "temporaryOutboxes", "memoryOnlyOutboxes", "coordinatorNotices", "pendingNotifications", "adapterOutbound", "adapterSubmit", "turnEvents", "deferredLifecycle", "refineJobs"];
     var MAINTENANCE_BLACKOUT_SOURCES = ["queue", "autoLaunch", "direct", "sessionInput", "nativeOwnerInput", "deferredLifecycle", "reconnect", "newMembership"];
-    var digest7 = (v) => (0, import_node_crypto64.createHash)("sha256").update(JSON.stringify(v)).digest("hex");
+    var digest7 = (v) => (0, import_node_crypto65.createHash)("sha256").update(JSON.stringify(v)).digest("hex");
     function census(components, state2, root, nonce) {
       const identity5 = { daemonId: state2.daemonId, pid: process.pid, bootNonce: MAINTENANCE_BOOT_NONCE, planDigest: state2.planDigest, epoch: state2.epoch, nonce };
       const channels = {};
@@ -214543,10 +215809,10 @@ ${marker2}`,
       const drain = await withMaintenanceObservation((state2) => collectTargetDrain(components, state2, auth.root, request2.nonce));
       return auth.reply({ drain });
     }
-    var import_node_crypto65 = require("crypto");
+    var import_node_crypto66 = require("crypto");
     init_cooperative_gate();
     init_dist();
-    var sha7 = (b) => (0, import_node_crypto65.createHash)("sha256").update(b).digest("hex");
+    var sha7 = (b) => (0, import_node_crypto66.createHash)("sha256").update(b).digest("hex");
     var equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
     var fail9 = (s2) => {
       throw Error(s2);
@@ -214574,16 +215840,16 @@ ${marker2}`,
           daemonId: peer.daemonId,
           planDigest: s2.planDigest,
           epoch: s2.epoch,
-          nonce: (0, import_node_crypto65.randomUUID)(),
+          nonce: (0, import_node_crypto66.randomUUID)(),
           sentAt: Date.now(),
           configSha256: peerConfigSha,
           body: { action: "peer", fleetChallenge: b.fleetChallenge, expectedBoot: peer.bootNonce, roster: s2.roster, nodeRoster: s2.nodeRoster }
         };
         const challenge = { ...q2, bodyDigest: sha7(JSON.stringify(q2.body)) };
-        const answer2 = await components.dispatchMeshCommand(peer.daemonId, "cooperative_maintenance_actor_control", { ...challenge, mac: (0, import_node_crypto65.createHmac)("sha256", key7).update(actorObservationChallengeBytes(challenge)).digest("hex") });
+        const answer2 = await components.dispatchMeshCommand(peer.daemonId, "cooperative_maintenance_actor_control", { ...challenge, mac: (0, import_node_crypto66.createHmac)("sha256", key7).update(actorObservationChallengeBytes(challenge)).digest("hex") });
         if (sha7(fs118.readFileSync(pin3.path)) !== pin3.sha256 || sha7(fs118.readFileSync(cfg.observationKey.path)) !== cfg.observationKey.sha256 || sha7(fs118.readFileSync(cfg.actorConfigPath)) !== peerConfigSha) fail9("maintenance_control_peer_config_changed");
         const r = answer2?.reply;
-        if (!answer2?.success || !r || r.nonce !== q2.nonce || r.daemonId !== peer.daemonId || r.planDigest !== s2.planDigest || r.epoch !== s2.epoch || r.bootNonce !== peer.bootNonce || r.build?.artifactSha256 !== peer.artifactSha256 || !Number.isFinite(r.observedAt) || r.observedAt < q2.sentAt || Date.now() - r.observedAt > 1e4 || !equal(r.roster, s2.roster) || !equal(r.nodeRoster, s2.nodeRoster) || !/^[a-f0-9]{64}$/.test(answer2.mac ?? "") || !(0, import_node_crypto65.timingSafeEqual)((0, import_node_crypto65.createHmac)("sha256", key7).update(JSON.stringify(r)).digest(), Buffer.from(answer2.mac, "hex"))) fail9("maintenance_control_peer_continuity_changed");
+        if (!answer2?.success || !r || r.nonce !== q2.nonce || r.daemonId !== peer.daemonId || r.planDigest !== s2.planDigest || r.epoch !== s2.epoch || r.bootNonce !== peer.bootNonce || r.build?.artifactSha256 !== peer.artifactSha256 || !Number.isFinite(r.observedAt) || r.observedAt < q2.sentAt || Date.now() - r.observedAt > 1e4 || !equal(r.roster, s2.roster) || !equal(r.nodeRoster, s2.nodeRoster) || !/^[a-f0-9]{64}$/.test(answer2.mac ?? "") || !(0, import_node_crypto66.timingSafeEqual)((0, import_node_crypto66.createHmac)("sha256", key7).update(JSON.stringify(r)).digest(), Buffer.from(answer2.mac, "hex"))) fail9("maintenance_control_peer_continuity_changed");
         if (["verify-committed", "open", "verify-open"].includes(b.action) && (!r.commitment || r.commitment.epoch !== s2.epoch || r.commitment.bootNonce !== peer.bootNonce || r.commitment.decisionDigest !== b.decisionDigest || !equal(r.commitment.ready, b.ready))) fail9("maintenance_control_peer_commitment_missing");
         if (!r.observation) fail9("maintenance_control_peer_observation_missing");
         peerObservations.push(r.observation);
@@ -216718,7 +217984,7 @@ ${marker2}`,
           const setupPromise = finishWorktreeSetup();
           const setupResult = setupWaitMs > 0 ? await Promise.race([
             setupPromise.then((value) => ({ completed: true, value })),
-            new Promise((resolve83) => setTimeout(() => resolve83({ completed: false }), setupWaitMs))
+            new Promise((resolve84) => setTimeout(() => resolve84({ completed: false }), setupWaitMs))
           ]) : { completed: false };
           const bootstrapStartedMs = Date.now();
           const terminalBootstrapEvent = (state2) => state2.status === "failed" ? "bootstrap_failed" : "bootstrap_complete";
@@ -216865,8 +218131,8 @@ ${marker2}`,
           try {
             const raced = await Promise.race([
               pipelinePromise.then((res) => ({ completed: true, res })),
-              new Promise((resolve83) => {
-                budgetTimer = setTimeout(() => resolve83({ completed: false }), syncBudgetMs);
+              new Promise((resolve84) => {
+                budgetTimer = setTimeout(() => resolve84({ completed: false }), syncBudgetMs);
               })
             ]);
             if (raced.completed) {
@@ -220805,7 +222071,7 @@ ${ptyResult.output.slice(-2e3)}`);
           }
           const refreshReason = refreshRequested ? "explicit_refresh" : rebuildFromHeld ? "held_state_rebuild" : pendingCoordinatorEventCount > 0 ? "pending_coordinator_events" : hadAggregateCache ? "stale_pending_cache_refresh" : "cold_cache_miss";
           const { getMeshQueueStats: getMeshQueueStats2, getQueue: getQueue2, summarizeQueueEntryInputForView: summarizeQueueEntryInputForView22 } = await Promise.resolve().then(() => (init_mesh_work_queue(), mesh_work_queue_exports));
-          const rawQueue = getQueue2(meshId2, { status: ["pending", "assigned"] });
+          const rawQueue = getQueue2(meshId2, { status: ["pending", "assigned", "blocked"] });
           const queue = projectWorkerOutcomeViews(MeshRuntimeStore.getInstance(), meshId2, rawQueue).map((task) => ({ ...summarizeQueueEntryInputForView22(task), ...task.hold ? { hold: queueTaskHoldView(task, rawQueue) } : {} }));
           const reviewStats = computeStageReviewStatsForMesh(meshId2);
           const queueSummary = { ...getMeshQueueStats2(meshId2), inputArtifacts: getInputArtifactDispatchStats(meshId2) };
@@ -221485,11 +222751,11 @@ ${ptyResult.output.slice(-2e3)}`);
     init_drivers();
     init_logger();
     init_config();
-    var import_node_crypto76 = require("crypto");
+    var import_node_crypto77 = require("crypto");
     var import_node_fs65 = require("fs");
     var import_node_path53 = require("path");
     init_installed_driver();
-    var import_node_crypto75 = require("crypto");
+    var import_node_crypto76 = require("crypto");
     var import_node_fs64 = require("fs");
     var import_node_path52 = require("path");
     init_manifest();
@@ -221521,7 +222787,7 @@ ${ptyResult.output.slice(-2e3)}`);
       return typeof type2 === "string" && type2.length <= 64 && TYPE_PATTERN.test(type2);
     }
     function digestDriverFiles(type2, files) {
-      const hash4 = (0, import_node_crypto75.createHash)("sha256");
+      const hash4 = (0, import_node_crypto76.createHash)("sha256");
       for (const file of [...files].sort((a, b) => a.path < b.path ? -1 : a.path > b.path ? 1 : 0)) {
         hash4.update(`driver/${type2}/${file.path}\0${file.bytes.length}\0`).update(file.bytes);
       }
@@ -221697,7 +222963,7 @@ ${lines.join("\n")}
     function installDriverPackage(configDir, pkg, existing) {
       const { type: type2, treeDigest } = pkg.report;
       const { dest, replaced } = resolveInstallDest(configDir, type2, existing);
-      const work = (0, import_node_path53.join)(configDir, "drivers", ".installing", (0, import_node_crypto76.randomBytes)(6).toString("hex"));
+      const work = (0, import_node_path53.join)(configDir, "drivers", ".installing", (0, import_node_crypto77.randomBytes)(6).toString("hex"));
       const staged2 = (0, import_node_path53.join)(work, type2);
       try {
         for (const file of pkg.files) {
@@ -221933,15 +223199,15 @@ ${lines.join("\n")}
       }
       return { code: "github_request_failed", error: "The GitHub request failed." };
     }
-    var defaultGhRunner = (args) => new Promise((resolve83) => {
+    var defaultGhRunner = (args) => new Promise((resolve84) => {
       (0, import_node_child_process42.execFile)("gh", args, {
         timeout: GH_TIMEOUT_MS,
         maxBuffer: GH_MAX_BUFFER,
         windowsHide: true,
         env: { ...process.env, GH_PROMPT_DISABLED: "1", NO_COLOR: "1", GH_NO_UPDATE_NOTIFIER: "1" }
       }, (err2, stdout, stderr) => {
-        if (err2) resolve83({ ok: false, ...classifyGhFailure(err2, String(stderr ?? "")) });
-        else resolve83({ ok: true, stdout: String(stdout ?? "") });
+        if (err2) resolve84({ ok: false, ...classifyGhFailure(err2, String(stderr ?? "")) });
+        else resolve84({ ok: true, stdout: String(stdout ?? "") });
       });
     });
     var clip4 = (v, n = TITLE_MAX4) => typeof v === "string" ? v.length > n ? `${v.slice(0, n - 1)}\u2026` : v : "";
@@ -223073,7 +224339,7 @@ ${lines.join("\n")}
       return result;
     }
     var MISSION_LIVE_CHECK_RESOLVE = "mission_live_check_resolve";
-    var resolve70 = async (_ctx, rawArgs) => {
+    var resolve71 = async (_ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       const caller = classifyDecisionCaller(raw, MISSION_LIVE_CHECK_RESOLVE);
       if (!caller.ok) return { success: false, code: "live_check_resolve_not_allowed", error: caller.error };
@@ -223093,7 +224359,7 @@ ${lines.join("\n")}
       return { success: true, meshId: result.meshId, missionId: result.missionId, itemId: result.itemId, state: result.state, ...result.evidenceItemId ? { evidenceItemId: result.evidenceItemId } : {} };
     };
     var missionLiveCheckSpecs = defineCommandSpecs("high", {
-      [MISSION_LIVE_CHECK_RESOLVE]: resolve70
+      [MISSION_LIVE_CHECK_RESOLVE]: resolve71
     }, {
       [MISSION_LIVE_CHECK_RESOLVE]: { sources: [...MISSION_DECISION_ANSWER_SOURCES] }
     });
@@ -223640,7 +224906,7 @@ ${lines.join("\n")}
     init_mesh_coordinator();
     init_worker_private_home();
     init_mcp_tool_allow();
-    var import_node_crypto80 = require("crypto");
+    var import_node_crypto81 = require("crypto");
     var import_node_fs68 = require("fs");
     var os40 = __toESM2(require("os"));
     var import_node_path57 = require("path");
@@ -223865,7 +225131,7 @@ ${lines.join("\n")}
         }
         const tmpPath = (0, import_node_path57.join)(
           realParent,
-          `.${fileName}.tmp-${process.pid}-${Date.now()}-${(0, import_node_crypto80.randomUUID)().slice(0, 8)}`
+          `.${fileName}.tmp-${process.pid}-${Date.now()}-${(0, import_node_crypto81.randomUUID)().slice(0, 8)}`
         );
         let tmpFd = null;
         let renamed2 = false;
@@ -224525,11 +225791,11 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       };
       fence.onCleanupAcknowledged = clear;
       assistantStartMeta.set(registry, { startedAt: Date.now(), fence, clear });
-      const timeout = new Promise((resolve83) => {
+      const timeout = new Promise((resolve84) => {
         timer = setTimeout(() => {
           fence.aborted = true;
           if (!fence.dispatched) clear();
-          resolve83(fail19("assistant_launch_timeout"));
+          resolve84(fail19("assistant_launch_timeout"));
         }, ASSISTANT_LAUNCH_TIMEOUT_MS);
         timer.unref?.();
       });
@@ -226557,7 +227823,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     }
     async function bestEffortRemoveWorktreeDir(self, dir) {
       if (!dir || !fs132.existsSync(dir)) return { removed: true, residue: false };
-      const sleep3 = (ms3) => new Promise((resolve83) => setTimeout(resolve83, ms3));
+      const sleep3 = (ms3) => new Promise((resolve84) => setTimeout(resolve84, ms3));
       const ABSORB = /* @__PURE__ */ new Set(["EINVAL", "EPERM", "EBUSY", "ENOTEMPTY", "EACCES", "EMFILE", "ENFILE"]);
       let lastErr;
       for (let attempt = 0; attempt < 4; attempt++) {
@@ -230441,7 +231707,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const channel = host2._ctx.providerLoader?.channel ?? "stable";
       const url = `${REGISTRY}/providers?sort=${encodeURIComponent(sort)}&limit=${limit}&channel=${encodeURIComponent(channel)}`;
       try {
-        const data = await new Promise((resolve83, reject) => {
+        const data = await new Promise((resolve84, reject) => {
           const req = https.get(url, { headers: { "User-Agent": "adhdev-daemon", "Accept": "application/json" }, timeout: 1e4 }, (res) => {
             if (res.statusCode !== 200) {
               reject(new Error(`HTTP ${res.statusCode}`));
@@ -230451,7 +231717,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
             res.on("data", (c) => chunks.push(c));
             res.on("end", () => {
               try {
-                resolve83(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
+                resolve84(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
               } catch (e) {
                 reject(e);
               }
@@ -230475,7 +231741,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const cfg = loadConfig();
       const REGISTRY = resolveRegistryBaseUrl(cfg.registryUrl, process.env, cfg.serverUrl);
       function fetchJson(url) {
-        return new Promise((resolve83, reject) => {
+        return new Promise((resolve84, reject) => {
           const req = https.get(url, { headers: { "User-Agent": "adhdev-daemon", "Accept": "application/json" }, timeout: 1e4 }, (res) => {
             if (res.statusCode !== 200) {
               reject(new Error(`HTTP ${res.statusCode}`));
@@ -230485,7 +231751,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
             res.on("data", (c) => chunks.push(c));
             res.on("end", () => {
               try {
-                resolve83(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
+                resolve84(JSON.parse(Buffer.concat(chunks).toString("utf-8")));
               } catch (e) {
                 reject(e);
               }
@@ -232228,7 +233494,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     };
     init_debug_config();
     init_debug_trace();
-    var import_node_crypto81 = require("crypto");
+    var import_node_crypto82 = require("crypto");
     init_mesh_writer_stop_diagnostics();
     init_mesh_pinned_node_identity();
     init_mesh_writer_stop_journal();
@@ -232269,7 +233535,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         success: true,
         quiescent: true,
         forced: true,
-        incarnation: (0, import_node_crypto81.createHash)("sha256").update(JSON.stringify([request2.stopRequestId, request2.sessionId, extra])).digest("hex"),
+        incarnation: (0, import_node_crypto82.createHash)("sha256").update(JSON.stringify([request2.stopRequestId, request2.sessionId, extra])).digest("hex"),
         ...extra
       });
       try {
@@ -232333,7 +233599,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         );
         return parseNativeProcessTable(String(stdout));
       },
-      pause: () => new Promise((resolve83) => setTimeout(resolve83, 100)),
+      pause: () => new Promise((resolve84) => setTimeout(resolve84, 100)),
       signalGroup(pgid, signal) {
         if (process.platform === "win32" || !(pgid > 1)) return;
         try {
@@ -232413,7 +233679,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
               success: true,
               quiescent: true,
               evidence,
-              incarnation: (0, import_node_crypto81.createHash)("sha256").update(JSON.stringify([request2, evidence])).digest("hex")
+              incarnation: (0, import_node_crypto82.createHash)("sha256").update(JSON.stringify([request2, evidence])).digest("hex")
             };
           }
           return pending("unknown, cannot prove dead: host still reports session");
@@ -232503,7 +233769,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     var fs150 = __toESM2(require("fs"));
     var path143 = __toESM2(require("path"));
     init_dist();
-    var import_node_crypto82 = require("crypto");
+    var import_node_crypto83 = require("crypto");
     var ProviderApprovalLifecycle = class {
       current = null;
       signature = null;
@@ -232547,7 +233813,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
             type: setup ? "provider_setup" : "tool_permission",
             evidence: "live",
             lifecycle: "pending",
-            modalKey: `modal:${(0, import_node_crypto82.randomUUID)()}`,
+            modalKey: `modal:${(0, import_node_crypto83.randomUUID)()}`,
             createdAt: at,
             resolvedAt: null,
             // Extracted titles can be button lines or private prompt text. The Inbox
@@ -235899,7 +237165,7 @@ trust_level = "trusted"
     };
     init_evaluator();
     function delay2(ms3) {
-      return new Promise((resolve83) => setTimeout(resolve83, ms3));
+      return new Promise((resolve84) => setTimeout(resolve84, ms3));
     }
     async function openPickerAndListChoices(driver, ctl, action2) {
       driver.dispatch({ kind: "click_control", control_id: ctl.id });
@@ -236460,7 +237726,7 @@ ${text13}` : text13;
       }
     }
     var fs149 = __toESM2(require("fs"));
-    var import_node_crypto83 = require("crypto");
+    var import_node_crypto84 = require("crypto");
     init_provider_cli_shared();
     init_logger();
     var TERMINAL_SNAPSHOT_DEFAULT_MAX_BYTES = 32 * 1024;
@@ -236487,7 +237753,7 @@ ${text13}` : text13;
       } catch {
       }
       const truncation = truncateToByteTailByLine(rawViewport, cap);
-      const hash4 = (0, import_node_crypto83.createHash)("sha256").update(rawViewport, "utf8").digest("hex").slice(0, 16);
+      const hash4 = (0, import_node_crypto84.createHash)("sha256").update(rawViewport, "utf8").digest("hex").slice(0, 16);
       return {
         text: truncation.text,
         cursor: { col: cursor.col, row: cursor.row },
@@ -237463,7 +238729,7 @@ ${text13}` : text13;
       let screenText = readClaudeTuiSnapshotForAnswer(host2);
       let focused = readFocusedClaudeTuiQuestion(screenText);
       while (Date.now() < deadline && !(focused && claudeTuiQuestionMatches(expected, focused))) {
-        await new Promise((resolve83) => setTimeout(resolve83, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
         screenText = readClaudeTuiSnapshotForAnswer(host2);
         focused = readFocusedClaudeTuiQuestion(screenText);
       }
@@ -237514,7 +238780,7 @@ ${text13}` : text13;
         if (review) return screenText;
         if (directSubmitted) return null;
         if (Date.now() >= deadline) return screenText;
-        await new Promise((resolve83) => setTimeout(resolve83, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
         screenText = readClaudeTuiSnapshotForAnswer(host2);
       }
     }
@@ -237550,7 +238816,7 @@ ${text13}` : text13;
       let screenText = host2.driver.snapshot();
       const deadline = Date.now() + CLAUDE_TUI_PAGE_SETTLE_TIMEOUT_MS;
       while (!detectClaudeTuiMultiSelect(screenText) && Date.now() < deadline) {
-        await new Promise((resolve83) => setTimeout(resolve83, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
         screenText = host2.driver.snapshot();
       }
       return screenText;
@@ -237561,13 +238827,13 @@ ${text13}` : text13;
       for (let index = 1; index < headers.length; index += 1) {
         if (host2.claudeTuiCaptureSuppressed) return;
         host2.driver.dispatch({ kind: "pty_write", data: "	" });
-        await new Promise((resolve83) => setTimeout(resolve83, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
         pages.push({ screenText: await snapshotSettledClaudeTuiPage(host2), header: headers[index] });
       }
       for (let index = headers.length - 1; index > 0; index -= 1) {
         if (host2.claudeTuiCaptureSuppressed) return;
         host2.driver.dispatch({ kind: "pty_write", data: "\x1B[Z" });
-        await new Promise((resolve83) => setTimeout(resolve83, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CLAUDE_TUI_PAGE_POLL_INTERVAL_MS));
         const reread = await snapshotSettledClaudeTuiPage(host2);
         const landed = pages[index - 1];
         if (landed && !detectClaudeTuiMultiSelect(landed.screenText) && detectClaudeTuiMultiSelect(reread) && claudeTuiPagesLookLikeSameQuestion(landed, reread)) {
@@ -237622,7 +238888,7 @@ ${text13}` : text13;
               break questionLoop;
             }
             host2.driver.dispatch({ kind: "pty_write", data: step });
-            await new Promise((resolve83) => setTimeout(resolve83, 180));
+            await new Promise((resolve84) => setTimeout(resolve84, 180));
           }
           const answer2 = response.answers[question.questionId];
           const singleSelectDigitOnly = !question.multiSelect && (answer2?.selectedLabels.length ?? 0) === 1 && !answer2?.freeformText?.trim();
@@ -237633,7 +238899,7 @@ ${text13}` : text13;
               previewLayoutAnswer = true;
               LOG.info("SpecAdapter", `[${host2.cliType}] preview panel layout detected on screen after digit \u2014 sending commit Enter (question "${question.questionId}")`);
               host2.driver.dispatch({ kind: "pty_write", data: "\r" });
-              await new Promise((resolve83) => setTimeout(resolve83, 180));
+              await new Promise((resolve84) => setTimeout(resolve84, 180));
             }
           }
         }
@@ -237649,7 +238915,7 @@ ${text13}` : text13;
             throw new Error("Claude TUI active interactive prompt changed before review submission");
           }
           host2.driver.dispatch({ kind: "pty_write", data: "\r" });
-          await new Promise((resolve83) => setTimeout(resolve83, 180));
+          await new Promise((resolve84) => setTimeout(resolve84, 180));
         }
       } else {
         host2.driver.dispatch({ kind: "pty_write", data: `${buildClaudeInteractiveToolResult(response)}
@@ -237840,7 +239106,7 @@ ${text13}` : text13;
             );
           }
         }
-        await new Promise((resolve83) => setTimeout(resolve83, CAROUSEL_STEP_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CAROUSEL_STEP_POLL_INTERVAL_MS));
       }
       throw new Error(
         `Timed out waiting for Antigravity choice carousel to advance to Question ${expectedQuestionIndex1Based}; partial/unconfirmed carousel advancement \u2014 stopped remaining keystrokes.`
@@ -237870,7 +239136,7 @@ ${text13}` : text13;
             return screen;
           }
         }
-        await new Promise((resolve83) => setTimeout(resolve83, CAROUSEL_STEP_POLL_INTERVAL_MS));
+        await new Promise((resolve84) => setTimeout(resolve84, CAROUSEL_STEP_POLL_INTERVAL_MS));
       }
       throw new Error(
         `Timed out waiting for Antigravity Write-in editor to return to options on Question ${expectedQuestionIndex1Based}; stopped remaining keystrokes.`
@@ -239085,7 +240351,7 @@ ${text13}` : text13;
           const steps = prompt.promptId.startsWith(KIMI_TUI_SELECTOR_PROMPT_PREFIX) ? buildKimiSelectorAnswerSteps(prompt, response, this.driver.snapshot()) : buildKimiInteractiveTuiAnswerSteps(prompt, response);
           for (const step of steps) {
             this.driver.dispatch({ kind: "pty_write", data: step });
-            await new Promise((resolve83) => setTimeout(resolve83, 180));
+            await new Promise((resolve84) => setTimeout(resolve84, 180));
           }
           this.activeInteractivePrompt = null;
           this.notifyChange("prompt_cleared");
@@ -239568,7 +240834,7 @@ ${text13}` : text13;
     init_logger();
     init_track_identity();
     var import_node_child_process45 = require("child_process");
-    var import_node_crypto84 = require("crypto");
+    var import_node_crypto85 = require("crypto");
     init_resolve_executable();
     var CodexStdioTransport = class {
       constructor(options) {
@@ -239578,7 +240844,7 @@ ${text13}` : text13;
       pending = /* @__PURE__ */ new Map();
       buffer = "";
       closed = true;
-      generation = (0, import_node_crypto84.randomUUID)();
+      generation = (0, import_node_crypto85.randomUUID)();
       start() {
         if (this.child) throw new Error("Codex runtime already started");
         this.closed = false;
@@ -239639,14 +240905,14 @@ ${text13}` : text13;
         this.child.stdin.write(JSON.stringify(message) + "\n");
       }
       request(method, params) {
-        const id4 = `adhdev:${this.generation}:${(0, import_node_crypto84.randomUUID)()}`;
-        return new Promise((resolve83, reject) => {
+        const id4 = `adhdev:${this.generation}:${(0, import_node_crypto85.randomUUID)()}`;
+        return new Promise((resolve84, reject) => {
           const timer = setTimeout(() => {
             this.pending.delete(id4);
             reject(new Error(`Codex ${method} timed out`));
             if (["initialize", "thread/start", "turn/start", "turn/steer", "turn/interrupt"].includes(method)) this.stop("timeout");
           }, 15e3);
-          this.pending.set(id4, { resolve: resolve83, reject, timer });
+          this.pending.set(id4, { resolve: resolve84, reject, timer });
           try {
             this.write({ id: id4, method, params });
           } catch (error) {
@@ -239675,7 +240941,7 @@ ${text13}` : text13;
         this.options.onExit(error, reason);
       }
     };
-    var import_node_crypto85 = require("crypto");
+    var import_node_crypto86 = require("crypto");
     init_dist();
     init_interactive_prompt();
     function record7(value) {
@@ -239807,7 +241073,7 @@ ${text13}` : text13;
       }
       prompt(binding, questions, blocking = binding.transport === "codex_rpc") {
         return {
-          promptId: (0, import_node_crypto85.randomUUID)(),
+          promptId: (0, import_node_crypto86.randomUUID)(),
           origin: "cli",
           providerType: "codex-cli",
           createdAt: Date.now(),
@@ -240344,6 +241610,7 @@ ${JSON.stringify(replies)}
     init_workspaces();
     init_recent_activity();
     init_summary_metadata();
+    var import_node_crypto90 = require("crypto");
     var STATUS_HYDRATION_TAIL_LIMIT = 200;
     var COMPLETED_FINALIZATION_RETRY_MS = 1e3;
     var COMPLETED_FINALIZATION_MAX_WAIT_MS = 3e4;
@@ -240406,37 +241673,70 @@ ${JSON.stringify(replies)}
       return owners.get(h)?.identity === owner;
     }
     init_native_turn_signal();
+    function expectedTurnOwner(host2) {
+      return JSON.stringify([host2.completingTurnTaskId?.(), host2.currentAttemptRef?.() ?? null]);
+    }
+    function acknowledgedTurnOwnerMatches(host2) {
+      if (host2.lastAcknowledgedTurnOwner === void 0) return true;
+      return host2.lastAcknowledgedTurnOwner === expectedTurnOwner(host2);
+    }
+    function requiresNativeWrite(host2, messageId) {
+      return host2.type === "codex-cli" && host2.adapter?.getInteractivePromptTransport?.() !== "wire" && Boolean(host2.currentDispatchMessageId?.() || messageId && (host2.trackedNativeInputMessageId === messageId || host2.lastNativeInputWrite?.messageId === messageId));
+    }
+    function boundSubmitTime(host2, binding) {
+      const owner = expectedTurnOwner(host2);
+      if (host2.lastAcknowledgedTurnOwner !== owner) return void 0;
+      const dispatchId = host2.currentDispatchMessageId?.();
+      if ((binding.attemptRef || host2.completingTurnTaskId?.()) && (!dispatchId || dispatchId !== binding.inputMessageId)) return void 0;
+      return nativeInputSubmittedAt(host2.lastNativeInputWrite, binding, owner);
+    }
     function captureCompletionIdentity(host2, pending) {
       if (pending.capturedAttemptRef === void 0) {
         const current5 = host2.currentAttemptRef?.();
         pending.capturedAttemptRef = current5 ? { ...current5 } : null;
-        if (host2.lastAcknowledgedInputDigest) pending.capturedCompletionInput = {
+        if (host2.lastAcknowledgedInputDigest && acknowledgedTurnOwnerMatches(host2)) pending.capturedCompletionInput = {
           inputAt: host2.lastAcknowledgedUserInputAt,
           inputDigest: host2.lastAcknowledgedInputDigest,
-          taskId: host2.completingTurnTaskId?.()
+          taskId: host2.completingTurnTaskId?.(),
+          ...host2.lastAcknowledgedInputMessageId ? { messageId: host2.lastAcknowledgedInputMessageId } : {}
         };
       }
       const input = pending.capturedCompletionInput;
-      if (pending.completionBinding || !input || !host2.providerSessionId || !pending.turnStartedAt || host2.disposed || pending.turnStartedAt !== host2.generatingStartedAt || input.inputAt !== host2.lastAcknowledgedUserInputAt || input.inputDigest !== host2.lastAcknowledgedInputDigest || input.taskId !== host2.completingTurnTaskId?.() || JSON.stringify(pending.capturedAttemptRef) !== JSON.stringify(host2.currentAttemptRef?.() ?? null) || !(input.inputAt > 0 && input.inputAt <= pending.turnStartedAt)) return;
-      pending.completionBinding = {
+      if (pending.completionBinding || !input || !host2.providerSessionId || !pending.turnStartedAt || host2.disposed || pending.turnStartedAt !== host2.generatingStartedAt || input.inputAt !== host2.lastAcknowledgedUserInputAt || input.inputDigest !== host2.lastAcknowledgedInputDigest || (input.messageId ?? void 0) !== (host2.lastAcknowledgedInputMessageId ?? void 0) || input.taskId !== host2.completingTurnTaskId?.() || !acknowledgedTurnOwnerMatches(host2) || JSON.stringify(pending.capturedAttemptRef) !== JSON.stringify(host2.currentAttemptRef?.() ?? null) || !Number.isFinite(input.inputAt) || input.inputAt <= 0) return;
+      const binding = {
         sessionId: host2.instanceId,
         nativeSessionId: host2.providerSessionId,
         turnStartedAt: pending.turnStartedAt,
         inputAt: input.inputAt,
         inputDigest: input.inputDigest,
+        inputMessageId: input.messageId,
         attemptRef: pending.capturedAttemptRef
       };
+      if (requiresNativeWrite(host2, input.messageId)) {
+        const submittedAt = boundSubmitTime(host2, binding);
+        if (submittedAt === void 0) return;
+        binding.submittedAt = submittedAt;
+      } else if (input.inputAt > pending.turnStartedAt) return;
+      pending.completionBinding = binding;
     }
     function completionIdentityCurrent(host2, pending) {
       const b = pending.completionBinding;
-      return !!b && !host2.disposed && b.sessionId === host2.instanceId && b.nativeSessionId === host2.providerSessionId && b.turnStartedAt === host2.generatingStartedAt && b.inputAt === host2.lastAcknowledgedUserInputAt && b.inputDigest === host2.lastAcknowledgedInputDigest && (!pending.taskId || !host2.completingTurnTaskId || host2.completingTurnTaskId() === pending.taskId) && JSON.stringify(b.attemptRef) === JSON.stringify(host2.currentAttemptRef?.() ?? null);
+      if (!b || host2.disposed || b.sessionId !== host2.instanceId || b.nativeSessionId !== host2.providerSessionId || b.turnStartedAt !== host2.generatingStartedAt || b.inputAt !== host2.lastAcknowledgedUserInputAt || b.inputDigest !== host2.lastAcknowledgedInputDigest || (b.inputMessageId ?? void 0) !== (host2.lastAcknowledgedInputMessageId ?? void 0) || !acknowledgedTurnOwnerMatches(host2) || pending.taskId && host2.completingTurnTaskId && host2.completingTurnTaskId() !== pending.taskId || JSON.stringify(b.attemptRef) !== JSON.stringify(host2.currentAttemptRef?.() ?? null)) return false;
+      if (requiresNativeWrite(host2, b.inputMessageId)) {
+        const submittedAt = boundSubmitTime(host2, b);
+        if (submittedAt === void 0 || submittedAt !== b.submittedAt) return false;
+      } else if (b.submittedAt !== void 0) return false;
+      return true;
     }
     function boundCompletionMarker(host2, pending) {
       captureCompletionIdentity(host2, pending);
       if (!completionIdentityCurrent(host2, pending)) return null;
       const marker2 = selectTurnTerminalMarker(host2.lastNativeTurnTerminalMarkers, pending.turnStartedAt, pending.completionBinding);
       if (marker2 && marker2.receivedAt > Date.now()) return null;
-      if (marker2) pending.completionBinding.nativeTurnId = marker2.turnId;
+      if (marker2) {
+        pending.completionBinding.nativeTurnId = marker2.turnId;
+        pending.completionBinding.nativeInputAt = marker2.inputAt;
+      }
       return marker2;
     }
     init_logger();
@@ -240701,7 +242001,7 @@ ${JSON.stringify(replies)}
         if (status === "stopped") {
           throw new Error("CLI runtime stopped before it became ready");
         }
-        await new Promise((resolve83) => setTimeout(resolve83, pollMs));
+        await new Promise((resolve84) => setTimeout(resolve84, pollMs));
       }
       throw new Error(`CLI runtime did not become ready within ${timeoutMs}ms`);
     }
@@ -241738,7 +243038,7 @@ ${buttons.join("\n")}`;
       const fromSnapshot = extractFinalSummaryFromMessagesAfter(pending.resolvedFinalMessages, pending.turnStartedAt);
       return fromSnapshot || void 0;
     }
-    var import_node_crypto86 = require("crypto");
+    var import_node_crypto87 = require("crypto");
     init_refresh();
     init_provider_failure_classifier();
     init_turn_evidence_port();
@@ -241771,7 +243071,7 @@ ${buttons.join("\n")}`;
       const banners = claudeRuntimeQuotaScreen(screen);
       if (!banners) return false;
       const key7 = `${ref2.attemptId}:${ref2.generation}`;
-      const screenHash = snapshot?.hash || (0, import_node_crypto86.createHash)("sha256").update(screen).digest("hex");
+      const screenHash = snapshot?.hash || (0, import_node_crypto87.createHash)("sha256").update(screen).digest("hex");
       const resetsAt = banners.split("\n").map((line) => parseClaudeUsageLimitBanner(line, now)?.resetsAt).find((at) => at !== void 0);
       recordCliRateLimitEvidence(host2.type, {
         observedAt: now,
@@ -241802,7 +243102,7 @@ ${buttons.join("\n")}`;
       });
       return true;
     }
-    var import_node_crypto87 = require("crypto");
+    var import_node_crypto88 = require("crypto");
     var BUSY_BLIP_DAMP_MS = 2e3;
     var blipSince = /* @__PURE__ */ new WeakMap();
     function dampBusyBlip(host2, now) {
@@ -242008,7 +243308,7 @@ ${buttons.join("\n")}`;
               now
             );
             const providerApproval = adapterStatus?.waitKind === "external" || adapterStatus?.providerApproval?.lifecycle !== "pending" ? null : adapterStatus.providerApproval;
-            const approvalModalKey = providerApproval?.modalKey ?? `modal:${(0, import_node_crypto87.randomUUID)()}`;
+            const approvalModalKey = providerApproval?.modalKey ?? `modal:${(0, import_node_crypto88.randomUUID)()}`;
             host2.lastApprovalModalKey = approvalModalKey;
             const approvalEvidence = providerApproval?.evidence ?? (adapterStatus?.waitKind === "external" ? "live" : void 0);
             host2.pushEvent({
@@ -242944,6 +244244,7 @@ ${buttons.join("\n")}`;
       host2.recentUserInputAcks.set(ackContentKey, receivedAt);
       pruneRecentUserInputAcks(host2, receivedAt);
       host2.lastAcknowledgedUserInputAt = receivedAt;
+      host2.lastAcknowledgedInputMessageId = sourceId || void 0;
       host2.lastAcknowledgedTurnOwner = void 0;
       if (host2.type === "codex-cli") {
         try {
@@ -243264,7 +244565,7 @@ ${buttons.join("\n")}`;
         host2.appliedEffectKeys = new Set(Array.from(host2.appliedEffectKeys).slice(-100));
       }
     }
-    var import_node_crypto88 = require("crypto");
+    var import_node_crypto89 = require("crypto");
     init_dist();
     init_logger();
     init_mesh_event_trace();
@@ -243481,7 +244782,7 @@ ${buttons.join("\n")}`;
             ...pool ? { pool } : {},
             ...host2.type === "claude-cli" ? { runtime: {
               sessionId: host2.instanceId,
-              screenHash: (0, import_node_crypto88.createHash)("sha256").update(summary).digest("hex"),
+              screenHash: (0, import_node_crypto89.createHash)("sha256").update(summary).digest("hex"),
               resetText: summary
             } } : {}
           });
@@ -244101,7 +245402,7 @@ ${buttons.join("\n")}`;
         const enterCount = cliCommand.enterCount || 1;
         await host2.adapter.writeRaw(cliCommand.text + "\r");
         for (let i = 1; i < enterCount; i += 1) {
-          await new Promise((resolve83) => setTimeout(resolve83, 50));
+          await new Promise((resolve84) => setTimeout(resolve84, 50));
           await host2.adapter.writeRaw("\r");
         }
       }
@@ -244607,7 +245908,10 @@ ${buttons.join("\n")}`;
       lastPersistedHistoryMessages = [];
       lastAcknowledgedUserInputAt = 0;
       lastAcknowledgedInputDigest;
+      lastAcknowledgedInputMessageId;
       lastAcknowledgedTurnOwner;
+      trackedNativeInputMessageId;
+      lastNativeInputWrite;
       // TASKBUBBLE-DUP: per-content last-ack timestamps so the same dispatched
       // prompt acked twice in quick succession (the worker buffers the first
       // send during bootstrap/busy, then a redelivery — dispatch-confirm-timeout
@@ -244830,6 +246134,26 @@ ${buttons.join("\n")}`;
         } else if (event === "provider_state_patch" && data && typeof data === "object") {
           this.applyProviderResponse(data, { phase: "immediate" });
         }
+      }
+      trackNativeInputWrite(messageId, text13) {
+        if (this.type !== "codex-cli" || this.adapter?.getInteractivePromptTransport?.() === "wire") return void 0;
+        this.trackedNativeInputMessageId = messageId;
+        const inputDigest = (0, import_node_crypto90.createHash)("sha256").update(text13.trim()).digest("hex");
+        let started;
+        return (state2, submit) => {
+          if (state2 === "started") {
+            started = {
+              messageId,
+              inputDigest,
+              nativeSessionId: this.providerSessionId,
+              owner: JSON.stringify([this.completingTurnTaskId?.(), this.currentAttemptRef?.() ?? null])
+            };
+            this.lastNativeInputWrite = started;
+          } else if (started && this.lastNativeInputWrite === started) {
+            started = { ...started, submit };
+            this.lastNativeInputWrite = started;
+          }
+        };
       }
       recordAcknowledgedUserInput(input, sourceMessageId, receipt) {
         recordAcknowledgedUserInput(this, input, sourceMessageId, receipt);
@@ -245285,6 +246609,9 @@ ${buttons.join("\n")}`;
        */
       currentAttemptRef() {
         return currentMeshAttemptRef(this.settings);
+      }
+      currentDispatchMessageId() {
+        return currentMeshDispatchMessageId(this.settings);
       }
       /** The ledger's `release_attempt_ref` effect for this session (C4/C5). */
       releaseAttemptRef(attemptId) {
@@ -248162,7 +249489,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         const beforeCount = this.messageCount(before);
         const beforeSignature = this.lastMessageSignature(before);
         for (let attempt = 0; attempt < 12; attempt += 1) {
-          await new Promise((resolve83) => setTimeout(resolve83, 250));
+          await new Promise((resolve84) => setTimeout(resolve84, 250));
           let state2;
           try {
             state2 = await this.readChat(evaluate);
@@ -248184,7 +249511,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         if (this.messageCount(first) > 0 || this.lastMessageSignature(first)) {
           return first;
         }
-        await new Promise((resolve83) => setTimeout(resolve83, 150));
+        await new Promise((resolve84) => setTimeout(resolve84, 150));
         const second = await this.readChat(evaluate);
         return this.messageCount(second) >= this.messageCount(first) ? second : first;
       }
@@ -248335,7 +249662,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
           if (typeof data.error === "string" && data.error.trim()) return false;
         }
         for (let attempt = 0; attempt < 6; attempt += 1) {
-          await new Promise((resolve83) => setTimeout(resolve83, 250));
+          await new Promise((resolve84) => setTimeout(resolve84, 250));
           const state2 = await this.readChat(evaluate);
           const title = this.getStateTitle(state2);
           if (this.titlesMatch(title, sessionId)) return true;
@@ -249802,12 +251129,12 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       }
       waitForRetry(attempt) {
         if (this.closed) return Promise.resolve();
-        return new Promise((resolve83) => {
-          this.reconnectWake = resolve83;
+        return new Promise((resolve84) => {
+          this.reconnectWake = resolve84;
           this.reconnectTimer = setTimeout(() => {
             this.reconnectTimer = null;
             this.reconnectWake = null;
-            resolve83();
+            resolve84();
           }, Math.min(50 * Math.pow(2, Math.min(attempt, 4)), 500));
           this.reconnectTimer.unref?.();
         });
@@ -250086,12 +251413,12 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
           while (!this.closed) {
             if (attempt > 0) {
               const delayMs = Math.min(50 * Math.pow(2, Math.min(attempt - 1, 4)), 500);
-              await new Promise((resolve83) => {
-                this.reconnectWake = resolve83;
+              await new Promise((resolve84) => {
+                this.reconnectWake = resolve84;
                 this.reconnectTimer = setTimeout(() => {
                   this.reconnectTimer = null;
                   this.reconnectWake = null;
-                  resolve83();
+                  resolve84();
                 }, delayMs);
                 this.reconnectTimer.unref?.();
               });
@@ -250714,7 +252041,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       const delay3 = options.canConnectRetryDelayMs ?? options.verifyRetryDelayMs ?? 150;
       for (let attempt = 0; attempt <= retries2 && remaining2() > 0; attempt++) {
         if (attempt > 0) {
-          await new Promise((resolve83) => setTimeout(resolve83, Math.min(remaining2(), 250, delay3 * 2 ** (attempt - 1))));
+          await new Promise((resolve84) => setTimeout(resolve84, Math.min(remaining2(), 250, delay3 * 2 ** (attempt - 1))));
           if (remaining2() <= 0) break;
         }
         const result = await probeHost(
@@ -250759,7 +252086,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
             return endpoint;
           }
           lastError = result.error;
-          await new Promise((resolve83) => setTimeout(resolve83, Math.min(STARTUP_POLL_MS, remaining2())));
+          await new Promise((resolve84) => setTimeout(resolve84, Math.min(STARTUP_POLL_MS, remaining2())));
         }
         throw new SessionHostUnavailableTransientError(endpoint, lastError);
       })();
@@ -251654,10 +252981,10 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
             const buffer = Buffer.from(await res.arrayBuffer());
             const fs160 = await import("fs");
             fs160.writeFileSync(vsixPath, buffer);
-            return new Promise((resolve83) => {
+            return new Promise((resolve84) => {
               const cmd = `"${ide.cliCommand}" --install-extension "${vsixPath}" --force`;
               hiddenExec(cmd, { timeout: 6e4 }, (error, _stdout, stderr) => {
-                resolve83({
+                resolve84({
                   extensionId: extension.id,
                   marketplaceId: extension.marketplaceId,
                   success: !error,
@@ -251670,11 +252997,11 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         } catch (e) {
         }
       }
-      return new Promise((resolve83) => {
+      return new Promise((resolve84) => {
         const cmd = `"${ide.cliCommand}" --install-extension ${extension.marketplaceId} --force`;
         hiddenExec(cmd, { timeout: 6e4 }, (error, stdout, stderr) => {
           if (error) {
-            resolve83({
+            resolve84({
               extensionId: extension.id,
               marketplaceId: extension.marketplaceId,
               success: false,
@@ -251682,7 +253009,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
               error: stderr || error.message
             });
           } else {
-            resolve83({
+            resolve84({
               extensionId: extension.id,
               marketplaceId: extension.marketplaceId,
               success: true,
@@ -252026,7 +253353,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
           LOG.warn(logCategory, `response write under backpressure: command='${command}' requestId=${requestId} handlerMs=${handlerMs} payloadBytes=${body.length} bufferedBefore=${bufferedBefore}`);
         }
       }
-      await new Promise((resolve83, reject) => {
+      await new Promise((resolve84, reject) => {
         const onError = (error) => {
           httpServer?.off("listening", onListening);
           reject(error);
@@ -252034,7 +253361,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         const onListening = () => {
           httpServer?.off("error", onError);
           listening = true;
-          resolve83();
+          resolve84();
         };
         httpServer.once("error", onError);
         httpServer.once("listening", onListening);
@@ -252061,12 +253388,12 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
             }
           }
           clients.clear();
-          await new Promise((resolve83) => {
+          await new Promise((resolve84) => {
             if (!httpServer) {
-              resolve83();
+              resolve84();
               return;
             }
-            httpServer.close(() => resolve83());
+            httpServer.close(() => resolve84());
           });
           httpServer = null;
           wss = null;
@@ -253079,7 +254406,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       return { legacyCleared: [], discovered: [], budgetExhausted: false, meshRowsPruned: 0, vacuumedPages: 0 };
     }
     function yieldToEventLoop2() {
-      return new Promise((resolve83) => setImmediate(resolve83));
+      return new Promise((resolve84) => setImmediate(resolve84));
     }
     function errText3(error) {
       return error instanceof Error ? error.message : String(error);
@@ -253609,7 +254936,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       return { ...runtimeCounters };
     }
     function yieldToEventLoop3() {
-      return new Promise((resolve83) => setImmediate(resolve83));
+      return new Promise((resolve84) => setImmediate(resolve84));
     }
     var CHAT_SCAN_PAGE_ROWS = 2e3;
     function scanAllLatestPerKey(node, topic, options = {}) {
@@ -256294,7 +257621,7 @@ ${notice.notice}${supersededHint}`;
     function createDecisionPushEmitter(deps) {
       const seen2 = /* @__PURE__ */ new Set();
       const max = deps.maxDedupe ?? 512;
-      const resolve83 = deps.resolveEntry ?? ((meshId2, itemId) => buildOwnerDecisions(meshId2).find((e) => e.itemId === itemId));
+      const resolve84 = deps.resolveEntry ?? ((meshId2, itemId) => buildOwnerDecisions(meshId2).find((e) => e.itemId === itemId));
       setDecisionPushListener((src) => {
         const key7 = `${src.itemId}:${src.reason}`;
         if (seen2.has(key7)) return;
@@ -256306,7 +257633,7 @@ ${notice.notice}${supersededHint}`;
         }
         queueMicrotask(() => {
           try {
-            const entry = resolve83(src.meshId, src.itemId);
+            const entry = resolve84(src.meshId, src.itemId);
             if (!entry) return;
             deps.sendServer(projectDecisionPushEvent(entry, src.reason));
           } catch (error) {
@@ -259762,6 +261089,7 @@ var STAGE_BLOCKED_REASONS = [
   "review_unresolved",
   "review_rejected_approach",
   "review_unavailable",
+  "revision_dispatch_failed",
   "self_check_failed",
   "stage_pipeline_ceiling",
   "reviewer_mutated_source",
@@ -273681,7 +275009,41 @@ var RETRYABLE_REFUSALS = {
   report: /* @__PURE__ */ new Set(["forward_failed", "storage_failed", "relay_result_malformed", "worker_protocol_unsupported", "worker_protocol_provenance_required", "worker_delivery_identity_conflict"]),
   progress: /* @__PURE__ */ new Set(["forward_failed", "storage_failed", "relay_result_malformed", "worker_protocol_unsupported", "worker_protocol_provenance_required", "worker_delivery_identity_conflict"])
 };
+var WORKER_PREPARE_FRESH_WINDOW_MS = 6e4;
 var TRANSIENT_ERROR_TEXT = /SQLITE_BUSY|database is locked|timed out|ETIMEDOUT|ECONNRESET|ECONNREFUSED|EPIPE/i;
+var PREPARE_NOT_SENT_ERROR_TEXT = /Cannot connect to daemon IPC|daemon IPC unreachable|Failed to create IPC connection|ECONNREFUSED/i;
+var PREPARE_AMBIGUOUS_TRANSPORT_ERROR_TEXT = /fetch failed|timed out|ETIMEDOUT|ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT/i;
+function isUnambiguousConnRefusedCause(cause) {
+  if (!cause || typeof cause !== "object") return false;
+  const c = cause;
+  if (c.code === "ECONNREFUSED") return true;
+  if (Array.isArray(c.errors) && c.errors.length > 0 && c.errors.every((sub) => isUnambiguousConnRefusedCause(sub))) {
+    return true;
+  }
+  return c.cause !== void 0 && c.cause !== cause && isUnambiguousConnRefusedCause(c.cause);
+}
+function classifyPrepareTransportError(err) {
+  if (!err || typeof err !== "object") return "non_retryable";
+  const e = err;
+  if (e.status === 401 || e.status === 403) return "non_retryable";
+  if (e.ipcNotSent === true) return "not_sent";
+  if (e.ipcTimeout === true) return "ambiguous";
+  if (e.code === "ECONNREFUSED" || isUnambiguousConnRefusedCause(e.cause)) return "not_sent";
+  if (typeof e.code === "string" && /^(ETIMEDOUT|ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT)$/.test(e.code)) return "ambiguous";
+  const causeCode = e.cause?.code;
+  if (typeof causeCode === "string" && /^(ETIMEDOUT|ECONNRESET|EPIPE|UND_ERR_SOCKET|UND_ERR_HEADERS_TIMEOUT|UND_ERR_BODY_TIMEOUT)$/.test(causeCode)) return "ambiguous";
+  const msg = typeof e.message === "string" ? e.message : "";
+  if (PREPARE_NOT_SENT_ERROR_TEXT.test(msg)) return "not_sent";
+  if (PREPARE_AMBIGUOUS_TRANSPORT_ERROR_TEXT.test(msg)) return "ambiguous";
+  return "non_retryable";
+}
+function isValidPreparedProof(entry, proof) {
+  if (proof?.success !== true || proof?.protocol !== 1 || !proof?.prepared || typeof proof.prepared !== "object" || Array.isArray(proof.prepared)) {
+    return false;
+  }
+  const prepared = proof.prepared;
+  return prepared.deliveryId === entry.id && prepared.reportedAtMs === entry.createdAtMs;
+}
 function stableStringify(value) {
   if (Array.isArray(value)) return `[${value.map(stableStringify).join(",")}]`;
   if (value && typeof value === "object") {
@@ -273699,9 +275061,10 @@ function resolveWorkerOutboxDir(credentials, env2 = process.env) {
 }
 var WorkerOutboxStore = class {
   constructor(dir, log = () => {
-  }) {
+  }, strict = false) {
     this.dir = dir;
     this.log = log;
+    this.strict = strict;
     this.diskOk = !!dir;
     if (!dir) return;
     try {
@@ -273877,14 +275240,23 @@ var WorkerOutboxStore = class {
   get durable() {
     return this.diskOk;
   }
+  cloneEntry(entry) {
+    return JSON.parse(JSON.stringify(entry));
+  }
   put(entry) {
-    this.entries.set(entry.id, entry);
-    if (!this.diskOk) return;
+    if (!this.strict) {
+      this.entries.set(entry.id, entry);
+      if (!this.diskOk) return false;
+    } else if (!this.diskOk) {
+      return false;
+    }
+    const snapshot = this.strict ? this.cloneEntry(entry) : entry;
+    const file = this.fileFor(entry.id);
+    const tmp = `${file}.${process.pid}.tmp`;
+    let renamed2 = false;
     try {
-      const file = this.fileFor(entry.id);
-      const tmp = `${file}.${process.pid}.tmp`;
       const fd = fs2.openSync(tmp, "w", 384);
-      const bytes = JSON.stringify(entry);
+      const bytes = JSON.stringify(snapshot);
       try {
         fs2.writeFileSync(fd, bytes);
         fs2.fsyncSync(fd);
@@ -273892,7 +275264,7 @@ var WorkerOutboxStore = class {
         fs2.closeSync(fd);
       }
       fs2.renameSync(tmp, file);
-      this.fileDigests.set(path2.basename(file), (0, import_node_crypto3.createHash)("sha256").update(bytes).digest("hex"));
+      renamed2 = true;
       if (process.platform !== "win32") {
         const parent = fs2.openSync(this.dir, "r");
         try {
@@ -273901,9 +275273,19 @@ var WorkerOutboxStore = class {
           fs2.closeSync(parent);
         }
       }
+      this.fileDigests.set(path2.basename(file), (0, import_node_crypto3.createHash)("sha256").update(bytes).digest("hex"));
+      if (this.strict) this.entries.set(entry.id, snapshot);
+      return true;
     } catch (e) {
+      if (!renamed2) {
+        try {
+          fs2.rmSync(tmp, { force: true });
+        } catch {
+        }
+      }
       this.diskOk = false;
-      this.log(`could not persist outbox entry ${entry.id} (${e?.message || e}); it is kept in memory only`);
+      this.log(this.strict ? `could not persist strict outbox entry ${entry.id} (${e?.message || e}); refusing memory-only fallback` : `could not persist outbox entry ${entry.id} (${e?.message || e}); it is kept in memory only`);
+      return false;
     }
   }
   remove(id2) {
@@ -273915,11 +275297,14 @@ var WorkerOutboxStore = class {
     }
   }
   list() {
-    return [...this.entries.values()].sort((a, b) => a.createdAtMs - b.createdAtMs);
+    const items = [...this.entries.values()].sort((a, b) => a.createdAtMs - b.createdAtMs);
+    return this.strict ? items.map((entry) => this.cloneEntry(entry)) : items;
   }
   findByHash(kind, payloadHash) {
     for (const entry of this.entries.values()) {
-      if (entry.kind === kind && entry.payloadHash === payloadHash) return entry;
+      if (entry.kind === kind && entry.payloadHash === payloadHash) {
+        return this.strict ? this.cloneEntry(entry) : entry;
+      }
     }
     return void 0;
   }
@@ -273934,7 +275319,8 @@ var WorkerReportDelivery = class {
     });
     this.store = new WorkerOutboxStore(
       opts.dir === void 0 ? resolveWorkerOutboxDir(opts.credentials) : opts.dir,
-      this.log
+      this.log,
+      opts.strictProtocol === true
     );
     this.now = opts.now ?? Date.now;
     this.sleep = opts.sleep ?? ((ms2) => new Promise((resolve2) => setTimeout(resolve2, ms2)));
@@ -273962,6 +275348,7 @@ var WorkerReportDelivery = class {
   lastTransportFailureAt = 0;
   disposed = false;
   activeSubmits = 0;
+  activeEntryIds = /* @__PURE__ */ new Set();
   /** Entries still awaiting a definitive daemon answer. */
   pendingCount() {
     return this.store.list().length + this.store.quarantinedFileCount;
@@ -274012,49 +275399,108 @@ var WorkerReportDelivery = class {
         payload
       };
     }
-    const resumePreparation = entry.preparationIntent === true;
-    if (this.opts.strictProtocol) {
-      entry.preparationIntent = true;
-      this.store.put(entry);
-    }
-    if (this.opts.strictProtocol && !this.store.durable) return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "No report was sent; repair local durable storage and call again." }, attempts: entry.attempts };
-    if (this.opts.strictProtocol && !entry.prepared && !entry.legacyMode && !entry.quarantined) {
-      try {
-        const proof = await this.opts.transport.command("worker_bridge_prepare", { ...this.opts.credentials, deliveryId: entry.id, reportedAtMs: entry.createdAtMs, resume: resumePreparation });
-        if (proof?.success === true && proof?.protocol === 0 && proof?.legacy === true) entry.legacyMode = true;
-        else {
-          if (proof?.success !== true || proof?.protocol !== 1 || !proof?.prepared) throw new Error("worker_protocol_provenance_required");
-          entry.prepared = proof.prepared;
+    this.activeEntryIds.add(entry.id);
+    try {
+      const resumePreparation = entry.preparationIntent === true;
+      if (this.opts.strictProtocol) {
+        entry.preparationIntent = true;
+        if (!this.store.put(entry) || !this.store.durable) {
+          return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "No report was sent; repair local durable storage and call again." }, attempts: entry.attempts };
         }
-      } catch {
-        entry.quarantined = "provenance_unavailable_at_creation";
       }
-    }
-    this.store.put(entry);
-    if (entry.quarantined) {
+      if (this.opts.strictProtocol && !entry.prepared && !entry.legacyMode && !entry.quarantined) {
+        await this.prepareStrictEntry(entry, resumePreparation);
+      }
+      const persisted = this.store.put(entry);
+      if (this.opts.strictProtocol && (!persisted || !this.store.durable)) {
+        return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "No report was sent; repair local durable storage and call again." }, attempts: entry.attempts };
+      }
+      if (entry.quarantined) {
+        this.schedule();
+        return { status: "answered", result: { success: false, error: "worker_delivery_quarantined", detail: entry.quarantined }, attempts: entry.attempts };
+      }
+      let lastError = "";
+      for (let i = 0; i < this.inlineAttempts; i += 1) {
+        if (this.opts.strictProtocol && !this.store.durable) {
+          return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "Local durable outbox storage failed; repair local durable storage before retrying." }, attempts: entry.attempts };
+        }
+        const attempt = await this.sendOnce(entry);
+        if (attempt.kind === "storage_failed") {
+          return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "Local durable outbox storage failed; repair local durable storage before retrying." }, attempts: entry.attempts };
+        }
+        if (attempt.kind === "answered") {
+          if (!attempt.result?.receiptPending) {
+            this.store.acknowledge(entry, attempt.result);
+            this.store.remove(entry.id);
+          } else if (!this.opts.strictProtocol || this.store.durable) this.schedule();
+          return { status: "answered", result: attempt.result, attempts: entry.attempts };
+        }
+        lastError = attempt.error;
+        if (this.opts.strictProtocol && !this.store.durable) {
+          return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "Local durable outbox storage failed; repair local durable storage before retrying." }, attempts: entry.attempts };
+        }
+        if (i < this.inlineAttempts - 1) await this.sleep(this.inlineBackoffMs);
+      }
+      if (this.opts.strictProtocol && !this.store.durable) {
+        return { status: "answered", result: { success: false, error: "outbox_storage_failed", hint: "Local durable outbox storage failed; repair local durable storage before retrying." }, attempts: entry.attempts };
+      }
+      this.log(`${kind} ${entry.id} queued after ${entry.attempts} failed send(s): ${lastError}`);
       this.schedule();
-      return { status: "answered", result: { success: false, error: "worker_delivery_quarantined", detail: entry.quarantined }, attempts: entry.attempts };
+      return { status: "queued", entryId: entry.id, error: lastError, attempts: entry.attempts };
+    } finally {
+      this.activeEntryIds.delete(entry.id);
     }
-    let lastError = "";
-    for (let i = 0; i < this.inlineAttempts; i += 1) {
-      const attempt = await this.sendOnce(entry);
-      if (attempt.kind === "answered") {
-        if (!attempt.result?.receiptPending) {
-          this.store.acknowledge(entry, attempt.result);
-          this.store.remove(entry.id);
-        } else this.schedule();
-        return { status: "answered", result: attempt.result, attempts: entry.attempts };
+  }
+  async prepareStrictEntry(entry, resumePreparation) {
+    let nextResume = resumePreparation;
+    for (let attempt = 0; attempt < this.inlineAttempts; attempt += 1) {
+      if (!this.store.durable) return;
+      let proof;
+      try {
+        proof = await this.opts.transport.command("worker_bridge_prepare", {
+          ...this.opts.credentials,
+          deliveryId: entry.id,
+          reportedAtMs: entry.createdAtMs,
+          resume: nextResume
+        });
+      } catch (err) {
+        this.lastTransportFailureAt = this.now();
+        const failureKind = classifyPrepareTransportError(err);
+        const canRetryInline = !resumePreparation && entry.attempts === 0 && !this.disposed && this.store.durable && attempt < this.inlineAttempts - 1 && failureKind !== "non_retryable";
+        if (canRetryInline) {
+          await this.sleep(this.inlineBackoffMs);
+          const ageMs = this.now() - entry.createdAtMs;
+          const fresh = ageMs >= 0 && ageMs <= WORKER_PREPARE_FRESH_WINDOW_MS;
+          if (!this.disposed && this.store.durable) {
+            if (!nextResume && failureKind === "not_sent" && fresh) {
+              nextResume = false;
+              continue;
+            }
+            if (failureKind === "ambiguous" || nextResume) {
+              nextResume = true;
+              continue;
+            }
+          }
+        }
+        entry.quarantined = "provenance_unavailable_at_creation";
+        return;
       }
-      lastError = attempt.error;
-      if (i < this.inlineAttempts - 1) await this.sleep(this.inlineBackoffMs);
+      if (proof?.success === true && proof?.protocol === 0 && proof?.legacy === true) {
+        entry.legacyMode = true;
+        return;
+      }
+      if (isValidPreparedProof(entry, proof)) {
+        entry.prepared = proof.prepared;
+        return;
+      }
+      entry.quarantined = "provenance_unavailable_at_creation";
+      return;
     }
-    this.log(`${kind} ${entry.id} queued after ${entry.attempts} failed send(s): ${lastError}`);
-    this.schedule();
-    return { status: "queued", entryId: entry.id, error: lastError, attempts: entry.attempts };
   }
   /** Start a background flush if anything is queued (fire-and-forget). */
   kick() {
     if (this.disposed || !this.store.list().length) return;
+    if (this.opts.strictProtocol && !this.store.durable) return;
     void this.flush();
   }
   /**
@@ -274063,55 +275509,72 @@ var WorkerReportDelivery = class {
    */
   flush() {
     if (this.flushing) return this.flushing;
-    this.flushing = (async () => {
-      try {
-        for (const entry of this.store.list()) {
-          if (entry.quarantined === "provenance_unavailable_at_creation" && this.now() - entry.createdAtMs <= this.maxAgeMs) {
-            try {
-              const proof = await this.opts.transport.command("worker_bridge_prepare", { ...this.opts.credentials, deliveryId: entry.id, reportedAtMs: entry.createdAtMs, resume: true });
-              if (proof?.success === true && proof?.protocol === 1 && proof?.prepared) {
-                entry.prepared = proof.prepared;
-                delete entry.quarantined;
-                this.store.put(entry);
-              }
-            } catch {
-            }
-          }
-          if (entry.quarantined && entry.quarantined !== "provenance_unavailable_at_creation") continue;
-          if (this.now() - entry.createdAtMs > this.maxAgeMs) {
-            if (entry.quarantined === "expired_undelivered") continue;
-            entry.quarantined = "expired_undelivered";
-            this.store.put(entry);
-            const what = entry.kind === "report" ? "completion report" : "progress note";
-            this.notices.push(
-              `A queued ${what} (${entry.id}) could not be delivered within ${Math.round(this.maxAgeMs / 6e4)} min (last error: ${entry.lastError || "unknown"}) is quarantined locally for review; it was not dropped or accepted.`
-            );
-            this.log(`${entry.kind} ${entry.id} expired undelivered`);
-            continue;
-          }
-          if (entry.quarantined) continue;
-          const attempt = await this.sendOnce(entry);
-          if (attempt.kind === "answered") {
-            if (attempt.result?.receiptPending) {
-              this.store.put(entry);
-              continue;
-            }
-            this.store.acknowledge(entry, attempt.result);
-            this.store.remove(entry.id);
-            const rendered = this.opts.describeAnswer?.(entry.kind, attempt.result) ?? (attempt.result?.success === true ? "delivered" : `refused (${attempt.result?.error || "unknown_error"})`);
-            const what = entry.kind === "report" ? "completion report" : "progress note";
-            this.notices.push(`Your queued ${what} (${entry.id}) reached the daemon after ${entry.attempts} attempt(s): ${rendered}`);
-            this.log(`${entry.kind} ${entry.id} delivered from the outbox after ${entry.attempts} attempt(s)`);
-            continue;
-          }
-          break;
-        }
-      } finally {
-        this.flushing = null;
-        if (this.store.list().some((entry) => !entry.quarantined || entry.quarantined === "provenance_unavailable_at_creation")) this.schedule();
+    const run2 = this.flushInternal().finally(() => {
+      if (this.flushing === run2) this.flushing = null;
+      if ((!this.opts.strictProtocol || this.store.durable) && this.store.list().some((entry) => !entry.quarantined || entry.quarantined === "provenance_unavailable_at_creation")) {
+        this.schedule();
       }
-    })();
-    return this.flushing;
+    });
+    this.flushing = run2;
+    return run2;
+  }
+  async flushInternal() {
+    if (this.opts.strictProtocol && !this.store.durable) return;
+    for (const entry of this.store.list()) {
+      if (this.opts.strictProtocol && !this.store.durable) break;
+      if (this.activeEntryIds.has(entry.id)) continue;
+      const needsStrictResume = this.opts.strictProtocol && !entry.prepared && !entry.legacyMode && (!entry.quarantined || entry.quarantined === "provenance_unavailable_at_creation");
+      if (needsStrictResume && this.now() - entry.createdAtMs <= this.maxAgeMs) {
+        if (!this.store.durable) break;
+        try {
+          const proof = await this.opts.transport.command("worker_bridge_prepare", { ...this.opts.credentials, deliveryId: entry.id, reportedAtMs: entry.createdAtMs, resume: true });
+          if (isValidPreparedProof(entry, proof)) {
+            entry.prepared = proof.prepared;
+            delete entry.quarantined;
+            if (!this.store.put(entry) || !this.store.durable) break;
+          } else if (!entry.quarantined) {
+            entry.quarantined = "provenance_unavailable_at_creation";
+            if (!this.store.put(entry) || !this.store.durable) break;
+          }
+        } catch {
+          if (!entry.quarantined) {
+            entry.quarantined = "provenance_unavailable_at_creation";
+            if (!this.store.put(entry) || !this.store.durable) break;
+          }
+        }
+      }
+      if (entry.quarantined && entry.quarantined !== "provenance_unavailable_at_creation") continue;
+      if (this.now() - entry.createdAtMs > this.maxAgeMs) {
+        if (entry.quarantined === "expired_undelivered") continue;
+        entry.quarantined = "expired_undelivered";
+        if (!this.store.put(entry) && this.opts.strictProtocol) break;
+        const what = entry.kind === "report" ? "completion report" : "progress note";
+        this.notices.push(
+          `A queued ${what} (${entry.id}) could not be delivered within ${Math.round(this.maxAgeMs / 6e4)} min (last error: ${entry.lastError || "unknown"}) is quarantined locally for review; it was not dropped or accepted.`
+        );
+        this.log(`${entry.kind} ${entry.id} expired undelivered`);
+        continue;
+      }
+      if (entry.quarantined) continue;
+      if (this.opts.strictProtocol && !entry.prepared && !entry.legacyMode) continue;
+      if (this.opts.strictProtocol && !this.store.durable) break;
+      const attempt = await this.sendOnce(entry);
+      if (attempt.kind === "storage_failed") break;
+      if (attempt.kind === "answered") {
+        if (attempt.result?.receiptPending) {
+          if (!this.store.put(entry) && this.opts.strictProtocol) break;
+          continue;
+        }
+        this.store.acknowledge(entry, attempt.result);
+        this.store.remove(entry.id);
+        const rendered = this.opts.describeAnswer?.(entry.kind, attempt.result) ?? (attempt.result?.success === true ? "delivered" : `refused (${attempt.result?.error || "unknown_error"})`);
+        const what = entry.kind === "report" ? "completion report" : "progress note";
+        this.notices.push(`Your queued ${what} (${entry.id}) reached the daemon after ${entry.attempts} attempt(s): ${rendered}`);
+        this.log(`${entry.kind} ${entry.id} delivered from the outbox after ${entry.attempts} attempt(s)`);
+        continue;
+      }
+      break;
+    }
   }
   /** Stop the background timer (entries stay on disk for a successor process). */
   dispose() {
@@ -274130,6 +275593,9 @@ var WorkerReportDelivery = class {
     this.timer.unref?.();
   }
   async sendOnce(entry) {
+    if (this.opts.strictProtocol && !this.store.durable) {
+      return { kind: "storage_failed" };
+    }
     entry.attempts += 1;
     let result;
     try {

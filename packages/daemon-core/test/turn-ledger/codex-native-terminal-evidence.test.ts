@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
@@ -13,11 +14,12 @@ import { executeNativeHistory } from '../../src/providers/spec/native-history-ex
 import { emitGeneratingCompleted } from '../../src/providers/completion/completion-flush.js';
 import { createTurnEvidencePort } from '../../src/providers/turn-evidence-port.js';
 import { validateReadChatResultPayload } from '../../src/providers/read-chat-contract.js';
-import { selectTurnTerminalMarker } from '../../src/chat/native-turn-signal.js';
+import { selectTurnTerminalMarker, type NativeCompletionBinding } from '../../src/chat/native-turn-signal.js';
 import { analyzeProbeTranscript } from '../../src/boot/stages/loops.js';
-import { probeEvidence } from '../../src/mesh/turn-ledger/probe.js';
+import { buildLocalProbeNativeBinding, probeEvidence } from '../../src/mesh/turn-ledger/probe.js';
 import { admitTranscriptFinal } from '../../src/mesh/turn-ledger/admission.js';
 import { reduce } from '../../src/mesh/turn-ledger/reducer.js';
+import { presentationFromAttemptRow, presentationRowFromAttempt } from '../../src/mesh/mesh-turn-presentation.js';
 import { readTurnTerminalViews } from '../../src/mesh/mesh-local-records.js';
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js';
 import { isTurnEvidence } from '@adhdev/mesh-shared';
@@ -33,24 +35,24 @@ const dirs: string[] = [];
 afterEach(() => { for (const dir of dirs.splice(0)) fs.rmSync(dir, { recursive: true, force: true }); vi.restoreAllMocks(); });
 const event = (type: string, timestamp: number, payload: object = {}) => ({ type: 'event_msg', timestamp, payload: { type, ...payload } });
 const message = (text: string, timestamp: number) => ({ type: 'response_item', timestamp, payload: { type: 'message', role: 'assistant', phase: 'final', content: [{ type: 'output_text', text }] } });
-function readers(records: object[]) {
+function readers(records: object[], acknowledgedInputDigest?: string) {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'codex-provenance-')); dirs.push(dir);
     const file = path.join(dir, `rollout-${SID}.jsonl`);
     const rows = [{ type: 'session_meta', timestamp: START - 2000, payload: { id: SID, cwd: dir } }, ...records];
     fs.writeFileSync(file, rows.map((r) => JSON.stringify(r)).join('\n') + '\n');
     expect(fs.statSync(file).size).toBeLessThan(8192);
-    const builtin = readSession(file)!;
+    const builtin = readSession(file, undefined, acknowledgedInputDigest)!;
     const spec = executeNativeHistory({ source: { kind: 'jsonl', path: dir, file_pattern: '*.jsonl', session_id_from: 'filename_uuid',
         message_filter: { where: "$.type == 'response_item' && $.payload.type == 'message'" },
         message_map: { role: '$.payload.role', content: '$.payload.content[0].text', timestamp_ms: '$.timestamp' } } } as any,
-    { agentType: 'codex-cli', historySessionId: SID, workspace: dir })!;
+    { agentType: 'codex-cli', historySessionId: SID, workspace: dir, ...(acknowledgedInputDigest ? { acknowledgedInputDigest } : {}) })!;
     expect(builtin).toBeTruthy(); expect(spec).toBeTruthy();
     return [builtin, spec];
 }
 const start = () => event('task_started', START, { turn_id: 'new-turn' });
 const complete = (id = 'new-turn', at = START + 2000, text: string | null = null) => event('task_complete', at, { turn_id: id, last_agent_message: text });
-function analyze(result: ReturnType<typeof readers>[number], boundary = START) {
-    return analyzeProbeTranscript({ ...result, status: 'idle', messages: result.messages.map((m: any) => ({ ...m, timestamp: m.receivedAt ?? m.timestamp })) }, { turnStartedAtMs: boundary, providerType: 'codex-cli' });
+function analyze(result: ReturnType<typeof readers>[number], boundary = START, nativeBinding?: NativeCompletionBinding) {
+    return analyzeProbeTranscript({ ...result, status: 'idle', messages: result.messages.map((m: any) => ({ ...m, timestamp: m.receivedAt ?? m.timestamp })) }, { turnStartedAtMs: boundary, providerType: 'codex-cli', ...(nativeBinding ? { nativeBinding } : {}) });
 }
 function evidence(result: ReturnType<typeof readers>[number]) {
     return probeEvidence(makeAttempt('generating', { consumedAt: START, providerType: 'codex-cli' }),
@@ -168,6 +170,104 @@ describe('Codex native producer terminal truth', () => {
             holds: [], evidence: marker, policy: POLICY, nowMs: START + 10_000 });
         expect(result.rule).toBe('R14');
         expect(result.attempt?.terminal).toMatchObject({ outcome: 'completed', strength: 'genuine' });
+    });
+
+    it('owner probe attributes real rc.15 pre-ACK Codex order (-372ms task_started) only with verified binding and keeps mesh_queue report authority', () => {
+        const prompt = 'Synthetic rc15 real-order task prompt';
+        const promptDigest = createHash('sha256').update(prompt).digest('hex');
+        const records = [
+            event('task_started', START - 372, { turn_id: 'rc15-turn' }),
+            { type: 'response_item', timestamp: START, payload: { type: 'message', role: 'user',
+                content: [{ type: 'input_text', text: prompt }], internal_chat_message_metadata_passthrough: { turn_id: 'rc15-turn' } } },
+            { type: 'response_item', timestamp: START + 1800, payload: { type: 'message', role: 'assistant', phase: 'final_answer',
+                content: [{ type: 'output_text', text: 'Synthetic rc15 final answer' }] } },
+            complete('rc15-turn', START + 2000, 'Synthetic rc15 final answer'),
+        ];
+        for (const native of readers(records, promptDigest)) {
+            const db = memDb();
+            try {
+                let now = START - 1_500;
+                const host = recordingHost();
+                const ledger = ledgerOn(db, { now: () => now, host });
+                expect(ledger.observe({ ...dispatch({ scope: 'mesh_queue' }), providerType: 'codex-cli', at: now } as any).rule).toBe('R1');
+                expect(ledger.observe(evd('delivered', { messageId: 'msg-1', outcome: 'delivered', via: 'local' }, { source: 'input_service', at: START })).rule).toBe('R2');
+                expect(ledger.observe(evd('turn_started', { retro: false }, { at: START + 40 })).rule).toBe('R4');
+
+                now = START + 10_000;
+                const attempt = ledger.getAttempt('a1')!;
+                expect(presentationFromAttemptRow(presentationRowFromAttempt(attempt, now), now)).toMatchObject({
+                    authority: 'turn_reducer', status: 'generating', stage: 'generating', terminalOutcome: null,
+                });
+
+                // Without binding, the strict unbound cutoff still declines (R16a native_marker_absent; no generic time tolerance).
+                const unboundEv = probeEvidence(attempt, { presence: 'present', transcript: analyze(native, START + 40) },
+                    { nowMs: now, observedBy: 'dc', policy: POLICY })[0]!;
+                expect(unboundEv.kind).toBe('transcript_final');
+                expect(ledger.observe(unboundEv).rule).toBe('R16a');
+                expect(ledger.getAttempt('a1')!.state).toBe('generating');
+
+                const ref = { attemptId: 'a1', generation: 0 };
+                const owner = JSON.stringify(['t1', ref]);
+                const live = {
+                    type: 'codex-cli', instanceId: 's1', providerSessionId: SID, lastAcknowledgedUserInputAt: START + 20,
+                    lastAcknowledgedInputDigest: promptDigest, lastAcknowledgedInputMessageId: 'msg-1',
+                    lastAcknowledgedTurnOwner: owner, currentDispatchMessageId: () => 'msg-1',
+                    currentAttemptRef: () => ref, completingTurnTaskId: () => 't1',
+                    lastNativeInputWrite: {
+                        messageId: 'msg-1', inputDigest: promptDigest, owner, nativeSessionId: SID,
+                        submit: { submittedAt: START - 900, isCurrent: () => true },
+                    },
+                };
+                const payload = { providerSessionId: SID };
+
+                // An earlier native start cannot inherit the confirmed submit of a later dispatch.
+                const preDispatchBinding = buildLocalProbeNativeBinding(
+                    { ...attempt, acceptedAt: START - 150 },
+                    { ...live, lastNativeInputWrite: {
+                        ...live.lastNativeInputWrite, submit: { submittedAt: START - 100, isCurrent: () => true },
+                    } },
+                    payload,
+                );
+                expect(preDispatchBinding).toBeDefined();
+                expect(analyze(native, START + 40, preDispatchBinding).nativeMarker).toBeUndefined();
+                expect(buildLocalProbeNativeBinding(
+                    attempt, { ...live, lastAcknowledgedInputMessageId: 'msg-manual-other' }, payload,
+                )).toBeUndefined();
+
+                const binding = buildLocalProbeNativeBinding(attempt, live, payload);
+                expect(binding).toBeDefined();
+                const boundObs = analyze(native, START + 40, binding);
+                expect(boundObs.nativeMarker).toMatchObject({ outcome: 'completed', turnId: 'rc15-turn', startedAt: START - 372, receivedAt: START + 2000 });
+                const boundEv = probeEvidence(attempt, { presence: 'present', transcript: boundObs },
+                    { nowMs: now + 1, observedBy: 'dc', policy: POLICY })[0]!;
+                expect(boundEv.kind).toBe('transcript_final');
+                expect(admitTranscriptFinal(boundEv as any, POLICY).kind).toBe('strong');
+                expect(ledger.observe(boundEv).rule).toBe('R15p');
+                const finalizingAttempt = ledger.getAttempt('a1')!;
+                expect(finalizingAttempt).toMatchObject({ state: 'finalizing', terminal: null });
+                expect(presentationFromAttemptRow(presentationRowFromAttempt(finalizingAttempt, now + 1), now + 1)).toMatchObject({
+                    authority: 'turn_reducer', status: 'finalizing', stage: 'finalizing', terminalOutcome: null,
+                });
+                // R13n expiry still cannot auto-succeed without an accepted report_completion.
+                const hold = ledger.store.activeHolds('a1').find(h => h.reason === 'await_report')!;
+                expect(hold.data.nativeProbeReportOnly).toBe(true);
+                now = hold.until!;
+                expect(ledger.observe(evd('hold_expired', { holdId: hold.holdId, reason: 'await_report' },
+                    { source: 'scheduler', observedBy: 'dc', at: now })).rule).toBe('R13n');
+                expect(ledger.getAttempt('a1')!.terminal).toBeNull();
+                expect(host.calls).not.toContain('terminal:t1:completed');
+
+                // Accepted report_completion retains final authority -> Dashboard reaches idle/completed.
+                now += 1;
+                expect(observeAcceptedWorkerReport(ledger, { meshId: 'm1', taskId: 't1', attemptId: 'a1', sessionId: 's1',
+                    outcome: 'completed', summary: 'synthetic accepted report', hasHandoffNotes: false, atMs: now })?.rule).toBe('R17');
+                const committed = ledger.getAttempt('a1')!;
+                expect(committed.terminal).toMatchObject({ outcome: 'completed', strength: 'tool_report' });
+                expect(presentationFromAttemptRow(presentationRowFromAttempt(committed, now), now)).toMatchObject({
+                    authority: 'turn_reducer', status: 'idle', stage: 'completed', terminalOutcome: 'completed',
+                });
+            } finally { db.close(); }
+        }
     });
 
     for (const [code, failure] of [['usage_limit_exceeded', 'usage_limit_exceeded'], ['server_overloaded', 'server_overloaded'], ['authentication_error', 'auth_failed']] as const) {

@@ -13,7 +13,8 @@ import { buildFinalReport, buildReviewerMessage, buildRevisionMemo } from './sta
 import { isStageBlockOverwritten, isStageChild, isStageParent, selectStageInputArtifacts } from './stage-state.js';
 import { independenceRefusalExceeded } from './stage-independence.js';
 import { registerStageDiff } from './stage-diff-stream.js';
-import { StageEffectFailureTracker } from './stage-effect-failures.js';
+import { executeDecideReviseOnce, prepareStageRevisionInput } from './stage-revision-input.js';
+import { classifyStageEffectFailure, sanitizeEscalationDetail, StageEffectFailureTracker } from './stage-effect-failures.js';
 import { isStageReviewAdmissionCeiling, isStageReviewAdmissionHold, STAGE_REVIEW_PRIOR_CHECKPOINT_PENDING, STAGE_REVIEW_SOURCE_SETTLEMENT_PENDING } from './mesh-queue-hold.js';
 
 const STAGE_PARENT_ENDED = new Set(['completed', 'failed', 'blocked', 'cancelled']);
@@ -274,7 +275,7 @@ function sameStageSource(before: MeshWorkQueueEntry, after: MeshWorkQueueEntry):
         && st.baseSha === current.baseSha && st.stageHeads.at(-1)?.rootSha === current.stageHeads.at(-1)?.rootSha;
 }
 
-const isLastingReviewInputError = (detail: string): boolean => /^(review_diff_capture_blocked|review_input_artifact(s_missing|_unauthorized|_path|_hash)|review_unsupported_for_light_task)\b/.test(detail);
+const isPendingBlockedRelease = (st: MeshTaskStageState): boolean => isStageReviewAdmissionCeiling(st) || (st.phase === 'done' && !!st.blockedReason);
 
 const SOURCE_SETTLEMENT_PENDING = 'review_input_busy: source writer settlement pending';
 const PRIOR_CHECKPOINT_PENDING = 'stage_review_writer_checkpoint_pending';
@@ -288,7 +289,6 @@ const reviewAdmissionHolds = {
         resolution: 'Verify the previous reviewer checkpoint on the mesh host.',
     },
 };
-
 export class StagePipelineRuntime {
     /** Parents with an effect chain in flight (serializes per parent; events arriving meanwhile queue behind it). */
     private readonly chains = new Map<string, Promise<void>>();
@@ -579,7 +579,7 @@ export class StagePipelineRuntime {
             const st = parent.stageState!;
             // Never block the housekeeping tick on a long self-check; skip parents with work already in flight.
             if (this.chains.has(this.key(parent.meshId, parent.id))) continue;
-            if (parent.status === 'assigned' && isStageReviewAdmissionCeiling(st)) {
+            if (parent.status === 'assigned' && isPendingBlockedRelease(st)) {
                 void this.serial(parent.meshId, parent.id, () => this.resumeOne(parent.meshId, parent.id));
                 continue;
             }
@@ -632,15 +632,35 @@ export class StagePipelineRuntime {
         return promoted;
     }
 
+    private isDispatchActive(
+        current: MeshWorkQueueEntry,
+        effect: Extract<StageEffect, { kind: 'send_revision' | 'create_review_child' }>,
+    ): boolean {
+        if (this.ports.queue.stageDispatchActive?.(current, effect.kind, effect.round) === true) return true;
+        if (current.assignedSessionId && this.ports.writerActivity?.(current.assignedSessionId) === 'GENERATING') return true;
+        if (effect.kind === 'create_review_child' && current.stageState) {
+            for (const cid of current.stageState.reviewTaskIds) {
+                const c = this.ports.queue.get(current.meshId, cid);
+                if (c?.stageRound === effect.round && (c.status === 'pending' || c.status === 'assigned')) return true;
+            }
+        }
+        return false;
+    }
+
     private async resumeOne(meshId: string, parentId: string): Promise<void> {
         const parent = this.ports.queue.get(meshId, parentId);
         if (!parent || !isStageParent(parent) || STAGE_PARENT_ENDED.has(parent.status)) return;
         const st = parent.stageState!;
-        if (parent.status === 'assigned' && isStageReviewAdmissionCeiling(st)) {
-            // Finish the ceiling effects if the process stopped before committing the terminal.
-            await this.runEffects(meshId, parentId, [{ kind: 'cancel_review_children' }, { kind: 'release', status: 'blocked' }]);
+        if (parent.status === 'assigned' && isPendingBlockedRelease(st)) {
+            // Finish interrupted blocked release effects if the process stopped before committing the terminal.
+            await this.runEffects(meshId, parentId, [{ kind: 'cancel_review_children' }, { kind: 'release', status: 'blocked', ...(st.blockedReason ? { blockedReason: st.blockedReason } : {}) }]);
         } else if (st.phase === 'self_checking') await this.runEffects(meshId, parentId, [{ kind: 'run_self_check' }]);
-        else if (st.phase === 'awaiting_review' || st.phase === 'reviewing') {
+        else if (parent.status === 'assigned' && !st.released && st.phase === 'revising'
+            && (!!st.pendingRevision || (!!parent.attemptId && !!st.handledAttemptIds?.includes(parent.attemptId)))) {
+            const reason = st.pendingRevision?.reason
+                ?? (st.selfCheck === 'failed' && (!st.openFindings?.length || (st.stageHeads.at(-1)?.round ?? 0) > st.round) ? 'self_check' as const : 'review' as const);
+            await this.runEffects(meshId, parentId, [{ kind: 'send_revision', reason, round: st.round }]);
+        } else if (st.phase === 'awaiting_review' || st.phase === 'reviewing') {
             const child = this.currentReviewChild(parent);
             if (!child) {
                 // No child for THIS round yet (none at all, or only an earlier round's): create it.
@@ -648,6 +668,20 @@ export class StagePipelineRuntime {
             }
             else if (child.status === 'completed' || child.status === 'failed' || child.status === 'blocked' || child.status === 'cancelled') {
                 void this.onChildTerminal(meshId, child.id);
+            }
+        }
+        else if (st.phase === 'revising' && parent.status === 'assigned'
+            && !!parent.attemptId && !!st.handledAttemptIds?.includes(parent.attemptId)) {
+            // An assigned revising parent still holding an already-handled attemptId never
+            // completed requeueForRevision (e.g. crashed before send_revision or hit a prior error).
+            const reason = st.lastVerdict === 'changes_requested'
+                ? 'review'
+                : st.selfCheck === 'failed'
+                    ? 'self_check'
+                    : 'review';
+            const effect: Extract<StageEffect, { kind: 'send_revision' }> = { kind: 'send_revision', reason, round: st.round };
+            if (!this.isDispatchActive(parent, effect)) {
+                await this.runEffects(meshId, parentId, [effect]);
             }
         }
     }
@@ -739,7 +773,7 @@ export class StagePipelineRuntime {
                 if (action === 'accept' || action === 'abandon') {
                     if (action === 'accept') {
                         // Clearing the reason marks the block decided, so it can never be reopened as overwritten.
-                        parent = this.ports.queue.mutate(meshId, parentId, e => { delete e.stageState!.blockedReason; delete e.stageState!.blockedDetail; }) ?? parent;
+                        parent = this.ports.queue.mutate(meshId, parentId, e => { delete e.stageState!.blockedReason; delete e.stageState!.blockedDetail; delete e.stageState!.pendingRevision; }) ?? parent;
                         this.ports.queue.commitParent(parent, 'completed', { finalSummary: `Accepted by coordinator${note ? `: ${note}` : ''}` }, 'stage_decide:accept');
                     } else {
                         this.ports.queue.cancel(meshId, parentId, `stage_decide:abandon${note ? `: ${note}` : ''}`);
@@ -761,11 +795,25 @@ export class StagePipelineRuntime {
                     result = { ok: false, error: refusal };
                     return;
                 }
+                if (action === 'revise_once') {
+                    result = await executeDecideReviseOnce({
+                        ports: this.ports, failures: this.failures, iso: () => this.iso(),
+                        meshId, parentId, parent, ownerDecisionId,
+                    });
+                    return;
+                }
                 // Persist the reopen, round and grant together so a restart sees a driveable stage.
                 const reopened = await this.apply(meshId, parentId,
-                    { kind: action === 'revise_once' ? 'decide_revise_once' : 'decide_rereview', at: this.iso(), ...(ownerDecisionId ? { ownerDecisionId } : {}) },
+                    { kind: 'decide_rereview', at: this.iso(), ...(ownerDecisionId ? { ownerDecisionId } : {}) },
                     undefined, current => current.status === 'blocked' && current.revision === parent!.revision);
-                if (!reopened) result = { ok: false, error: 'stage_decide_not_applied: parent changed before the decision was recorded' };
+                if (!reopened) {
+                    result = { ok: false, error: 'stage_decide_not_applied: parent changed before the decision was recorded' };
+                } else {
+                    const after = this.ports.queue.get(meshId, parentId);
+                    if (after?.status === 'blocked' && after.stageState?.released && after.stageState?.blockedReason) {
+                        result = { ok: false, error: after.stageState.blockedDetail || after.stageState.blockedReason };
+                    }
+                }
             } catch (e: any) { result = { ok: false, error: String(e?.message || e) }; }
         }).then(() => result);
     }
@@ -799,27 +847,52 @@ export class StagePipelineRuntime {
                 this.failures.clear(meshId, parentId, effect.kind);
             }
             catch (e: any) {
+                if (effect.kind === 'send_revision' || effect.kind === 'create_review_child') {
+                    const rawDetail = String(e?.message || e);
+                    if (effect.kind === 'create_review_child') {
+                        const wait = rawDetail === SOURCE_SETTLEMENT_PENDING || rawDetail === PRIOR_CHECKPOINT_PENDING ? rawDetail : undefined;
+                        this.updateReviewAdmissionHold(parent, wait);
+                    }
+                    const classified = classifyStageEffectFailure(effect.kind, e);
+                    const verdict = this.failures.record(meshId, parentId, effect.kind, classified.safeLogDetail);
+                    // One ledger row per failure streak (not per retry); escalation below adds the closing row.
+                    if (verdict.log && !verdict.escalate) {
+                        this.ports.events.progress(meshId, parentId, `stage effect ${effect.kind} failed: ${classified.safeLogDetail}`);
+                    }
+                    const current = this.ports.queue.get(meshId, parentId);
+                    const preDispatchConfirmed = !!current && sameStageSource(parent, current) && !this.isDispatchActive(current, effect);
+                    if (effect.kind === 'send_revision') {
+                        // Only structured pre-dispatch errors with confirmed idle/unstarted dispatch transition to blocked.
+                        if (classified.definitePreDispatch && preDispatchConfirmed) {
+                            await this.apply(meshId, parentId, {
+                                kind: 'revision_dispatch_failed', detail: classified.safeDetail, reason: effect.reason, at: this.iso(),
+                                ...(effect.rollbackGrant ? { rollbackGrant: effect.rollbackGrant } : {}),
+                            }, undefined, row => sameStageSource(parent, row));
+                            this.failures.clear(meshId, parentId);
+                        }
+                    } else if (classified.definitePreDispatch && preDispatchConfirmed) {
+                        // A reviewer whose required evidence/checkout is invalid would otherwise retry silently forever:
+                        // block immediately with the safe bounded reason instead.
+                        await this.apply(meshId, parentId, {
+                            kind: 'review_input_failed', detail: classified.safeDetail, at: this.iso(),
+                            ...(effect.rollbackGrant ? { rollbackGrant: effect.rollbackGrant } : {}),
+                        }, undefined, row => sameStageSource(parent, row));
+                        this.failures.clear(meshId, parentId);
+                    } else if (verdict.escalate && preDispatchConfirmed) {
+                        // The same error N ticks in a row is not transient: block the stage via the normal release/notice path.
+                        const text = sanitizeEscalationDetail(effect.kind, verdict.count, classified.safeLogDetail);
+                        this.ports.events.progress(meshId, parentId, `stage effect ${effect.kind} gave up: ${text}`);
+                        await this.apply(meshId, parentId, {
+                            kind: 'review_input_failed', detail: text, at: this.iso(),
+                            ...(effect.rollbackGrant ? { rollbackGrant: effect.rollbackGrant } : {}),
+                        }, undefined, row => sameStageSource(parent, row));
+                        this.failures.clear(meshId, parentId);
+                    }
+                    continue;
+                }
                 const detail = String(e?.message || e);
-                if (effect.kind === 'create_review_child') {
-                    const wait = detail === SOURCE_SETTLEMENT_PENDING || detail === PRIOR_CHECKPOINT_PENDING ? detail : undefined;
-                    this.updateReviewAdmissionHold(parent, wait);
-                }
                 const verdict = this.failures.record(meshId, parentId, effect.kind, detail);
-                // One ledger row per failure streak (not per retry); the escalation below adds the closing row.
                 if (verdict.log && !verdict.escalate) this.ports.events.progress(meshId, parentId, `stage effect ${effect.kind} failed: ${detail}`);
-                // A reviewer whose required evidence is invalid would otherwise retry silently forever (and an
-                // earlier round's child would look like this round's): block with the real reason instead.
-                if (effect.kind === 'create_review_child' && isLastingReviewInputError(detail)) {
-                    await this.apply(meshId, parentId, { kind: 'review_input_failed', detail, at: this.iso() }, undefined, current => sameStageSource(parent, current));
-                    this.failures.clear(meshId, parentId);
-                } else if (effect.kind === 'create_review_child' && verdict.escalate) {
-                    // The same error N ticks in a row is not transient: block the stage (blocked_review for the
-                    // coordinator, via the normal release/notice path) instead of retrying for ever.
-                    const text = `create_review_child failed ${verdict.count}x in a row: ${detail}`;
-                    this.ports.events.progress(meshId, parentId, `stage effect ${effect.kind} gave up: ${text}`);
-                    await this.apply(meshId, parentId, { kind: 'review_input_failed', detail: text, at: this.iso() }, undefined, current => sameStageSource(parent, current));
-                    this.failures.clear(meshId, parentId);
-                }
             }
         }
     }
@@ -1033,23 +1106,44 @@ export class StagePipelineRuntime {
                 return;
             }
             case 'send_revision': {
-                const stash = peekStageReport(meshId, id);
+                if (parent.status !== 'assigned' || st.released || st.phase !== 'revising') return;
+                if (!st.pendingRevision && parent.attemptId && st.handledAttemptIds?.length && !st.handledAttemptIds.includes(parent.attemptId)) return;
+                const prepared = await prepareStageRevisionInput(this.ports, parent, effect.round);
+                const current = this.ports.queue.get(meshId, id);
+                if (!current || !sameStageSource(parent, current)) throw new Error('stage_revision_stale_parent');
                 const memo = buildRevisionMemo({
-                    reason: effect.reason, round: effect.round, findings: st.openFindings ?? [],
-                    verdictArtifactIds: st.artifacts.verdict.slice(-1), selfCheckLog: effect.reason === 'self_check' ? 'see self-check artifact: ' + (st.artifacts.selfCheck.slice(-1)[0] ?? '') : undefined,
+                    reason: effect.reason, round: effect.round, findings: current.stageState!.openFindings ?? [],
+                    verdictArtifactIds: current.stageState!.artifacts.verdict.slice(-1),
+                    selfCheckLog: effect.reason === 'self_check' ? 'see self-check artifact: ' + (current.stageState!.artifacts.selfCheck.slice(-1)[0] ?? '') : undefined,
                 });
-                void stash;
-                this.ports.queue.mutate(meshId, id, e => { e.stageState!.originalMessage ??= e.message; });
-                this.ports.queue.requeueForRevision(parent, memo, {
-                    ...(this.ports.queue.sessionAlive(parent.assignedSessionId) ? { sameSessionId: parent.assignedSessionId } : {}),
-                    inputArtifactIds: [...selectStageInputArtifacts(st), ...(st.workerArtifactIds ?? []).slice(-4)],
-                });
+                const sameSessionId = this.ports.queue.sessionAlive(current.assignedSessionId) ? current.assignedSessionId : undefined;
+                if (this.ports.queue.dispatchRevision) {
+                    this.ports.queue.dispatchRevision(current, memo, {
+                        ...(sameSessionId ? { sameSessionId } : {}),
+                        inputArtifactIds: prepared.inputArtifactIds,
+                        expectedRevision: current.revision,
+                        expectedStatus: 'assigned',
+                        ...(prepared.capturedDiffId ? { capturedDiffId: prepared.capturedDiffId } : {}),
+                    });
+                } else {
+                    if (prepared.capturedDiffId) {
+                        this.ports.queue.mutate(meshId, id, e => {
+                            if (!e.stageState!.artifacts.diff.includes(prepared.capturedDiffId!)) e.stageState!.artifacts.diff.push(prepared.capturedDiffId!);
+                        });
+                    }
+                    this.ports.queue.mutate(meshId, id, e => { e.stageState!.originalMessage ??= e.message; });
+                    this.ports.queue.requeueForRevision(this.ports.queue.get(meshId, id)!, memo, {
+                        ...(sameSessionId ? { sameSessionId } : {}),
+                        inputArtifactIds: prepared.inputArtifactIds,
+                    });
+                    this.ports.queue.mutate(meshId, id, e => { delete e.stageState?.pendingRevision; });
+                }
                 this.ports.events.progress(meshId, id, `stage: revising (${effect.reason})`);
                 return;
             }
             case 'release': {
-                const admissionCeiling = isStageReviewAdmissionCeiling(st);
-                if (admissionCeiling && parent.status !== 'assigned') return;
+                const pendingBlocked = effect.status === 'blocked' && isPendingBlockedRelease(st);
+                if (pendingBlocked && parent.status !== 'assigned') return;
                 const skipped = st.round === 0 && effect.status === 'completed';
                 const summary = peekStageReport(meshId, id)?.summary ?? 'Stage task finished.';
                 const text = buildFinalReport({
@@ -1058,15 +1152,15 @@ export class StagePipelineRuntime {
                 });
                 let released = false;
                 const lifted = this.ports.queue.mutate(meshId, id, e => {
-                    if (admissionCeiling && (e.status !== 'assigned' || e.stageState?.phaseSince !== st.phaseSince
+                    if (pendingBlocked && (e.status !== 'assigned' || e.stageState?.phaseSince !== st.phaseSince
                         || e.stageState?.round !== st.round || e.stageState?.blockedDetail !== st.blockedDetail)) return;
                     e.stageState!.released = true;
                     if (isStageReviewAdmissionHold(e.hold)) delete e.hold;
                     released = true;
                 });
                 if (!lifted || !released) return;
-                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text, evidence: { stage: { phase: 'done', rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...(parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {}) } } }, `stage_${effect.status}`);
-                if (admissionCeiling && this.ports.queue.get(meshId, id)?.status !== effect.status) return;
+                this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text, evidence: { stage: { phase: 'done', rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...(st.blockedDetail ? { blockedDetail: st.blockedDetail } : {}), ...(parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {}) } } }, `stage_${effect.status}`);
+                if (pendingBlocked && this.ports.queue.get(meshId, id)?.status !== effect.status) return;
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text);
                 if (effect.status === 'completed') this.ports.events.implementerFinished?.(lifted);
                 dropStageReport(meshId, id);

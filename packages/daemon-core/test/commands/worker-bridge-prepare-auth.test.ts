@@ -17,7 +17,7 @@ import {
 import * as buildInfo from '../../src/build-info.js'
 import { rememberPreparedDelivery } from '../../src/mesh/worker-bridge-prepared.js'
 import { __setWorkerLateReportNoticeSinkForTests } from '../../src/mesh/worker-report-late.js'
-import { __setHandoffNoteSinkForTests } from '../../src/mesh/worker-report.js'
+import { __setHandoffNoteSinkForTests, WORKER_REPORT_REFUSED_EVENT_KIND } from '../../src/mesh/worker-report.js'
 import { __setWorkerProgressNoticeSinkForTests } from '../../src/mesh/worker-report-progress.js'
 import { WORKER_MCP_DAEMON_VERBS, isWorkerMcpDaemonVerb } from '../../src/standalone-mcp-auth.js'
 import { workerBridgeHandlers } from '../../src/commands/low-family/worker-bridge.js'
@@ -496,5 +496,328 @@ describe('prepared report consumption binds the exact resolved identity', () => 
     dispatch.mockClear()
     expect(await workerReportHandlers.worker_report_completion(ctx, args)).toMatchObject({ success: false, error: 'worker_delivery_identity_conflict' })
     expect(dispatch).not.toHaveBeenCalled()
+  })
+})
+
+describe('remote worker_bridge_prepare refusal forwarding', () => {
+  const MEMBER_DAEMON = 'daemon_mach_prepare_remote_member'
+  const COMMIT = 'b'.repeat(40)
+  const VERSION = '1.0.82-bridge'
+
+  function remoteRig(opts: {
+    policyOwnerDaemonId?: string
+    policyRoster?: Array<{ nodeId: string; daemonId: string }>
+    stampOverrides?: Record<string, unknown>
+    injectedAt?: number
+  } = {}) {
+    const dir = mkdtempSync(join(tmpdir(), 'worker-prepare-remote-'))
+    cleanup.push(() => rmSync(dir, { recursive: true, force: true }))
+    const owner = new MeshRuntimeStore(join(dir, 'owner.db'))
+    const member = new MeshRuntimeStore(join(dir, 'member.db'))
+    cleanup.push(() => owner.close(), () => member.close())
+    let current = owner
+    vi.spyOn(MeshRuntimeStore, 'getInstance').mockImplementation(() => current)
+    vi.spyOn(buildInfo, 'getDaemonBuildInfo').mockReturnValue({ commit: COMMIT, version: VERSION } as any)
+
+    const publisher = fakePublisher()
+    const ledger = createMeshRuntimeTurnLedger({ selfDaemonId: OWNER_DAEMON, publisher })
+    setActiveTurnLedger(ledger)
+    __setHandoffNoteSinkForTests(() => {})
+    __setWorkerProgressNoticeSinkForTests(() => {})
+
+    const iso = new Date().toISOString()
+    owner.insertQueueEntry({
+      id: TASK, meshId: MESH, message: 'synthetic remote task', status: 'assigned',
+      assignedSessionId: SESSION, assignedNodeId: NODE, createdAt: iso, updatedAt: iso,
+    })
+    let seq = 0
+    const observe = (body: any) => ledger.observe({
+      eventId: `remote-prepare-${++seq}`, at: Date.now(), source: 'dispatch', observedBy: OWNER_DAEMON,
+      sessionId: SESSION, attemptRef: { attemptId: ATTEMPT, generation: 0 }, ...body,
+    })
+    observe({ kind: 'dispatch_accepted', scope: 'mesh_direct', meshId: MESH, taskId: TASK, nodeId: NODE, messageId: 'rm', providerType: 'claude-cli' })
+    observe({ kind: 'delivered', messageId: 'rm', outcome: 'delivered', via: 'p2p' })
+    observe({ kind: 'turn_started', retro: false, source: 'fsm_edge' })
+    observe({ kind: 'turn_end', strength: 'genuine', reportExpected: true, source: 'completion_flush_genuine' })
+
+    const policy = {
+      meshId: MESH,
+      rolloutId: 'prepare-remote-rollout',
+      frozen: true,
+      builds: [{ commit: COMMIT, version: VERSION }],
+      ...(opts.policyOwnerDaemonId ? { ownerDaemonId: opts.policyOwnerDaemonId } : {}),
+      ...(opts.policyRoster ? { roster: opts.policyRoster } : {}),
+    }
+    setBridgePolicy(owner.db, policy)
+    setBridgePolicy(member.db, policy)
+
+    current = member
+    const bind = mintWorkerSessionBind({ meshId: MESH, sessionId: SESSION, nodeId: NODE }).bind
+    const packets: Array<{ target: string; command: string; args: any }> = []
+    const ownerCtx: any = {
+      deps: {
+        statusInstanceId: OWNER_DAEMON,
+        statusVersion: VERSION,
+        instanceManager: { getInstance: () => undefined },
+        dispatchMeshCommand: async (target: string, command: string, args: any) => {
+          current = member
+          try {
+            return await workerBridgeHandlers[command](memberCtx, { ...args, _meshSenderDaemonId: OWNER_DAEMON })
+          } finally {
+            current = owner
+          }
+        },
+      },
+      getMeshForCommand: async () => ({ mesh: { id: MESH, nodes: [{ id: NODE, daemonId: MEMBER_DAEMON }] } }),
+    }
+    const baseSettings: Record<string, unknown> = {
+      meshNodeFor: MESH,
+      meshNodeId: NODE,
+      meshActiveTaskId: TASK,
+      meshActiveAttemptId: ATTEMPT,
+      meshActiveAttemptGeneration: 0,
+      meshCoordinatorDaemonId: OWNER_DAEMON,
+      ...opts.stampOverrides,
+    }
+    const memberCtx: any = {
+      deps: {
+        statusInstanceId: MEMBER_DAEMON,
+        statusVersion: VERSION,
+        instanceManager: {
+          getInstance: (id: string) => (id === SESSION ? {
+            ...(opts.injectedAt !== undefined ? { meshTaskInjectedAt: opts.injectedAt } : {}),
+            getState: () => ({ settings: baseSettings }),
+          } : undefined),
+        },
+        dispatchMeshCommand: async (target: string, command: string, args: any) => {
+          packets.push({ target, command, args })
+          current = owner
+          try {
+            const handler = workerBridgeHandlers[command] ?? workerReportHandlers[command]
+            return await handler(ownerCtx, { ...args, _meshSenderDaemonId: MEMBER_DAEMON })
+          } finally {
+            current = member
+          }
+        },
+      },
+    }
+    const prepare = (args: any) => workerReportHandlers.worker_bridge_prepare(memberCtx, args)
+    const ownerBridgeDeliver = async (args: any) => {
+      current = owner
+      try { return await workerBridgeHandlers[BRIDGE_DELIVERY_COMMAND](ownerCtx, args) }
+      finally { current = member }
+    }
+    const sweepOwnerHolds = (atMs: number) => {
+      current = owner
+      try { return ledger.sweepExpiredHolds(atMs) }
+      finally { current = member }
+    }
+    const ownerNotifies = () => owner.db.prepare("SELECT payload_json FROM turn_events WHERE kind='notify'").all() as any[]
+    const ownerRefusals = () => owner.turnStore().listWorkerEventsForTask(MESH, TASK, WORKER_REPORT_REFUSED_EVENT_KIND)
+    return { owner, member, ledger, bind, packets, memberCtx, ownerCtx, prepare, ownerBridgeDeliver, sweepOwnerHolds, ownerNotifies, ownerRefusals }
+  }
+
+  it('forwards verified remote prepare refusal to exact owner attempt, opens correction hold, expires to explicit failed with one notice', async () => {
+    const r = remoteRig({
+      policyOwnerDaemonId: OWNER_DAEMON,
+      policyRoster: [{ nodeId: NODE, daemonId: MEMBER_DAEMON }],
+    })
+    let clock = Date.now() + 200_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const written = clock - 90_000 // after dispatch, outside the 60s prepare window
+
+    expect(await r.prepare({ bind: r.bind, deliveryId: 'remote-quarantined-1', reportedAtMs: written }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+
+    const deliveryPacket = r.packets.find((p) => p.command === BRIDGE_DELIVERY_COMMAND)
+    expect(deliveryPacket).toBeTruthy()
+    expect(deliveryPacket!.target).toBe(OWNER_DAEMON)
+    expect(deliveryPacket!.args.envelope).toMatchObject({
+      kind: 'refusal', meshId: MESH, taskId: TASK, attemptId: ATTEMPT, generation: 0,
+      sessionId: SESSION, nodeId: NODE, ownerDaemonId: OWNER_DAEMON, deliveryId: 'remote-quarantined-1', reportedAtMs: written,
+      payload: { fields: ['(root)'], summaryLength: null },
+    })
+    expect(JSON.stringify(deliveryPacket!.args)).not.toContain(r.bind)
+    expect(r.ownerRefusals()).toHaveLength(1)
+
+    const attempt = r.ledger.getAttempt(ATTEMPT)!
+    expect(attempt.terminal).toBeNull()
+    expect(attempt.data.reportCorrection).toMatchObject({ generation: 0 })
+    const until = attempt.data.reportCorrection!.until
+
+    // Replaying the same refused prepare is idempotent: no duplicate refusal row, no deadline extension.
+    expect(await r.prepare({ bind: r.bind, deliveryId: 'remote-quarantined-1', reportedAtMs: written }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    expect(r.ownerRefusals()).toHaveLength(1)
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection!.until).toBe(until)
+    expect(r.ownerNotifies()).toHaveLength(0)
+
+    clock = until + 1
+    expect(r.sweepOwnerHolds(clock).map((x) => x.rule)).toContain('R13c')
+    expect(r.ledger.getAttempt(ATTEMPT)!.terminal).toMatchObject({ outcome: 'failed', reason: 'report_correction_expired' })
+    expect(r.owner.findQueueEntryById(MESH, TASK)?.status).toBe('failed')
+    expect(r.ownerNotifies()).toHaveLength(1)
+    r.sweepOwnerHolds(clock + 60_000)
+    expect(r.ownerNotifies()).toHaveLength(1)
+    await r.ledger.flushPublish()
+  })
+
+  it('allows a valid corrected remote report inside the correction window after a refused remote prepare', async () => {
+    const r = remoteRig()
+    let clock = Date.now() + 200_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const written = clock - 90_000
+
+    expect(await r.prepare({ bind: r.bind, deliveryId: 'remote-refused-before-fix', reportedAtMs: written }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toMatchObject({ generation: 0 })
+
+    // Corrected fresh prepare + completion inside the correction window succeeds normally.
+    const prepared: any = await r.prepare({ bind: r.bind, deliveryId: 'remote-corrected-ok', reportedAtMs: clock })
+    expect(prepared).toMatchObject({ success: true, protocol: 1 })
+    const accepted = await workerReportHandlers.worker_report_completion(r.memberCtx, {
+      bind: r.bind, deliveryId: 'remote-corrected-ok', reportedAtMs: clock, prepared: prepared.prepared,
+      report: { outcome: 'completed', summary: 'Corrected remote completion.', touchedFiles: [] },
+    })
+    expect(accepted).toMatchObject({ success: true, taskId: TASK, attemptId: ATTEMPT })
+    expect(r.ledger.getAttempt(ATTEMPT)!.terminal).toMatchObject({ outcome: 'completed', strength: 'tool_report' })
+    await r.ledger.flushPublish()
+  })
+
+  it('refuses unverified credentials, incomplete stamps, mismatched policy owner/roster, and postdated remote stamps without forwarding', async () => {
+    const r = remoteRig({
+      policyOwnerDaemonId: OWNER_DAEMON,
+      policyRoster: [{ nodeId: NODE, daemonId: MEMBER_DAEMON }],
+    })
+    const stale = Date.now() - 90_000
+    const foreign = mintWorkerSessionBind({ meshId: MESH, sessionId: 'unrelated_remote_session', nodeId: NODE }).bind
+    for (const args of [
+      { deliveryId: 'remote-no-cred', reportedAtMs: stale },
+      { bind: `${r.bind}tampered`, deliveryId: 'remote-forged-bind', reportedAtMs: stale },
+      { bind: foreign, deliveryId: 'remote-foreign-bind', reportedAtMs: stale },
+      { bind: r.bind, deliveryId: 'remote-too-old', reportedAtMs: Date.now() - 3 * 60 * 60 * 1000 },
+    ]) {
+      expect(await r.prepare(args)).toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    }
+    expect(r.packets).toHaveLength(0)
+    expect(r.ownerRefusals()).toHaveLength(0)
+
+    // Incomplete stamp (no attemptId) must not forward.
+    const noAttempt = remoteRig({ stampOverrides: { meshActiveAttemptId: undefined } })
+    expect(await noAttempt.prepare({ bind: noAttempt.bind, deliveryId: 'remote-no-attempt', reportedAtMs: stale }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    expect(noAttempt.packets).toHaveLength(0)
+
+    // Stamp whose owner disagrees with pinned bridge policy ownerDaemonId must not forward.
+    const wrongOwner = remoteRig({ policyOwnerDaemonId: 'daemon_mach_other_owner' })
+    expect(await wrongOwner.prepare({ bind: wrongOwner.bind, deliveryId: 'remote-wrong-owner', reportedAtMs: stale }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    expect(wrongOwner.packets).toHaveLength(0)
+
+    // Remote task rollover (meshTaskInjectedAt > reportedAtMs): refused and never forwarded against the newer task.
+    const now = Date.now()
+    const rolled = remoteRig({ injectedAt: now })
+    expect(await rolled.prepare({ bind: rolled.bind, deliveryId: 'remote-rollover-1', reportedAtMs: now - 10_000 }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    expect(rolled.packets).toHaveLength(0)
+    expect(rolled.ownerRefusals()).toHaveLength(0)
+    expect(rolled.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toBeUndefined()
+
+    // Even without local injectedAt, a report written BEFORE the owner attempt was accepted is definitively refused as stale_report without quarantining member delivery.
+    const preDispatch = remoteRig()
+    expect(await preDispatch.prepare({ bind: preDispatch.bind, deliveryId: 'remote-pre-dispatch', reportedAtMs: Date.now() - 90_000 }))
+      .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    expect(preDispatch.ownerRefusals()).toHaveLength(0)
+    expect(preDispatch.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toBeUndefined()
+    const quarantinedRows = preDispatch.member.db.prepare("SELECT * FROM worker_bridge_delivery WHERE state='quarantined'").all()
+    expect(quarantinedRows).toEqual([])
+    await r.ledger.flushPublish()
+  })
+
+  it('never substitutes nowMs or forwards a refusal for missing, malformed, or future-skewed reportedAtMs on an assigned remote session', async () => {
+    const r = remoteRig({
+      policyOwnerDaemonId: OWNER_DAEMON,
+      policyRoster: [{ nodeId: NODE, daemonId: MEMBER_DAEMON }],
+    })
+    const clock = Date.now() + 200_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    for (const [idx, reportedAtMs] of [
+      [1, undefined],
+      [2, null],
+      [3, 'not-a-number'],
+      [4, 1.5],
+      [5, clock - 90_000.5],
+      [6, 0],
+      [7, -1_000],
+      [8, clock + 600_000],
+    ] as const) {
+      expect(await r.prepare({ bind: r.bind, deliveryId: `remote-bad-time-${idx}`, reportedAtMs }))
+        .toMatchObject({ success: false, error: 'worker_protocol_provenance_required' })
+    }
+    expect(r.packets).toHaveLength(0)
+    expect(r.ownerRefusals()).toHaveLength(0)
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toBeUndefined()
+    await r.ledger.flushPublish()
+  })
+
+  it('preserves replay after a transient owner attempt lookup failure instead of caching stale_report', async () => {
+    const r = remoteRig({
+      policyOwnerDaemonId: OWNER_DAEMON,
+      policyRoster: [{ nodeId: NODE, daemonId: MEMBER_DAEMON }],
+    })
+    const clock = Date.now() + 200_000
+    vi.spyOn(Date, 'now').mockImplementation(() => clock)
+    const written = clock - 90_000
+    const envelope = {
+      protocol: 1,
+      kind: 'refusal' as const,
+      ownerDaemonId: OWNER_DAEMON,
+      senderDaemonId: MEMBER_DAEMON,
+      senderCommit: COMMIT,
+      senderVersion: VERSION,
+      meshId: MESH,
+      nodeId: NODE,
+      taskId: TASK,
+      sessionId: SESSION,
+      attemptId: ATTEMPT,
+      generation: 0,
+      deliveryId: 'remote-transient-lookup-1',
+      reportedAtMs: written,
+      payload: { fields: ['(root)'], summaryLength: null },
+    }
+    // Fail only the refusal-recording lookup inside recordRefusedWorkerReportForIdentity
+    // (after resolveForwardedWorkerIdentity succeeds on its own getAttempt call).
+    const turns = r.owner.turnStore()
+    const origGetAttempt = turns.getAttempt.bind(turns)
+    let calls = 0
+    vi.spyOn(turns, 'getAttempt').mockImplementation((id: string) => {
+      calls += 1
+      if (calls === 2) throw new Error('SQLITE_BUSY: synthetic transient lookup failure')
+      return origGetAttempt(id)
+    })
+
+    // First delivery hits transient lookup error -> must return storage_failed and NOT commit a stale_report receipt.
+    const first: any = await r.ownerBridgeDeliver({
+      meshId: MESH, envelope, _meshSenderDaemonId: MEMBER_DAEMON,
+    })
+    expect(first).toMatchObject({ success: false, error: 'storage_failed' })
+    expect(first.deliveryReceipt).toBeUndefined()
+    expect(r.owner.db.prepare("SELECT * FROM worker_bridge_delivery WHERE side='owner'").all()).toEqual([])
+    expect(r.ownerRefusals()).toHaveLength(0)
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toBeUndefined()
+
+    // Same-envelope replay once the transient error clears must record the refusal and open the correction hold.
+    const replay: any = await r.ownerBridgeDeliver({
+      meshId: MESH, envelope, _meshSenderDaemonId: MEMBER_DAEMON,
+    })
+    expect(replay).toMatchObject({
+      success: false,
+      error: 'invalid_report',
+      receipt: { taskId: TASK, attemptId: ATTEMPT, generation: 0, deliveryId: envelope.deliveryId, recorded: true },
+      deliveryReceipt: { protocol: 1, deliveryId: envelope.deliveryId, taskId: TASK, attemptId: ATTEMPT, generation: 0 },
+    })
+    expect(r.ownerRefusals()).toHaveLength(1)
+    expect(r.ledger.getAttempt(ATTEMPT)!.data.reportCorrection).toMatchObject({ generation: 0 })
+    await r.ledger.flushPublish()
   })
 })

@@ -1170,6 +1170,7 @@
                     "review_unresolved": "在允许的轮次内评审问题仍未解决。请决定是接受、再修改一次，还是丢弃。",
                     "review_rejected_approach": "评审者否决了整个方案。重试前请重新考虑任务思路。",
                     "review_unavailable": "无法启动评审者。请检查提供方是否可用，然后重试评审。",
+                    "revision_dispatch_failed": "无法派发修改任务。请检查错误详情和检出状态，然后决定下一步操作（revise_once、accept 或 abandon）。",
                     "self_check_failed": "工作者自检未通过，因此未开始评审。",
                     "stage_pipeline_ceiling": "评审流程已达到轮次上限。",
                     "reviewer_mutated_source": "本应只读的评审者修改了代码，该结论已作废。",

@@ -49,6 +49,7 @@ export const STAGE_BLOCKED_REASONS = [
     'review_unresolved',
     'review_rejected_approach',
     'review_unavailable',
+    'revision_dispatch_failed',
     'self_check_failed',
     'stage_pipeline_ceiling',
     'reviewer_mutated_source',
@@ -146,6 +147,12 @@ export interface MeshTaskStageState {
     reviewFingerprintUnavailable?: boolean
     /** True once the parent was released to a terminal by the pipeline (hold lifted). */
     released?: boolean
+    /**
+     * Durable marker for an already-authorized revision round that has not yet been dispatched to `pending`.
+     * Retained across pre-dispatch refusal (`revision_input_failed`) so resuming via `revise_once` dispatches
+     * the same authorized round without demanding fresh approval or double-counting counters, and cleared on dispatch.
+     */
+    pendingRevision?: { reason: 'self_check' | 'review'; counted: boolean }
     /**
      * Unresolved stage artifact storage failures keyed by `operationKey#evidenceSha256`.
      * Cleared only when BOTH operationKey and payload digest match a successful registration.

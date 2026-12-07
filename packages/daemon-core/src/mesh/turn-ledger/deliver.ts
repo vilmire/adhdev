@@ -59,7 +59,7 @@ import {
 } from '@adhdev/mesh-shared';
 import { DEFAULT_TURN_POLICY, type TurnPolicy } from './policy.js';
 import type { TurnLedger } from './ledger.js';
-import { deliveryClaimId, parseDeliveryClaimId, type TurnEventRow } from './store.js';
+import { parseDeliveryClaimId, type TurnEventRow } from './store.js';
 import type { TurnAttempt } from './types.js';
 import { isUnredeliveredDirectFailure, reportHeldDuringStop } from './reducer.js';
 import { renderTurnNotify, type FormatStopReason, type TurnNotifyRefs, type TurnNotifyScalars } from './format.js';
@@ -560,7 +560,7 @@ export function createDeliverEdgeWaiter(opts: { now: () => number; timers?: Deli
 export interface TurnDeliverDeps extends RenderContext {
     submitInventory?:NoticeSubmitInventory;
     /** A notice was typed into a coordinator composer (`delivered`): lets the runtime verify it was consumed. */
-    onNoticeWritten?(info:{messageId:string;sessionId:string;claimEventIds:readonly string[];notify:NotifyKind}):void;
+    onNoticeWritten?(operationId: string, notify: NotifyKind): void;
     ledger: Pick<TurnLedger, 'getAttempt' | 'store' | 'claimDelivery' | 'selfDaemonId'>;
     selfDaemonIds: () => readonly string[];
     port: NoticeInputPort;
@@ -700,8 +700,14 @@ export function createTurnDeliverHandler(deps: TurnDeliverDeps, handlerOpts: Tur
                 log.info(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify} outcome=acked_elsewhere waitedMs=${now() - startedAt}`);
                 return { outcome: 'acked_elsewhere' };
             }
-            const coordinators = deps.coordinators(entry.meshId).filter((c) => !refusedSessions.has(c.sessionId));
-            const route = routeNotice({ targetSessionId: str(p.targetSessionId) ?? null, coordinators, pastCeiling: !backlog && now() >= deadline });
+            const recovering = backlog && deps.submitInventory?.reopened(entry) === true;
+            const coordinators = deps.coordinators(entry.meshId)
+                .filter((c) => !refusedSessions.has(c.sessionId) && (!recovering || (c.idle && !c.modalParked)));
+            const route = routeNotice({
+                targetSessionId: str(p.targetSessionId) ?? null,
+                coordinators,
+                pastCeiling: (!backlog || recovering) && now() >= deadline,
+            });
             if (backlog && route.kind !== 'deliver') return { outcome: 'not_now' };
             if (route.kind === 'none') {
                 // No injectable coordinator here: the MCP-only coordinator reads +
@@ -717,15 +723,34 @@ export function createTurnDeliverHandler(deps: TurnDeliverDeps, handlerOpts: Tur
             }
             const messageId = `notify:${entry.meshId}:${entry.writer}:${entry.seq}`;
             // Everything else that is already waiting for this coordinator rides in the same message.
+            if (deps.submitInventory && !deps.submitInventory.canSubmit(entry)) {
+                counters.ackedElsewhere++;
+                return { outcome: 'acked_elsewhere' };
+            }
             const extras = backlog ? [] : gatherCoalesced(deps, entry, p, wakeKey);
             // With companions the mesh status line is appended once at the end, so the primary is rendered without it.
             const text = extras.length > 0
                 ? composeCoalesced(deps, entry.meshId, renderNotice({ ...deps, statusLine: undefined }, entry.meshId, p, row).text, notify, rendered.event, extras)
                 : rendered.text;
+            const companions = extras.map(extra => ({ ...extra, meshId: entry.meshId }));
             let outcome: SubmitOutcome;
-            const submitMetadata=deps.submitInventory?.begin(entry,route.sessionId);
+            const submitMetadata = deps.submitInventory?.begin(entry, route.sessionId, companions);
+            if (deps.submitInventory && !submitMetadata) {
+                counters.ackedElsewhere++;
+                return { outcome: 'acked_elsewhere' };
+            }
+            const watch = () => {
+                if (!submitMetadata) return;
+                try { deps.onNoticeWritten?.(submitMetadata.operationId, notify); }
+                catch { /* The next restoration pass reads the durable attempt. */ }
+            };
             try {
-                const submit=submitMetadata && deps.port.submitNotice?(msg:OutboundMessage)=>deps.port.submitNotice!(msg,submitMetadata.observe):(msg:OutboundMessage)=>deps.port.submit(msg);
+                const submit = submitMetadata && deps.port.submitNotice
+                    ? (msg: OutboundMessage) => deps.port.submitNotice!(msg, state => {
+                        submitMetadata.observe(state);
+                        if (state !== 'parked') watch();
+                    })
+                    : (msg: OutboundMessage) => deps.port.submit(msg);
                 outcome = await submit({
                     messageId,
                     sessionId: route.sessionId,
@@ -734,11 +759,11 @@ export function createTurnDeliverHandler(deps: TurnDeliverDeps, handlerOpts: Tur
                     input: { parts: [{ type: 'text', text }], textFallback: text },
                     createdAt: now(),
                 });
-                submitMetadata?.outcome(outcome.kind);
+                if (outcome.kind === 'refused') submitMetadata?.outcome(outcome.kind);
             } catch (error) {
                 submitMetadata?.failed();
                 counters.submitFailures++;
-                // A throw backs the cursor off (100 ms·2ⁿ ≤ 30 s) and redelivers the entry.
+                // Back off the cursor. The durable attempt still guards any ambiguous write.
                 throw error;
             }
             if (outcome.kind === 'refused') {
@@ -757,19 +782,27 @@ export function createTurnDeliverHandler(deps: TurnDeliverDeps, handlerOpts: Tur
                 log.warn(`deliver mesh=${entry.meshId} entry=${entry.writer}:${entry.seq} notify=${notify} outcome=refused:${outcome.reason} session=${route.sessionId}`);
                 return { outcome: 'refused', reason: outcome.reason };
             }
-            const claimed = deps.ledger.claimDelivery({ writer: entry.writer, seq: entry.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...(wakeKey ? { wakeKey } : {}) });
-            if (!claimed) counters.duplicates++; // an MCP read claimed it between submit and here (C2 residual)
-            for (const extra of extras) {
-                deps.ledger.claimDelivery({ writer: extra.writer, seq: extra.seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind, ...(extra.wakeKey ? { wakeKey: extra.wakeKey } : {}) });
-                stats?.recordDelivered(entry.meshId, extra.notify);
-            }
+            const claim = (writer: string, seq: number, wakeKey: string | null) =>
+                deps.ledger.claimDelivery({
+                    writer, seq, meshId: entry.meshId, sessionId: route.sessionId, outcome: outcome.kind,
+                    ...(wakeKey ? { wakeKey } : {}),
+                    ...(submitMetadata ? { noticeOperationId: submitMetadata.operationId } : {}),
+                });
+            const record = () => {
+                submitMetadata?.outcome(outcome.kind);
+                if (!claim(entry.writer, entry.seq, wakeKey)) counters.duplicates++;
+                if (outcome.kind !== 'duplicate') {
+                    for (const extra of extras) claim(extra.writer, extra.seq, extra.wakeKey);
+                }
+            };
+            if (submitMetadata) store.db.transaction(record).immediate();
+            else record();
             stats?.recordDelivered(entry.meshId, notify);
-            if (outcome.kind === 'delivered' || outcome.kind === 'queued') stats?.recordWake(entry.meshId, extras.length);
-            if (outcome.kind === 'delivered' && deps.onNoticeWritten) {
-                try {
-                    deps.onNoticeWritten({ messageId, sessionId: route.sessionId, notify, claimEventIds: [entry, ...extras].map((n) => deliveryClaimId(entry.meshId, n.writer, n.seq)) });
-                } catch { /* verification is best-effort */ }
+            if (outcome.kind === 'delivered' || outcome.kind === 'queued') {
+                for (const extra of extras) stats?.recordDelivered(entry.meshId, extra.notify);
+                stats?.recordWake(entry.meshId, extras.length);
             }
+            watch();
             if (outcome.kind === 'delivered') counters.delivered++;
             else if (outcome.kind === 'queued') counters.queued++;
             else counters.duplicates++;
@@ -824,6 +857,7 @@ function gatherCoalesced(
         const entry = isRecord(row.payload.entry) ? row.payload.entry as Record<string, unknown> : null;
         if (!entry || targetOf(entry.targetSessionId) !== wantSession) continue;
         if (deps.ledger.store.isDeliveryClaimed(primary.meshId, row.srcWriter, row.publishedSeq)) continue;
+        if (deps.submitInventory && !deps.submitInventory.canSubmit({ meshId: primary.meshId, writer: row.srcWriter, seq: row.publishedSeq }, true)) continue;
         const notify = (isNotifyKind(entry.notify) ? entry.notify : 'mesh_event') as NotifyKind;
         const attemptId = str(entry.attemptId);
         const attempt = attemptId ? deps.ledger.getAttempt(attemptId) : null;
@@ -889,6 +923,7 @@ export interface PendingCoordinatorNoticeWire {
 }
 
 interface ReadNoticesDeps extends RenderContext {
+    submitInventory?: Pick<NoticeSubmitInventory, 'canSubmit'>;
     ledger: Pick<TurnLedger, 'getAttempt' | 'store' | 'claimDelivery' | 'selfDaemonId'>;
     selfDaemonIds: () => readonly string[];
     isControlEvent?: (event: string) => boolean;
@@ -906,6 +941,7 @@ interface DeliveredNoticeView {
     event: string;
     taskId: string | null;
     deliveredAt: number;
+    detectOnly?: boolean;
     /** The coordinator session the notice was typed into (from the claim), when recorded. */
     sessionId: string | null;
     /**
@@ -923,7 +959,7 @@ const TYPED_DELIVERY_OUTCOMES: ReadonlySet<string> = new Set(['delivered', 'queu
  * Notices recently typed into a local coordinator session, re-rendered from the
  * ledger (own-writer notices only — a foreign notice's row lives on its writer).
  */
-export function listRecentDeliveredNotices(ctx: RenderContext, sinceMs: number, limit = 200): DeliveredNoticeView[] {
+export function listRecentDeliveredNotices(ctx: RenderContext & { submitInventory?: NoticeSubmitInventory }, sinceMs: number, limit = 200): DeliveredNoticeView[] {
     const out: DeliveredNoticeView[] = [];
     for (const claim of ctx.ledger.store.listRecentDeliveryClaims(sinceMs, limit)) {
         if (!TYPED_DELIVERY_OUTCOMES.has(str(claim.payload.outcome) ?? '')) continue;
@@ -941,7 +977,8 @@ export function listRecentDeliveredNotices(ctx: RenderContext, sinceMs: number, 
             event: rendered.event ?? rendered.notify,
             taskId: str(entry.taskId) ?? null,
             deliveredAt: claim.recordedAt,
-            sessionId: str(claim.payload.sessionId) ?? null,
+            detectOnly: !!claim.payload.noticeOperationId || ctx.submitInventory?.hasSubmit({ meshId, writer: coords.writer, seq: coords.seq }),
+            sessionId: claim.sessionId || str(claim.payload.sessionId) || null,
             text: rendered.text,
         });
     }
@@ -980,6 +1017,8 @@ export function readCoordinatorNotices(deps: ReadNoticesDeps, meshId: string, op
         const writer = row.srcWriter;
         const seq = row.publishedSeq;
         if (!writer || seq === null) continue;
+        // A native attempt can already own the FIFO before the claim commits.
+        if (deps.submitInventory && !deps.submitInventory.canSubmit({ meshId, writer, seq })) continue;
         const entry = row.payload.entry as Record<string, unknown>;
         const notify = (isNotifyKind(entry.notify) ? entry.notify : 'mesh_event') as NotifyKind;
         const attemptId = str(entry.attemptId);
@@ -1227,4 +1266,14 @@ export function retractDispatchBlockedNotices(meshId: string | undefined, taskId
     const runtime = boundNoticeRuntime;
     if (!runtime) return 0;
     return runtime.retract(meshId, (event, meta) => event === 'mesh:dispatch_blocked' && str(meta.taskId) === taskId);
+}
+
+/** Reuse the source notice's local owner/mesh binding when restoring a native attempt. */
+export function identifyNoticeForRecovery(deps: Pick<TurnDeliverDeps, 'ledger' | 'selfDaemonIds'>, meshId: string, writer: string, seq: number): NotifyKind | undefined {
+    const row = deps.ledger.store.findPublishedEvent(writer, seq, meshId);
+    if (row?.kind !== 'notify' || !isRecord(row.payload.entry)) return undefined;
+    const entry = row.payload.entry;
+    if (!isSelf(deps.selfDaemonIds(), str(entry.targetDaemonId))) return undefined;
+    const notify = isNotifyKind(entry.notify) ? entry.notify : 'mesh_event';
+    return isStageInternalNotice(meshId, str(entry.taskId), notify) ? undefined : notify;
 }

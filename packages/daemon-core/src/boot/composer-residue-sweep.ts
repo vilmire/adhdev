@@ -117,6 +117,7 @@ export interface ResidueSweepSession {
 }
 
 export interface ResidueSweepCandidate {
+    detectOnly?: boolean;
     rowId: string;
     meshId: string;
     event: string;
@@ -266,7 +267,7 @@ export function runComposerResidueSweep(deps: ResidueSweepDeps): ResidueFinding[
             const recoverable = integrity === 'full';
             let recovered = false;
             let recoveredBy: 'undrain' | 'autosubmit' | undefined;
-            let recoveryNote = '';
+            let recoveryNote = candidate.detectOnly ? ' Recovery awaits message-bound consume evidence.' : '';
 
             // ── Undrain recovery (primary): clear the composer, then return the
             //    drained row to the queue for normal redelivery. Every guard from
@@ -274,6 +275,7 @@ export function runComposerResidueSweep(deps: ResidueSweepDeps): ResidueFinding[
             //    (and possibly legacy autosubmit), never to a partial action.
             const preBootDrain = typeof deps.bootAt !== 'number' || candidate.drainedAt < deps.bootAt;
             const undrainEligible = recoverable
+                && !candidate.detectOnly
                 && deps.recoveryEnabled === true
                 && preBootDrain
                 && session.stable === true
@@ -317,7 +319,7 @@ export function runComposerResidueSweep(deps: ResidueSweepDeps): ResidueFinding[
             //    did not RUN for this finding — after a clear (even a failed
             //    undrain) the composer is empty and an Enter would submit nothing.
             const undrainRan = undrainEligible;
-            if (!undrainRan && recoverable && deps.autoRecoverEnabled && typeof session.submitComposer === 'function') {
+            if (!undrainRan && recoverable && !candidate.detectOnly && deps.autoRecoverEnabled && typeof session.submitComposer === 'function') {
                 try {
                     session.submitComposer();
                     recovered = true;
@@ -476,6 +478,7 @@ function collectSweepCandidates(components: SweepComponents, now: number): Resid
             drainedAt: notice.deliveredAt,
             coordinatorMessage: notice.text,
             sessionId: notice.sessionId,
+            detectOnly: notice.detectOnly,
         });
     }
     return candidates;

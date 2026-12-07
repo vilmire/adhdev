@@ -173,7 +173,13 @@ function validateTurnTerminalMarkers(value: unknown, source: string): NativeTurn
     if (typeof marker.turnId === 'string') normalized.turnId = marker.turnId
     if (typeof marker.nativeSessionId === 'string' && marker.nativeSessionId.length <= 512) normalized.nativeSessionId = marker.nativeSessionId
     if (typeof marker.inputDigest === 'string' && /^[a-f0-9]{64}$/.test(marker.inputDigest)) normalized.inputDigest = marker.inputDigest
-    for (const key of ['startedAt', 'errorAt', 'inputAt', 'supersededAt'] as const) {
+    if (marker.inputSource !== undefined) {
+      if (marker.inputSource !== 'response_item' && marker.inputSource !== 'user_message') {
+        throw new Error(`${source}: invalid inputSource`)
+      }
+      normalized.inputSource = marker.inputSource
+    }
+    for (const key of ['startedAt', 'previousStartedAt', 'errorAt', 'inputAt', 'supersededAt'] as const) {
       if (marker[key] !== undefined) {
         if (!isFiniteNumber(marker[key])) throw new Error(`${source}: invalid ${key}`)
         normalized[key] = marker[key]

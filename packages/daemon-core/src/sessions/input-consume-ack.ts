@@ -60,8 +60,8 @@ export interface ConsumeView {
 }
 
 export interface InputConsumeAck {
-    begin(messageId: string, sessionId: string): void;
-    observeWrite(messageId: string, state: 'started' | 'submitted' | 'uncertain'): void;
+    begin(messageId: string, sessionId: string, notice?: boolean): void;
+    observeWrite(messageId: string, state: 'started' | 'submitted' | 'uncertain', sessionId?: string): void;
     noteQueued(messageId: string): void;
     recordConsumed(messageId: string, evidence: ConsumedEvidence): void;
     recordNotConsumed(messageId: string, evidence: NotConsumedEvidence): void;
@@ -69,7 +69,7 @@ export interface InputConsumeAck {
     noteEngineState(messageId: string, state: 'in_flight' | 'confirmed' | 'unconfirmed' | 'unknown'): void;
     read(messageId: string): ConsumeView | undefined;
     /** Atomically spend the single resend. True only for a proven not_consumed with budget left. */
-    claimRetry(messageId: string): boolean;
+    claimRetry(messageId: string, expected?: Pick<ConsumeView, 'sessionId' | 'revision'>): boolean;
 }
 
 interface Row {
@@ -103,20 +103,26 @@ export function createInputConsumeAck(opts: {
         d.prepare('UPDATE input_consume_ack SET state=?,evidence=COALESCE(?,evidence),pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=?')
             .run(state, evidence, pid, opts.bootNonce, now(), id);
     };
-    const advanceOpen = (id: string, next: 'queued' | 'written' | 'submitted' | 'unknown') => guarded(undefined, (d) => {
+    const advanceOpen = (id: string, next: 'queued' | 'written' | 'submitted' | 'unknown', sessionId?: string) => guarded(undefined, (d) => {
         const row = get(d, id);
-        if (!row || row.state === 'consumed' || row.state === 'not_consumed') return;
+        if (!row || (sessionId !== undefined && row.session_id !== sessionId) || row.state === 'consumed' || row.state === 'not_consumed') return;
         if (next === 'unknown') { if (row.state !== 'submitted') set(d, id, 'unknown', null); return; }
         const cur = OPEN_RANK[row.state];
         if (cur === undefined) { set(d, id, next, null); return; } // unknown -> a fresh observed write in this process
         if (OPEN_RANK[next]! > cur) set(d, id, next, null);
     });
     const api: InputConsumeAck = {
-        begin: (messageId, sessionId) => guarded(undefined, (d) => {
+        begin: (messageId, sessionId, notice) => guarded(undefined, (d) => {
+            // The notice delivery lease admits a fresh FIFO replay or a claimed retry.
+            // Bind observations to the session actually selected for this submit.
+            if (notice) d.prepare(`UPDATE input_consume_ack
+                SET session_id=?,state='queued',evidence=NULL,pid=?,boot_nonce=?,revision=revision+1,updated_at=?
+                WHERE message_id=? AND (state='queued' OR (state='written' AND retries>0))`)
+                .run(sessionId, pid, opts.bootNonce, now(), messageId);
             d.prepare('INSERT OR IGNORE INTO input_consume_ack(message_id,session_id,state,evidence,retries,pid,boot_nonce,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)')
                 .run(messageId, sessionId, 'queued', null, 0, pid, opts.bootNonce, 1, now(), now());
         }),
-        observeWrite: (id, s) => advanceOpen(id, s === 'started' ? 'written' : s === 'submitted' ? 'submitted' : 'unknown'),
+        observeWrite: (id, s, sessionId) => advanceOpen(id, s === 'started' ? 'written' : s === 'submitted' ? 'submitted' : 'unknown', sessionId),
         noteQueued: (id) => advanceOpen(id, 'queued'),
         recordConsumed: (id, evidence) => guarded(undefined, (d) => {
             if (!(CONSUMED_EVIDENCE as readonly string[]).includes(evidence)) return;
@@ -140,9 +146,9 @@ export function createInputConsumeAck(opts: {
             return { messageId: row.message_id, sessionId: row.session_id, state: restored ? 'unknown' : row.state, evidence: row.evidence,
                 retries: row.retries, restored, revision: row.revision, updatedAt: row.updated_at };
         }),
-        claimRetry: (id) => guarded(false, (d) => d.prepare(
-            "UPDATE input_consume_ack SET state='written',evidence=NULL,retries=retries+1,pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=? AND state='not_consumed' AND retries<?",
-        ).run(pid, opts.bootNonce, now(), id, MAX_PROVEN_RESENDS).changes === 1),
+        claimRetry: (id, expected) => guarded(false, (d) => d.prepare(
+            "UPDATE input_consume_ack SET state='written',evidence=NULL,retries=retries+1,pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=? AND state='not_consumed' AND retries<? AND session_id=COALESCE(?,session_id) AND revision=COALESCE(?,revision)",
+        ).run(pid, opts.bootNonce, now(), id, MAX_PROVEN_RESENDS, expected?.sessionId ?? null, expected?.revision ?? null).changes === 1),
     };
     return api;
 }

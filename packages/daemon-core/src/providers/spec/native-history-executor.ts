@@ -433,6 +433,9 @@ function* executeJsonl(src: NativeHistoryJsonlSource, input: NativeHistoryInput,
                 error: payload.error && typeof payload.error === 'object' ? { type: payload.error.type, codex_error_info: payload.error.codex_error_info } : payload.error,
                 last_agent_message: flattenJsonlText(payload.last_agent_message),
             } };
+        } else if (input.agentType === 'codex-cli' && rec?.type === 'response_item'
+            && (rec?.payload?.role === 'assistant' || rec?.payload?.type === 'function_call' || rec?.payload?.type === 'custom_tool_call')) {
+            terminal = { type: rec.type, timestamp: rec.timestamp, payload: { type: rec.payload.type, role: rec.payload.role } };
         } else if (input.agentType === 'kimi' && rec?.type === 'turn.ended') {
             terminal = { type: rec.type, time: rec.time, reason: rec.reason, turnId: rec.turnId };
         }

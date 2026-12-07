@@ -1170,6 +1170,7 @@
                     "review_unresolved": "Review findings are still unresolved after the allowed rounds. Decide whether to accept, revise once more, or discard.",
                     "review_rejected_approach": "The reviewer rejected the whole approach. Rethink the task before retrying.",
                     "review_unavailable": "No reviewer could be started. Check provider availability, then retry the review.",
+                    "revision_dispatch_failed": "Revision could not be dispatched. Check the error detail and checkout state, then decide (revise_once, accept, or abandon).",
                     "self_check_failed": "The worker's own checks failed, so the review was not started.",
                     "stage_pipeline_ceiling": "The review pipeline hit its round limit.",
                     "reviewer_mutated_source": "The reviewer modified the code it was meant to only read, so the verdict was voided.",

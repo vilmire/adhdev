@@ -73,6 +73,8 @@ import {
     createTurnDeliverHandler,
     createTurnIngestHandler,
     deliverNoticeBacklog,
+    identifyNoticeForRecovery,
+    NOTICE_BACKLOG_WINDOW_MS,
     listControlNotices,
     listRecentDeliveredNotices,
     readCoordinatorNotices,
@@ -405,6 +407,7 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
     // `cliManager.input` — so they share the single messageId dedupe with every
     // other origin and get the same runtime ack bubble. Notices are always
     // `queue` mode (deliver.ts builds them), so a busy coordinator parks them.
+    const abort = new AbortController();
     const inputPort = components.cliManager.input;
     const deliverLog = { info: (m: string) => LOG.info('MeshNotice', m), warn: (m: string) => LOG.warn('MeshNotice', m) };
     const noticeSubmitMetadata=createNoticeSubmitInventory(ledger, components.cliManager.consumeAck);
@@ -412,7 +415,7 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
     let noticeConsumeWatch: ReturnType<typeof createNoticeConsumeWatch> | null = null;
     const deliverDeps: TurnDeliverDeps = {
         submitInventory:noticeSubmitMetadata,
-        onNoticeWritten: (info) => noticeConsumeWatch?.watch(info),
+        onNoticeWritten: (operationId, notify) => noticeConsumeWatch?.watch(operationId, notify),
         ledger,
         selfDaemonIds,
         port: inputPort,
@@ -434,7 +437,7 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
         retract: (meshId, match) => retractCoordinatorNotices({ ledger, selfDaemonIds }, meshId, match),
         hasUndelivered: (meshId) => ledger.store.hasUndeliveredNotify(meshId, Date.now() - 24 * 60 * 60 * 1000),
         hasLiveCliCoordinator: (meshId) => listLocalCoordinatorSessions(components, meshId).length > 0,
-        recentDeliveredNotices: (sinceMs) => listRecentDeliveredNotices({ ledger, resolveHandoff }, sinceMs),
+        recentDeliveredNotices: (sinceMs) => listRecentDeliveredNotices({ ledger, resolveHandoff, submitInventory: noticeSubmitMetadata }, sinceMs),
         sessionTurnedSince: (sessionId, sinceMs) => {
             const open = ledger.store.findOpenAttemptForSession(sessionId);
             if (open && open.acceptedAt > sinceMs) return true;
@@ -464,9 +467,16 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
         quietWorkerSignals: (meshId) => workerSessionHealthFor(components).quiet(meshId, (attemptId) => !ledger.getAttempt(attemptId)?.terminal),
     };
     noticeConsumeWatch = createNoticeConsumeWatch({
+        inventory: noticeSubmitMetadata,
+        signal: abort.signal,
+        admit: async (run) => {
+            if (!maintenanceHeld()) await withMaintenanceAdmission(run);
+        },
         settle: (sessionId, messageId) => components.cliManager.input.settleConsume(sessionId, messageId),
-        forget: (messageId) => components.cliManager.input.forgetSettled(messageId),
-        release: (claimEventId) => notices.releaseDelivery?.(claimEventId) === true,
+        onReleased: (messageId) => {
+            components.cliManager.input.forgetSettled(messageId);
+            scheduleBacklog();
+        },
         stillParked: (sessionId, messageId) => components.cliManager.resolveSessionInputTarget(sessionId)?.hasQueuedSend?.(messageId) === true,
         sessionTurnedSince: (sessionId, sinceMs) => notices.sessionTurnedSince?.(sessionId, sinceMs) === true,
         log: deliverLog,
@@ -506,7 +516,6 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
         ownWriter: () => rt?.node.writerId ?? null,
         replicationPending: (meshId) => notices.replicationPending(meshId),
     });
-    const abort = new AbortController();
     const ingest = createTurnIngestHandler({ ledger, selfDaemonIds, releaseAttemptRef: ({ attemptId }) => releaseLocalAttemptRef(components, attemptId), counters, log: deliverLog });
     const deliver = createTurnDeliverHandler(deliverDeps);
     let consumer: MeshTurnConsumer | null = null;
@@ -529,9 +538,18 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
     // Wake deferred deliveries on the edges they wait for, and deliver the
     // backlog when a coordinator session appears / goes idle.
     let backlogTimer: ReturnType<typeof setTimeout> | null = null;
+    const restoreNoticeChecks = () => {
+        try {
+            noticeConsumeWatch?.restore(Date.now() - NOTICE_BACKLOG_WINDOW_MS,
+                (meshId, writer, seq) => identifyNoticeForRecovery(deliverDeps, meshId, writer, seq));
+        } catch (error) {
+            deliverLog.warn(`notice recovery scan failed: ${(error as Error).message}`);
+        }
+    };
     const deliverBacklog = async (): Promise<number> => {
         if (maintenanceHeld()) return 0;
         return withMaintenanceAdmission(async () => {
+        restoreNoticeChecks();
         let delivered = 0;
         const meshIds = consumer?.meshIds() ?? [];
         for (const meshId of meshIds) {
@@ -554,6 +572,8 @@ export function wireTurnLedger(components: DaemonComponents, opts: { runMigratio
         waiter.wake();
         if (event.kind === 'registered' || event.kind === 'status') scheduleBacklog();
     }, { name: 'mesh.turn-deliver-edges' });
+
+    if (!maintenanceHeld()) restoreNoticeChecks();
 
     // 5. Republish rows committed but not appended before the last shutdown.
     const republished = maintenanceHeld() ? Promise.resolve() : withMaintenanceAdmission(() => ledger.republishPending()).then(

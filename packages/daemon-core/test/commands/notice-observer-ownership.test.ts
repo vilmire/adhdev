@@ -25,10 +25,10 @@ it('concurrent actual handlers A/B: only original A sends and owns its native AC
  const entry={meshId:'mesh',writer:'writer',seq:1,kind:'turn.notify',own:true,payload:{eventId,targetDaemonId:'self',notify:'mesh_event',at:Date.now()}};
  const handler=(sessionId:string)=>createTurnDeliverHandler({ledger,selfDaemonIds:()=>['self'],port:input,submitInventory:metadata,coordinators:()=>[{sessionId,idle:true,modalParked:false}],waiter:createDeliverEdgeWaiter({now:Date.now}),policy:{...DEFAULT_TURN_POLICY,coalesceWindowMs:0}});
  const first=handler('A')(entry,new AbortController().signal);await tick();
- const duplicate=handler('B')(entry,new AbortController().signal);await tick();expect(metadata.inventory().pending).toHaveLength(2);expect(resolved).toEqual(['A']);resolveA(a);
- expect((await first).outcome).toBe('queued');expect((await duplicate).outcome).toBe('duplicate');expect(a.writes).toHaveLength(1);expect(b.writes).toHaveLength(0);expect(b.ack).toBeUndefined();
- a.ack!('started');a.ack!('uncertain');expect(metadata.inventory().pending).toHaveLength(2);
- a.ack!('submitted');const rows=metadata.inventory().rows;expect(rows.find(r=>r.session_id==='A')?.state).toBe('submitted');expect(rows.find(r=>r.session_id==='B')?.state).not.toBe('submitted');expect(metadata.inventory().pending).toHaveLength(1);expect(JSON.stringify(rows)).not.toContain('PRIVATE-');
+ const duplicate=handler('B')(entry,new AbortController().signal);await tick();expect(metadata.inventory().pending).toHaveLength(1);expect(resolved).toEqual(['A']);resolveA(a);
+ expect((await first).outcome).toBe('queued');expect((await duplicate).outcome).toBe('acked_elsewhere');expect(a.writes).toHaveLength(1);expect(b.writes).toHaveLength(0);expect(b.ack).toBeUndefined();
+ a.ack!('started');a.ack!('uncertain');expect(metadata.inventory().pending).toHaveLength(1);
+ a.ack!('submitted');const rows=metadata.inventory().rows;expect(rows.find(r=>r.session_id==='A')?.state).toBe('submitted');expect(rows.find(r=>r.session_id==='B')).toBeUndefined();expect(metadata.inventory().pending).toHaveLength(0);expect(JSON.stringify(rows)).not.toContain('PRIVATE-');
 });
 it('late queued ACK stays with original observer across same-session and conflicting-session duplicate calls',async()=>{
  const a=target(),resolve=vi.fn(()=>a),input=createSessionInputService({resolveSession:resolve});const original=vi.fn(),same=vi.fn(),other=vi.fn();

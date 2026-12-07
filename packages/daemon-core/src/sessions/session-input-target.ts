@@ -1,3 +1,4 @@
+import type { SendWriteObserver } from '../providers/spec/send-submit-engine.js';
 import type { OutgoingReceipt } from '../seqscribe/outgoing-receipt.js';
 /**
  * session-input-target — the daemon's live objects as a `SessionInputTarget`.
@@ -27,7 +28,7 @@ import type { ClaimedSessionInput, SessionInputBody, SessionInputTarget } from '
 export interface SessionInputAdapterLike {
     cliType: string;
     getStatus?(options?: { allowParse?: boolean }): { status?: string } | undefined;
-    observeSendWrite?(messageId: string, observer: (state: 'started' | 'submitted' | 'uncertain') => void): void;
+    observeSendWrite?(messageId: string, observer: SendWriteObserver): void;
     observeSubmitUnconfirmed?(messageId: string, observer: (verdict: 'unconfirmed', info: { firstWrittenAt: number }) => boolean | void, confirmConsumption?: (sinceMs: number, opts?: { messageId?: string; expectedText?: string }) => Promise<'consumed' | 'not_consumed' | 'unknown'>): void;
     sendMessage(text: string, options?: { bracketedPaste?: boolean; messageId?: string }): Promise<{ status: 'queued'; position?: number } | { status: 'delivered' } | void>;
     sendMessageDuringGeneration?(text: string, bracketedPaste?: boolean, messageId?: string): { accepted: boolean; reason?: string };
@@ -44,6 +45,7 @@ export interface SessionInputAdapterLike {
 export interface SessionInputInstanceLike {
     settings?: Record<string, unknown>;
     getState?(): { settings?: Record<string, unknown> } | undefined;
+    trackNativeInputWrite?(messageId: string, text: string): SendWriteObserver | undefined;
     recordAcknowledgedUserInput?(input: InputEnvelope | string, sourceMessageId?: string, receipt?: OutgoingReceipt): void;
     reportSubmitUnconfirmed?(messageId: string, firstWrittenAt: number): boolean;
     confirmSubmitConsumption?(sinceMs: number, opts?: { messageId?: string; expectedText?: string }): Promise<'consumed' | 'not_consumed' | 'unknown'>;
@@ -114,6 +116,9 @@ export function buildSessionInputTarget(args: {
         try { return instance?.getState?.()?.settings; }
         catch { return undefined; }
     };
+    if (instance && typeof instance.trackNativeInputWrite === 'function') {
+        target.trackNativeInputWrite = (messageId, text) => instance.trackNativeInputWrite!(messageId, text);
+    }
     if (instance && typeof instance.recordAcknowledgedUserInput === 'function') {
         target.recordAcknowledgedUserInput = (input, sourceMessageId, receipt) => instance.recordAcknowledgedUserInput!(toInputEnvelope(input), sourceMessageId, receipt);
     }

@@ -14,7 +14,7 @@ import type { SignalSnapshot } from './signal-envelope.js';
 import type { SignalDetection } from './signal-rules.js';
 import type { FsmStatus } from './fsm-types.js';
 import type { ResolvedTrustPlan } from '../trust-provenance-ledger.js';
-import type { ClaimedQueuedSend, SubmitState } from './send-submit-engine.js';
+import type { ClaimedQueuedSend, SendWriteObserver, SubmitState } from './send-submit-engine.js';
 import type { QueuedWriteOutcome, SendDisposition } from './submit-policy.js';
 
 export type DashboardEvent =
@@ -126,7 +126,7 @@ export interface ISpecDriver {
      * a body still sitting in memory use this instead. Optional so test doubles
      * implementing ISpecDriver need not provide it.
      */
-    observeSendWrite?(messageId: string, observer: (state: 'started' | 'submitted' | 'uncertain') => void): void;
+    observeSendWrite?(messageId: string, observer: SendWriteObserver): void;
     /**
      * SUBMIT-UNCONFIRMED-RECLAIM: called once when the send written under
      * `messageId` is proven not taken — after its budget and one re-paste its own

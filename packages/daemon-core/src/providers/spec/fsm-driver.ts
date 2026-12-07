@@ -36,7 +36,7 @@ import {
     initialState, stateById, statusForState, modalKindForState, outgoingTransitions,
 } from './fsm-types.js';
 import { loadFsmSpec, reportFsmSpecWarnings } from './fsm-loader.js';
-import { SendSubmitEngine, type ClaimedQueuedSend, type SubmitState } from './send-submit-engine.js';
+import { SendSubmitEngine, type ClaimedQueuedSend, type SendWriteObserver, type SubmitState } from './send-submit-engine.js';
 import { applyNativeTurnHold } from './native-turn-hold.js';
 import { RedrawNudger } from './redraw-nudge.js';
 import {
@@ -315,7 +315,7 @@ export class FsmDriver implements ISpecDriver {
     }
 
     /** QUEUED-SEND-LOSS: see ISpecDriver.sendMessageWithDisposition. */
-    observeSendWrite(messageId: string, observer: (state: 'started' | 'submitted' | 'uncertain') => void): void { this.sends.observeSendWrite(messageId, observer); }
+    observeSendWrite(messageId: string, observer: SendWriteObserver): void { this.sends.observeSendWrite(messageId, observer); }
     /** SUBMIT-UNCONFIRMED-RECLAIM: see ISpecDriver.observeSubmitUnconfirmed / submitState. */
     observeSubmitUnconfirmed(messageId: string, observer: (verdict: 'unconfirmed', info: { firstWrittenAt: number }) => boolean | void, confirmConsumption?: (sinceMs: number) => Promise<'consumed' | 'not_consumed' | 'unknown'>): void { this.sends.observeSubmitUnconfirmed(messageId, observer, confirmConsumption); }
     submitState(messageId: string): SubmitState { return this.sends.submitState(messageId); }

@@ -86,11 +86,16 @@ function readNonEmpty(value: unknown): string {
 function assignmentStampReader(ctx: LowFamilyContext): (sessionId: string) => WorkerAssignmentStamp | null {
     return (sessionId: string) => {
         let settings: Record<string, any> | undefined;
+        let injectedAt: number | undefined;
         try {
             const instance = ctx?.deps?.instanceManager?.getInstance?.(sessionId);
             if (instance) recoverHolderAttachRollback(instance as import('../../providers/cli-provider-instance.js').CliProviderInstance);
             const state: any = instance?.getState?.();
             settings = state?.settings && typeof state.settings === 'object' ? state.settings : undefined;
+            const rawInjectedAt = (instance as { meshTaskInjectedAt?: unknown } | undefined)?.meshTaskInjectedAt;
+            if (typeof rawInjectedAt === 'number' && Number.isFinite(rawInjectedAt) && rawInjectedAt > 0) {
+                injectedAt = rawInjectedAt;
+            }
         } catch {
             return null;
         }
@@ -110,6 +115,7 @@ function assignmentStampReader(ctx: LowFamilyContext): (sessionId: string) => Wo
             ...(taskId ? { taskId } : {}),
             ...(attemptRef ? { attemptId: attemptRef.attemptId, generation: attemptRef.generation } : {}),
             ...(nodeId ? { nodeId } : {}),
+            ...(injectedAt !== undefined ? { injectedAt } : {}),
         };
     };
 }
@@ -515,10 +521,14 @@ export const workerReportHandlers: Record<string, LowFamilyHandler> = {
         const remote = local ? null : await resolveRemoteWorker(ctx, { bind: args?.bind });
         const proven = local ?? remote;
         const db = MeshRuntimeStore.getInstance().db;
-        if (proven && !readBridgePolicy(db, proven.meshId)) return { success: true, protocol: 0, legacy: true };
+        const policy = proven ? readBridgePolicy(db, proven.meshId) : null;
+        if (proven && !policy) return { success: true, protocol: 0, legacy: true };
+        const nowMs = Date.now();
+        const remotePostdates = Boolean(remote && typeof remote.injectedAt === 'number' && Number.isSafeInteger(args?.reportedAtMs) && remote.injectedAt > args.reportedAtMs);
         if (!proven || !proven.taskId || !proven.attemptId || !proven.sessionId || !proven.nodeId
-            || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > Date.now() + 60_000 || Date.now() - args.reportedAtMs > 60_000
-            || (local && workerIdentityPostdates(local, args.reportedAtMs))) {
+            || !Number.isSafeInteger(args?.reportedAtMs) || args.reportedAtMs > nowMs + 60_000 || nowMs - args.reportedAtMs > 60_000
+            || (local && workerIdentityPostdates(local, args.reportedAtMs))
+            || remotePostdates) {
             // The worker's own outbox quarantines a report whose provenance was refused here
             // (`worker_delivery_quarantined`), so the daemon would otherwise never hear about
             // the rejected terminal report and the attempt would sit open forever. When the
@@ -531,6 +541,30 @@ export const workerReportHandlers: Record<string, LowFamilyHandler> = {
                     const { recordRefusedWorkerReportForIdentity } = await import('../../mesh/worker-report.js');
                     recordRefusedWorkerReportForIdentity(local, { fields: ['(root)'], summaryLength: null },
                         { deliveryId: typeof args?.deliveryId === 'string' ? args.deliveryId : undefined, reportedAtMs: args?.reportedAtMs });
+                } catch { /* best effort: the refusal answer below is unchanged */ }
+            } else if (remote && !remotePostdates && remote.taskId && remote.attemptId && remote.nodeId
+                && typeof remote.generation === 'number' && Number.isSafeInteger(remote.generation) && remote.generation >= 0
+                && !selfDaemonPredicate(ctx)?.(remote.ownerDaemonId)
+                && (!policy?.ownerDaemonId || daemonIdsEquivalent(policy.ownerDaemonId, remote.ownerDaemonId))
+                && (!policy?.roster || policy.roster.some((node) => meshNodeIdMatches({ id: node.nodeId }, remote.nodeId!) && daemonIdsEquivalent(node.daemonId, ctx.deps.statusInstanceId ?? '')))) {
+                try {
+                    const { normalizeWorkerReportedAtMs } = await import('../../mesh/worker-report.js');
+                    const deliveryId = normalizeWorkerDeliveryId(args?.deliveryId);
+                    const rawReportedAtMs = args?.reportedAtMs;
+                    const normalizedReportedAt = Number.isSafeInteger(rawReportedAtMs)
+                        ? normalizeWorkerReportedAtMs(rawReportedAtMs, nowMs)
+                        : undefined;
+                    // Never synthesize nowMs when the caller did not supply a valid original
+                    // timestamp: the owner's acceptedAt fence relies on the caller's exact time.
+                    if (deliveryId && typeof normalizedReportedAt === 'number' && normalizedReportedAt === rawReportedAtMs) {
+                        await forwardToOwner(ctx, remote, WORKER_REFUSAL_FORWARD_COMMAND, {
+                            generation: remote.generation,
+                            fields: ['(root)'],
+                            summaryLength: null,
+                            deliveryId,
+                            reportedAtMs: rawReportedAtMs,
+                        }, 'prepare refusal');
+                    }
                 } catch { /* best effort: the refusal answer below is unchanged */ }
             }
             return { success: false, error: 'worker_protocol_provenance_required' };

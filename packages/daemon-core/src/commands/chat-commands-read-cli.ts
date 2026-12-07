@@ -531,6 +531,21 @@ async function readCliNativeHistoryForReadChat(
         || (nativeHistoryReadSessionId && nativeHistoryReadSessionId !== targetSessionId)
         || ((h.currentSession as any)?.sessionId === args?.targetSessionId && typeof (h.currentSession as any)?.providerSessionId === 'string' && (h.currentSession as any).providerSessionId.trim())
     );
+    const effectiveInstanceId = effectiveReadSessionId(h, args?.targetSessionId) || undefined;
+    const targetInstance = getTargetInstance(h, args) as {
+        type?: string;
+        instanceId?: string;
+        disposed?: boolean;
+        lastAcknowledgedInputDigest?: string;
+    } | null;
+    const acknowledgedInputDigest = targetInstance
+        && !targetInstance.disposed
+        && targetInstance.type === adapter.cliType
+        && (!effectiveInstanceId || !targetInstance.instanceId || targetInstance.instanceId === effectiveInstanceId)
+        && typeof targetInstance.lastAcknowledgedInputDigest === 'string'
+        && targetInstance.lastAcknowledgedInputDigest.trim()
+        ? targetInstance.lastAcknowledgedInputDigest.trim()
+        : undefined;
     const readOpts = {
         canonicalHistory: provider?.nativeHistory,
         workspace,
@@ -541,7 +556,8 @@ async function readCliNativeHistoryForReadChat(
         scripts: provider?.scripts as any,
         excludeInProgressTurn: snap.returnedStatus === 'waiting_approval',
         envOverrides: sessionSpawnEnvFromAdapter(h, args?.targetSessionId),
-        instanceId: effectiveReadSessionId(h, args?.targetSessionId) || undefined,
+        instanceId: effectiveInstanceId,
+        ...(acknowledgedInputDigest ? { acknowledgedInputDigest } : {}),
     };
 
     // 1. Fetch native history (or skip if provider does not support it).

@@ -258,29 +258,20 @@ export function isSignInOrCredentialViewport(viewport: string, spec?: CliSpecV4)
  * tool) is parked under a driver-minted `anon:<n>` id nothing outside can
  * claim — exactly the old behaviour for an unclaimable body.
  */
-export interface QueuedSendEntry {
-    messageId: string;
-    text: string;
-    bracketedPaste?: boolean;
-}
-
+export interface QueuedSendEntry { messageId: string; text: string; bracketedPaste?: boolean; }
 /** A claimed entry plus where it sat, so a refused out-of-band write can put it back in place. */
-export interface ClaimedQueuedSend {
-    entry: QueuedSendEntry;
-    index: number;
-}
-
-type WriteAttempt = { messageId: string; bodyWrites: Array<Promise<boolean>>; bodyFinished: boolean; observer?: SendWriteObserver };
-export type SendWriteObserver = (state: 'started' | 'submitted' | 'uncertain') => void;
+export interface ClaimedQueuedSend { entry: QueuedSendEntry; index: number; }
+type WriteAttempt = { messageId: string; bodyWrites: Array<Promise<boolean>>; bodyFinished: boolean; nativeWrite?: { writeCount: number; provenance: string | null; foreignInputEpoch: number }; observer?: SendWriteObserver };
+export interface ConfirmedTurnSubmit { submittedAt: number; isCurrent(): boolean; }
+export type SendWriteObserver = (state: 'started' | 'submitted' | 'uncertain', submit?: ConfirmedTurnSubmit) => void;
 
 export class SendSubmitEngine {
     private writeAttempt: WriteAttempt | undefined;
+    private foreignInputEpoch = 0;
     private readonly writeObservers = new Map<string, SendWriteObserver>();
-    observeSendWrite(messageId: string, observer: SendWriteObserver): void {
-        this.writeObservers.set(messageId, observer);
-    }
-    private notifyWrite(attempt: WriteAttempt, state: 'started' | 'submitted' | 'uncertain'): void {
-        attempt.observer?.(state);
+    observeSendWrite(messageId: string, observer: SendWriteObserver): void { this.writeObservers.set(messageId, observer); }
+    private notifyWrite(attempt: WriteAttempt, state: 'started' | 'submitted' | 'uncertain', submit?: ConfirmedTurnSubmit): void {
+        attempt.observer?.(state, submit);
         if (state === 'submitted' && this.writeObservers.get(attempt.messageId) === attempt.observer) this.writeObservers.delete(attempt.messageId);
     }
     /** A recovery write: only if the session host's input stream is still the
@@ -296,6 +287,10 @@ export class SendSubmitEngine {
     }
 
     private writeKeys(text: string, submit = false, attempt: WriteAttempt | null | undefined = this.writeAttempt): void {
+        const adapter = this.host.adapter;
+        const nativeWrite = attempt?.nativeWrite;
+        if (attempt && nativeWrite && nativeWrite.writeCount !== adapter.getWriteCount?.()) attempt.nativeWrite = undefined;
+        const submittedAt = Date.now();
         let result: ReturnType<TerminalAdapter['send_keys']>;
         try { result = this.host.adapter.send_keys(text); }
         catch (error) {
@@ -304,6 +299,10 @@ export class SendSubmitEngine {
         }
         this.verdicts.noteOwnWrite();
         if (!attempt) return;
+        if (attempt.nativeWrite) {
+            if (adapter.getWriteCount() === attempt.nativeWrite.writeCount + 1) attempt.nativeWrite.writeCount++;
+            else attempt.nativeWrite = undefined;
+        }
         // Promise<void> is the session-host send_input acknowledgment. Plain
         // void is an unacknowledged direct write and never becomes proof.
         const confirmed = result && typeof (result as Promise<unknown>).then === 'function'
@@ -315,8 +314,16 @@ export class SendSubmitEngine {
             return;
         }
         if (submit) {
+            const write = attempt.nativeWrite;
+            const submittedWriteCount = write?.writeCount;
+            const proof = write && write.provenance !== null ? {
+                submittedAt,
+                isCurrent: () => this.writeAttempt === attempt && this.foreignInputEpoch === write.foreignInputEpoch
+                    && adapter.getWriteCount() === submittedWriteCount && adapter.inputProvenanceKey() === write.provenance,
+            } : undefined;
             void Promise.all([...attempt.bodyWrites, confirmed]).then(writes => {
-                this.notifyWrite(attempt, writes.every(Boolean) ? 'submitted' : 'uncertain');
+                if (writes.every(Boolean)) this.notifyWrite(attempt, 'submitted', proof);
+                else this.notifyWrite(attempt, 'uncertain');
                 // An unconfirmed body cannot be proven by another CR. A failed
                 // CR with a confirmed body may still get a later submit ACK.
                 if ((writes.slice(0, -1).some(written => !written) || this.win32SubmitTimer === null) && this.writeObservers.get(attempt.messageId) === attempt.observer) this.writeObservers.delete(attempt.messageId);
@@ -390,7 +397,10 @@ export class SendSubmitEngine {
     /** DISPATCH-ACK PRODUCER: see dispatch-acceptance-log.ts. */
     dispatchAcknowledgement(messageId: string, nonce?: number): DispatchAcknowledgementWatermark | null { return this.verdicts.dispatchAcknowledgement(messageId, nonce); }
     /** Any input into this PTY that is not the engine's own revokes composer ownership. */
-    noteForeignInput(): void { this.verdicts.noteForeignInput(); }
+    noteForeignInput(): void {
+        this.foreignInputEpoch++;
+        this.verdicts.noteForeignInput();
+    }
 
     /** Number of bodies still parked, for shutdown logging. */
     get queueDepth(): number { return this.pendingSends.length; }
@@ -553,18 +563,17 @@ export class SendSubmitEngine {
         // Redelivery of the SAME message is absorbed upstream by its messageId
         // (sessions/session-input-service.ts) — this gate decides only WHEN the
         // body may be written, never WHETHER it is a duplicate.
-        if (!this.canSendNow()) {
-            const id = messageId || `anon:${++this.anonymousSendCounter}`;
-            this.pendingSends.push({ messageId: id, text, bracketedPaste });
-            const reason = this.sendBlockedReason();
-            LOG.info(
-                'FsmDriver',
-                `[${this.host.specTag()}] send queued — ${reason} (len=${text.length}, queued=${this.pendingSends.length})`,
-            );
-            return { status: 'queued', queueDepth: this.pendingSends.length, reason };
-        }
-        this.beginSend(text, bracketedPaste, messageId);
-        return { status: 'delivered' };
+        const ready = this.canSendNow();
+        if (ready && this.beginSend(text, bracketedPaste, messageId)) return { status: 'delivered' };
+        const id = messageId || `anon:${++this.anonymousSendCounter}`;
+        this.pendingSends.push({ messageId: id, text, bracketedPaste });
+        const reason = ready ? 'write-start observer unavailable' : this.sendBlockedReason();
+        if (ready) this.drainPendingSends();
+        LOG.info(
+            'FsmDriver',
+            `[${this.host.specTag()}] send queued — ${reason} (len=${text.length}, queued=${this.pendingSends.length})`,
+        );
+        return { status: 'queued', queueDepth: this.pendingSends.length, reason };
     }
 
     /** True when the most recent canSendNow() check blocked on an anchored
@@ -623,14 +632,29 @@ export class SendSubmitEngine {
     }
 
     /** Mark a send as in flight and write it. */
-    private beginSend(text: string, bracketedPaste?: boolean, messageId?: string): void {
-        this.writeAttempt = messageId ? { messageId, bodyWrites: [], bodyFinished: false, observer: this.writeObservers.get(messageId) } : undefined;
-        if (this.writeAttempt) this.notifyWrite(this.writeAttempt, 'started');
+    private beginSend(text: string, bracketedPaste?: boolean, messageId?: string): boolean {
+        const observer = messageId ? this.writeObservers.get(messageId) : undefined;
+        this.writeAttempt = messageId ? {
+            messageId, bodyWrites: [], bodyFinished: false, observer,
+            ...(observer ? { nativeWrite: {
+                writeCount: this.host.adapter.getWriteCount?.() ?? -1,
+                provenance: this.host.adapter.inputProvenanceKey?.() ?? null,
+                foreignInputEpoch: this.foreignInputEpoch,
+            } } : {}),
+        } : undefined;
+        try {
+            if (this.writeAttempt) this.notifyWrite(this.writeAttempt, 'started');
+        } catch (error) {
+            this.writeAttempt = undefined;
+            LOG.warn('FsmDriver', `[${this.host.specTag()}] native write start could not be recorded: ${(error as Error).message}`);
+            return false;
+        }
         this.sendInFlight = true;
         this.sendInFlightAt = Date.now();
         this.armLatchWatchdog(SEND_IN_FLIGHT_MAX_MS + LATCH_WATCHDOG_SLACK_MS);
         this.verdicts.begin(messageId, text, bracketedPaste);
         this.actuallySendMessage(text, bracketedPaste);
+        return true;
     }
 
     /**
@@ -705,7 +729,10 @@ export class SendSubmitEngine {
                 }
                 return;
             }
-            this.beginSend(next.text, next.bracketedPaste, next.messageId);
+            if (!this.beginSend(next.text, next.bracketedPaste, next.messageId)) {
+                this.pendingSends.unshift(next);
+                // Keep the watchdog armed to retry the write-start journal.
+            }
         }, 50);
         // Hold the latch immediately so a second drain on the very next frame
         // cannot write a second body into the same composer line.

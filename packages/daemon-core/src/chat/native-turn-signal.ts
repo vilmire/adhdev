@@ -60,8 +60,12 @@ export interface NativeTurnTerminalMarker {
     /** Native task_started timestamp; 0 means ambiguous turn identity. */
     startedAt?: number;
     nativeSessionId?: string;
+    /** Previous task_started in rollout file order (0 for the first turn). */
+    previousStartedAt?: number;
     inputAt?: number;
     inputDigest?: string;
+    /** Whether input provenance came from a turn-tagged response_item or a standalone user_message event. */
+    inputSource?: 'response_item' | 'user_message';
     supersededAt?: number;
     /** Timestamp of the structured error that caused this terminal. */
     errorAt?: number;
@@ -155,12 +159,27 @@ export function selectTurnTerminalMarker(
 
     if (binding) {
         if (binding.turnStartedAt !== startedAt || !binding.sessionId || !binding.nativeSessionId
-            || !binding.inputDigest || !(binding.inputAt > 0 && binding.inputAt <= startedAt)) return null;
-        const matches = markers.filter(m => m.nativeSessionId === binding.nativeSessionId
-            && !!m.turnId && (!binding.nativeTurnId || m.turnId === binding.nativeTurnId)
-            && m.inputDigest === binding.inputDigest && Number.isFinite(m.inputAt) && m.inputAt! >= binding.inputAt
-            && Number.isFinite(m.startedAt) && m.startedAt! >= binding.inputAt && m.startedAt! <= startedAt
-            && Number.isFinite(m.receivedAt) && m.inputAt! <= m.receivedAt && m.receivedAt >= startedAt && !m.supersededAt);
+            || !binding.inputDigest || !Number.isFinite(binding.inputAt) || binding.inputAt <= 0) return null;
+        const submittedAt = binding.submittedAt;
+        if (submittedAt === undefined && binding.inputAt > startedAt) return null;
+        if (submittedAt !== undefined
+            && !(Number.isFinite(submittedAt) && submittedAt > 0 && submittedAt <= startedAt)) return null;
+
+        const matches = markers.filter(m => {
+            if (m.nativeSessionId !== binding.nativeSessionId) return false;
+            if (!m.turnId || (binding.nativeTurnId && m.turnId !== binding.nativeTurnId)) return false;
+            if (m.inputDigest !== binding.inputDigest) return false;
+            if (!Number.isFinite(m.inputAt) || (binding.nativeInputAt !== undefined && m.inputAt !== binding.nativeInputAt)) return false;
+            if (!Number.isFinite(m.startedAt) || m.startedAt! <= 0 || m.startedAt! > m.inputAt! || m.startedAt! > startedAt) return false;
+            if (!Number.isFinite(m.receivedAt) || m.inputAt! > m.receivedAt || m.receivedAt < startedAt || m.supersededAt !== undefined) return false;
+            if (submittedAt === undefined) return m.startedAt! >= binding.inputAt && m.inputAt! >= binding.inputAt;
+            // The submitted body can only own the first native turn started
+            // after its submit key. The tagged response item has to belong to
+            // that turn and already exist by ACK or observed consumption.
+            return m.startedAt! >= submittedAt && m.previousStartedAt !== undefined
+                && m.previousStartedAt >= 0 && m.previousStartedAt < submittedAt
+                && m.inputSource === 'response_item' && m.inputAt! <= Math.max(binding.inputAt, startedAt);
+        });
         return matches.length === 1 ? matches[0]! : null;
     }
     for (let i = markers.length - 1; i >= 0; i--) {
@@ -181,5 +200,32 @@ export interface NativeCompletionBinding {
     inputAt: number;
     inputDigest: string;
     nativeTurnId?: string;
+    /** Exact source messageId of the ACK that established this binding. */
+    inputMessageId?: string;
+    /** Timestamp of an acknowledged PTY submit for this exact input. */
+    submittedAt?: number;
+    nativeInputAt?: number;
     attemptRef: import('@adhdev/mesh-shared').TurnAttemptRef | null;
+}
+
+
+export interface NativeInputWrite {
+    messageId: string;
+    inputDigest: string;
+    nativeSessionId?: string;
+    owner: string;
+    submit?: { submittedAt: number; isCurrent(): boolean };
+}
+
+export function nativeInputSubmittedAt(
+    write: NativeInputWrite | undefined,
+    binding: NativeCompletionBinding,
+    owner: string,
+): number | undefined {
+    if (!binding.inputMessageId || !write || write.messageId !== binding.inputMessageId
+        || write.inputDigest !== binding.inputDigest || write.owner !== owner
+        || (write.nativeSessionId && write.nativeSessionId !== binding.nativeSessionId)
+        || !write.submit || !Number.isFinite(write.submit.submittedAt) || write.submit.submittedAt <= 0
+        || write.submit.submittedAt > binding.turnStartedAt || !write.submit.isCurrent()) return undefined;
+    return write.submit.submittedAt;
 }

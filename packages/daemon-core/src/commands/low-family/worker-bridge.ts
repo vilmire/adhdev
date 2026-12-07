@@ -37,8 +37,18 @@ function applyEnvelope(ctx: LowFamilyContext, e: BridgeEnvelope, nodeOwner: (nod
     if (Object.keys(payload).sort().join() !== 'fields,summaryLength' || !Array.isArray(payload.fields) || payload.fields.length > 16
         || stableFields(payload.fields) !== stableFields(safeRefusalFields(payload.fields))
         || !(payload.summaryLength === null || (Number.isSafeInteger(payload.summaryLength) && Number(payload.summaryLength) >= 0))) return { success: false, error: 'invalid_worker_bridge_payload' };
-    const receipt = recordRefusedWorkerReportForIdentity(proven, { fields: payload.fields as string[], summaryLength: payload.summaryLength as number | null }, { generation: e.generation, deliveryId: e.deliveryId, reportedAtMs: e.reportedAtMs });
-    return receipt?.recorded ? { success: false, error: 'invalid_report', receipt } : { success: false, error: 'storage_failed' };
+    try {
+        const receipt = recordRefusedWorkerReportForIdentity(
+            proven,
+            { fields: payload.fields as string[], summaryLength: payload.summaryLength as number | null },
+            { generation: e.generation, deliveryId: e.deliveryId, reportedAtMs: e.reportedAtMs, throwOnLookupError: true },
+        );
+        return receipt
+            ? (receipt.recorded ? { success: false, error: 'invalid_report', receipt } : { success: false, error: 'storage_failed' })
+            : { success: false, error: 'stale_report' };
+    } catch {
+        return { success: false, error: 'storage_failed' };
+    }
 }
 function stableFields(value: unknown) { return JSON.stringify(value); }
 

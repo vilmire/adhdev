@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import type { SendWriteObserver } from './spec/send-submit-engine.js';
 import { preserveCodexGeneratingOnIdle } from './completion/codex-idle-observation.js';
 import { captureCompletionIdentity, boundCompletionMarker } from './completion/native-completion-binding.js';
 import { observeCancelledNativeCompletion } from './completion/cancel-recheck.js';
@@ -25,6 +27,7 @@ import { sendMessageEvent } from './cli-provider-send-event.js';
 import type { CliProviderModule } from '../cli-adapters/provider-cli-shared.js';
 import type { MeshSendKeyItem, MeshSendKeyName } from '../cli-adapters/provider-cli-shared.js';
 import {
+    type NativeInputWrite,
     type NativeTurnTerminalMarker,
 } from '../chat/native-turn-signal.js';
 import { TranscriptSignalSource } from './transcript-signal-source.js';
@@ -282,7 +285,10 @@ export class CliProviderInstance implements ProviderInstance {
     lastPersistedHistoryMessages: PersistableCliHistoryMessage[] = [];
     lastAcknowledgedUserInputAt = 0;
     lastAcknowledgedInputDigest?: string;
+    lastAcknowledgedInputMessageId?: string;
     lastAcknowledgedTurnOwner?: string;
+    trackedNativeInputMessageId?: string;
+    lastNativeInputWrite?: NativeInputWrite;
     // TASKBUBBLE-DUP: per-content last-ack timestamps so the same dispatched
     // prompt acked twice in quick succession (the worker buffers the first
     // send during bootstrap/busy, then a redelivery — dispatch-confirm-timeout
@@ -598,6 +604,27 @@ export class CliProviderInstance implements ProviderInstance {
         } else if (event === 'provider_state_patch' && data && typeof data === 'object') {
             this.applyProviderResponse(data, { phase: 'immediate' });
         }
+    }
+
+    trackNativeInputWrite(messageId: string, text: string): SendWriteObserver | undefined {
+        if (this.type !== 'codex-cli' || this.adapter?.getInteractivePromptTransport?.() === 'wire') return undefined;
+        this.trackedNativeInputMessageId = messageId;
+        const inputDigest = createHash('sha256').update(text.trim()).digest('hex');
+        let started: NativeInputWrite | undefined;
+        return (state, submit) => {
+            if (state === 'started') {
+                started = {
+                    messageId, inputDigest, nativeSessionId: this.providerSessionId,
+                    owner: JSON.stringify([this.completingTurnTaskId?.(), this.currentAttemptRef?.() ?? null]),
+                };
+                this.lastNativeInputWrite = started;
+            } else if (started && this.lastNativeInputWrite === started) {
+                // Only the driver can supply the submit-key timestamp, after
+                // the transport confirms both the body and the submit key.
+                started = { ...started, submit };
+                this.lastNativeInputWrite = started;
+            }
+        };
     }
 
     recordAcknowledgedUserInput(input: InputEnvelope | string, sourceMessageId?: string, receipt?: OutgoingReceipt): void {
@@ -1085,6 +1112,10 @@ export class CliProviderInstance implements ProviderInstance {
      */
     currentAttemptRef(): TurnAttemptRef | null {
         return meshAssignment.currentMeshAttemptRef(this.settings);
+    }
+
+    currentDispatchMessageId(): string | null {
+        return meshAssignment.currentMeshDispatchMessageId(this.settings);
     }
 
     /** The ledger's `release_attempt_ref` effect for this session (C4/C5). */

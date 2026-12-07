@@ -1548,3 +1548,195 @@ describe('stage round cap (one coordinator-granted round past the automatic budg
         expect(last).toMatch(/Round cap reached/);
     });
 });
+
+describe('managed revision dispatch failure isolation and recovery', () => {
+    it('self-check bounce failure on missing revision proof blocks cleanly instead of stranding assigned, retains authorized round without fresh approval even past round cap', async () => {
+        const h = harness({ maxRevisions: 0 });
+        h.ports.queue.ownerRoundGrantRefusal = (_p, id) => (id === 'dec-owner' ? null : 'stage_owner_authorization_required');
+        // Exhaust coordinator + owner grant so any new round would require fresh owner approval.
+        await h.implDone('a1');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once')).toEqual({ ok: true });
+        await h.implDone('a2');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once', undefined, { ownerDecisionId: 'dec-owner' })).toEqual({ ok: true });
+
+        // Now self-check fails on a3 and send_revision fails due missing proof.
+        h.ports.selfCheck.run = async () => ({ status: 'failed', log: 'test failed' });
+        let fail = true;
+        const orig = h.ports.queue.requeueForRevision;
+        h.ports.queue.requeueForRevision = (e, memo, opts) => {
+            if (fail) throw new Error('review_source_generated_checkout');
+            return orig(e, memo, opts);
+        };
+        await h.implDone('a3');
+        expect(h.parent().status).toBe('blocked');
+        expect(h.parent().stageState!.phase).toBe('done');
+        expect(h.parent().stageState!.released).toBe(true);
+        expect(h.parent().stageState!.blockedReason).toBe('revision_dispatch_failed');
+        expect(h.parent().stageState!.blockedDetail).toContain('review_source_generated_checkout');
+        expect(h.parent().stageState!.pendingRevision).toEqual({ reason: 'self_check', counted: true });
+        expect(h.parent().stageState!.selfCheckBounces).toBe(1);
+        expect(h.parent().stageState!.reviewRevisions).toBe(2);
+        expect(h.log.notices.at(-1)?.status).toBe('blocked');
+
+        // Rereview is still capped (cannot abuse pendingRevision for a free rereview).
+        expect((await h.rt.decide(MESH, PARENT, 'rereview')).error).toMatch(/^stage_round_cap_reached/);
+
+        // Resuming the already-authorized self-check bounce via revise_once needs NO fresh owner approval and does not double-count.
+        fail = false;
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once')).toEqual({ ok: true });
+        expect(h.parent().stageState!.phase).toBe('revising');
+        expect(h.parent().stageState!.pendingRevision).toBeUndefined();
+        expect(h.parent().stageState!.selfCheckBounces).toBe(1);
+        expect(h.parent().stageState!.reviewRevisions).toBe(2);
+        expect(h.parent().stageState!.coordinatorGrants).toBe(1);
+        expect(h.parent().stageState!.ownerGrantDecisionIds).toEqual(['dec-owner']);
+        expect(h.log.revisions.at(-1)).toContain('failed the automated self-check');
+    });
+
+    it('review-driven revision failure blocks cleanly and resumes the already-authorized round without spending a coordinator grant', async () => {
+        const h = harness({ maxRevisions: 1 });
+        await h.implDone('a1');
+        let fail = true;
+        const orig = h.ports.queue.requeueForRevision;
+        h.ports.queue.requeueForRevision = (e, memo, opts) => {
+            if (fail) throw new Error('review_source_generated_producer_authority');
+            return orig(e, memo, opts);
+        };
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        expect(h.parent().status).toBe('blocked');
+        expect(h.parent().stageState!.blockedReason).toBe('revision_dispatch_failed');
+        expect(h.parent().stageState!.blockedDetail).toContain('review_source_generated_producer_authority');
+        expect(h.parent().stageState!.pendingRevision).toEqual({ reason: 'review', counted: true });
+        expect(h.parent().stageState!.reviewRevisions).toBe(1);
+        fail = false;
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once')).toEqual({ ok: true });
+        expect(h.parent().stageState!.coordinatorGrants ?? 0).toBe(0);
+        expect(h.parent().stageState!.reviewRevisions).toBe(1);
+        expect(h.parent().stageState!.pendingRevision).toBeUndefined();
+        expect(h.log.revisions).toHaveLength(1);
+    });
+
+    it('legacy row without reviewRevisions preserves exact counters across revision_input_failed and resumes without fresh approval', async () => {
+        const h = harness({ maxRevisions: 1 });
+        Object.assign(h.parent(), { status: 'assigned', attemptId: 'a-legacy' });
+        Object.assign(h.parent().stageState!, {
+            phase: 'revising', round: 2, selfCheckBounces: 1, selfCheck: 'failed',
+            coordinatorGrants: 1, extraRevisions: 1,
+            stageHeads: [{ round: 1, rootSha: 'h1' }, { round: 2, rootSha: 'h2' }, { round: 3, rootSha: 'h3' }],
+            handledAttemptIds: ['a-legacy'],
+        });
+        delete h.parent().stageState!.reviewRevisions;
+        let fail = true;
+        const orig = h.ports.queue.requeueForRevision;
+        h.ports.queue.requeueForRevision = (e, memo, opts) => {
+            if (fail) throw new Error('review_source_generated_checkout');
+            return orig(e, memo, opts);
+        };
+        // Definite pre-dispatch error blocks immediately on automatic send_revision so it never stays assigned across restart.
+        await h.rt.tick(); await h.rt.idle();
+        expect(h.parent().status).toBe('blocked');
+        expect(h.parent().stageState!.selfCheckBounces).toBe(1);
+        expect(h.parent().stageState!.reviewRevisions).toBe(2);
+        expect(h.parent().stageState!.pendingRevision).toEqual({ reason: 'self_check', counted: true });
+
+        // After restart and once clear, revise_once resumes the already-authorized round without demanding fresh approval.
+        fail = false;
+        const restarted = new StagePipelineRuntime(h.ports);
+        expect(await restarted.decide(MESH, PARENT, 'revise_once')).toEqual({ ok: true });
+        expect(h.parent().stageState!.selfCheckBounces).toBe(1);
+        expect(h.parent().stageState!.reviewRevisions).toBe(2);
+        expect(h.parent().stageState!.coordinatorGrants).toBe(1);
+        expect(h.parent().stageState!.pendingRevision).toBeUndefined();
+    });
+
+    it('decide revise_once rolls back completely on dispatch failure and retains ownerDecisionId for retry', async () => {
+        const h = harness({ maxRevisions: 0 });
+        h.ports.queue.ownerRoundGrantRefusal = (_p, id) => (id === 'dec-1' ? null : 'stage_owner_authorization_required');
+        await h.implDone('a1');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once')).toEqual({ ok: true });
+        await h.implDone('a2');
+        await h.review({ verdict: 'changes_requested', findings: [h.f('F1')] });
+        expect(h.parent().status).toBe('blocked');
+        const beforeState = structuredClone(h.parent().stageState!);
+        let fail = true;
+        const orig = h.ports.queue.requeueForRevision;
+        h.ports.queue.requeueForRevision = (e, memo, opts) => {
+            if (fail) throw new Error('review_source_generated_checkout');
+            return orig(e, memo, opts);
+        };
+        const refused = await h.rt.decide(MESH, PARENT, 'revise_once', undefined, { ownerDecisionId: 'dec-1' });
+        expect(refused.ok).toBe(false);
+        expect(refused.error).toContain('review_source_generated_checkout');
+        expect(h.parent().status).toBe('blocked');
+        expect(h.parent().stageState!.phase).toBe('done');
+        expect(h.parent().stageState!.released).toBe(true);
+        expect(h.parent().stageState!.blockedReason).toBe('revision_dispatch_failed');
+        expect(h.parent().stageState!.ownerGrantDecisionIds).toBeUndefined();
+        expect(h.parent().stageState!.reviewRevisions).toBe(beforeState.reviewRevisions);
+        expect(h.parent().stageState!.blockedDetail).toContain('review_source_generated_checkout');
+
+        fail = false;
+        expect(await h.rt.decide(MESH, PARENT, 'revise_once', undefined, { ownerDecisionId: 'dec-1' })).toEqual({ ok: true });
+        expect(h.parent().stageState!.ownerGrantDecisionIds).toEqual(['dec-1']);
+        expect(h.parent().stageState!.phase).toBe('revising');
+    });
+
+    it('restart finishes an interrupted revision_input_failed blocked release and recovers undispatched pendingRevision even without attemptId', async () => {
+        // Case 1: crashed right after revision_input_failed set released=true before commitParent landed.
+        const h1 = harness({ selfChecks: [{ status: 'failed', log: 'fail' }] });
+        h1.ports.queue.requeueForRevision = () => { throw new Error('review_source_generated_checkout'); };
+        const commit = h1.ports.queue.commitParent;
+        h1.ports.queue.commitParent = () => { throw new Error('interrupted before commit'); };
+        await h1.implDone('a1');
+        expect(h1.parent().status).toBe('assigned');
+        expect(h1.parent().stageState).toMatchObject({ phase: 'done', released: true, blockedReason: 'revision_dispatch_failed' });
+        expect(h1.log.notices).toHaveLength(0);
+        h1.ports.queue.commitParent = commit;
+        const restarted1 = new StagePipelineRuntime(h1.ports);
+        await restarted1.tick(); await restarted1.idle();
+        expect(h1.parent().status).toBe('blocked');
+        expect(h1.log.notices).toHaveLength(1);
+
+        // Case 2: crashed with pendingRevision while attemptId is absent; restart resumes and dispatches cleanly.
+        const h2 = harness();
+        h2.parent().stageState!.phase = 'revising';
+        h2.parent().stageState!.pendingRevision = { reason: 'self_check', counted: true };
+        delete h2.parent().attemptId;
+        const orig2 = h2.ports.queue.requeueForRevision;
+        h2.ports.queue.requeueForRevision = (e, memo, opts) => {
+            orig2(e, memo, opts);
+            e.status = 'pending';
+        };
+        const restarted2 = new StagePipelineRuntime(h2.ports);
+        await restarted2.tick(); await restarted2.idle();
+        expect(h2.log.revisions).toHaveLength(1);
+        expect(h2.parent().status).toBe('pending');
+        expect(h2.parent().stageState!.pendingRevision).toBeUndefined();
+    });
+
+    it('tick recovers an undispatched assigned/revising row with handled old attempt but never touches an active reviser', async () => {
+        const h = harness();
+        h.parent().attemptId = 'a1';
+        h.parent().stageState!.phase = 'revising';
+        h.parent().stageState!.handledAttemptIds = ['a1'];
+        const orig = h.ports.queue.requeueForRevision;
+        h.ports.queue.requeueForRevision = (e, memo, opts) => {
+            orig(e, memo, opts);
+            e.status = 'pending';
+            delete e.attemptId;
+        };
+        await h.rt.tick(); await h.rt.idle();
+        expect(h.log.revisions).toHaveLength(1);
+        expect(h.parent().status).toBe('pending');
+        // Active reviser with new attemptId not in handledAttemptIds must never be re-dispatched.
+        h.parent().status = 'assigned';
+        h.parent().attemptId = 'a2-active';
+        await h.rt.tick(); await h.rt.idle();
+        expect(h.log.revisions).toHaveLength(1);
+        expect(h.parent().status).toBe('assigned');
+        expect(h.parent().attemptId).toBe('a2-active');
+    });
+});

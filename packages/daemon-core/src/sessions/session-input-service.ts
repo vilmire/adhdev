@@ -1,3 +1,4 @@
+import type { SendWriteObserver } from '../providers/spec/send-submit-engine.js';
 import { assertMaintenanceAdmission, withMaintenanceAdmission } from '../maintenance/cooperative-gate.js';
 import { isTrustedOwnerIngress } from '../commands/command-args.js';
 import { evaluateNewWorkHold, formatNewWorkHeldMessage, isRunningWorkContinuation, NEW_WORK_HELD_CODE } from '../maintenance/new-work-hold.js';
@@ -106,7 +107,9 @@ export interface SessionInputTarget {
     reserveDrain?(ttlMs: number): void;
     releaseDrain?(): void;
     /** TASKBUBBLE-DUP ack; `sourceMessageId` lands on the ack's `meta.sourceMessageId`. */
-    observeSendWrite?(messageId: string, observer: (state: 'started' | 'submitted' | 'uncertain') => void): void;
+    observeSendWrite?(messageId: string, observer: SendWriteObserver): void;
+    /** Observe this input's driver write independently of its display ACK. */
+    trackNativeInputWrite?(messageId: string, text: string): SendWriteObserver | undefined;
     recordAcknowledgedUserInput?(input: OutboundMessage['input'], sourceMessageId?: string, receipt?: OutgoingReceipt): void;
     /**
      * SUBMIT-UNCONFIRMED-RECLAIM: the driver proved the NEXT write under
@@ -147,9 +150,12 @@ export interface SessionInputServiceDeps {
  * The transformed input builds the native body; receipts and ACKs retain the original. */
 export type PrepareSessionInput = () => OutboundMessage['input'] | { refusal: string };
 
+/** parked is emitted only for a driver FIFO with a registered native write observer. */
+export type NoticeWriteState = 'started' | 'submitted' | 'uncertain' | 'parked';
+
 export interface SessionInputService {
     /** turn.deliver metadata only; native ACK survives a queued submit return. */
-    submitNotice(msg: OutboundMessage, observe: (state: 'started'|'submitted'|'uncertain') => void): Promise<SubmitOutcome>;
+    submitNotice(msg: OutboundMessage, observe: (state: NoticeWriteState) => void): Promise<SubmitOutcome>;
     getReceipts(sessionId: string, ids: readonly string[]): OutgoingReceipt[];
     /** Consume-ACK state per messageId (queued/written/submitted are NOT an ACK; restored open rows read `unknown`). */
     getConsumeStates(ids: readonly string[]): ConsumeView[];
@@ -353,10 +359,13 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
         msg: OutboundMessage,
         body: SessionInputBody,
         opts: { fresh: boolean; route: SubmitRoute; interrupt?: { keyName: string; confidence: 'proven' | 'declared' } },
-        noticeObserver?: (state: 'started'|'submitted'|'uncertain') => void,
+        noticeObserver?: (state: NoticeWriteState) => void,
     ): Promise<SubmitOutcome> {
         const receipt = outgoingAttempts.get(msg.messageId);
-        consumeAck?.begin(msg.messageId, msg.sessionId);
+        if (noticeObserver && consumeAck?.read(msg.messageId)?.state === 'consumed') {
+            return { kind: 'duplicate', of: msg.messageId };
+        }
+        consumeAck?.begin(msg.messageId, msg.sessionId, !!noticeObserver);
         // SUBMIT-UNCONFIRMED-RECLAIM, MESH DISPATCHES ONLY (review 9719d681
         // R3-1): registering this observer is what opts the write into the
         // driver's verdict machinery (exact composer reads, one re-paste, a
@@ -380,9 +389,15 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
             if (check === 'consumed') consumeAck?.recordConsumed(msg.messageId, 'agent_activity_since_write');
             return check;
         }) : undefined);
-        if (receipt||noticeObserver||consumeAck) target.observeSendWrite?.(msg.messageId, state => {
-            consumeAck?.observeWrite(msg.messageId, state);
-            if(noticeObserver){try{noticeObserver(state);}catch{/* Persisted intent remains unknown; never retry native input. */}}
+        const nativeWrite = target.trackNativeInputWrite?.(msg.messageId, body.text);
+        if (receipt || noticeObserver || consumeAck || nativeWrite) target.observeSendWrite?.(msg.messageId, (state, submit) => {
+            // A certified FIFO entry must revoke its receipt before writing to the PTY.
+            if (state === 'started') noticeObserver?.(state);
+            nativeWrite?.(state, submit);
+            consumeAck?.observeWrite(msg.messageId, state, msg.sessionId);
+            if (state !== 'started') {
+                try { noticeObserver?.(state); } catch { /* The durable write start remains. */ }
+            }
             if(!receipt)return;
             try {
                 const updated = receiptStore.advance(receipt, state === 'submitted' ? 'submitted' : 'uncertain');
@@ -401,6 +416,9 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
         if (result && result.status === 'queued') {
             rememberParked(msg);
             consumeAck?.noteQueued(msg.messageId);
+            if (noticeObserver && target.observeSendWrite && target.hasQueuedSend?.(msg.messageId)) {
+                try { noticeObserver('parked'); } catch { /* Leave the durable intent unverified. */ }
+            }
             const position = typeof result.position === 'number' && result.position > 0 ? result.position : 1;
             log('info', `submit(${msg.messageId}) ${msg.origin}/${msg.policy.mode} → queued at ${position} (session ${msg.sessionId}, route=${opts.route})`);
             return { kind: 'queued', position, route: opts.route, ...detail };
@@ -428,9 +446,11 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
             body = built;
         }
         const receipt = outgoingAttempts.get(msg.messageId);
-        consumeAck?.begin(msg.messageId, msg.sessionId);
-        if (receipt || noticeObserver || consumeAck) target.observeSendWrite?.(msg.messageId, state => {
-            consumeAck?.observeWrite(msg.messageId, state);
+        consumeAck?.begin(msg.messageId, msg.sessionId, !!noticeObserver);
+        const nativeWrite = target.trackNativeInputWrite?.(msg.messageId, body.text);
+        if (receipt || noticeObserver || consumeAck || nativeWrite) target.observeSendWrite?.(msg.messageId, (state, submit) => {
+            nativeWrite?.(state, submit);
+            consumeAck?.observeWrite(msg.messageId, state, msg.sessionId);
             if (noticeObserver) { try { noticeObserver(state); } catch { /* Persisted intent remains unknown; never retry native input. */ } }
             if (!receipt) return;
             try {
@@ -478,7 +498,7 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
      * parked copy keeps its place and its ordinary drain. Only once the stop key
      * HAS been written does this call own the delivery.
      */
-    async function interruptThenWrite(target: SessionInputTarget, msg: OutboundMessage, parked: boolean, input = msg.input, noticeObserver?: (state:'started'|'submitted'|'uncertain')=>void): Promise<SubmitOutcome> {
+    async function interruptThenWrite(target: SessionInputTarget, msg: OutboundMessage, parked: boolean, input = msg.input, noticeObserver?: (state: NoticeWriteState) => void): Promise<SubmitOutcome> {
         if (typeof target.interruptTurn !== 'function') return refuse('interrupt_not_implemented');
         let fresh: SessionInputBody | null = null;
         if (!parked) {
@@ -542,7 +562,7 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
         }
     }
 
-    async function run(msg: OutboundMessage, resolveTarget: () => Promise<SessionInputTarget | null | undefined>, prepareInput?: PrepareSessionInput, noticeObserver?: (state:'started'|'submitted'|'uncertain')=>void): Promise<SubmitOutcome> {
+    async function run(msg: OutboundMessage, resolveTarget: () => Promise<SessionInputTarget | null | undefined>, prepareInput?: PrepareSessionInput, noticeObserver?: (state: NoticeWriteState) => void): Promise<SubmitOutcome> {
         if (settledKind(msg.messageId) === 'delivered') {
             const prior = settled.get(msg.messageId)!;
             if (prior.sessionId !== msg.sessionId || prior.inputDigest !== outgoingInputDigest(msg.input)) throw new Error('Outgoing message identity conflict');
@@ -615,7 +635,7 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
         return writeAndReport(target, msg, body, { fresh: true, route: 'pty' }, noticeObserver);
     }
 
-    async function runAdmitted(msg: OutboundMessage, prepareInput?: PrepareSessionInput, noticeObserver?: (state:'started'|'submitted'|'uncertain')=>void): Promise<SubmitOutcome> {
+    async function runAdmitted(msg: OutboundMessage, prepareInput?: PrepareSessionInput, noticeObserver?: (state: NoticeWriteState) => void): Promise<SubmitOutcome> {
         // Resolve once, inside maintenance admission and the message's in-flight
         // ownership. A concurrent notice cannot replace the original resolver or
         // donate its ACK observer while hold admission awaits the target.
@@ -653,7 +673,7 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
         return run(msg, resolveTarget, prepareInput, noticeObserver);
     }
 
-    async function submitOwned(msg: OutboundMessage, prepareInput?: PrepareSessionInput, noticeObserver?: (state:'started'|'submitted'|'uncertain')=>void):Promise<SubmitOutcome> {
+    async function submitOwned(msg: OutboundMessage, prepareInput?: PrepareSessionInput, noticeObserver?: (state: NoticeWriteState) => void):Promise<SubmitOutcome> {
         if (!msg || typeof msg.messageId !== 'string' || !msg.messageId.trim()) return refuse('internal_error', { message: 'messageId required' });
         if (typeof msg.sessionId !== 'string' || !msg.sessionId.trim()) return refuse('no_target');
         const pending = inFlight.get(msg.messageId);
@@ -704,13 +724,18 @@ export function createSessionInputService(deps: SessionInputServiceDeps): Sessio
             return submitOwned({...msg},undefined,observe);
         },
         async settleConsume(sessionId, messageId) {
-            if (!consumeAck) return undefined;
+            const before = consumeAck?.read(messageId);
+            if (!consumeAck || before?.sessionId !== sessionId) return undefined;
             try {
                 const target = await deps.resolveSession(sessionId);
-                const state = target?.submitState?.(messageId);
-                if (state) consumeAck.noteEngineState(messageId, state);
+                const current = consumeAck.read(messageId);
+                if (current?.sessionId === sessionId && current.revision === before.revision) {
+                    const state = target?.submitState?.(messageId);
+                    if (state) consumeAck.noteEngineState(messageId, state);
+                }
             } catch { /* no evidence is not an ACK */ }
-            return consumeAck.read(messageId);
+            const view = consumeAck.read(messageId);
+            return view?.sessionId === sessionId ? view : undefined;
         },
         forgetSettled: messageId => { settled.delete(messageId); },
         getConsumeStates: ids => ids.map(id => consumeAck?.read(id)).filter((v): v is ConsumeView => !!v),

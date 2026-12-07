@@ -33,6 +33,11 @@ import { createSessionLifecycleBus } from '../../src/sessions/lifecycle-bus.js';
 import { getActiveTurnLedgerForIpc, turnLedgerIpcHandlers } from '../../src/commands/low-family/turn-ledger-ipc.js';
 import { __clearMeshQueueForTests, __resetMeshRuntimeStoreForTests, enqueueTask, getQueue } from '../../src/mesh/mesh-work-queue.js';
 import { MeshRuntimeStore } from '../../src/mesh/mesh-runtime-store.js';
+import { createTurnLedger } from '../../src/mesh/turn-ledger/ledger.js';
+import { createNoticeSubmitInventory } from '../../src/mesh/turn-ledger/notice-submit-inventory.js';
+import { createInputConsumeAck } from '../../src/sessions/input-consume-ack.js';
+import { createSessionInputService } from '../../src/sessions/session-input-service.js';
+import { MAINTENANCE_BOOT_NONCE } from '../../src/maintenance/cooperative-gate.js';
 import { meshNoticeRuntime } from '../../src/mesh/turn-ledger/deliver.js';
 import { startTurnLoops, stopTurnLoops } from '../../src/boot/stages/loops.js';
 import { __setSharedProcessTableSourceForTests, createProcessTableSource } from '../../src/process/process-table-snapshot.js';
@@ -76,6 +81,56 @@ function fakeComponents(settingsBySession: Record<string, Record<string, unknown
 const baseEvidence = { at: 1_000, source: 'fsm_edge', observedBy: 'daemon_wiring' } as const;
 
 describe('wireTurnLedger — S7 wiring', () => {
+    it('restores an overdue final notice ACK check at boot without a coordinator edge', async () => {
+        const bootTime = Date.now();
+        const before = () => bootTime - 70_000;
+        const store = MeshRuntimeStore.getInstance();
+        const prior = createTurnLedger({
+            db: store.db, selfDaemonId: 'daemon_wiring', now: before,
+            autoFlush: false, publisher: { publish: async () => ({ writer: 'fixture-writer', seq: 1 }) },
+        });
+        prior.notifyMeshEvent({
+            meshId: 'm1', event: 'mesh:task_completed', notify: 'completed', taskId: 'managed-parent',
+            targetDaemonId: 'daemon_wiring', targetSessionId: 'coordinator',
+        });
+        await prior.republishPending();
+        const priorIdentity = { bootNonce: 'prior-fixture-boot', now: before };
+        const priorAck = createInputConsumeAck({ getDb: () => store.db, ...priorIdentity });
+        const inventory = createNoticeSubmitInventory(prior, priorAck, priorIdentity);
+        const coords = { meshId: 'm1', writer: 'fixture-writer', seq: 1 };
+        const messageId = 'notify:m1:fixture-writer:1';
+        const native = inventory.begin(coords, 'coordinator')!;
+        priorAck.begin(messageId, 'coordinator');
+        priorAck.observeWrite(messageId, 'submitted');
+        native.observe('submitted');
+        native.outcome('delivered');
+        prior.claimDelivery({ ...coords, sessionId: 'coordinator', outcome: 'delivered', noticeOperationId: native.operationId });
+        MeshRuntimeStore.resetForTests();
+
+        const reopened = MeshRuntimeStore.getInstance();
+        const ack = createInputConsumeAck({ getDb: () => reopened.db, bootNonce: MAINTENANCE_BOOT_NONCE });
+        const { components } = fakeComponents({});
+        const target = {
+            getStatus: () => ({ status: 'idle' }),
+            submitState: vi.fn(() => 'confirmed' as const),
+            sendMessage: vi.fn(async () => ({ status: 'delivered' as const })),
+        };
+        components.cliManager = {
+            consumeAck: ack,
+            input: createSessionInputService({ consumeAck: ack, resolveSession: session => session === 'coordinator' ? target : undefined }),
+            resolveSessionInputTarget: () => target,
+        };
+        expect(ack.read(messageId)).toMatchObject({ state: 'unknown', restored: true });
+        const wiring = wireTurnLedger(components, { runMigration: false });
+        try {
+            await wiring.republished;
+            await vi.waitFor(() => expect(ack.read(messageId)?.state).toBe('consumed'));
+            expect(target.submitState).toHaveBeenCalledExactlyOnceWith(messageId);
+            expect(target.sendMessage).not.toHaveBeenCalled();
+            expect(wiring.ledger.store.isDeliveryClaimed('m1', 'fixture-writer', 1)).toBe(true);
+        } finally { wiring.dispose(); }
+    });
+
     it('checks cheap local coordinator availability before undelivered SQL, and resumes when one appears', async () => {
         const { components } = fakeComponents({});
         const getByCategory = vi.fn(() => [] as unknown[]);

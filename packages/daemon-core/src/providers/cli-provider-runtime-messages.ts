@@ -41,6 +41,7 @@ export interface RuntimeMessagesHost {
     recentUserInputAcks: Map<string, number>;
     lastAcknowledgedUserInputAt: number;
     lastAcknowledgedInputDigest?: string;
+    lastAcknowledgedInputMessageId?: string;
     lastAcknowledgedTurnOwner?: string;
     currentAttemptRef?(): import('@adhdev/mesh-shared').TurnAttemptRef | null;
     completingTurnTaskId?(): string | undefined;
@@ -186,6 +187,7 @@ export function recordAcknowledgedUserInput(
     pruneRecentUserInputAcks(host, receivedAt);
 
     host.lastAcknowledgedUserInputAt = receivedAt;
+    host.lastAcknowledgedInputMessageId = sourceId || undefined;
     host.lastAcknowledgedTurnOwner = undefined;
     if (host.type === 'codex-cli') {
         try { host.lastAcknowledgedTurnOwner = JSON.stringify([host.completingTurnTaskId?.(), host.currentAttemptRef?.() ?? null]); }

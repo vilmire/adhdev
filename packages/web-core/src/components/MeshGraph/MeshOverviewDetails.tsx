@@ -4,6 +4,7 @@
  * opened from any card and navigable as a stack.
  */
 import { QueueTaskHold } from './QueueTaskHold'
+import { knownStageBlockedReason, stageChip } from '../../utils/stage-chip'
 import type { DetailSelection, MeshCommandSeam } from './MeshOverviewCards';
 import { ledgerKindLabel, queueTaskSortRank, useRecentList, StatusBadge, missionStatusLabel, missionStatusTone, StatTile, formatDuration, ListRow, queueTaskStatusLabel, queueTaskTone, difficultyLabel, difficultyTone, relativeTime, MoreToggle, ModalRow, payloadSummary, ledgerKindTone, sessionStatusTone, type MeshMissionDisplay } from './meshOverviewPrimitives';
 import { ledgerEntryNodeLabel } from './meshLedgerEvents';
@@ -507,6 +508,9 @@ function QueueDetail({ meshTheme, task, resolveNodeLabel, missionTitles, onOpenM
     }, [isTerminal, daemonId, meshId, sendDaemonCommand, task.id])
 
     const completingProvider = task.assignedProviderType || output?.providerType
+    const stage = stageChip(task)
+    const stageBlockedReason = stage ? knownStageBlockedReason(stage.blockedReason) : null
+    const stageBlockedText = stageBlockedReason ? t(`mesh.blueprint.list.stageBlocked.${stageBlockedReason}`) : null
     // Summary-first reading of the instruction — see the render block below.
     const taskMessageParts = useMemo(
         () => splitTaskMessage(queueTaskDisplayText(task.message)),
@@ -651,6 +655,17 @@ function QueueDetail({ meshTheme, task, resolveNodeLabel, missionTitles, onOpenM
                     />
                 )}
                 <QueueTaskHold task={task} />
+                {stageBlockedText && (
+                    <div
+                        data-testid="queue-detail-stage-blocked"
+                        className="rounded-lg border border-status-warning/35 bg-status-warning/10 px-2.5 py-2 text-xs leading-5 text-status-warning"
+                    >
+                        <div>{stageBlockedText}</div>
+                        {stage?.blockedDetail && (
+                            <div className="mt-1 break-words font-mono text-3xs opacity-90">{stage.blockedDetail}</div>
+                        )}
+                    </div>
+                )}
                 {task.cancelReason && <ModalRow meshTheme={meshTheme} label={t('mesh.overview.detailLabelCancelReason')} value={task.cancelReason} />}
                 {task.requeueReason && <ModalRow meshTheme={meshTheme} label={t('mesh.overview.detailLabelRequeueReason')} value={task.requeueReason} />}
             </div>

@@ -116,4 +116,20 @@ describe('MeshOverviewDetailModal — queue kind completion info', () => {
         const html = renderQueueDetail({ status: 'assigned' })
         expect(html).not.toContain('Final summary')
     })
+
+    it('surfaces managed stage blockedReason and bounded blockedDetail immediately on the queue detail view', () => {
+        const html = renderQueueDetail({
+            status: 'blocked',
+            stageState: {
+                phase: 'done',
+                round: 1,
+                released: true,
+                blockedReason: 'revision_dispatch_failed',
+                blockedDetail: 'review_source_generated_checkout: pinned source checkout or submodule HEAD changed before revision dispatch.',
+            },
+        })
+        expect(html).toContain('data-testid="queue-detail-stage-blocked"')
+        expect(html).toContain('Revision could not be dispatched')
+        expect(html).toContain('review_source_generated_checkout')
+    })
 })

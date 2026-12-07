@@ -503,7 +503,7 @@ function parseSessionFile(
     if (type === 'event_msg') {
       const nativeAt = extractTimestampValue(record.timestamp) || 0;
       if (payloadType === 'task_started') turnMessageStart = records.length;
-      if (payloadType === 'task_started' || payloadType === 'error' || payloadType === 'user_message') provenance(payload, nativeAt);
+      if (payloadType === 'task_started' || payloadType === 'error' || payloadType === 'user_message' || payloadType === 'agent_message') provenance(payload, nativeAt);
       // (NATIVE-TURN-SIGNAL) Record the provider's own turn-terminal marker BEFORE
       // the message-building below. This runs for EVERY terminal record, including
       // one whose summary field is empty — that turn (tool-terminated or empty

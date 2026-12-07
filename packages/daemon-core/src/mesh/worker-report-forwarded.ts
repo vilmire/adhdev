@@ -32,6 +32,8 @@ export interface WorkerAssignmentStamp {
     attemptId?: string;
     nodeId?: string;
     generation?: number;
+    /** When the active task was stamped onto this live session (freshness fence for prepare). */
+    injectedAt?: number;
 }
 
 /** A worker whose task lives on ANOTHER daemon's ledger (the attempt's owner). */
@@ -43,6 +45,7 @@ export interface RemoteWorkerIdentity {
     attemptId?: string;
     nodeId?: string;
     generation?: number;
+    injectedAt?: number;
 }
 
 /**
@@ -156,6 +159,9 @@ export function resolveRemoteWorkerIdentity(
         : Number.isInteger(stamp?.generation)
           ? stamp?.generation
           : undefined;
+    const injectedAt = typeof effectiveStamp.injectedAt === 'number' && Number.isFinite(effectiveStamp.injectedAt) && effectiveStamp.injectedAt > 0
+        ? effectiveStamp.injectedAt
+        : undefined;
     return {
         meshId,
         sessionId,
@@ -164,6 +170,7 @@ export function resolveRemoteWorkerIdentity(
         ...(attemptId ? { attemptId } : {}),
         ...(generation !== undefined ? { generation } : {}),
         ...(nodeId ? { nodeId } : {}),
+        ...(injectedAt !== undefined ? { injectedAt } : {}),
     };
 }
 

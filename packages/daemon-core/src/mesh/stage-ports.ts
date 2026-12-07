@@ -109,7 +109,10 @@ export interface StageQueuePort {
     reviewReplacementReady?(parent: MeshWorkQueueEntry): boolean;
     findCapturedReviewDiff?(parent: MeshWorkQueueEntry, operationKey: string): string | undefined;
     reviewDiffCurrent?(parent: MeshWorkQueueEntry): boolean;
+    revisionDiffCurrent?(parent: MeshWorkQueueEntry): boolean;
     validateReviewCapture?(parent: MeshWorkQueueEntry): void;
+    validateRevisionCapture?(parent: MeshWorkQueueEntry): string;
+    validateRevisionInput?(parent: MeshWorkQueueEntry, inputArtifactIds: string[], capturedDiffId?: string): void;
     reviewWriterSettled?(parent: MeshWorkQueueEntry): boolean;
     requiresDetachedReview?(parent: MeshWorkQueueEntry): boolean;
     reviewInputValid?(parent: MeshWorkQueueEntry, child: MeshWorkQueueEntry): boolean;
@@ -126,6 +129,15 @@ export interface StageQueuePort {
     commitParent(parent: MeshWorkQueueEntry, status: 'completed' | 'blocked', envelope: { finalSummary: string; evidence?: unknown }, reason: string): void;
     /** Re-dispatch the parent with a revise memo: same session when alive, else same provider. */
     requeueForRevision(parent: MeshWorkQueueEntry, memo: string, opts: { sameSessionId?: string; inputArtifactIds: string[] }): void;
+    /** Atomically apply optional stage-state transition + diff linkage + grant verification + requeue to pending. */
+    dispatchRevision?(parent: MeshWorkQueueEntry, memo: string, opts: {
+        sameSessionId?: string;
+        inputArtifactIds?: string[];
+        expectedRevision?: number;
+        expectedStatus?: MeshWorkQueueEntry['status'];
+        capturedDiffId?: string;
+        applyStageState?: (entry: MeshWorkQueueEntry) => import('@adhdev/mesh-shared').MeshTaskStageState | null;
+    }): void;
     sessionAlive(sessionId: string | undefined): boolean;
     /**
      * Null when `decisionId` is an owner-answered decision item that names this stage task (so it may
@@ -134,6 +146,12 @@ export interface StageQueuePort {
     ownerRoundGrantRefusal?(parent: MeshWorkQueueEntry, decisionId: string): string | null;
     /** Whether a live session could claim a task of this difficulty (owner slot floor). Absent = no floor check. */
     sessionMeetsDifficulty?(meshId: string, sessionId: string, difficulty: 'medium' | 'difficult'): boolean;
+    /**
+     * True when a dispatch, open attempt, review child, or active/unconfirmed writer
+     * could still be running for this parent (fail-closed guard against misclassifying
+     * ambiguous or active work as a definite pre-dispatch failure).
+     */
+    stageDispatchActive?(parent: MeshWorkQueueEntry, kind: 'send_revision' | 'create_review_child', round: number): boolean;
 }
 
 export interface StageEventPort {

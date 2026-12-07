@@ -19,5 +19,19 @@ describe('stageChip', () => {
         expect(stageChip({ stageState: { phase: 'done', round: 2, lastVerdict: 'approve_with_nits' } })).toMatchObject({ verdict: 'approve_with_nits' })
         expect(stageChip({ stageState: { phase: 'implementing', round: 0, lastVerdict: 'approve' } })?.verdict).toBeUndefined()
         expect(stageChip({ stageState: { phase: 'revising', round: 1, blockedReason: 'review_unresolved' } })).toMatchObject({ blockedReason: 'review_unresolved' })
+        expect(stageChip({
+            stageState: {
+                phase: 'done',
+                round: 1,
+                blockedReason: 'revision_dispatch_failed',
+                blockedDetail: 'review_source_generated_checkout: pinned source checkout changed\nextra line',
+            },
+        })).toMatchObject({
+            blockedReason: 'revision_dispatch_failed',
+            blockedDetail: 'review_source_generated_checkout: pinned source checkout changed extra line',
+        })
+        expect(stageChip({
+            stageState: { phase: 'done', round: 1, blockedReason: 'future_unknown', blockedDetail: 'should not leak' },
+        })?.blockedDetail).toBeUndefined()
     })
 })

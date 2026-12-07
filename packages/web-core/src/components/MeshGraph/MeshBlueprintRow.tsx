@@ -25,13 +25,12 @@ type LightLanding = typeof LIGHT_LANDINGS[number]
 const asLightLanding = (v: unknown): LightLanding | null => (LIGHT_LANDINGS as readonly unknown[]).includes(v) ? v as LightLanding : null
 const LIGHT_BLOCK_REASONS = ['light_uncommitted_changes', 'light_dependency_change', 'light_lineage_unproven', 'shared_checkout_mutated'] as const
 const STAGE_VERDICTS = ['approve', 'approve_with_nits', 'changes_requested', 'reject_approach'] as const
-const STAGE_BLOCKED = ['review_unresolved', 'review_rejected_approach', 'review_unavailable', 'self_check_failed', 'stage_pipeline_ceiling', 'reviewer_mutated_source', 'reviewer_integrity_unverifiable'] as const
 const oneOf = <T extends string>(list: readonly T[], v: unknown): T | null => (list as readonly unknown[]).includes(v) ? v as T : null
 import { useTranslation } from 'react-i18next'
 import type { MeshGraphTheme } from './meshGraphTheme'
 import { formatTaskCardTime, taskCardTimeSource } from './taskDagViewModel'
 import { queueTaskDisplayText } from '../../utils/queue-task-label'
-import { stageChip } from '../../utils/stage-chip'
+import { knownStageBlockedReason, stageChip } from '../../utils/stage-chip'
 import type { BlueprintTaskRow } from './useBlueprintGroups'
 
 /** Status word → dot tone + text tone, per section emphasis. */
@@ -123,9 +122,10 @@ export function MeshBlueprintTaskRowView({ row, meshTheme, nowMs, nodeLabel, pin
         ? [t(`mesh.blueprint.lightLandingTitle.${lightLanding}`), lightBlockReason ? t(`mesh.blueprint.lightBlockedReason.${lightBlockReason}`) : null].filter(Boolean).join('\n')
         : undefined
     const stageVerdict = stage ? oneOf(STAGE_VERDICTS, stage.verdict) : null
-    const stageBlockedReason = stage ? oneOf(STAGE_BLOCKED, stage.blockedReason) : null
+    const stageBlockedReason = stage ? knownStageBlockedReason(stage.blockedReason) : null
+    const stageBlockedText = stageBlockedReason ? t(`mesh.blueprint.list.stageBlocked.${stageBlockedReason}`) : null
     const stageTitle = stage
-        ? [t(`mesh.blueprint.list.stageHint.${stage.key}`), stageBlockedReason ? t(`mesh.blueprint.list.stageBlocked.${stageBlockedReason}`) : null].filter(Boolean).join('\n')
+        ? [t(`mesh.blueprint.list.stageHint.${stage.key}`), stageBlockedText, stageBlockedReason && stage.blockedDetail ? stage.blockedDetail : null].filter(Boolean).join('\n')
         : undefined
     return (
         <div
@@ -155,6 +155,15 @@ export function MeshBlueprintTaskRowView({ row, meshTheme, nowMs, nodeLabel, pin
                 {onTogglePlan && <PlanToggle expanded={planExpanded} onToggle={onTogglePlan} meshTheme={meshTheme} />}
             </div>
             <QueueTaskHold task={task} nowMs={nowMs} />
+            {task.status === 'blocked' && stageBlockedText && (
+                <div
+                    data-testid="blueprint-stage-blocked"
+                    className="truncate pl-4 text-3xs text-status-warning"
+                    title={[stageBlockedText, stage?.blockedDetail].filter(Boolean).join('\n')}
+                >
+                    {stageBlockedText}{stage?.blockedDetail ? ` · ${stage.blockedDetail}` : ''}
+                </div>
+            )}
             {/* Badge row — only rendered when it has something to say. */}
             {(row.awaitingApproval || row.awaitingChoice || row.dependencyFailureCount > 0
                 || row.waitingOn.length > 0 || row.missingDeps.length > 0 || pinnedSlot || task.difficulty

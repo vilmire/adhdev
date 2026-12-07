@@ -23,7 +23,8 @@ function isArtifactGuardLike(e: unknown): e is {
     return typeof o.code === 'string' && typeof o.message === 'string' && typeof o.retryable === 'boolean'
         && (o.name === 'ArtifactGuardError' || o.details !== undefined || /^artifact_/.test(String(o.code)));
 }
-import { execFile } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { gitChildEnv } from '../git/git-locale.js';
 import { promisify } from 'node:util';
 import { createHash } from 'node:crypto';
 import * as fs from 'node:fs';
@@ -36,7 +37,9 @@ import { cancelTask } from './mesh-work-queue.js';
 import { isTerminalTurnState } from './turn-ledger/types.js';
 import { commitTaskTerminal } from './mesh-task-terminal.js';
 import { isStageReviewAdmissionCeiling, isStageReviewAdmissionHold } from './mesh-queue-hold.js';
-import { endTaskDispatchInFlight } from './mesh-task-inflight.js';
+import { endTaskDispatchInFlight, isTaskDispatchInFlight } from './mesh-task-inflight.js';
+import { findOpenQueueAttempt } from './mesh-queue-attempt-guard.js';
+import { readStageWriterEnd } from './stage-review-writer-end.js';
 import { getConfigDir, getMachineId } from '../config/config.js';
 import { getMesh, listMeshes } from '../config/mesh-config.js';
 import { notifyMeshCoordinator } from './turn-ledger/deliver.js';
@@ -49,19 +52,20 @@ import type { DaemonComponents } from '../boot/daemon-components.js';
 import { StagePipelineRuntime } from './stage-pipeline-runtime.js';
 import { setStageHookTarget } from './stage-hooks.js';
 import { setStageNoticeLookup } from './stage-notice-silence.js';
-import { isStageChild, isStageParent } from './stage-state.js';
+import { isStageChild, isStageParent, selectStageInputArtifacts } from './stage-state.js';
 import { FINGERPRINT_V2, type StageGitPort, type StageRuntimePorts, type SelfCheckRunner, type SelfCheckResult, type ReviewerWorkspaceProvider } from './stage-ports.js';
 import { runMeshRefineValidationProfile } from './refine-profile-run.js';
 import { prepareLightWorkspace, removeLightWorkspace } from './light-workspace.js';
 import { loadLightWorkspaceConfig } from './light-workspace-config.js';
 import { getLightWorkspace } from './mesh-light-workspace-store.js';
-import { attestStageReviewInput, retainedStageDiff, stageReviewArtifactGrants, stageReviewArtifactGrantsWithheld, currentStageReviewScope, validateCurrentDiff, validateStageReviewRetainedGrants, readStageReviewArtifact, readStagePassedSelfCheck } from './stage-review-input.js';
+import { attestStageReviewCheckoutForRecovery, attestStageReviewInput, retainedStageDiff, stageReviewArtifactGrants, stageReviewArtifactGrantsWithheld, currentStageReviewScope, validateCurrentDiff, validateStageReviewRetainedGrants, readStageReviewArtifact, readStagePassedSelfCheck } from './stage-review-input.js';
 import { streamStageGit, hashStageGit, stageDiffSources, singleStageDiff } from './stage-diff-stream.js';
 import { assertStageDiffRetentionGrowth } from './stage-diff-retention.js';
-import { StageDiffBlocked } from './stage-diff-manifest.js';
+import { decodeStageDiffManifest, StageDiffBlocked } from './stage-diff-manifest.js';
 import { resolveSessionBusyVerdict } from './mesh-candidacy-predicates.js';
 import { reviewInputBusy, stageReviewWriterSettled } from './mesh-task-routing-contract.js';
-import { daemonIdsEquivalent, sessionIdsEquivalent } from '@adhdev/mesh-shared';
+import { daemonIdsEquivalent, meshNodeIdMatches, sessionIdsEquivalent } from '@adhdev/mesh-shared';
+import { currentPhysicalScope } from './mesh-physical-ownership.js';
 import { allowedClassifiedDifficultiesForSession, readSessionModel, taskMeetsSessionDifficultyFloor } from './mesh-difficulty-floor.js';
 import { resolveNodeCapabilitySlots } from './mesh-node-slots.js';
 
@@ -256,6 +260,47 @@ function stageArtifactDir(taskId: string): string {
     return path.join(getConfigDir(), 'stage-artifacts', segment);
 }
 
+/** Keep non-diff grants and coordinator inputs, but never carry superseded pipeline diff grants as current. */
+function mergeRevisionInputArtifactIds(
+    store: Pick<MeshRuntimeStore, 'db'>,
+    entry: MeshWorkQueueEntry,
+    revisionGrants: string[],
+): string[] {
+    const keep = new Set(revisionGrants);
+    const superseded = new Set<string>();
+    const stageSessionId = `stage:${entry.id}`;
+    const diffIds = entry.stageState?.artifacts.diff ?? [];
+    const lookup = store.db.prepare(
+        'SELECT task_id, mesh_id, session_id, producer_role, workspace_root, rel_path, sha256, size_bytes FROM session_artifacts WHERE artifact_id = ?',
+    );
+    for (const diffId of diffIds) {
+        if (keep.has(diffId)) continue;
+        superseded.add(diffId);
+        try {
+            const row = lookup.get(diffId) as { workspace_root: string; rel_path: string; sha256: string; size_bytes: number } | undefined;
+            if (!row) continue;
+            const raw = readStageReviewArtifact({ id: diffId, file: path.resolve(row.workspace_root, row.rel_path), sha256: row.sha256, size: row.size_bytes });
+            const sg = decodeStageSourceGenerated(raw);
+            if (sg) for (const c of sg.sourceChunks) if (!keep.has(c.id)) superseded.add(c.id);
+            else {
+                const dm = decodeStageDiffManifest(raw);
+                if (dm) for (const c of dm.chunks) if (!keep.has(c.id)) superseded.add(c.id);
+            }
+        } catch { /* best-effort chunk discovery for superseded historical manifests */ }
+    }
+    const retained: string[] = [];
+    for (const id of entry.inputArtifactIds ?? []) {
+        if (keep.has(id) || superseded.has(id)) continue;
+        const row = lookup.get(id) as { task_id: string; mesh_id: string; session_id: string; producer_role: string; rel_path: string } | undefined;
+        if (row && row.mesh_id === entry.meshId && row.task_id === entry.id && row.session_id === stageSessionId
+            && row.producer_role === 'pipeline' && row.rel_path.startsWith('diff-')) {
+            continue;
+        }
+        retained.push(id);
+    }
+    return [...new Set([...retained, ...revisionGrants])];
+}
+
 export function createProductionStagePorts(components: Pick<DaemonComponents, 'sessionRegistry' | 'instanceManager' | 'statusInstanceId'>): StageRuntimePorts {
     const store = () => MeshRuntimeStore.getInstance();
     const writerActivity = (sessionId: string) => resolveSessionBusyVerdict(components, sessionId);
@@ -285,6 +330,104 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
             return child.status === 'completed' || (!attempt && !child.attemptId
                 && !child.assignedSessionId && !child.autoLaunch?.sessionId && child.autoLaunch?.status !== 'started');
         });
+    };
+    const assertRevisionWriterIdle = (parent: MeshWorkQueueEntry): void => {
+        if (typeof store().turnStore === 'function' && findOpenQueueAttempt(store().turnStore(), parent.meshId, parent.id)) {
+            throw new Error('review_input_busy: source writer attempt active');
+        }
+        if (parent.assignedSessionId && writerActivity(parent.assignedSessionId) === 'GENERATING') {
+            throw new Error('review_input_busy: source writer generating');
+        }
+    };
+    const stageDispatchActive = (parent: MeshWorkQueueEntry, kind: 'send_revision' | 'create_review_child', round: number): boolean => {
+        const s = store();
+        if (isTaskDispatchInFlight(parent.meshId, parent.id)) return true;
+        const turns = typeof s.turnStore === 'function' ? s.turnStore() : undefined;
+        if (turns && findOpenQueueAttempt(turns, parent.meshId, parent.id)) return true;
+        if (kind === 'create_review_child' && parent.stageState) {
+            for (const cid of parent.stageState.reviewTaskIds) {
+                const c = s.findQueueEntryById(parent.meshId, cid);
+                if (!c || c.stageRound !== round) continue;
+                if (c.status === 'pending' || c.status === 'assigned'
+                    || isTaskDispatchInFlight(parent.meshId, c.id)
+                    || (turns && findOpenQueueAttempt(turns, parent.meshId, c.id))) {
+                    return true;
+                }
+            }
+        }
+        if (parent.assignedSessionId) {
+            const verdict = writerActivity(parent.assignedSessionId);
+            if (verdict === 'GENERATING') return true;
+            const attempt = turns?.findLatestAttemptForTask(parent.meshId, parent.id);
+            if (attempt && !isTerminalTurnState(attempt.state)) return true;
+            const stop = attempt?.data.writerStop;
+            if (stop && (!stop.confirmed || stop.settledBy)) return true;
+            if (verdict === 'UNKNOWN' && parent.attemptId && attempt?.attemptId === parent.attemptId && attempt.state === 'completed') {
+                const observedEnd = attempt.terminal?.strength === 'genuine'
+                    && ['turn_end', 'transcript_final'].includes(attempt.terminal.reason);
+                const stopConfirmed = stop?.confirmed === true && !stop.settledBy;
+                if (!observedEnd && !stopConfirmed) {
+                    const nodeId = parent.assignedNodeId ?? parent.targetNodeId;
+                    const node = nodeId ? getMesh(parent.meshId)?.nodes?.find(n => meshNodeIdMatches({ id: n.id }, nodeId)) : undefined;
+                    const ended = !!node?.workspace && (() => {
+                        try { return !!readStageWriterEnd(s, attempt, node.workspace); } catch { return false; }
+                    })();
+                    if (!ended) return true;
+                }
+            }
+        }
+        return false;
+    };
+    const validateRevisionCheckout = (parent: MeshWorkQueueEntry): string => {
+        const st = parent.stageState!;
+        const head = st.stageHeads.at(-1)?.rootSha ?? '';
+        if (!/^[a-f0-9]{40,64}$/.test(st.baseSha) || !/^[a-f0-9]{40,64}$/.test(head)) throw new Error('review_diff_pin_required');
+        const nodeId = parent.assignedNodeId ?? parent.targetNodeId ?? parent.ownershipScope?.nodeId;
+        const mesh = getMesh(parent.meshId);
+        const node = nodeId ? mesh?.nodes?.find(n => meshNodeIdMatches({ id: n.id }, nodeId)) : undefined;
+        const machineId = getMachineId();
+        const originDaemonId = components.statusInstanceId;
+        if (!nodeId || !node?.workspace || !mesh?.repoIdentity || !machineId
+            || !originDaemonId || !daemonIdsEquivalent(node.daemonId, originDaemonId)) {
+            throw new Error('review_input_local_context_required');
+        }
+        let canonicalWorkspace: string;
+        try { canonicalWorkspace = fs.realpathSync.native(node.workspace); }
+        catch { throw new Error('review_source_generated_checkout'); }
+        if (parent.ownershipScope) {
+            if (parent.ownershipScope.machineId !== machineId || parent.ownershipScope.repoIdentity !== mesh.repoIdentity
+                || parent.ownershipScope.worktree !== canonicalWorkspace
+                || (parent.ownershipScope.nodeId && !meshNodeIdMatches({ id: node.id }, parent.ownershipScope.nodeId))
+                || (parent.ownedPaths && !currentPhysicalScope(parent.ownershipScope, parent.ownedPaths))) {
+                throw new Error('review_source_generated_checkout');
+            }
+        }
+        assertRevisionWriterIdle(parent);
+        const proof = attestStageReviewCheckoutForRecovery(parent, {
+            repoIdentity: mesh.repoIdentity, machineId, nodeId: node.id, workspace: canonicalWorkspace,
+        }, []);
+        if (typeof store().getQueueEntries === 'function'
+            && reviewInputBusy(parent, proof.checkout, store().getQueueEntries(parent.meshId, ['assigned', 'pending']), true, store(), writerActivity)) {
+            throw new Error('review_input_busy');
+        }
+        try {
+            execFileSync('git', ['--no-replace-objects', '-C', canonicalWorkspace, 'merge-base', '--is-ancestor', st.baseSha, head], {
+                env: gitChildEnv(), windowsHide: true, timeout: 5000, stdio: ['ignore', 'pipe', 'pipe'],
+            });
+        } catch {
+            throw new Error('review_diff_checkout_changed');
+        }
+        if (st.artifacts.diff.length > 0) {
+            const manifest = retainedStageDiff(store(), parent);
+            if (manifest && manifest.scope.round === st.round && manifest.scope.headSha === head && manifest.scope.baseSha === st.baseSha) {
+                const live = stageDiffSources(canonicalWorkspace, manifest.scope.baseSha, manifest.scope.headSha, defaultStageGit);
+                if (JSON.stringify(live.checkout) !== JSON.stringify(manifest.scope.checkout)
+                    || JSON.stringify(live.gitlinks) !== JSON.stringify(manifest.scope.gitlinks)) {
+                    throw new Error('review_source_generated_checkout');
+                }
+            }
+        }
+        return canonicalWorkspace;
     };
     const detached = createDetachedStageReviewerWorkspace(() => path.join(getConfigDir(), 'stage-review-checkouts'));
     return {
@@ -543,6 +686,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
         },
         queue: {
             reviewReplacementReady,
+            stageDispatchActive,
             reviewWriterSettled: parent => stageReviewWriterSettled(store(), parent, writerActivity),
             validateReviewCapture(parent) {
                 if (parent.stageState!.selfCheck === 'passed') readStagePassedSelfCheck(store(), parent, components.statusInstanceId ?? '');
@@ -569,6 +713,31 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                 const manifest = retainedStageDiff(store(), parent);
                 return manifest?.scope.round === st.round && manifest.scope.headSha === st.stageHeads.at(-1)?.rootSha
                     && manifest.scope.baseSha === st.baseSha;
+            },
+            revisionDiffCurrent(parent) {
+                const st = parent.stageState!;
+                if (!st.artifacts.diff.length) return true;
+                const manifest = retainedStageDiff(store(), parent);
+                if (!manifest) return true;
+                return manifest.scope.round === st.round && manifest.scope.headSha === st.stageHeads.at(-1)?.rootSha
+                    && manifest.scope.baseSha === st.baseSha;
+            },
+            validateRevisionCapture(parent) {
+                return validateRevisionCheckout(parent);
+            },
+            validateRevisionInput(parent, inputArtifactIds, capturedDiffId) {
+                assertRevisionWriterIdle(parent);
+                if (!inputArtifactIds.length) return;
+                const candidate = structuredClone(parent);
+                if (capturedDiffId && candidate.stageState && !candidate.stageState.artifacts.diff.includes(capturedDiffId)) {
+                    candidate.stageState.artifacts.diff.push(capturedDiffId);
+                }
+                const { grants } = stageReviewArtifactGrantsWithheld(
+                    store(), candidate, inputArtifactIds, new Set(candidate.stageState?.workerArtifactIds ?? []),
+                );
+                if (candidate.stageState?.artifacts.diff.length && retainedStageDiff(store(), candidate)) {
+                    validateCurrentDiff(candidate, grants);
+                }
             },
             requiresDetachedReview(parent) {
                 const manifest = retainedStageDiff(store(), parent);
@@ -597,7 +766,8 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                 for (const mesh of listMeshes()) {
                     try {
                         out.push(...store().getQueueEntries(mesh.id, ['assigned', 'pending']).filter(e => isStageParent(e)
-                            && (!e.stageState!.released || isStageReviewAdmissionCeiling(e.stageState))));
+                            && (!e.stageState!.released || isStageReviewAdmissionCeiling(e.stageState)
+                                || (e.status === 'assigned' && e.stageState!.phase === 'done' && !!e.stageState!.blockedReason))));
                     } catch { /* mesh without a queue */ }
                 }
                 return out;
@@ -704,29 +874,106 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
             },
             requeueForRevision: (parent, memo, opts) => {
                 withQueueLock(parent.meshId, () => {
-                    const e = store().findQueueEntryById(parent.meshId, parent.id);
-                    if (!e || !e.stageState) return;
-                    const revisionGrants = opts.inputArtifactIds.length
-                        ? stageReviewArtifactGrantsWithheld(store(), e, opts.inputArtifactIds, new Set(e.stageState.workerArtifactIds ?? [])).grants.map(g => g.id)
-                        : [];
-                    e.stageState.originalMessage ??= e.message;
-                    // Keep the checkout: pin to the same node, and to the same session when it is still alive.
-                    if (e.assignedNodeId) e.targetNodeId = e.assignedNodeId;
-                    if (opts.sameSessionId) e.targetSessionId = opts.sameSessionId; else delete e.targetSessionId;
-                    delete e.assignedNodeId; delete e.assignedSessionId; delete e.assignedProviderType; delete e.assignedModel;
-                    delete e.dispatchTimestamp; delete e.autoLaunch; delete e.attemptId;
-                    e.dispatchNonce = (e.dispatchNonce || 0) + 1;
-                    e.message = `${memo}\n\n(Original task, for reference:)\n${e.stageState.originalMessage}`;
-                    e.inputArtifactIds = [...new Set([...(e.inputArtifactIds ?? []), ...revisionGrants])];
-                    e.status = 'pending';
-                    // Re-anchor the target-pin TTL (it ages from requeuedAt/createdAt): without this a
-                    // revision pinned back to the session that just finished the round inherits the
-                    // task's original age and parks on the very next tick (live: 7491s ≥ 900s, 19 s
-                    // after the round's report).
-                    e.requeuedAt = new Date().toISOString();
-                    e.updatedAt = e.requeuedAt;
-                    store().updateQueueEntry(e);
-                    endTaskDispatchInFlight(parent.meshId, parent.id);
+                    const run = (fn: () => void) => (typeof store().transaction === 'function' ? store().transaction(fn) : fn());
+                    run(() => {
+                        const existing = store().findQueueEntryById(parent.meshId, parent.id);
+                        if (!existing || !existing.stageState) return;
+                        // Idempotent replay: already requeued for this round with a newer dispatch nonce.
+                        if (existing.status === 'pending' && !existing.stageState.released
+                            && existing.stageState.round === parent.stageState?.round
+                            && (existing.dispatchNonce ?? 0) > (parent.dispatchNonce ?? 0)) {
+                            return;
+                        }
+                        if (existing.status !== 'assigned' || existing.stageState.released
+                            || existing.stageState.phase !== parent.stageState?.phase
+                            || existing.stageState.round !== parent.stageState?.round
+                            || existing.attemptId !== parent.attemptId
+                            || existing.dispatchNonce !== parent.dispatchNonce
+                            || existing.assignedSessionId !== parent.assignedSessionId
+                            || existing.assignedNodeId !== parent.assignedNodeId) {
+                            throw new Error('stage_revision_stale_parent');
+                        }
+                        if (stageDispatchActive(existing, 'send_revision', existing.stageState.round)) {
+                            throw new Error('stage_revision_writer_active');
+                        }
+                        const e = structuredClone(existing);
+                        const revisionGrants = opts.inputArtifactIds.length
+                            ? stageReviewArtifactGrantsWithheld(store(), e, opts.inputArtifactIds, new Set(e.stageState!.workerArtifactIds ?? [])).grants.map(g => g.id)
+                            : [];
+                        e.stageState!.originalMessage ??= e.message;
+                        delete e.stageState!.pendingRevision;
+                        // Keep the checkout: pin to the same node, and to the same session when it is still alive.
+                        if (e.assignedNodeId) e.targetNodeId = e.assignedNodeId;
+                        if (opts.sameSessionId) e.targetSessionId = opts.sameSessionId; else delete e.targetSessionId;
+                        delete e.assignedNodeId; delete e.assignedSessionId; delete e.assignedProviderType; delete e.assignedModel;
+                        delete e.dispatchTimestamp; delete e.autoLaunch; delete e.attemptId;
+                        e.dispatchNonce = (e.dispatchNonce || 0) + 1;
+                        e.message = `${memo}\n\n(Original task, for reference:)\n${e.stageState!.originalMessage}`;
+                        e.inputArtifactIds = mergeRevisionInputArtifactIds(store(), e, revisionGrants);
+                        e.status = 'pending';
+                        // Re-anchor the target-pin TTL (it ages from requeuedAt/createdAt): without this a
+                        // revision pinned back to the session that just finished the round inherits the
+                        // task's original age and parks on the very next tick (live: 7491s ≥ 900s, 19 s
+                        // after the round's report).
+                        e.requeuedAt = new Date().toISOString();
+                        e.updatedAt = e.requeuedAt;
+                        store().updateQueueEntry(e);
+                        endTaskDispatchInFlight(parent.meshId, parent.id);
+                    });
+                });
+            },
+            dispatchRevision: (parent, memo, opts) => {
+                withQueueLock(parent.meshId, () => {
+                    const run = (fn: () => void) => (typeof store().transaction === 'function' ? store().transaction(fn) : fn());
+                    run(() => {
+                        const existing = store().findQueueEntryById(parent.meshId, parent.id);
+                        if (!existing || !existing.stageState) throw new Error('stage_revision_stale_parent');
+                        if (opts.expectedRevision !== undefined && (existing.revision ?? 0) !== opts.expectedRevision) {
+                            throw new Error('stage_revision_stale_parent');
+                        }
+                        if (opts.expectedStatus !== undefined && existing.status !== opts.expectedStatus) {
+                            throw new Error('stage_revision_stale_parent');
+                        }
+                        if (stageDispatchActive(existing, 'send_revision', existing.stageState.round)) {
+                            throw new Error('stage_revision_writer_active');
+                        }
+                        const e = structuredClone(existing);
+                        if (opts.applyStageState) {
+                            const nextState = opts.applyStageState(e);
+                            if (!nextState) throw new Error('stage_revision_stale_parent');
+                            e.stageState = nextState;
+                        }
+                        if (opts.capturedDiffId && !e.stageState!.artifacts.diff.includes(opts.capturedDiffId)) {
+                            e.stageState!.artifacts.diff.push(opts.capturedDiffId);
+                        }
+                        assertRevisionWriterIdle(e);
+                        const hasManifest = e.stageState!.artifacts.diff.length > 0 && !!retainedStageDiff(store(), e);
+                        if (hasManifest) {
+                            validateRevisionCheckout(e);
+                        }
+                        const inputIds = opts.inputArtifactIds ?? [...selectStageInputArtifacts(e.stageState!), ...(e.stageState!.workerArtifactIds ?? []).slice(-4)];
+                        const { grants } = inputIds.length
+                            ? stageReviewArtifactGrantsWithheld(store(), e, inputIds, new Set(e.stageState!.workerArtifactIds ?? []))
+                            : { grants: [] };
+                        if (hasManifest) {
+                            validateCurrentDiff(e, grants);
+                        }
+                        const revisionGrants = grants.map(g => g.id);
+                        e.stageState!.originalMessage ??= e.message;
+                        delete e.stageState!.pendingRevision;
+                        if (e.assignedNodeId) e.targetNodeId = e.assignedNodeId;
+                        if (opts.sameSessionId) e.targetSessionId = opts.sameSessionId; else delete e.targetSessionId;
+                        delete e.assignedNodeId; delete e.assignedSessionId; delete e.assignedProviderType; delete e.assignedModel;
+                        delete e.dispatchTimestamp; delete e.autoLaunch; delete e.attemptId;
+                        e.dispatchNonce = (e.dispatchNonce || 0) + 1;
+                        e.message = `${memo}\n\n(Original task, for reference:)\n${e.stageState!.originalMessage}`;
+                        e.inputArtifactIds = mergeRevisionInputArtifactIds(store(), e, revisionGrants);
+                        e.status = 'pending';
+                        e.requeuedAt = new Date().toISOString();
+                        e.updatedAt = e.requeuedAt;
+                        store().updateQueueEntry(e);
+                        endTaskDispatchInFlight(parent.meshId, parent.id);
+                    });
                 });
             },
             ownerRoundGrantRefusal: (parent, decisionId) => ownerRoundGrantRefusal(store(), parent, decisionId),
@@ -759,6 +1006,10 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
             notifyParentTerminal: (parent, status, report) => {
                 const message = `[System] Stage task ${parent.id} ${status}.\n${report}`;
                 try {
+                    const st = parent.stageState;
+                    const suffix = status === 'blocked' && st
+                        ? `:r${st.round}:${st.blockedReason ?? 'blocked'}:${st.phaseSince}`
+                        : '';
                     notifyMeshCoordinator({
                         meshId: parent.meshId, event: 'mesh:stage_terminal', nodeLabel: parent.assignedNodeId ?? '',
                         ...(parent.assignedNodeId ? { nodeId: parent.assignedNodeId } : {}),
@@ -766,7 +1017,7 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                         coordinatorMessage: message, queuedAt: Date.now(),
                         eventId: isStageReviewAdmissionCeiling(parent.stageState)
                             ? `stage-terminal:${parent.id}:${status}:review-admission:${parent.stageState!.round}`
-                            : `stage-terminal:${parent.id}:${status}`,
+                            : `stage-terminal:${parent.id}:${status}${suffix}`,
                         ...(parent.sourceCoordinatorSessionId ? { targetCoordinatorSessionId: parent.sourceCoordinatorSessionId } : {}),
                     });
                 } catch (e: any) { LOG.warn('StagePipeline', `parent terminal notice failed for ${parent.id}: ${e?.message || e}`); }

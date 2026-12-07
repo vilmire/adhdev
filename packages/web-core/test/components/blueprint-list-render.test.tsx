@@ -132,7 +132,29 @@ describe('MeshBlueprintList — light and review-in-task chips', () => {
         const blocked = renderList({ tasks: [live({ stageState: { phase: 'revising', round: 3, blockedReason: 'review_unresolved' } })] })
         expect(attr(blocked, 'blueprint-stage-chip')).toContain('still unresolved')
         // a raw enum never leaks into the tooltip when the reason is unknown
-        const weird = renderList({ tasks: [live({ stageState: { phase: 'revising', round: 1, blockedReason: 'future_reason' } })] })
+        const weird = renderList({ tasks: [live({ stageState: { phase: 'revising', round: 1, blockedReason: 'future_reason', blockedDetail: 'raw_leak' } })] })
         expect(attr(weird, 'blueprint-stage-chip')).not.toContain('future_reason')
+        expect(weird).not.toContain('raw_leak')
+    })
+
+    it('surfaces revision_dispatch_failed blocked stage tasks in Blocked with visible reason, detail, and next action', () => {
+        const html = renderList({
+            tasks: [live({
+                id: 't-stage-blocked',
+                status: 'blocked',
+                stageState: {
+                    phase: 'done',
+                    round: 1,
+                    released: true,
+                    blockedReason: 'revision_dispatch_failed',
+                    blockedDetail: 'review_source_generated_checkout: pinned source checkout or submodule HEAD changed before revision dispatch.',
+                },
+            })],
+        })
+        expect(html).toContain('Blocked 1')
+        expect(html).toContain('data-testid="blueprint-stage-blocked"')
+        expect(html).toContain('Revision could not be dispatched')
+        expect(html).toContain('review_source_generated_checkout')
+        expect(attr(html, 'blueprint-stage-chip')).toContain('review_source_generated_checkout')
     })
 })

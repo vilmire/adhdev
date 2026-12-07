@@ -14,7 +14,7 @@ function lateNativeEnd(failure = false) {
         lastAcknowledgedUserInputAt: NOW - 200, lastAcknowledgedInputDigest: 'synthetic-digest',
         currentAttemptRef: () => ({ attemptId: 'a1', generation: 1 }), completingTurnTaskId: () => 't1',
         lastNativeTurnTerminalMarkers: [{ nativeSessionId: 'native', turnId: 'turn', startedAt: NOW - 150,
-            inputAt: NOW - 200, inputDigest: 'synthetic-digest', receivedAt: NOW,
+            inputAt: NOW - 150, inputDigest: 'synthetic-digest', receivedAt: NOW,
             outcome: failure ? 'failed' : 'completed', providerFailure: failure ? 'usage_limit_exceeded' : undefined,
             summary: 'Synthetic native final.' }],
     };

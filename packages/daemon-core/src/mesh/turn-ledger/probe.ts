@@ -30,7 +30,8 @@
 // No live hold → `unknown` plus a push request (`requestHeldPush`), never a read.
 // ---------------------------------------------------------------------------
 
-import { type LivenessResult, type SummaryRef, type TurnEvidence } from '@adhdev/mesh-shared';
+import { sessionIdsEquivalent, type LivenessResult, type SummaryRef, type TurnAttemptRef, type TurnEvidence } from '@adhdev/mesh-shared';
+import { nativeInputSubmittedAt, type NativeCompletionBinding, type NativeInputWrite } from '../../chat/native-turn-signal.js';
 import type { DaemonComponents } from '../../boot/daemon-components.js';
 import { extractSessionPtyPid, type CpuActivity, type SessionProcessTreeInspection } from '../../process/session-process-tree.js';
 import { readSessionBackgroundProcesses, type ProcessTableSource } from '../../process/process-table-snapshot.js';
@@ -161,7 +162,7 @@ export interface TranscriptObservation {
 
 export type TranscriptAnalyzer = (
     payload: Record<string, unknown>,
-    ctx: { turnStartedAtMs?: number; providerType?: string },
+    ctx: { turnStartedAtMs?: number; providerType?: string; nativeBinding?: NativeCompletionBinding | null },
 ) => TranscriptObservation;
 
 /** What one probe of one attempt's session saw. */
@@ -433,6 +434,135 @@ function replicaPayload(snapshot: ReplicatedTranscriptViewV2): Record<string, un
     }) as unknown as Record<string, unknown>;
 }
 
+/** Narrow live-instance surface consulted when proving local Codex turn binding for owner probes. */
+export interface LocalProbeBindingInstance {
+    type?: string;
+    adapter?: { getInteractivePromptTransport?(): string | null };
+    instanceId?: string;
+    providerSessionId?: string;
+    lastAcknowledgedUserInputAt?: number;
+    lastAcknowledgedInputDigest?: string;
+    lastAcknowledgedInputMessageId?: string;
+    lastAcknowledgedTurnOwner?: string;
+    trackedNativeInputMessageId?: string;
+    lastNativeInputWrite?: NativeInputWrite;
+    disposed?: boolean;
+    currentAttemptRef?(): TurnAttemptRef | null;
+    completingTurnTaskId?(): string | undefined;
+    currentDispatchMessageId?(): string | null;
+}
+
+interface LocalProbeBindingSnapshot {
+    nativeSessionId: string;
+    inputAt: number;
+    inputDigest: string;
+    inputMessageId: string;
+    owner: string;
+    write?: NativeInputWrite;
+}
+
+const SHA256_HEX = /^[a-f0-9]{64}$/;
+
+function snapshotLocalProbeBinding(inst: LocalProbeBindingInstance | null | undefined): LocalProbeBindingSnapshot | undefined {
+    if (!inst || inst.disposed) return undefined;
+    const inputDigest = str(inst.lastAcknowledgedInputDigest);
+    const inputAt = typeof inst.lastAcknowledgedUserInputAt === 'number' && Number.isFinite(inst.lastAcknowledgedUserInputAt)
+        ? inst.lastAcknowledgedUserInputAt
+        : 0;
+    if (!SHA256_HEX.test(inputDigest) || !(inputAt > 0)) return undefined;
+    let currentRef: TurnAttemptRef | null = null;
+    let currentTaskId: string | undefined;
+    try {
+        currentRef = inst.currentAttemptRef?.() ?? null;
+        currentTaskId = inst.completingTurnTaskId?.();
+    } catch {
+        return undefined;
+    }
+    return {
+        nativeSessionId: str(inst.providerSessionId),
+        inputAt,
+        inputDigest,
+        inputMessageId: str(inst.lastAcknowledgedInputMessageId),
+        owner: JSON.stringify([currentTaskId, currentRef]),
+        write: inst.lastNativeInputWrite,
+    };
+}
+
+/**
+ * Bind a local Codex probe to its canonical rollout and the ACK for the exact
+ * dispatched input. For tracked writes, the confirmed submit and attempt
+ * ownership must still match after read_chat.
+ */
+export function buildLocalProbeNativeBinding(
+    attempt: TurnAttempt,
+    inst: LocalProbeBindingInstance | null | undefined,
+    payload: Record<string, unknown> | null,
+    before?: LocalProbeBindingSnapshot,
+): NativeCompletionBinding | undefined {
+    if (!inst || inst.disposed || !payload || inst.adapter?.getInteractivePromptTransport?.() === 'wire') return undefined;
+    const instType = str(inst.type);
+    const attemptType = str(attempt.providerType);
+    if ((instType && instType !== 'codex-cli') || (attemptType && attemptType !== 'codex-cli') || (!instType && !attemptType)) {
+        return undefined;
+    }
+    const boundary = turnStartBoundary(attempt);
+    if (!Number.isFinite(boundary) || boundary <= 0) return undefined;
+    const sessionId = str(inst.instanceId);
+    if (!sessionId || !sessionIdsEquivalent(sessionId, attempt.sessionId)) return undefined;
+    const nativeSessionId = str(inst.providerSessionId);
+    if (!nativeSessionId) return undefined;
+    const payloadNativeSessionId = str(payload.providerSessionId);
+    if (payloadNativeSessionId && payloadNativeSessionId !== nativeSessionId) return undefined;
+    if (before?.nativeSessionId && before.nativeSessionId !== nativeSessionId) return undefined;
+    const inputDigest = str(inst.lastAcknowledgedInputDigest);
+    const inputAt = typeof inst.lastAcknowledgedUserInputAt === 'number' && Number.isFinite(inst.lastAcknowledgedUserInputAt)
+        ? inst.lastAcknowledgedUserInputAt
+        : 0;
+    const ackMessageId = str(inst.lastAcknowledgedInputMessageId);
+    if (!SHA256_HEX.test(inputDigest) || inputAt <= 0) return undefined;
+    if (before && (before.inputAt !== inputAt || before.inputDigest !== inputDigest || before.inputMessageId !== ackMessageId)) return undefined;
+    let currentRef: TurnAttemptRef | null = null;
+    let currentTaskId: string | undefined;
+    try {
+        currentRef = inst.currentAttemptRef?.() ?? null;
+        currentTaskId = inst.completingTurnTaskId?.();
+    } catch {
+        return undefined;
+    }
+    const expectedOwner = JSON.stringify([currentTaskId, currentRef]);
+    if (inst.lastAcknowledgedTurnOwner !== expectedOwner) return undefined;
+    if (before && before.owner !== expectedOwner) return undefined;
+    if (before && before.write !== inst.lastNativeInputWrite) return undefined;
+    const binding: NativeCompletionBinding = {
+        sessionId, nativeSessionId, turnStartedAt: boundary, inputAt, inputDigest, inputMessageId: ackMessageId, attemptRef: null,
+    };
+    if (attempt.scope === 'plain') {
+        if (currentRef !== null || currentTaskId) return undefined;
+        if (!requiresLocalNativeWrite(attempt, inst)) return inputAt <= boundary ? binding : undefined;
+    } else {
+        if (!currentRef || currentRef.attemptId !== attempt.attemptId || currentRef.generation !== attempt.generation) return undefined;
+        if (attempt.taskId && currentTaskId !== attempt.taskId) return undefined;
+        if (!Number.isFinite(attempt.acceptedAt) || attempt.acceptedAt <= 0 || attempt.acceptedAt > inputAt) return undefined;
+        if (!ackMessageId || ackMessageId !== attempt.messageId || inst.currentDispatchMessageId?.() !== ackMessageId) return undefined;
+        binding.attemptRef = { attemptId: currentRef.attemptId, generation: currentRef.generation };
+    }
+    if (payloadNativeSessionId !== nativeSessionId) return undefined;
+    const submittedAt = nativeInputSubmittedAt(inst.lastNativeInputWrite, binding, expectedOwner);
+    if (submittedAt === undefined || (attempt.scope !== 'plain' && submittedAt < attempt.acceptedAt)) return undefined;
+    return { ...binding, submittedAt };
+}
+
+// A known local dispatch cannot fall through to the timestamp-only selector
+// when its write is queued, uncertain, or its identity changed during read_chat.
+function requiresLocalNativeWrite(attempt: TurnAttempt, inst?: LocalProbeBindingInstance | null): boolean {
+    if (!inst || (inst.type || attempt.providerType) !== 'codex-cli'
+        || inst.adapter?.getInteractivePromptTransport?.() === 'wire') return false;
+    const messageId = inst.lastAcknowledgedInputMessageId;
+    return attempt.scope === 'plain'
+        ? Boolean(messageId && (inst.trackedNativeInputMessageId === messageId || inst.lastNativeInputWrite?.messageId === messageId))
+        : Boolean(attempt.messageId && (messageId || inst.trackedNativeInputMessageId === attempt.messageId));
+}
+
 /** The production reader: registry + in-process read_chat locally; coordinator-held status + replica/P2P read remotely. */
 export function createComponentsProbeReader(components: ProbeComponents, options: ComponentsProbeReaderOptions): TurnProbeReader {
     const inspectTree = options.inspectProcessTree
@@ -440,11 +570,16 @@ export function createComponentsProbeReader(components: ProbeComponents, options
             ...(options.processSource ? { source: options.processSource } : {}),
             startedAfterMs: opts.startedAfterMs,
         }));
-    const analyze = (payload: Record<string, unknown> | null, attempt: TurnAttempt): TranscriptObservation | null => {
+    const analyze = (
+        payload: Record<string, unknown> | null,
+        attempt: TurnAttempt,
+        nativeBinding?: NativeCompletionBinding | null,
+    ): TranscriptObservation | null => {
         if (!payload || (payload as { success?: boolean }).success === false) return null;
         return options.analyzer(payload, {
             turnStartedAtMs: turnStartBoundary(attempt),
             ...(attempt.providerType ? { providerType: attempt.providerType } : {}),
+            ...(nativeBinding !== undefined ? { nativeBinding } : {}),
         });
     };
 
@@ -512,9 +647,18 @@ export function createComponentsProbeReader(components: ProbeComponents, options
             return { presence: 'present', ...(status ? { status } : {}) };
         }
         const ptyOutputAt = attempt.scope === 'plain' ? undefined : readLocalPtyOutputAt(instanceKey, instance);
+        const liveBefore = components.instanceManager.getInstance(instanceKey) as LocalProbeBindingInstance | undefined;
+        const bindingBefore = snapshotLocalProbeBinding(liveBefore);
+        const writeRequiredBefore = requiresLocalNativeWrite(attempt, liveBefore);
         try {
             const result = await components.commandHandler.handle('read_chat', readArgsFor(attempt));
-            const transcript = analyze(unwrapReadChatPayload(result), attempt);
+            const payload = unwrapReadChatPayload(result);
+            const liveAfter = components.instanceManager.getInstance(instanceKey) as LocalProbeBindingInstance | undefined;
+            const nativeBinding = liveBefore === liveAfter && bindingBefore
+                ? buildLocalProbeNativeBinding(attempt, liveAfter, payload, bindingBefore)
+                : undefined;
+            const writeRequired = writeRequiredBefore || requiresLocalNativeWrite(attempt, liveAfter);
+            const transcript = analyze(payload, attempt, nativeBinding ?? (writeRequired ? null : undefined));
             const outputAtMs = outputAtFor(ptyOutputAt, transcript);
             return {
                 presence: 'present',

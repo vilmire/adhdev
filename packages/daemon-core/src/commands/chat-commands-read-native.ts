@@ -239,6 +239,7 @@ function* readCliProviderNativeHistoryWork(agentStr: string, args: {
     // without it two concurrent antigravity sessions cross-bind each other's
     // conversation .db.
     instanceId?: string;
+    acknowledgedInputDigest?: string;
     excludeActivity?: boolean; // chat_history's prose-only default — see readProviderChatHistory
 }): Generator<Parameters<typeof readProviderChatHistory>, ReturnType<typeof readProviderChatHistory> & { lookup: 'session' | 'workspace' }, ReturnType<typeof readProviderChatHistory>> {
     const canBindFromLiveSession = !args.historySessionId
@@ -307,6 +308,7 @@ function* readCliProviderNativeHistoryWork(agentStr: string, args: {
         sessionStartedAtMs: args.sessionStartedAtMs,
         envOverrides: args.envOverrides,
         instanceId: args.instanceId,
+        acknowledgedInputDigest: args.acknowledgedInputDigest,
         excludeActivity: args.excludeActivity,
     }];
     const boundProviderSessionId = typeof (sessionHistory as any)?.providerSessionId === 'string'

@@ -21,7 +21,7 @@ import { providerApprovalSnapshot } from '@adhdev/mesh-shared';
 import { ProviderApprovalLifecycle, readDisplayedTrustDirectory, bindProviderApprovalAssignment, providerApprovalAssignment } from './provider-approval-lifecycle.js';
 import { FsmDriver } from './fsm-driver.js';
 import type { DashboardEvent, ISpecDriver } from './fsm-driver-types.js';
-import type { ClaimedQueuedSend } from './send-submit-engine.js';
+import type { ClaimedQueuedSend, SendWriteObserver } from './send-submit-engine.js';
 import type { QueuedWriteOutcome } from './submit-policy.js';
 import { invokeSpecControl } from './picker-controls.js';
 import { executeNativeHistory } from './native-history-executor.js';
@@ -348,7 +348,7 @@ export class SpecCliAdapter implements CliAdapter {
      * data-loss path (oss 6cca365b); a busy session is reached only through
      * `sendMessageDuringGeneration` (split write) or `interruptTurn`.
      */
-    observeSendWrite(messageId: string, observer: (state: 'started' | 'submitted' | 'uncertain') => void): void {
+    observeSendWrite(messageId: string, observer: SendWriteObserver): void {
         this.driver.observeSendWrite?.(messageId, observer);
     }
     /** SUBMIT-UNCONFIRMED-RECLAIM: see ISpecDriver.observeSubmitUnconfirmed / submitState. */
