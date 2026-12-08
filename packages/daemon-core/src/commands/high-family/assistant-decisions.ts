@@ -22,19 +22,32 @@
  * recorded on the host; the host's coordinator is notified by the existing
  * decision-delivery path.
  */
-import { ASSISTANT_VERB } from '@adhdev/mesh-shared';
+import { ASSISTANT_VERB, daemonIdsEquivalent, type RemoteDecisionConfirmationCandidate } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
-import { isExternalAgentIngress, readRouterCommandIngress } from '../command-args.js';
+import {
+    isExternalAgentIngress,
+    readExternalAgentClient,
+    readRouterCommandIngress,
+    readVerifiedOwnerDecisionConfirmation,
+} from '../command-args.js';
 import { recordRemoteCreatedDecision, wasDecisionCreatedByRemote } from '../../assistant/external-agent/decision-ledger.js';
+import { consumeOwnerConfirmationNonce } from '../../assistant/external-agent/owner-confirmation.js';
 import { verifyMcpSessionCredential } from '../mcp-command-ingress.js';
 import type { CommandRouterResult } from '../router.js';
 import { getAssistantRegistry } from '../../assistant/assistant-registry.js';
 import { getAssistantServices } from '../../assistant/assistant-services.js';
 import { ownerTurnAuthority } from '../../assistant/owner-turn-authority.js';
+import { MeshRuntimeStore } from '../../mesh/mesh-runtime-store.js';
+import { quotaOverrideAnswerGuard } from '../../mesh/mesh-quota-override.js';
+import { transferIdFromDecisionKey } from '../../transfer/agent-decision-key.js';
 import { ASSISTANT_TOOL_SOURCES, readAssistantSessionId } from './assistant-store.js';
 import { assistantVerb, callRemote, fail, remoteBody, remoteFailure, resolveProject } from './assistant.js';
-import { ASSISTANT_LOCAL_INGRESS, ASSISTANT_REMOTE_OWNER_INGRESS } from '../../mesh/decision-answer-ingress.js';
-import { applyDecisionAnswers, parseDecisionAnswers, registerDecisionRequest } from './assistant-decisions-core.js';
+import {
+    ASSISTANT_LOCAL_INGRESS,
+    ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS,
+    ASSISTANT_REMOTE_OWNER_INGRESS,
+} from '../../mesh/decision-answer-ingress.js';
+import { applyDecisionAnswers, parseDecisionAnswers, registerDecisionRequest, type DecisionAnswerInput } from './assistant-decisions-core.js';
 
 function str(v: unknown): string {
     return typeof v === 'string' ? v.trim() : '';
@@ -96,6 +109,57 @@ export function refuseRemoteSelfAnswer(args: unknown, meshId: string, answers: R
     return fail('decision_created_by_remote_agent', 'this decision was created by a remote assistant; only the owner (or the local assistant on the owner\'s words) can answer it');
 }
 
+/**
+ * Inspect a single locally-hosted decision when `refuseRemoteSelfAnswer` fires:
+ * - Never offer confirmation for local-only guarded decisions (transfer / quota override) or stale revisions.
+ * - Offer an identifier-only confirmation candidate only for a valid concrete option choice (no free-text, no undo).
+ */
+function evaluateLocalConfirmationCandidate(
+    meshId: string,
+    projectSlug: string,
+    answers: readonly DecisionAnswerInput[],
+): { refusal?: CommandRouterResult; candidate?: RemoteDecisionConfirmationCandidate } {
+    if (answers.length !== 1) return {};
+    const a = answers[0]!;
+    const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId, a.itemId);
+    if (!item || item.kind !== 'decision' || !item.decision) return {};
+    const d = item.decision;
+    if (transferIdFromDecisionKey(item.dedupeKey)) {
+        return {
+            refusal: fail(
+                'transfer_decision_dashboard_only',
+                'a file-transfer approval is not answered with decision_answer: approve or reject the transfer itself (file_transfer action approve/reject), or from the dashboard',
+            ),
+        };
+    }
+    if (a.undo !== true && a.optionId) {
+        const quotaRefusal = quotaOverrideAnswerGuard(item.dedupeKey, 'assistant', a.optionId);
+        if (quotaRefusal) return { refusal: fail(quotaRefusal.code, quotaRefusal.error) };
+    }
+    if (item.state !== 'open' && item.state !== 'answered') return {};
+    const currentRevision = d.answerRevision ?? (d.answer ? 1 : 0);
+    if (a.expectedRevision !== undefined && a.expectedRevision !== currentRevision) {
+        return {
+            refusal: fail(
+                'stale_revision',
+                `this decision changed (revision ${currentRevision}, you saw ${a.expectedRevision}) - reload it and decide again`,
+            ),
+        };
+    }
+    if (a.undo === true || a.text !== undefined || !a.optionId || !d.options.some((o) => o.id === a.optionId)) {
+        return {};
+    }
+    return {
+        candidate: {
+            meshId,
+            projectSlug,
+            itemId: a.itemId,
+            optionId: a.optionId,
+            expectedRevision: currentRevision,
+        },
+    };
+}
+
 const decisionAnswer = assistantVerb(ASSISTANT_VERB.decisionAnswer, async (ports, args, ctx) => {
     const denied = authorizeAssistantDecisionCaller(args, { requireOwnerUtterance: true });
     if (denied) return denied;
@@ -104,16 +168,72 @@ const decisionAnswer = assistantVerb(ASSISTANT_VERB.decisionAnswer, async (ports
     const p = await resolveProject(ports, args.project);
     if (!p.ok) return p.result;
     const meshId = p.mesh.id;
-    // A decision a remote assistant created may not be answered by a remote assistant (design §6).
-    const selfAnswer = refuseRemoteSelfAnswer(args, meshId, answers);
-    if (selfAnswer) return { ...selfAnswer, project: p.slug, meshId };
+    const isRemote = isExternalAgentIngress(args);
+    const ownerConfirmation = isRemote ? readVerifiedOwnerDecisionConfirmation(args) : undefined;
+    let effectiveAnswers: DecisionAnswerInput[] = answers;
+    let verifiedOwnerConfirmed = false;
+
+    if (ownerConfirmation) {
+        const nowMs = Date.now();
+        if (ownerConfirmation.expiresAt <= nowMs) {
+            return { ...fail('owner_confirmation_expired', 'owner confirmation has expired'), project: p.slug, meshId };
+        }
+        const selfDaemonId = ports.selfDaemonId();
+        if (!selfDaemonId || !daemonIdsEquivalent(ownerConfirmation.daemonId, selfDaemonId)) {
+            return { ...fail('owner_confirmation_mismatch', 'owner confirmation does not match this daemon'), project: p.slug, meshId };
+        }
+        const callerClient = readExternalAgentClient(args);
+        if (!callerClient || callerClient.id !== ownerConfirmation.clientId) {
+            return { ...fail('owner_confirmation_mismatch', 'owner confirmation does not match this remote client'), project: p.slug, meshId };
+        }
+        if (ownerConfirmation.meshId !== meshId) {
+            return { ...fail('owner_confirmation_mismatch', 'owner confirmation does not match this project'), project: p.slug, meshId };
+        }
+        if (answers.length !== 1) {
+            return { ...fail('owner_confirmation_mismatch', 'owner confirmation applies to a single decision answer only'), project: p.slug, meshId };
+        }
+        const a = answers[0]!;
+        if (
+            a.undo === true
+            || a.text !== undefined
+            || a.itemId !== ownerConfirmation.itemId
+            || a.optionId !== ownerConfirmation.optionId
+        ) {
+            return { ...fail('owner_confirmation_mismatch', 'owner confirmation does not match the decision or option'), project: p.slug, meshId };
+        }
+        if (a.expectedRevision !== undefined && a.expectedRevision !== ownerConfirmation.expectedRevision) {
+            return { ...fail('owner_confirmation_mismatch', 'owner confirmation revision does not match expectedRevision'), project: p.slug, meshId };
+        }
+        if (!consumeOwnerConfirmationNonce(ownerConfirmation.nonce, ownerConfirmation.expiresAt, nowMs)) {
+            return { ...fail('owner_confirmation_replayed', 'owner confirmation has already been used'), project: p.slug, meshId };
+        }
+        effectiveAnswers = [{ ...a, expectedRevision: ownerConfirmation.expectedRevision }];
+        verifiedOwnerConfirmed = true;
+    } else {
+        // A decision a remote assistant created may not be answered by a remote assistant without verified owner confirmation (design §6).
+        const selfAnswer = refuseRemoteSelfAnswer(args, meshId, answers);
+        if (selfAnswer) {
+            if (!p.remote) {
+                const check = evaluateLocalConfirmationCandidate(meshId, p.slug, answers);
+                if (check.refusal) return { ...check.refusal, project: p.slug, meshId };
+                if (check.candidate) {
+                    return { ...selfAnswer, project: p.slug, meshId, confirmationCandidate: check.candidate };
+                }
+            }
+            return { ...selfAnswer, project: p.slug, meshId };
+        }
+    }
+
     let body: Record<string, unknown>;
     if (p.remote) {
-        const out = await callRemote(ports, { ...p, remote: p.remote }, 'decision_answer', { answers });
+        const out = await callRemote(ports, { ...p, remote: p.remote }, 'decision_answer', { answers: effectiveAnswers });
         if (!out.ok) return remoteFailure({ project: p.slug, meshId }, p.remote, out, ports, p.followedRemote);
         body = { ...remoteBody(out), host: p.remote.label, via: 'relay' };
     } else {
-        const done = await applyDecisionAnswers(ctx, meshId, answers, isExternalAgentIngress(args) ? ASSISTANT_REMOTE_OWNER_INGRESS : ASSISTANT_LOCAL_INGRESS);
+        const ingress = isRemote
+            ? (verifiedOwnerConfirmed ? ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS : ASSISTANT_REMOTE_OWNER_INGRESS)
+            : ASSISTANT_LOCAL_INGRESS;
+        const done = await applyDecisionAnswers(ctx, meshId, effectiveAnswers, ingress);
         body = { ...done, host: 'this machine' };
     }
     const lines = Array.isArray(body.lines) ? body.lines : [];

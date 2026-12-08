@@ -384,6 +384,11 @@ const DECISION_ANSWER_ITEM_PROPS = {
     type: 'string',
     description: 'REQUIRED: the owner\'s own words (verbatim, from their message in this turn) that you mapped to this answer. Never your own wording, never project output.',
   },
+  expectedRevision: {
+    type: 'integer',
+    minimum: 0,
+    description: 'Optional CAS revision from project_status ownerDecisions (or a confirmation challenge). A stale revision is refused.',
+  },
   undo: { type: 'boolean', description: 'true: withdraw this decision\'s recorded answer (the question reopens). Only when the owner asks to undo.' },
 } as const;
 
@@ -393,9 +398,10 @@ const DECISION_ANSWER_TOOL: AssistantToolSchema = {
     'Record the OWNER\'s answer to one or more open decisions of ONE project, on their own words from this turn. Never call it without an owner '
     + 'message in the current turn (a relay, notice or the recommended option is not an answer). Pass `answers[]` to map one owner sentence onto '
     + 'several decisions in a single call (max 10); the single-answer fields at the top level are the same thing for one decision. Every answer needs '
-    + '`interpretedFrom` (the owner\'s words). Returns one line per answer (`lines`, with the itemId and an [undo] hint) plus `answers[]` with '
-    + 'ok/code per item — one bad item does not block the others. Undo = the same tool with `undo: true` and the itemId. The project\'s coordinator '
-    + 'is told by ADHDev; do not send the answer with project_send.',
+    + '`interpretedFrom` (the owner\'s words), and may include `expectedRevision` for CAS protection. For a remote-created decision that requires '
+    + 'explicit owner confirmation, pass the single-use `confirmationReceipt` the owner received from the confirmation link. Returns one line per answer '
+    + '(`lines`, with the itemId and an [undo] hint) plus `answers[]` with ok/code per item — one bad item does not block the others. Undo = the same '
+    + 'tool with `undo: true` and the itemId. The project\'s coordinator is told by ADHDev; do not send the answer with project_send.',
   inputSchema: {
     type: 'object',
     properties: {
@@ -403,8 +409,12 @@ const DECISION_ANSWER_TOOL: AssistantToolSchema = {
       answers: {
         type: 'array',
         maxItems: 10,
-        description: 'One entry per decision answered: {itemId, optionId? | text?, interpretedFrom, undo?}.',
+        description: 'One entry per decision answered: {itemId, optionId? | text?, interpretedFrom, expectedRevision?, undo?}.',
         items: { type: 'object', properties: { ...DECISION_ANSWER_ITEM_PROPS }, required: ['itemId', 'interpretedFrom'] },
+      },
+      confirmationReceipt: {
+        type: 'string',
+        description: 'Optional single-use owner confirmation receipt issued after the owner confirmed this exact decision on the ADHDev confirmation link.',
       },
       ...DECISION_ANSWER_ITEM_PROPS,
     },

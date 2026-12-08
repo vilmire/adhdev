@@ -51,7 +51,7 @@ import { DaemonCliManager } from './cli-manager.js';
 import type { ProviderLoader } from '../providers/provider-loader.js';
 import type { ProviderInstanceManager } from '../providers/provider-instance-manager.js';
 import { killIdeProcess, isIdeRunning } from '../launch.js';
-import { daemonIdsEquivalent, meshNodeIdMatches } from '@adhdev/mesh-shared';
+import { daemonIdsEquivalent, meshNodeIdMatches, type VerifiedOwnerDecisionConfirmation } from '@adhdev/mesh-shared';
 import { SessionRegistry } from '../sessions/registry.js';
 import type { SessionLifecycleBus } from '../sessions/lifecycle-bus.js';
 import { LOG } from '../logging/logger.js';
@@ -78,7 +78,7 @@ import { setMissionChangeListener } from '../mesh/mesh-mission-change-notifier.j
 import { getCachedAggregateMeshStatus, invalidateAggregateMeshStatusForPeer, rememberAggregateMeshStatus } from './router-aggregate-status.js';
 // ─── Remote mesh-session owner resolution (bodies extracted from this file) ───
 import { resolveRemoteMeshSessionOwnerDaemonId } from './router-mesh-session-owner.js';
-import { COMMAND_SOURCE_ARG, COMMAND_SOURCE_STAMPED, stampExternalAgentClient, type ExternalAgentClient, UNVERIFIED_DASHBOARD_INPUT_ARG, UNVERIFIED_DASHBOARD_INPUT_COMMANDS, applyRouterCommandIngressProvenance, isTrustedOwnerIngress, preserveTrustedOwnerIngress, readMeshDirectDispatchFlag, withMeshDirectDispatch, type TrustedOwnerIngressProof } from './command-args.js';
+import { COMMAND_SOURCE_ARG, COMMAND_SOURCE_STAMPED, stampExternalAgentClient, stampVerifiedOwnerDecisionConfirmation, type ExternalAgentClient, UNVERIFIED_DASHBOARD_INPUT_ARG, UNVERIFIED_DASHBOARD_INPUT_COMMANDS, applyRouterCommandIngressProvenance, isTrustedOwnerIngress, preserveTrustedOwnerIngress, readMeshDirectDispatchFlag, withMeshDirectDispatch, type TrustedOwnerIngressProof } from './command-args.js';
 import { evaluateMeshSender, markVerifiedMeshSender, meshSenderRefusalResult, MESH_SENDER_DAEMON_ID_ARG, readMeshSender, type MeshSenderGateDeps } from './mesh-sender.js';
 import { listMeshHostRecords, readMeshHostRecord, writeMeshHostRecord } from '../mesh/mesh-host-memory.js';
 import { unwrapMeshRelayResult } from './mesh-relay-result.js';
@@ -739,6 +739,8 @@ export class DaemonCommandRouter {
             unverifiedDashboardInput?: boolean;
             /** In-process only (the `assistant_remote_call` handler): the remote client behind a source `external_agent` call. */
             externalClient?: ExternalAgentClient;
+            /** In-process only (`assistant_remote_call` for `decision_answer`): server-redeemed single-use owner confirmation proof. */
+            ownerDecisionConfirmation?: VerifiedOwnerDecisionConfirmation;
         },
     ): Promise<CommandRouterResult> {
         const cmdStart = Date.now();
@@ -762,6 +764,9 @@ export class DaemonCommandRouter {
         }
         applyRouterCommandIngressProvenance(args, normalizedArgs, logSource, peerId, opts, hadCommandSourceArg, cmd);
         if (logSource === 'external_agent' && opts?.externalClient) stampExternalAgentClient(normalizedArgs, opts.externalClient);
+        if (logSource === 'external_agent' && opts?.inProcess === true && opts?.ownerDecisionConfirmation) {
+            stampVerifiedOwnerDecisionConfirmation(normalizedArgs, opts.ownerDecisionConfirmation);
+        }
         if (spec?.session?.aliasSessionId) applySessionIdAlias(normalizedArgs);
         const artifactRefusal = rejectUntrustedArtifactIngress(cmd, normalizedArgs);
         if (artifactRefusal) return artifactRefusal;

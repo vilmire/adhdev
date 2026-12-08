@@ -28,7 +28,11 @@ import { getMeshMission } from '../../mesh/mesh-missions.js';
 import { MeshRuntimeStore } from '../../mesh/mesh-runtime-store.js';
 import { LOG } from '../../logging/logger.js';
 import type { CompactDecision, CompactRecentAnswer, DecisionListing } from '../../assistant/decision-views.js';
-import { ASSISTANT_LOCAL_INGRESS, ASSISTANT_REMOTE_OWNER_INGRESS } from '../../mesh/decision-answer-ingress.js';
+import {
+    ASSISTANT_LOCAL_INGRESS,
+    ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS,
+    ASSISTANT_REMOTE_OWNER_INGRESS,
+} from '../../mesh/decision-answer-ingress.js';
 import { projectPortsFor } from './assistant-store.js';
 import type { HighFamilyContext } from './types.js';
 
@@ -67,6 +71,7 @@ export function compactDecision(e: OwnerDecisionEntry): CompactDecision {
         onDue: e.onDue,
         source: e.source,
         missionId: e.missionId,
+        revision: e.revision,
         ...(e.carryOver ? { carryOver: true as const } : {}),
         ...(e.remindedAt ? { remindedAt: e.remindedAt } : {}),
     };
@@ -124,6 +129,7 @@ export interface DecisionAnswerInput {
     optionId?: string;
     text?: string;
     interpretedFrom: string;
+    expectedRevision?: number;
     undo?: boolean;
 }
 
@@ -143,11 +149,19 @@ export function parseDecisionAnswers(args: Record<string, unknown>): DecisionAns
         seen.add(itemId);
         const interpretedFrom = typeof a.interpretedFrom === 'string' ? a.interpretedFrom.trim() : '';
         if (!interpretedFrom) return `interpretedFrom is required (the owner's own words) — missing for '${itemId}'`;
+        let expectedRevision: number | undefined;
+        if (a.expectedRevision !== undefined) {
+            if (typeof a.expectedRevision !== 'number' || !Number.isInteger(a.expectedRevision) || a.expectedRevision < 0) {
+                return `expectedRevision must be a non-negative integer — invalid for '${itemId}'`;
+            }
+            expectedRevision = a.expectedRevision;
+        }
         out.push({
             itemId,
             interpretedFrom,
             ...(typeof a.optionId === 'string' && a.optionId.trim() ? { optionId: a.optionId.trim() } : {}),
             ...(typeof a.text === 'string' && a.text.trim() ? { text: a.text.trim() } : {}),
+            ...(expectedRevision !== undefined ? { expectedRevision } : {}),
             ...(a.undo === true ? { undo: true } : {}),
         });
     }
@@ -156,10 +170,14 @@ export function parseDecisionAnswers(args: Record<string, unknown>): DecisionAns
 
 /**
  * Daemon-stamped provenance of an assistant answer (never read from tool input): the owner's own words in the
- * local assistant chat, or a remote assistant relay that `assistant_remote_call` admitted with owner scope and the
- * `decision_answer` owner tool enabled. Stage actions that need owner authority accept exactly these two.
+ * local assistant chat, a remote assistant relay that `assistant_remote_call` admitted with owner scope and the
+ * `decision_answer` owner tool enabled, or a remote assistant answer backed by a verified single-use owner
+ * confirmation receipt. Stage actions that need owner authority accept exactly these ingresses.
  */
-export type AssistantAnswerIngress = typeof ASSISTANT_LOCAL_INGRESS | typeof ASSISTANT_REMOTE_OWNER_INGRESS;
+export type AssistantAnswerIngress =
+    | typeof ASSISTANT_LOCAL_INGRESS
+    | typeof ASSISTANT_REMOTE_OWNER_INGRESS
+    | typeof ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS;
 
 export interface RecordedDecisionAnswer {
     itemId: string;
@@ -194,6 +212,7 @@ export async function applyDecisionAnswers(
             meshId, itemId: a.itemId, interpretedFrom: a.interpretedFrom,
             ...(a.optionId ? { optionId: a.optionId } : {}),
             ...(a.text ? { text: a.text } : {}),
+            ...(a.expectedRevision !== undefined ? { expectedRevision: a.expectedRevision } : {}),
             ...(a.undo ? { undo: true } : {}),
         }, { by: 'owner', via: 'assistant', ...(ingress ? { ingress } : {}) });
         if (!r.ok) {

@@ -25,7 +25,14 @@
  * (sessions/session-input-service.ts).
  */
 
-import { isOutboundMessageOrigin, isSendPolicy, mintMessageId, type OutboundMessageOrigin, type SendPolicy } from '@adhdev/mesh-shared'
+import {
+    isOutboundMessageOrigin,
+    isSendPolicy,
+    mintMessageId,
+    type OutboundMessageOrigin,
+    type SendPolicy,
+    type VerifiedOwnerDecisionConfirmation,
+} from '@adhdev/mesh-shared'
 import { preserveAuthenticatedMcpCommand } from './mcp-command-ingress.js'
 
 // ─── MeshCommandContext ─────────────────────────────────────────────────────
@@ -506,6 +513,48 @@ export function isExternalAgentIngress(args: unknown): boolean {
 export function readExternalAgentClient(args: unknown): ExternalAgentClient | undefined {
     if (!isExternalAgentIngress(args)) return undefined
     return externalAgentClientArgs.get(args as Record<string, unknown>)
+}
+
+const VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY = Symbol.for(
+    'adhdev.daemon-core.verifiedOwnerDecisionConfirmationState',
+)
+
+function getVerifiedOwnerDecisionConfirmationMap(): WeakMap<Record<string, unknown>, VerifiedOwnerDecisionConfirmation> {
+    const g = globalThis as Record<
+        symbol,
+        WeakMap<Record<string, unknown>, VerifiedOwnerDecisionConfirmation> | undefined
+    >
+    let map = g[VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY]
+    if (!map) {
+        map = new WeakMap<Record<string, unknown>, VerifiedOwnerDecisionConfirmation>()
+        Object.defineProperty(globalThis, VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY, {
+            value: map,
+            writable: false,
+            enumerable: false,
+            configurable: false,
+        })
+    }
+    return map
+}
+
+const verifiedOwnerDecisionConfirmationArgs = getVerifiedOwnerDecisionConfirmationMap()
+
+/**
+ * ONLY `DaemonCommandRouter.execute` calls this, and only for in-process `external_agent` calls
+ * dispatched by `assistant_remote_call`. Never forgeable from JSON payload keys or object spreads.
+ */
+export function stampVerifiedOwnerDecisionConfirmation<T extends Record<string, unknown>>(
+    args: T,
+    proof: VerifiedOwnerDecisionConfirmation,
+): T {
+    if (isPlainRecord(args)) verifiedOwnerDecisionConfirmationArgs.set(args, Object.freeze({ ...proof }))
+    return args
+}
+
+/** The router-stamped verified owner confirmation proof on an `external_agent` call (undefined otherwise). */
+export function readVerifiedOwnerDecisionConfirmation(args: unknown): VerifiedOwnerDecisionConfirmation | undefined {
+    if (!isExternalAgentIngress(args)) return undefined
+    return verifiedOwnerDecisionConfirmationArgs.get(args as Record<string, unknown>)
 }
 
 export function hasRevokedTrustedOwnerIngress(

@@ -188,9 +188,48 @@ export function checkRemoteInvocation(
 }
 
 /** Arguments a remote caller can never supply (the daemon/server fills or forbids them). */
-const REMOTE_FORBIDDEN_ARG_KEYS = ['assistantSessionId', 'mcpSessionCredential', 'bind', 'token'] as const
+const REMOTE_FORBIDDEN_ARG_KEYS = [
+    'assistantSessionId',
+    'mcpSessionCredential',
+    'bind',
+    'token',
+    'ownerConfirmation',
+    'ownerConfirmationProof',
+    'confirmationProof',
+    'verifiedOwnerConfirmation',
+    'ownerVerified',
+    'ingress',
+    'via',
+] as const
 export function isRemoteForbiddenArgKey(key: string): boolean {
     return key.startsWith('_') || (REMOTE_FORBIDDEN_ARG_KEYS as readonly string[]).includes(key)
+}
+
+/**
+ * Server-redeemed owner confirmation proof metadata stamped onto `assistant_remote_call`
+ * ONLY by the authenticated server after atomic redemption of a single-use owner receipt.
+ * Never accepted from agent tool `arguments`; re-verified on the daemon against live state.
+ */
+export interface VerifiedOwnerDecisionConfirmation {
+    readonly userId: string
+    readonly daemonId: string
+    readonly clientId: string
+    readonly meshId: string
+    readonly itemId: string
+    readonly optionId: string
+    readonly expectedRevision: number
+    readonly nonce: string
+    readonly confirmedAt: number
+    readonly expiresAt: number
+}
+
+/** Minimal identifier-only challenge candidate returned by the daemon on `decision_created_by_remote_agent`. */
+export interface RemoteDecisionConfirmationCandidate {
+    readonly meshId: string
+    readonly projectSlug: string
+    readonly itemId: string
+    readonly optionId: string
+    readonly expectedRevision: number
 }
 
 /**

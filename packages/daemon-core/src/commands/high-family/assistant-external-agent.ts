@@ -39,6 +39,7 @@ import {
     remoteTierOf,
     toolsAllowedFor,
     type AssistantTool,
+    type VerifiedOwnerDecisionConfirmation,
 } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
 import { isExternalAgentIngress } from '../command-args.js';
@@ -46,6 +47,10 @@ import { stripRouterInternalArgs } from '../router-internal-args.js';
 import type { CommandRouterResult } from '../router.js';
 import { getAssistantRegistry } from '../../assistant/assistant-registry.js';
 import { sanitizeExternalClientName } from '../../assistant/external-agent/client-label.js';
+import {
+    parseVerifiedOwnerDecisionConfirmation,
+    sanitizeConfirmationCandidate,
+} from '../../assistant/external-agent/owner-confirmation.js';
 import {
     REMOTE_CALL_LIMIT,
     REMOTE_OWNER_LIMIT,
@@ -62,7 +67,7 @@ import type { HighFamilyHandler } from './types.js';
 
 const ID_RE = /^[A-Za-z0-9_.:-]{1,128}$/;
 const TOOLS_KEYS = new Set(['scopes']);
-const CALL_KEYS = new Set(['tool', 'arguments', 'scopes', 'client']);
+const CALL_KEYS = new Set(['tool', 'arguments', 'scopes', 'client', 'ownerConfirmation']);
 const CLIENT_KEYS = new Set(['id', 'name']);
 /** Response ceiling for one remote call (design §3 "응답 크기 상한 64 KB"). */
 export const REMOTE_RESPONSE_MAX_BYTES = 64 * 1024;
@@ -146,6 +151,18 @@ const remoteCall: HighFamilyHandler = async (ctx, rawArgs) => {
     const dropped = remoteDroppedArgs(tool);
     const badKey = Object.keys(toolArgs).find((k) => isRemoteForbiddenArgKey(k) || dropped.includes(k));
     if (badKey) return refuse('invalid_args', `argument '${badKey.slice(0, 40)}' is not accepted from a remote assistant`);
+    if (Object.prototype.hasOwnProperty.call(toolArgs, 'confirmationReceipt')) {
+        return refuse('invalid_args', 'confirmationReceipt must be redeemed by the authenticated server transport');
+    }
+    let ownerDecisionConfirmation: VerifiedOwnerDecisionConfirmation | undefined;
+    if (args.ownerConfirmation !== undefined) {
+        if (tool !== 'decision_answer') {
+            return refuse('invalid_owner_confirmation', 'ownerConfirmation is only accepted for decision_answer');
+        }
+        const parsed = parseVerifiedOwnerDecisionConfirmation(args.ownerConfirmation, clientId);
+        if (!parsed.ok) return refuse(parsed.code, parsed.error);
+        ownerDecisionConfirmation = parsed.proof;
+    }
     let serialized: string;
     try { serialized = JSON.stringify(toolArgs); } catch { return refuse('invalid_args', 'arguments must be JSON'); }
     if (Buffer.byteLength(serialized, 'utf8') > REMOTE_ARGUMENTS_MAX_BYTES) return refuse('arguments_too_large', 'arguments exceed 128 KB');
@@ -192,6 +209,7 @@ const remoteCall: HighFamilyHandler = async (ctx, rawArgs) => {
         verbResult = await ctx.execute(ASSISTANT_TOOL_VERBS[tool], JSON.parse(serialized), EXTERNAL_AGENT_SOURCE, {
             inProcess: true,
             externalClient: { id: clientId, name: clientName },
+            ...(ownerDecisionConfirmation ? { ownerDecisionConfirmation } : {}),
         });
     } catch (e) {
         return done(refuse('remote_call_failed', (e as Error)?.message ?? 'call failed'));
@@ -203,6 +221,10 @@ const remoteCall: HighFamilyHandler = async (ctx, rawArgs) => {
         const r = (verbResult ?? {}) as Record<string, unknown>;
         const hoisted: Record<string, unknown> = {};
         for (const k of ['code', 'error', 'action', 'host'] as const) if (typeof r[k] === 'string') hoisted[k] = redactCredentials((r[k] as string).slice(0, 500)).text;
+        if (r.code === 'decision_created_by_remote_agent') {
+            const candidate = sanitizeConfirmationCandidate(r.confirmationCandidate);
+            if (candidate) hoisted.confirmationCandidate = candidate;
+        }
         return { success: false, ...hoisted, result: capRemoteResult(verbResult) };
     }
     return { success: ok, result: capRemoteResult(verbResult) };

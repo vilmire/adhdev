@@ -4676,6 +4676,33 @@
                 "working": "Working…",
                 "failed": "Couldn't finish. Try again.",
                 "signedInAs": "Signed in as {{name}}"
+            },
+            "decisionConfirm": {
+                "title": "Confirm Remote Decision Answer",
+                "loading": "Loading confirmation details…",
+                "invalid": "This confirmation link is missing a valid challenge identifier.",
+                "loadError": "This confirmation link is invalid or has expired.",
+                "submitError": "Could not submit your confirmation. The link may have expired.",
+                "backToDashboard": "Back to dashboard",
+                "verifiedFallback": "Verified client",
+                "unknownClient": "Unknown client",
+                "intro": "{{name}} is asking to record your answer on a decision it created. Confirm only if you explicitly asked for this exact option.",
+                "unverifiedWarning": "Self-registered client: its display name is not verified by a host origin.",
+                "project": "Project",
+                "decision": "Decision",
+                "option": "Option",
+                "revision": "Revision",
+                "machine": "Machine",
+                "expires": "Expires",
+                "scopeNotice": "Confirming mints a single-use 5-minute receipt bound strictly to this project, decision, option, and revision. Local-only approvals remain restricted to the dashboard/CLI.",
+                "cancel": "Cancel",
+                "confirm": "Confirm Option",
+                "confirming": "Confirming…",
+                "cancelled": "Confirmation cancelled. No receipt was issued and no answer was recorded.",
+                "confirmedIntro": "Confirmed. Give this single-use receipt to your assistant to complete the exact decision answer (expires {{expiresAt}}):",
+                "copy": "Copy",
+                "copied": "Copied",
+                "receiptWarning": "Keep this receipt private — it works once for this exact option only and cannot be retrieved again after closing this page."
             }
         },
         "approvalPolicy": {

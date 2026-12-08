@@ -4679,6 +4679,33 @@
                 "working": "Procesando…",
                 "failed": "No se pudo completar. Inténtalo de nuevo.",
                 "signedInAs": "Sesión iniciada como {{name}}"
+            },
+            "decisionConfirm": {
+                "title": "Confirmar respuesta de decisión remota",
+                "loading": "Cargando detalles de confirmación…",
+                "invalid": "A este enlace de confirmación le falta un identificador válido.",
+                "loadError": "Este enlace de confirmación no es válido o ha caducado.",
+                "submitError": "No se pudo enviar la confirmación. Es posible que el enlace haya caducado.",
+                "backToDashboard": "Volver al panel",
+                "verifiedFallback": "Cliente verificado",
+                "unknownClient": "Cliente desconocido",
+                "intro": "{{name}} solicita registrar tu respuesta en una decisión que creó. Confirma solo si pediste explícitamente esta opción exacta.",
+                "unverifiedWarning": "Cliente autorregistrado: su nombre no está verificado por un origen de host.",
+                "project": "Proyecto",
+                "decision": "Decisión",
+                "option": "Opción",
+                "revision": "Revisión",
+                "machine": "Máquina",
+                "expires": "Caduca",
+                "scopeNotice": "Al confirmar se emite un recibo de un solo uso válido durante 5 minutos, vinculado estrictamente a este proyecto, decisión, opción y revisión. Las aprobaciones solo locales siguen restringidas al panel o la CLI.",
+                "cancel": "Cancelar",
+                "confirm": "Confirmar opción",
+                "confirming": "Confirmando…",
+                "cancelled": "Confirmación cancelada. No se emitió ningún recibo ni se registró ninguna respuesta.",
+                "confirmedIntro": "Confirmado. Entrega este recibo de un solo uso a tu asistente para completar la respuesta exacta de la decisión (caduca {{expiresAt}}):",
+                "copy": "Copiar",
+                "copied": "Copiado",
+                "receiptWarning": "Mantén este recibo en privado: funciona una sola vez para esta opción exacta y no puede recuperarse de nuevo tras cerrar esta página."
             }
         },
         "approvalPolicy": {

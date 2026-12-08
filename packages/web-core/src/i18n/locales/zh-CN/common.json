@@ -4676,6 +4676,33 @@
                 "working": "处理中…",
                 "failed": "未能完成，请重试。",
                 "signedInAs": "已登录为 {{name}}"
+            },
+            "decisionConfirm": {
+                "title": "确认远程决策回答",
+                "loading": "正在加载确认详情…",
+                "invalid": "此确认链接缺少有效的请求标识符。",
+                "loadError": "此确认链接无效或已过期。",
+                "submitError": "无法提交你的确认，链接可能已过期。",
+                "backToDashboard": "返回控制台",
+                "verifiedFallback": "已验证客户端",
+                "unknownClient": "未知客户端",
+                "intro": "{{name}} 请求为你记录其创建的决策回答。仅在你明确要求选择此具体选项时才确认。",
+                "unverifiedWarning": "自注册客户端：其显示名称未经主机来源验证。",
+                "project": "项目",
+                "decision": "决策",
+                "option": "选项",
+                "revision": "修订版本",
+                "machine": "机器",
+                "expires": "过期时间",
+                "scopeNotice": "确认后将签发一个仅限 5 分钟内单次使用的凭据，严格绑定到此项目、决策、选项与修订版本。仅限本地的审批仍仅允许在控制台或 CLI 中完成。",
+                "cancel": "取消",
+                "confirm": "确认选项",
+                "confirming": "正在确认…",
+                "cancelled": "已取消确认。未签发凭据，也未记录任何回答。",
+                "confirmedIntro": "已确认。请将此单次使用凭据提供给你的助手以完成该决策回答（过期时间 {{expiresAt}}）：",
+                "copy": "复制",
+                "copied": "已复制",
+                "receiptWarning": "请妥善保管此凭据：仅可用于此确切选项一次，关闭此页面后无法再次查看。"
             }
         },
         "approvalPolicy": {

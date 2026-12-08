@@ -29417,11 +29417,16 @@ ${renderWorkerProtocolFooter2(input)}`;
             type: "string",
             description: "REQUIRED: the owner's own words (verbatim, from their message in this turn) that you mapped to this answer. Never your own wording, never project output."
           },
+          expectedRevision: {
+            type: "integer",
+            minimum: 0,
+            description: "Optional CAS revision from project_status ownerDecisions (or a confirmation challenge). A stale revision is refused."
+          },
           undo: { type: "boolean", description: "true: withdraw this decision's recorded answer (the question reopens). Only when the owner asks to undo." }
         };
         DECISION_ANSWER_TOOL2 = {
           name: "decision_answer",
-          description: "Record the OWNER's answer to one or more open decisions of ONE project, on their own words from this turn. Never call it without an owner message in the current turn (a relay, notice or the recommended option is not an answer). Pass `answers[]` to map one owner sentence onto several decisions in a single call (max 10); the single-answer fields at the top level are the same thing for one decision. Every answer needs `interpretedFrom` (the owner's words). Returns one line per answer (`lines`, with the itemId and an [undo] hint) plus `answers[]` with ok/code per item \u2014 one bad item does not block the others. Undo = the same tool with `undo: true` and the itemId. The project's coordinator is told by ADHDev; do not send the answer with project_send.",
+          description: "Record the OWNER's answer to one or more open decisions of ONE project, on their own words from this turn. Never call it without an owner message in the current turn (a relay, notice or the recommended option is not an answer). Pass `answers[]` to map one owner sentence onto several decisions in a single call (max 10); the single-answer fields at the top level are the same thing for one decision. Every answer needs `interpretedFrom` (the owner's words), and may include `expectedRevision` for CAS protection. For a remote-created decision that requires explicit owner confirmation, pass the single-use `confirmationReceipt` the owner received from the confirmation link. Returns one line per answer (`lines`, with the itemId and an [undo] hint) plus `answers[]` with ok/code per item \u2014 one bad item does not block the others. Undo = the same tool with `undo: true` and the itemId. The project's coordinator is told by ADHDev; do not send the answer with project_send.",
           inputSchema: {
             type: "object",
             properties: {
@@ -29429,8 +29434,12 @@ ${renderWorkerProtocolFooter2(input)}`;
               answers: {
                 type: "array",
                 maxItems: 10,
-                description: "One entry per decision answered: {itemId, optionId? | text?, interpretedFrom, undo?}.",
+                description: "One entry per decision answered: {itemId, optionId? | text?, interpretedFrom, expectedRevision?, undo?}.",
                 items: { type: "object", properties: { ...DECISION_ANSWER_ITEM_PROPS2 }, required: ["itemId", "interpretedFrom"] }
+              },
+              confirmationReceipt: {
+                type: "string",
+                description: "Optional single-use owner confirmation receipt issued after the owner confirmed this exact decision on the ADHDev confirmation link."
               },
               ...DECISION_ANSWER_ITEM_PROPS2
             },
@@ -29746,7 +29755,19 @@ ${renderWorkerProtocolFooter2(input)}`;
           project_attach_remote: { tier: "owner" }
         };
         ASSISTANT_NEVER_REMOTE_TOOLS = ["staged", "remote_assistant", "github_status"];
-        REMOTE_FORBIDDEN_ARG_KEYS = ["assistantSessionId", "mcpSessionCredential", "bind", "token"];
+        REMOTE_FORBIDDEN_ARG_KEYS = [
+          "assistantSessionId",
+          "mcpSessionCredential",
+          "bind",
+          "token",
+          "ownerConfirmation",
+          "ownerConfirmationProof",
+          "confirmationProof",
+          "verifiedOwnerConfirmation",
+          "ownerVerified",
+          "ingress",
+          "via"
+        ];
         REMOTE_DROPPED_ARGS = {
           assistant_action: ["authorization"],
           approval_policy: ["authorization", "interpretedFrom"],
@@ -59367,15 +59388,17 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       }
     });
     function isOwnerAssistantIngress(ingress) {
-      return ingress === ASSISTANT_LOCAL_INGRESS || ingress === ASSISTANT_REMOTE_OWNER_INGRESS;
+      return ingress === ASSISTANT_LOCAL_INGRESS || ingress === ASSISTANT_REMOTE_OWNER_INGRESS || ingress === ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS;
     }
     var ASSISTANT_LOCAL_INGRESS;
     var ASSISTANT_REMOTE_OWNER_INGRESS;
+    var ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS;
     var init_decision_answer_ingress = __esm2({
       "src/mesh/decision-answer-ingress.ts"() {
         "use strict";
         ASSISTANT_LOCAL_INGRESS = "assistant_local";
         ASSISTANT_REMOTE_OWNER_INGRESS = "assistant_remote_owner";
+        ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS = "assistant_remote_owner_confirmed";
       }
     });
     function maxRounds(plan, state2) {
@@ -92426,6 +92449,28 @@ ${includeRefs[0]}`;
       if (!isExternalAgentIngress(args)) return void 0;
       return externalAgentClientArgs.get(args);
     }
+    function getVerifiedOwnerDecisionConfirmationMap() {
+      const g3 = globalThis;
+      let map2 = g3[VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY];
+      if (!map2) {
+        map2 = /* @__PURE__ */ new WeakMap();
+        Object.defineProperty(globalThis, VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY, {
+          value: map2,
+          writable: false,
+          enumerable: false,
+          configurable: false
+        });
+      }
+      return map2;
+    }
+    function stampVerifiedOwnerDecisionConfirmation(args, proof) {
+      if (isPlainRecord(args)) verifiedOwnerDecisionConfirmationArgs.set(args, Object.freeze({ ...proof }));
+      return args;
+    }
+    function readVerifiedOwnerDecisionConfirmation(args) {
+      if (!isExternalAgentIngress(args)) return void 0;
+      return verifiedOwnerDecisionConfirmationArgs.get(args);
+    }
     function hasRevokedTrustedOwnerIngress(args, expectedSource) {
       if (!isPlainRecord(args)) return false;
       const stored = trustedOwnerIngressArgs.get(args);
@@ -92543,6 +92588,8 @@ ${includeRefs[0]}`;
     var routerCommandIngressArgs;
     var EXTERNAL_AGENT_CLIENT_STATE_KEY;
     var externalAgentClientArgs;
+    var VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY;
+    var verifiedOwnerDecisionConfirmationArgs;
     var init_command_args = __esm2({
       "src/commands/command-args.ts"() {
         "use strict";
@@ -92562,6 +92609,10 @@ ${includeRefs[0]}`;
         routerCommandIngressArgs = getRouterCommandIngressMap();
         EXTERNAL_AGENT_CLIENT_STATE_KEY = /* @__PURE__ */ Symbol.for("adhdev.daemon-core.externalAgentClientState");
         externalAgentClientArgs = getExternalAgentClientMap();
+        VERIFIED_OWNER_DECISION_CONFIRMATION_STATE_KEY = /* @__PURE__ */ Symbol.for(
+          "adhdev.daemon-core.verifiedOwnerDecisionConfirmationState"
+        );
+        verifiedOwnerDecisionConfirmationArgs = getVerifiedOwnerDecisionConfirmationMap();
       }
     });
     function reuseIdleTaskSession(components, meshId2, task, nodes, claim) {
@@ -155290,6 +155341,7 @@ ${e?.message || ""}`;
       const dueIn = text7(r.dueIn, 40);
       const remindedAt = text7(r.remindedAt, 40);
       const source2 = r.source === "worker" || r.source === "daemon" ? r.source : "coordinator";
+      const revision = typeof r.revision === "number" && Number.isInteger(r.revision) && r.revision >= 0 ? r.revision : void 0;
       return {
         itemId,
         question,
@@ -155302,6 +155354,7 @@ ${e?.message || ""}`;
         onDue: r.onDue === "apply_recommended" ? "apply_recommended" : "remind",
         source: source2,
         missionId: text7(r.missionId, 100),
+        ...revision !== void 0 ? { revision } : {},
         ...r.carryOver === true ? { carryOver: true } : {},
         ...remindedAt ? { remindedAt } : {}
       };
@@ -156800,6 +156853,7 @@ ${grant.exp}`).digest("hex");
         onDue: e.onDue,
         source: e.source,
         missionId: e.missionId,
+        revision: e.revision,
         ...e.carryOver ? { carryOver: true } : {},
         ...e.remindedAt ? { remindedAt: e.remindedAt } : {}
       };
@@ -156861,11 +156915,19 @@ ${grant.exp}`).digest("hex");
         seen2.add(itemId);
         const interpretedFrom = typeof a.interpretedFrom === "string" ? a.interpretedFrom.trim() : "";
         if (!interpretedFrom) return `interpretedFrom is required (the owner's own words) \u2014 missing for '${itemId}'`;
+        let expectedRevision;
+        if (a.expectedRevision !== void 0) {
+          if (typeof a.expectedRevision !== "number" || !Number.isInteger(a.expectedRevision) || a.expectedRevision < 0) {
+            return `expectedRevision must be a non-negative integer \u2014 invalid for '${itemId}'`;
+          }
+          expectedRevision = a.expectedRevision;
+        }
         out.push({
           itemId,
           interpretedFrom,
           ...typeof a.optionId === "string" && a.optionId.trim() ? { optionId: a.optionId.trim() } : {},
           ...typeof a.text === "string" && a.text.trim() ? { text: a.text.trim() } : {},
+          ...expectedRevision !== void 0 ? { expectedRevision } : {},
           ...a.undo === true ? { undo: true } : {}
         });
       }
@@ -156884,6 +156946,7 @@ ${grant.exp}`).digest("hex");
           interpretedFrom: a.interpretedFrom,
           ...a.optionId ? { optionId: a.optionId } : {},
           ...a.text ? { text: a.text } : {},
+          ...a.expectedRevision !== void 0 ? { expectedRevision: a.expectedRevision } : {},
           ...a.undo ? { undo: true } : {}
         }, { by: "owner", via: "assistant", ...ingress ? { ingress } : {} });
         if (!r.ok) {
@@ -159619,6 +159682,115 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         keyOf3 = (meshId2, itemId) => `${meshId2}::${itemId}`;
       }
     });
+    function isPlainObject5(v) {
+      return !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
+    }
+    function parseVerifiedOwnerDecisionConfirmation(raw, expectedClientId, nowMs2 = Date.now()) {
+      if (!isPlainObject5(raw)) {
+        return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation must be a plain object" };
+      }
+      const keys2 = Object.keys(raw);
+      if (keys2.length !== PROOF_KEYS.size || keys2.some((k) => !PROOF_KEYS.has(k))) {
+        return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation has missing or unexpected fields" };
+      }
+      const userId = typeof raw.userId === "string" ? raw.userId.trim() : "";
+      const daemonId = typeof raw.daemonId === "string" ? raw.daemonId.trim() : "";
+      const clientId = typeof raw.clientId === "string" ? raw.clientId.trim() : "";
+      const meshId2 = typeof raw.meshId === "string" ? raw.meshId.trim() : "";
+      const itemId = typeof raw.itemId === "string" ? raw.itemId.trim() : "";
+      const optionId = typeof raw.optionId === "string" ? raw.optionId.trim() : "";
+      const nonce = typeof raw.nonce === "string" ? raw.nonce.trim() : "";
+      const expectedRevision = raw.expectedRevision;
+      const confirmedAt = raw.confirmedAt;
+      const expiresAt = raw.expiresAt;
+      if (!ID_RE6.test(userId) || !ID_RE6.test(daemonId) || !ID_RE6.test(clientId) || !ID_RE6.test(meshId2) || !ID_RE6.test(itemId) || !OPTION_ID_RE.test(optionId) || !NONCE_RE.test(nonce)) {
+        return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation identifier format is invalid" };
+      }
+      if (typeof expectedRevision !== "number" || !Number.isInteger(expectedRevision) || expectedRevision < 0) {
+        return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation expectedRevision must be a non-negative integer" };
+      }
+      if (typeof confirmedAt !== "number" || !Number.isFinite(confirmedAt) || confirmedAt <= 0 || typeof expiresAt !== "number" || !Number.isFinite(expiresAt) || expiresAt <= confirmedAt || expiresAt - confirmedAt > MAX_OWNER_CONFIRMATION_TTL_MS) {
+        return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation timestamps are invalid" };
+      }
+      if (clientId !== expectedClientId) {
+        return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation clientId does not match the remote caller" };
+      }
+      if (expiresAt <= nowMs2) {
+        return { ok: false, code: "owner_confirmation_expired", error: "owner confirmation has expired" };
+      }
+      return {
+        ok: true,
+        proof: Object.freeze({
+          userId,
+          daemonId,
+          clientId,
+          meshId: meshId2,
+          itemId,
+          optionId,
+          expectedRevision,
+          nonce,
+          confirmedAt,
+          expiresAt
+        })
+      };
+    }
+    function sanitizeConfirmationCandidate(raw) {
+      if (!isPlainObject5(raw)) return void 0;
+      const meshId2 = typeof raw.meshId === "string" ? raw.meshId.trim() : "";
+      const projectSlug = typeof raw.projectSlug === "string" ? raw.projectSlug.trim() : "";
+      const itemId = typeof raw.itemId === "string" ? raw.itemId.trim() : "";
+      const optionId = typeof raw.optionId === "string" ? raw.optionId.trim() : "";
+      const expectedRevision = raw.expectedRevision;
+      if (!ID_RE6.test(meshId2) || !projectSlug || projectSlug.length > 80 || !ID_RE6.test(itemId) || !OPTION_ID_RE.test(optionId) || typeof expectedRevision !== "number" || !Number.isInteger(expectedRevision) || expectedRevision < 0) {
+        return void 0;
+      }
+      return { meshId: meshId2, projectSlug, itemId, optionId, expectedRevision };
+    }
+    function consumeOwnerConfirmationNonce(nonce, expiresAt, nowMs2 = Date.now()) {
+      if (seenNonces.has(nonce)) return false;
+      if (seenNonces.size >= MAX_SEEN_NONCES) {
+        for (const [k, exp] of seenNonces) {
+          if (exp <= nowMs2) seenNonces.delete(k);
+        }
+        while (seenNonces.size >= MAX_SEEN_NONCES) {
+          const oldest = seenNonces.keys().next().value;
+          if (oldest === void 0) break;
+          seenNonces.delete(oldest);
+        }
+      }
+      seenNonces.set(nonce, Math.max(expiresAt, nowMs2 + MAX_OWNER_CONFIRMATION_TTL_MS));
+      return true;
+    }
+    var PROOF_KEYS;
+    var ID_RE6;
+    var OPTION_ID_RE;
+    var NONCE_RE;
+    var MAX_OWNER_CONFIRMATION_TTL_MS;
+    var MAX_SEEN_NONCES;
+    var seenNonces;
+    var init_owner_confirmation = __esm2({
+      "src/assistant/external-agent/owner-confirmation.ts"() {
+        "use strict";
+        PROOF_KEYS = /* @__PURE__ */ new Set([
+          "userId",
+          "daemonId",
+          "clientId",
+          "meshId",
+          "itemId",
+          "optionId",
+          "expectedRevision",
+          "nonce",
+          "confirmedAt",
+          "expiresAt"
+        ]);
+        ID_RE6 = /^[A-Za-z0-9_.:-]{1,128}$/;
+        OPTION_ID_RE = /^[A-Za-z0-9_-]{1,16}$/;
+        NONCE_RE = /^[A-Za-z0-9_-]{12,128}$/;
+        MAX_OWNER_CONFIRMATION_TTL_MS = 10 * 60 * 1e3;
+        MAX_SEEN_NONCES = 2e3;
+        seenNonces = /* @__PURE__ */ new Map();
+      }
+    });
     function str16(v) {
       return typeof v === "string" ? v.trim() : "";
     }
@@ -159662,6 +159834,47 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
       if (!answers.some((a) => wasDecisionCreatedByRemote(meshId2, a.itemId))) return null;
       return fail11("decision_created_by_remote_agent", "this decision was created by a remote assistant; only the owner (or the local assistant on the owner's words) can answer it");
     }
+    function evaluateLocalConfirmationCandidate(meshId2, projectSlug, answers) {
+      if (answers.length !== 1) return {};
+      const a = answers[0];
+      const item = MeshRuntimeStore.getInstance().missionItems().getItem(meshId2, a.itemId);
+      if (!item || item.kind !== "decision" || !item.decision) return {};
+      const d = item.decision;
+      if (transferIdFromDecisionKey(item.dedupeKey)) {
+        return {
+          refusal: fail11(
+            "transfer_decision_dashboard_only",
+            "a file-transfer approval is not answered with decision_answer: approve or reject the transfer itself (file_transfer action approve/reject), or from the dashboard"
+          )
+        };
+      }
+      if (a.undo !== true && a.optionId) {
+        const quotaRefusal = quotaOverrideAnswerGuard(item.dedupeKey, "assistant", a.optionId);
+        if (quotaRefusal) return { refusal: fail11(quotaRefusal.code, quotaRefusal.error) };
+      }
+      if (item.state !== "open" && item.state !== "answered") return {};
+      const currentRevision = d.answerRevision ?? (d.answer ? 1 : 0);
+      if (a.expectedRevision !== void 0 && a.expectedRevision !== currentRevision) {
+        return {
+          refusal: fail11(
+            "stale_revision",
+            `this decision changed (revision ${currentRevision}, you saw ${a.expectedRevision}) - reload it and decide again`
+          )
+        };
+      }
+      if (a.undo === true || a.text !== void 0 || !a.optionId || !d.options.some((o) => o.id === a.optionId)) {
+        return {};
+      }
+      return {
+        candidate: {
+          meshId: meshId2,
+          projectSlug,
+          itemId: a.itemId,
+          optionId: a.optionId,
+          expectedRevision: currentRevision
+        }
+      };
+    }
     var decisionAnswer;
     var decisionRequest;
     var assistantDecisionHandlers;
@@ -159673,10 +159886,14 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
         init_command_registry();
         init_command_args();
         init_decision_ledger();
+        init_owner_confirmation();
         init_mcp_command_ingress();
         init_assistant_registry();
         init_assistant_services();
         init_owner_turn_authority();
+        init_mesh_runtime_store();
+        init_mesh_quota_override();
+        init_agent_decision_key();
         init_assistant_store();
         init_assistant();
         init_decision_answer_ingress();
@@ -159689,15 +159906,62 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
           const p = await resolveProject2(ports, args.project);
           if (!p.ok) return p.result;
           const meshId2 = p.mesh.id;
-          const selfAnswer = refuseRemoteSelfAnswer(args, meshId2, answers);
-          if (selfAnswer) return { ...selfAnswer, project: p.slug, meshId: meshId2 };
+          const isRemote = isExternalAgentIngress(args);
+          const ownerConfirmation = isRemote ? readVerifiedOwnerDecisionConfirmation(args) : void 0;
+          let effectiveAnswers = answers;
+          let verifiedOwnerConfirmed = false;
+          if (ownerConfirmation) {
+            const nowMs2 = Date.now();
+            if (ownerConfirmation.expiresAt <= nowMs2) {
+              return { ...fail11("owner_confirmation_expired", "owner confirmation has expired"), project: p.slug, meshId: meshId2 };
+            }
+            const selfDaemonId = ports.selfDaemonId();
+            if (!selfDaemonId || !daemonIdsEquivalent5(ownerConfirmation.daemonId, selfDaemonId)) {
+              return { ...fail11("owner_confirmation_mismatch", "owner confirmation does not match this daemon"), project: p.slug, meshId: meshId2 };
+            }
+            const callerClient = readExternalAgentClient(args);
+            if (!callerClient || callerClient.id !== ownerConfirmation.clientId) {
+              return { ...fail11("owner_confirmation_mismatch", "owner confirmation does not match this remote client"), project: p.slug, meshId: meshId2 };
+            }
+            if (ownerConfirmation.meshId !== meshId2) {
+              return { ...fail11("owner_confirmation_mismatch", "owner confirmation does not match this project"), project: p.slug, meshId: meshId2 };
+            }
+            if (answers.length !== 1) {
+              return { ...fail11("owner_confirmation_mismatch", "owner confirmation applies to a single decision answer only"), project: p.slug, meshId: meshId2 };
+            }
+            const a = answers[0];
+            if (a.undo === true || a.text !== void 0 || a.itemId !== ownerConfirmation.itemId || a.optionId !== ownerConfirmation.optionId) {
+              return { ...fail11("owner_confirmation_mismatch", "owner confirmation does not match the decision or option"), project: p.slug, meshId: meshId2 };
+            }
+            if (a.expectedRevision !== void 0 && a.expectedRevision !== ownerConfirmation.expectedRevision) {
+              return { ...fail11("owner_confirmation_mismatch", "owner confirmation revision does not match expectedRevision"), project: p.slug, meshId: meshId2 };
+            }
+            if (!consumeOwnerConfirmationNonce(ownerConfirmation.nonce, ownerConfirmation.expiresAt, nowMs2)) {
+              return { ...fail11("owner_confirmation_replayed", "owner confirmation has already been used"), project: p.slug, meshId: meshId2 };
+            }
+            effectiveAnswers = [{ ...a, expectedRevision: ownerConfirmation.expectedRevision }];
+            verifiedOwnerConfirmed = true;
+          } else {
+            const selfAnswer = refuseRemoteSelfAnswer(args, meshId2, answers);
+            if (selfAnswer) {
+              if (!p.remote) {
+                const check = evaluateLocalConfirmationCandidate(meshId2, p.slug, answers);
+                if (check.refusal) return { ...check.refusal, project: p.slug, meshId: meshId2 };
+                if (check.candidate) {
+                  return { ...selfAnswer, project: p.slug, meshId: meshId2, confirmationCandidate: check.candidate };
+                }
+              }
+              return { ...selfAnswer, project: p.slug, meshId: meshId2 };
+            }
+          }
           let body;
           if (p.remote) {
-            const out = await callRemote(ports, { ...p, remote: p.remote }, "decision_answer", { answers });
+            const out = await callRemote(ports, { ...p, remote: p.remote }, "decision_answer", { answers: effectiveAnswers });
             if (!out.ok) return remoteFailure({ project: p.slug, meshId: meshId2 }, p.remote, out, ports, p.followedRemote);
             body = { ...remoteBody(out), host: p.remote.label, via: "relay" };
           } else {
-            const done = await applyDecisionAnswers(ctx, meshId2, answers, isExternalAgentIngress(args) ? ASSISTANT_REMOTE_OWNER_INGRESS : ASSISTANT_LOCAL_INGRESS);
+            const ingress = isRemote ? verifiedOwnerConfirmed ? ASSISTANT_REMOTE_OWNER_CONFIRMED_INGRESS : ASSISTANT_REMOTE_OWNER_INGRESS : ASSISTANT_LOCAL_INGRESS;
+            const done = await applyDecisionAnswers(ctx, meshId2, effectiveAnswers, ingress);
             body = { ...done, host: "this machine" };
           }
           const lines = Array.isArray(body.lines) ? body.lines : [];
@@ -173104,7 +173368,7 @@ ${defangRelayBody(text13)}`;
     function projectApprovalPolicyChangedEvent(p, timestamp2 = Date.now()) {
       const ids = (v) => (Array.isArray(v) ? v : []).filter((x) => typeof x === "string" && isApprovalClass(x)).slice(0, MAX_CLASSES);
       const policy = {
-        ...typeof p.meshId === "string" && ID_RE7.test(p.meshId) ? { meshId: p.meshId } : {},
+        ...typeof p.meshId === "string" && ID_RE8.test(p.meshId) ? { meshId: p.meshId } : {},
         classesEnabled: [...new Set(ids(p.classesEnabled))],
         classesDisabled: [...new Set(ids(p.classesDisabled))],
         by: p.by === "assistant" ? "assistant" : "owner"
@@ -173130,8 +173394,8 @@ ${defangRelayBody(text13)}`;
       const remoteOwnerAction = {
         tool: p.tool,
         ok: p.ok === true,
-        ...typeof p.targetSessionId === "string" && ID_RE7.test(p.targetSessionId) ? { targetSessionId: p.targetSessionId } : {},
-        ...typeof p.clientId === "string" && ID_RE7.test(p.clientId) ? { clientId: p.clientId } : {}
+        ...typeof p.targetSessionId === "string" && ID_RE8.test(p.targetSessionId) ? { targetSessionId: p.targetSessionId } : {},
+        ...typeof p.clientId === "string" && ID_RE8.test(p.clientId) ? { clientId: p.clientId } : {}
       };
       return { event: "agent:remote_owner_action", timestamp: timestamp2, remoteOwnerAction, ...remoteOwnerAction.targetSessionId ? { targetSessionId: remoteOwnerAction.targetSessionId } : {} };
     }
@@ -173170,7 +173434,7 @@ ${defangRelayBody(text13)}`;
       return () => setApprovalPolicyPushListener(null);
     }
     var listener3;
-    var ID_RE7;
+    var ID_RE8;
     var TEMPLATE_RE;
     var KEY_RE;
     var MAX_CLASSES;
@@ -173182,7 +173446,7 @@ ${defangRelayBody(text13)}`;
         init_dist();
         init_logger();
         listener3 = null;
-        ID_RE7 = /^[A-Za-z0-9_.:-]{1,128}$/;
+        ID_RE8 = /^[A-Za-z0-9_.:-]{1,128}$/;
         TEMPLATE_RE = /^[a-z0-9_.-]{1,64}$/;
         KEY_RE = /^[a-z0-9_]{1,40}$/;
         MAX_CLASSES = APPROVAL_CLASSES2.length;
@@ -224565,7 +224829,7 @@ ${lines.join("\n")}
     init_command_args();
     init_router_internal_args();
     init_mesh_mission_decisions();
-    var ID_RE6 = /^[A-Za-z0-9_.:-]{1,128}$/;
+    var ID_RE7 = /^[A-Za-z0-9_.:-]{1,128}$/;
     var ALLOWED_KEYS = /* @__PURE__ */ new Set(["meshId", "itemId", "optionId"]);
     function refuse11(code, error) {
       return { success: false, code, error };
@@ -224579,7 +224843,7 @@ ${lines.join("\n")}
       const extra = Object.keys(args).filter((k) => !ALLOWED_KEYS.has(k) && !k.startsWith("_"));
       if (extra.length > 0) return refuse11("invalid_args", "unexpected fields");
       const { meshId: meshId2, itemId, optionId } = args;
-      if (![meshId2, itemId, optionId].every((v) => typeof v === "string" && ID_RE6.test(v))) {
+      if (![meshId2, itemId, optionId].every((v) => typeof v === "string" && ID_RE7.test(v))) {
         return refuse11("invalid_args", "meshId, itemId and optionId are required ids");
       }
       const entry = buildOwnerDecisions(meshId2).find((e) => e.itemId === itemId);
@@ -225945,6 +226209,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     init_router_internal_args();
     init_assistant_registry();
     init_client_label();
+    init_owner_confirmation();
     var MINUTE_MS = 6e4;
     var DAY_MS8 = 24 * 60 * MINUTE_MS;
     var REMOTE_CALL_LIMIT = { perMinute: 30, perDay: 2e3 };
@@ -226006,16 +226271,16 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     init_policy_store();
     init_logger();
     init_store_guards();
-    var ID_RE8 = /^[A-Za-z0-9_.:-]{1,128}$/;
+    var ID_RE9 = /^[A-Za-z0-9_.:-]{1,128}$/;
     var TOOLS_KEYS = /* @__PURE__ */ new Set(["scopes"]);
-    var CALL_KEYS = /* @__PURE__ */ new Set(["tool", "arguments", "scopes", "client"]);
+    var CALL_KEYS = /* @__PURE__ */ new Set(["tool", "arguments", "scopes", "client", "ownerConfirmation"]);
     var CLIENT_KEYS = /* @__PURE__ */ new Set(["id", "name"]);
     var REMOTE_RESPONSE_MAX_BYTES = 64 * 1024;
     var REMOTE_ARGUMENTS_MAX_BYTES = 128 * 1024;
     function refuse12(code, error, extra = {}) {
       return { success: false, code, error, ...extra };
     }
-    function isPlainObject5(v) {
+    function isPlainObject6(v) {
       return !!v && typeof v === "object" && !Array.isArray(v) && (Object.getPrototypeOf(v) === Object.prototype || Object.getPrototypeOf(v) === null);
     }
     function capRemoteResult(result, maxBytes = REMOTE_RESPONSE_MAX_BYTES) {
@@ -226057,7 +226322,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     };
     function targetSessionIdOf(tool, args) {
       const id4 = tool === "assistant_action" ? args.targetSessionId : void 0;
-      return typeof id4 === "string" && ID_RE8.test(id4) ? id4 : void 0;
+      return typeof id4 === "string" && ID_RE9.test(id4) ? id4 : void 0;
     }
     var remoteCall = async (ctx, rawArgs) => {
       const raw = rawArgs ?? {};
@@ -226066,8 +226331,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       if (Object.keys(args).some((k) => !CALL_KEYS.has(k))) return refuse12("invalid_args", "unexpected fields");
       const { tool, arguments: toolArgs, client } = args;
       if (typeof tool !== "string" || !isAssistantTool2(tool)) return refuse12("tool_not_remote", "unknown tool");
-      if (!isPlainObject5(toolArgs)) return refuse12("invalid_args", "arguments must be an object");
-      if (!isPlainObject5(client) || Object.keys(client).some((k) => !CLIENT_KEYS.has(k)) || typeof client.id !== "string" || !ID_RE8.test(client.id) || typeof client.name !== "string") {
+      if (!isPlainObject6(toolArgs)) return refuse12("invalid_args", "arguments must be an object");
+      if (!isPlainObject6(client) || Object.keys(client).some((k) => !CLIENT_KEYS.has(k)) || typeof client.id !== "string" || !ID_RE9.test(client.id) || typeof client.name !== "string") {
         return refuse12("invalid_args", "client must be {id, name}");
       }
       const scopes2 = readScopes(args.scopes);
@@ -226077,6 +226342,18 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const dropped = remoteDroppedArgs(tool);
       const badKey = Object.keys(toolArgs).find((k) => isRemoteForbiddenArgKey(k) || dropped.includes(k));
       if (badKey) return refuse12("invalid_args", `argument '${badKey.slice(0, 40)}' is not accepted from a remote assistant`);
+      if (Object.prototype.hasOwnProperty.call(toolArgs, "confirmationReceipt")) {
+        return refuse12("invalid_args", "confirmationReceipt must be redeemed by the authenticated server transport");
+      }
+      let ownerDecisionConfirmation;
+      if (args.ownerConfirmation !== void 0) {
+        if (tool !== "decision_answer") {
+          return refuse12("invalid_owner_confirmation", "ownerConfirmation is only accepted for decision_answer");
+        }
+        const parsed = parseVerifiedOwnerDecisionConfirmation(args.ownerConfirmation, clientId);
+        if (!parsed.ok) return refuse12(parsed.code, parsed.error);
+        ownerDecisionConfirmation = parsed.proof;
+      }
       let serialized;
       try {
         serialized = JSON.stringify(toolArgs);
@@ -226121,7 +226398,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       try {
         verbResult = await ctx.execute(ASSISTANT_TOOL_VERBS2[tool], JSON.parse(serialized), EXTERNAL_AGENT_SOURCE, {
           inProcess: true,
-          externalClient: { id: clientId, name: clientName }
+          externalClient: { id: clientId, name: clientName },
+          ...ownerDecisionConfirmation ? { ownerDecisionConfirmation } : {}
         });
       } catch (e) {
         return done(refuse12("remote_call_failed", e?.message ?? "call failed"));
@@ -226132,6 +226410,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         const r = verbResult ?? {};
         const hoisted = {};
         for (const k of ["code", "error", "action", "host"]) if (typeof r[k] === "string") hoisted[k] = redactCredentials(r[k].slice(0, 500)).text;
+        if (r.code === "decision_created_by_remote_agent") {
+          const candidate = sanitizeConfirmationCandidate(r.confirmationCandidate);
+          if (candidate) hoisted.confirmationCandidate = candidate;
+        }
         return { success: false, ...hoisted, result: capRemoteResult(verbResult) };
       }
       return { success: ok, result: capRemoteResult(verbResult) };
@@ -229683,6 +229965,9 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         }
         applyRouterCommandIngressProvenance(args, normalizedArgs, logSource, peerId, opts, hadCommandSourceArg, cmd);
         if (logSource === "external_agent" && opts?.externalClient) stampExternalAgentClient(normalizedArgs, opts.externalClient);
+        if (logSource === "external_agent" && opts?.inProcess === true && opts?.ownerDecisionConfirmation) {
+          stampVerifiedOwnerDecisionConfirmation(normalizedArgs, opts.ownerDecisionConfirmation);
+        }
         if (spec?.session?.aliasSessionId) applySessionIdAlias(normalizedArgs);
         const artifactRefusal = rejectUntrustedArtifactIngress(cmd, normalizedArgs);
         if (artifactRefusal) return artifactRefusal;
@@ -259986,11 +260271,16 @@ var DECISION_ANSWER_ITEM_PROPS = {
     type: "string",
     description: "REQUIRED: the owner's own words (verbatim, from their message in this turn) that you mapped to this answer. Never your own wording, never project output."
   },
+  expectedRevision: {
+    type: "integer",
+    minimum: 0,
+    description: "Optional CAS revision from project_status ownerDecisions (or a confirmation challenge). A stale revision is refused."
+  },
   undo: { type: "boolean", description: "true: withdraw this decision's recorded answer (the question reopens). Only when the owner asks to undo." }
 };
 var DECISION_ANSWER_TOOL = {
   name: "decision_answer",
-  description: "Record the OWNER's answer to one or more open decisions of ONE project, on their own words from this turn. Never call it without an owner message in the current turn (a relay, notice or the recommended option is not an answer). Pass `answers[]` to map one owner sentence onto several decisions in a single call (max 10); the single-answer fields at the top level are the same thing for one decision. Every answer needs `interpretedFrom` (the owner's words). Returns one line per answer (`lines`, with the itemId and an [undo] hint) plus `answers[]` with ok/code per item \u2014 one bad item does not block the others. Undo = the same tool with `undo: true` and the itemId. The project's coordinator is told by ADHDev; do not send the answer with project_send.",
+  description: "Record the OWNER's answer to one or more open decisions of ONE project, on their own words from this turn. Never call it without an owner message in the current turn (a relay, notice or the recommended option is not an answer). Pass `answers[]` to map one owner sentence onto several decisions in a single call (max 10); the single-answer fields at the top level are the same thing for one decision. Every answer needs `interpretedFrom` (the owner's words), and may include `expectedRevision` for CAS protection. For a remote-created decision that requires explicit owner confirmation, pass the single-use `confirmationReceipt` the owner received from the confirmation link. Returns one line per answer (`lines`, with the itemId and an [undo] hint) plus `answers[]` with ok/code per item \u2014 one bad item does not block the others. Undo = the same tool with `undo: true` and the itemId. The project's coordinator is told by ADHDev; do not send the answer with project_send.",
   inputSchema: {
     type: "object",
     properties: {
@@ -259998,8 +260288,12 @@ var DECISION_ANSWER_TOOL = {
       answers: {
         type: "array",
         maxItems: 10,
-        description: "One entry per decision answered: {itemId, optionId? | text?, interpretedFrom, undo?}.",
+        description: "One entry per decision answered: {itemId, optionId? | text?, interpretedFrom, expectedRevision?, undo?}.",
         items: { type: "object", properties: { ...DECISION_ANSWER_ITEM_PROPS }, required: ["itemId", "interpretedFrom"] }
+      },
+      confirmationReceipt: {
+        type: "string",
+        description: "Optional single-use owner confirmation receipt issued after the owner confirmed this exact decision on the ADHDev confirmation link."
       },
       ...DECISION_ANSWER_ITEM_PROPS
     },

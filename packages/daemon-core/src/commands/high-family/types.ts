@@ -21,6 +21,7 @@ import type {
     MeshGitProbeCache,
     MeshRefineJobHandle,
 } from '../router.js';
+import type { VerifiedOwnerDecisionConfirmation } from '@adhdev/mesh-shared';
 import type { ResolvedMeshForCommand } from '../med-family/types.js';
 import type { DaemonComponentsAccessor } from '../daemon-components-port.js';
 import type { MeshNodeGitStateStore } from '../../mesh/mesh-node-git-state.js';
@@ -70,7 +71,16 @@ export interface HighFamilyContext {
      * router with a `mesh_status` refresh to obtain computed node fields; this is
      * the same self-call the inlined case made.
      */
-    execute: (cmd: string, args: any, source?: string, opts?: { inProcess?: boolean; externalClient?: { id: string; name: string } }) => Promise<CommandRouterResult>;
+    execute: (
+        cmd: string,
+        args: any,
+        source?: string,
+        opts?: {
+            inProcess?: boolean;
+            externalClient?: { id: string; name: string };
+            ownerDecisionConfirmation?: VerifiedOwnerDecisionConfirmation;
+        },
+    ) => Promise<CommandRouterResult>;
 
     /**
      * Bound `DaemonCommandRouter.markWorktreeBootstrapTerminalState`. The

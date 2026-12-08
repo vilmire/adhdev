@@ -19,6 +19,7 @@ export interface CompactDecision {
     onDue: 'remind' | 'apply_recommended';
     source: 'coordinator' | 'worker' | 'daemon';
     missionId: string;
+    revision?: number;
     carryOver?: true;
     remindedAt?: string;
 }
@@ -70,6 +71,7 @@ function sanitizeRow(raw: unknown): CompactDecision | null {
     const dueIn = text(r.dueIn, 40);
     const remindedAt = text(r.remindedAt, 40);
     const source = r.source === 'worker' || r.source === 'daemon' ? r.source : 'coordinator';
+    const revision = typeof r.revision === 'number' && Number.isInteger(r.revision) && r.revision >= 0 ? r.revision : undefined;
     return {
         itemId, question, options,
         ...(recommended ? { recommended } : {}),
@@ -80,6 +82,7 @@ function sanitizeRow(raw: unknown): CompactDecision | null {
         onDue: r.onDue === 'apply_recommended' ? 'apply_recommended' : 'remind',
         source,
         missionId: text(r.missionId, 100),
+        ...(revision !== undefined ? { revision } : {}),
         ...(r.carryOver === true ? { carryOver: true as const } : {}),
         ...(remindedAt ? { remindedAt } : {}),
     };
