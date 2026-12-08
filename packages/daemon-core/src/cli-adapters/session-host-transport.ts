@@ -957,7 +957,10 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
         options?: { timeoutMs?: number; beforeWrite?: () => void },
     ): Promise<SessionHostResponse<T>> {
         this.assertOpen();
-        const response = await this.stage(this.client.request<T>(request, options).then(response => {
+        const reqPromise = options !== undefined
+            ? this.client.request<T>(request, options)
+            : this.client.request<T>(request);
+        const response = await this.stage(reqPromise.then(response => {
             // Remember late successes before the cancellation fence so teardown
             // releases an attach/ownership ACK that arrived after detach.
             if (response.success) {

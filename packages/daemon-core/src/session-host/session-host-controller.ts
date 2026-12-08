@@ -214,7 +214,9 @@ export class SessionHostController implements SessionHostControlPlane {
             let response;
             this.inFlightRequests += 1;
             try {
-                response = await this.client.request<T>(request as any, options);
+                response = options !== undefined
+                    ? await this.client.request<T>(request as any, options)
+                    : await this.client.request<T>(request as any);
             } catch (error) {
                 this.inFlightRequests = Math.max(0, this.inFlightRequests - 1);
                 this.consecutiveFailureCount += 1;

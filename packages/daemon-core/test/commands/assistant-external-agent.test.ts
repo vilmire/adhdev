@@ -101,8 +101,12 @@ describe('source gating (default deny, derived from the tier table)', () => {
             const spec = reg().get(verb);
             expect(spec, verb).toBeDefined();
             expect(!!spec!.sources?.includes('external_agent'), `${tool} (${verb})`).toBe(remoteTierOf(tool) !== undefined);
-            // the existing ipc/standalone allowance is untouched
-            expect(spec!.sources, verb).toEqual(expect.arrayContaining(['ipc', 'standalone']));
+            // the existing ipc/standalone allowance is untouched (project_bootstrap is intentionally ipc-only for the bound assistant session)
+            expect(spec!.sources, verb).toEqual(
+                verb === ASSISTANT_VERB.projectBootstrap
+                    ? ['ipc']
+                    : expect.arrayContaining(['ipc', 'standalone']),
+            );
         }
         // owner-only / daemon-only assistant verbs never get it
         for (const verb of [ASSISTANT_VERB.executionSettings, ASSISTANT_VERB.stagedResolve, ASSISTANT_VERB.storeAdmin, ASSISTANT_VERB.importSkills,

@@ -52,6 +52,15 @@ function setupLoader(): ProviderLoader {
   return loader;
 }
 
+function mockAddInstance() {
+  return vi.fn(async (_id: string, instance: any, ctx: any, opts?: any) => {
+    instance.settings = { ...(ctx?.settings || {}) };
+    if (opts?.beforePublish) await opts.beforePublish();
+    opts?.onPublish?.();
+    if (ctx) ctx.settings = instance.settings;
+  });
+}
+
 function manager(loader: ProviderLoader, addInstance: ReturnType<typeof vi.fn>, listHosted?: () => Promise<any[]>) {
   return new DaemonCliManager({
     getHostedBindingOwner: () => previewOwner,
@@ -193,7 +202,7 @@ describe('restoreHostedSessions — assistant re-bind', () => {
     loadMeshCoordinatorRegistry();
     expect(registry.read()).toMatchObject({ sessionId: 'asst-runtime-1', hostOwner: previewOwner });
     for (const id of ['coord-1', 'coord-2']) expect(getCoordinatorForSession(id)?.sessionId).toBe(id);
-    const addInstance = vi.fn();
+    const addInstance = mockAddInstance();
     await manager(setupLoader(), addInstance, async () => [{ runtimeId: 'asst-runtime-1', cliType: 'sample-cli',
       workspace, assistant: true, providerSessionId: 'saved-native-conversation', managedBy: previewOwner.managedBy }]).restoreHostedSessions();
     expect(addInstance.mock.calls[0][0]).toBe('asst-runtime-1');
@@ -243,7 +252,7 @@ describe('restoreHostedSessions — assistant re-bind', () => {
     registry.releaseSession('asst-runtime-1', 'pty_exit');
     registry = new AssistantRegistry({ configDir });
     setAssistantRegistryForTests(registry);
-    const addInstance = vi.fn();
+    const addInstance = mockAddInstance();
     await manager(setupLoader(), addInstance).restoreHostedSessions([
       { runtimeId: 'asst-runtime-1', cliType: 'sample-cli', workspace, assistant: true, providerSessionId: 'saved-native-conversation' },
       { runtimeId: 'ordinary', cliType: 'sample-cli', workspace },
@@ -255,7 +264,7 @@ describe('restoreHostedSessions — assistant re-bind', () => {
 
   it('accepts validated assistant launch provenance but rejects workspace/title and mismatched launch identities', async () => {
     registry.releaseSession('asst-runtime-1', 'pty_exit');
-    const addInstance = vi.fn();
+    const addInstance = mockAddInstance();
     const launchRecord = { sessionId: 'asst-runtime-1', providerType: 'sample-cli', launchedBy: 'assistant',
       launchedAt: 1, model: {}, thinkingLevel: {} };
     await manager(setupLoader(), addInstance).restoreHostedSessions([
@@ -279,7 +288,7 @@ describe('restoreHostedSessions — assistant re-bind', () => {
   }, 15000);
 
   it('marks only the exact-runtimeId record, with auto-approve forced off', async () => {
-    const addInstance = vi.fn();
+    const addInstance = mockAddInstance();
     const restored = await manager(setupLoader(), addInstance).restoreHostedSessions([
       { runtimeId: 'asst-runtime-1', cliType: 'sample-cli', workspace },
       { runtimeId: 'ASST-RUNTIME-1', cliType: 'sample-cli', workspace: `${workspace}-other` },
@@ -295,7 +304,7 @@ describe('restoreHostedSessions — assistant re-bind', () => {
   }, 15000);
 
   it('keeps an approval mode the assistant session itself carried', async () => {
-    const addInstance = vi.fn();
+    const addInstance = mockAddInstance();
     await manager(setupLoader(), addInstance).restoreHostedSessions([
       { runtimeId: 'asst-runtime-1', cliType: 'sample-cli', workspace, autoApproveMode: 'accept-edits' },
     ] as any);

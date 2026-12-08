@@ -211,6 +211,7 @@ async function restoreWritableHostedSessions(host: CliRestoreHost, records?: Hos
                 }
                 authorityFinalized = true;
             };
+            let registerCompleted = false;
             try {
                 await host.registerCliInstance(
                     record.runtimeId,
@@ -241,6 +242,7 @@ async function restoreWritableHostedSessions(host: CliRestoreHost, records?: Hos
                         launchRecord,
                     },
                 );
+                registerCompleted = true;
                 if (!authorityFinalized) {
                     await finalizeAuthority();
                 }
@@ -259,7 +261,7 @@ async function restoreWritableHostedSessions(host: CliRestoreHost, records?: Hos
                     // detached and disposed this specific provisional instance without publishing
                     // it; never touch host.adapters or instanceManager by ID here or a stale
                     // cancellation continuation could clobber a same-ID replacement.
-                    if (!deferPublish) {
+                    if (!deferPublish || registerCompleted) {
                         host.adapters.get(record.runtimeId)?.detach?.();
                         host.adapters.delete(record.runtimeId);
                         instanceManager.removeInstance(record.runtimeId);

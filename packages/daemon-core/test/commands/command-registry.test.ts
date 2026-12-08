@@ -377,6 +377,8 @@ const LEGACY_HIGH_FAMILY_COMMANDS = [
     'mission_decision_answer', 'mission_decision_push_relay_answer', 'mission_decisions_list', 'mission_live_check_resolve',
     // Release objects (design 2026-11-01-release-objects): coordinator/owner/assistant only, never a worker.
     'release_upsert', 'release_scope', 'release_list', 'release_record_deploy', 'release_changelog_draft',
+    // Owner-approved Apple Watch companion ingress (high-family/watch-companion.ts).
+    'watch_companion',
 ];
 
 // ─── Helpers ───────────────────────────────────────────────────────────────

@@ -50,6 +50,15 @@ class TestProviderLoader extends ProviderLoader {
   }
 }
 
+function mockAddInstance() {
+  return vi.fn(async (_id: string, instance: any, ctx: any, opts?: any) => {
+    instance.settings = { ...(ctx?.settings || {}) };
+    if (opts?.beforePublish) await opts.beforePublish();
+    opts?.onPublish?.();
+    if (ctx) ctx.settings = instance.settings;
+  });
+}
+
 function createManager(loader: ProviderLoader, overrides: Partial<{
   getInstanceManager: () => any;
   getSessionRegistry: () => any;
@@ -127,7 +136,7 @@ describe('DaemonCliManager.restoreHostedSessions re-establishes launch settings'
     registerMeshCoordinator({ hostOwner: OWNER, meshId, sessionId: runtimeId, workspace: workingDir, startedAt: 1, cliType: 'sample-cli' });
 
     try {
-      const addInstance = vi.fn();
+      const addInstance = mockAddInstance();
       const removeInstance = vi.fn();
       const restored = await createManager(loader, {
         getInstanceManager: () => ({ addInstance, removeInstance, getInstance: () => null }),
@@ -252,7 +261,7 @@ describe('DaemonCliManager.restoreHostedSessions re-establishes launch settings'
     registerMeshCoordinator({ hostOwner: OWNER, meshId, sessionId: coordinatorRuntimeId, workspace: workingDir, startedAt: 1, cliType: 'sample-cli' });
 
     try {
-      const addInstance = vi.fn();
+      const addInstance = mockAddInstance();
       const restored = await createManager(loader, {
         getInstanceManager: () => ({ addInstance, removeInstance: vi.fn(), getInstance: () => null }),
         getSessionRegistry: () => ({ register: vi.fn() }),
