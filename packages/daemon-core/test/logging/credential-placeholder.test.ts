@@ -14,6 +14,8 @@ describe('placeholder credentials (test fixtures, docs) are not secrets', () => 
         'token: "{{ api_key }}"',
         'Authorization: Bearer <access_token>',
         'API_KEY="YOUR_API_KEY"',
+        '/// requests, auth headers, decision answers or bearer tokens.\n-final class PhoneBridge: NSObject {',
+        'Never send bearer authorization or bearer credentials in push hints.',
     ])('%s', (text) => {
         expect(containsEncodedOrRawSecret(text)).toBe(false);
     });

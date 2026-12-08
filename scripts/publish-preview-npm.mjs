@@ -1015,8 +1015,8 @@ export async function publishOssPreviewRelease({
   ghApiJson = defaultGhApiJson,
   verifyEnvironment = process.env.GITHUB_ACTIONS === 'true' || Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN),
   verifyGateRun = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN || process.env.GATE_RUN_ID || process.env.GATE_ATTESTATION_SIGNATURE),
-  // 41 waits with 1/2/4/8s backoff and a 10s cap allow 385s for replication.
-  pollAttempts = 42,
+  // 77 waits with 1/2/4/8s backoff and a 10s cap allow ~745s (~12.4m) for large packument replication.
+  pollAttempts = 78,
   pollDelayMs = 10_000,
 }) {
   assertOidcAmbientCredentials(env);

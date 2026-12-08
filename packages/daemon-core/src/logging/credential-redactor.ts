@@ -58,7 +58,10 @@ const RAW_CREDENTIAL_PATTERNS: readonly RegExp[] = [
     /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\b/,
     /\bADHDEV_MCP_SESSION_CREDENTIAL\b/,
     /Authorization\s*:\s*Bearer\s+(?!\[REDACTED)[^\s'"`,;]+/i,
-    /\bBearer\s+(?!\[REDACTED)[A-Za-z0-9._~+/-]{12,}=*/i,
+    // Bare `Bearer <token>` (without `Authorization:`): require token-like character evidence
+    // (digit, mixed case, or base64/prefix punctuation `_`/`+`/`/`/`=`) so plain lowercase English
+    // prose like "bearer authorization" or diff-collapsed "bearer tokens.\n-final" does not false-positive.
+    /\b[Bb][Ee][Aa][Rr][Ee][Rr]\s+(?!\[REDACTED)(?=[A-Za-z0-9._~+/-]*(?:[0-9_+=/]|[A-Z][A-Za-z0-9._~+/-]*[a-z]|[a-z][A-Za-z0-9._~+/-]*[A-Z]))[A-Za-z0-9._~+/-]{12,}=*/,
     KEY_VALUE_CREDENTIAL_RE,
     /[?&](?:api[_-]?key|access[_-]?key|token|secret|password|client_secret|credential|mcpSessionCredential)=(?!\[REDACTED|\$\{)[A-Za-z0-9._~+%/-]{4,}(?=$|[&#\s'")\]};,])/i,
 ];

@@ -105,6 +105,9 @@ export function commitTaskTerminal(terminal: MeshTerminalCommitInput): MeshTermi
         // Review-in-task: an intermediate stage report is not the task's end — hand it to the pipeline.
         if (shouldHoldStageTerminal(entry, terminal.status)) {
             implReport = isStageImplReport(entry);
+            if (!terminal.attemptId || !entry.attemptId || entry.attemptId === terminal.attemptId) {
+                endTaskDispatchInFlight(terminal.meshId, terminal.taskId);
+            }
             return { entry, committed: true, duplicate: false, held: true };
         }
         applyTaskTerminalSteps(store, entry, terminal, nowIso);
@@ -194,6 +197,9 @@ export function applyTaskTerminalInTxn(input: MeshLedgerTerminalInput): { entry:
         if (entry.status === input.status) return { entry, transitioned: false };
         if (isStageBlockLocked(entry, input.status)) return { entry, transitioned: false };
         if (shouldHoldStageTerminal(entry, input.status)) {
+            if (!input.attemptId || !entry.attemptId || entry.attemptId === input.attemptId) {
+                endTaskDispatchInFlight(input.meshId, input.taskId);
+            }
             if (isStageImplReport(entry)) afterBridgeCommit(store.db, () => notifyStageImplCompleted(input.meshId, input.taskId, input.attemptId));
             return { entry, transitioned: false };
         }

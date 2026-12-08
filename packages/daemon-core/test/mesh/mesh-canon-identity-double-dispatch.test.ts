@@ -17,6 +17,7 @@ import {
     __resetTaskDispatchInFlightForTests,
 } from '../../src/mesh/mesh-task-inflight.js';
 import { isSessionActivelyGenerating } from '../../src/mesh/mesh-queue-assignment.js';
+import { applyTaskTerminalInTxn, commitTaskTerminal } from '../../src/mesh/mesh-task-terminal.js';
 
 // CANON-IDENTITY double-dispatch regression suite.
 //
@@ -132,6 +133,39 @@ describe('CANON-IDENTITY — single-flight requeue guard (C)', () => {
         requeueTaskForLedgerReclaim(meshId, t.id, 'H1_await_delivery', new Date().toISOString());
         expect(isTaskDispatchInFlight(meshId, t.id)).toBe(false);
         expect(getQueue(meshId).find(x => x.id === t.id)?.status).toBe('pending');
+    });
+
+    it('stage-held implementation completion clears the in-flight mark so review failure classification is not permanently masked', () => {
+        const t = enqueueTask(meshId, 'stage work', {
+            difficulty: 'medium',
+            review: true,
+        });
+        claimNextTask(meshId, 'node1', 'sessA');
+        beginTaskDispatchInFlight(meshId, t.id);
+        expect(isTaskDispatchInFlight(meshId, t.id)).toBe(true);
+
+        const held = commitTaskTerminal({
+            meshId,
+            taskId: t.id,
+            status: 'completed',
+            sessionId: 'sessA',
+            source: 'worker_report',
+        });
+        expect(held.held).toBe(true);
+        expect(getQueue(meshId).find(x => x.id === t.id)?.status).toBe('assigned');
+        expect(isTaskDispatchInFlight(meshId, t.id)).toBe(false);
+
+        // Ledger idle-edge path (applyTaskTerminalInTxn) also clears the in-flight mark while held.
+        beginTaskDispatchInFlight(meshId, t.id);
+        const ledgerHeld = applyTaskTerminalInTxn({
+            meshId,
+            taskId: t.id,
+            status: 'completed',
+            sessionId: 'sessA',
+            occurredAtMs: Date.now(),
+        });
+        expect(ledgerHeld.transitioned).toBe(false);
+        expect(isTaskDispatchInFlight(meshId, t.id)).toBe(false);
     });
 });
 
