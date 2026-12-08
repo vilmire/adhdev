@@ -345,7 +345,7 @@ export function applyQuotaOverrideAnswer(meshId: string, itemId: string): { appl
  */
 export function quotaOverrideAnswerGuard(dedupeKey: string | undefined, via: string, optionId: string | undefined): { code: string; error: string } | null {
     if (!taskIdFromQuotaOverrideKey(dedupeKey)) return null;
-    if ((via === 'assistant' || via === 'push') && optionId !== QUOTA_OVERRIDE_WAIT_OPTION_ID) {
+    if ((via === 'assistant' || via === 'push' || via === 'watch') && optionId !== QUOTA_OVERRIDE_WAIT_OPTION_ID) {
         return { code: 'quota_override_owner_only', error: 'a quota override can only be granted by the owner from the dashboard — the assistant and notifications may only choose "Wait for reset"' };
     }
     return null;

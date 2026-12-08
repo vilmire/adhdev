@@ -228,7 +228,7 @@ export function readOutboundOrigin(args: unknown, fallback: OutboundMessageOrigi
 export const COMMAND_SOURCE_ARG = '_commandSource'
 
 /** Commands whose handler reads `COMMAND_SOURCE_ARG`. */
-export const COMMAND_SOURCE_STAMPED: ReadonlySet<string> = new Set(['send_chat', 'pty_input', 'interactive_prompt_response', 'assistant_staged_resolve', 'mission_decision_answer', 'mission_decision_push_relay_answer', 'mission_live_check_resolve', 'release_upsert', 'release_scope', 'release_list', 'release_record_deploy', 'release_changelog_draft'])
+export const COMMAND_SOURCE_STAMPED: ReadonlySet<string> = new Set(['watch_companion', 'send_chat', 'pty_input', 'interactive_prompt_response', 'assistant_staged_resolve', 'mission_decision_answer', 'mission_decision_push_relay_answer', 'mission_live_check_resolve', 'release_upsert', 'release_scope', 'release_list', 'release_record_deploy', 'release_changelog_draft'])
 
 /**
  * Router-stamped attribution flag (NOT authority): a dashboard `send_chat` /

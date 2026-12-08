@@ -26635,16 +26635,16 @@ ${renderWorkerProtocolFooter2(input)}`;
       return isMissionListQueryRequest(value) ? value : null;
     }
     function isMeshMissionTaskAggregateWire2(value) {
-      const keys2 = ["total", "pending", "assigned", "completed", "failed", "cancelled", "blocked", "lastActivityAt"];
-      if (!isRecord2(value) || !hasOnlyKeys22(value, keys2)) return false;
+      const keys3 = ["total", "pending", "assigned", "completed", "failed", "cancelled", "blocked", "lastActivityAt"];
+      if (!isRecord2(value) || !hasOnlyKeys22(value, keys3)) return false;
       for (const k of ["total", "pending", "assigned", "completed", "failed", "cancelled", "blocked"]) {
         if (!isNonNegativeInt2(value[k])) return false;
       }
       return value.lastActivityAt === null || typeof value.lastActivityAt === "string";
     }
     function isMeshMissionStatsWire2(value) {
-      const keys2 = ["missionId", "taskCount", "completed", "failed", "blocked", "totalDurationMs", "wallClockMs", "retries", "incompleteTaskIds"];
-      if (!isRecord2(value) || !hasOnlyKeys22(value, keys2)) return false;
+      const keys3 = ["missionId", "taskCount", "completed", "failed", "blocked", "totalDurationMs", "wallClockMs", "retries", "incompleteTaskIds"];
+      if (!isRecord2(value) || !hasOnlyKeys22(value, keys3)) return false;
       if (!isEvidenceIdentifier2(value.missionId)) return false;
       for (const k of ["taskCount", "completed", "failed", "totalDurationMs", "retries"]) {
         if (!isNonNegativeInt2(value[k])) return false;
@@ -26770,8 +26770,8 @@ ${renderWorkerProtocolFooter2(input)}`;
       return true;
     }
     function isLedgerQuerySummaryWire2(value) {
-      const keys2 = ["meshId", "totalEntries", "taskDispatched", "taskCompleted", "taskFailed", "taskBlocked", "taskStalled", "sessionLaunched", "checkpointCreated", "lastActivityAt", "recentFailures", "taskBlocked", "refineFailed", "recentRefineFailures"];
-      if (!isRecord2(value) || !hasOnlyKeys22(value, keys2)) return false;
+      const keys3 = ["meshId", "totalEntries", "taskDispatched", "taskCompleted", "taskFailed", "taskBlocked", "taskStalled", "sessionLaunched", "checkpointCreated", "lastActivityAt", "recentFailures", "taskBlocked", "refineFailed", "recentRefineFailures"];
+      if (!isRecord2(value) || !hasOnlyKeys22(value, keys3)) return false;
       if (!isEvidenceIdentifier2(value.meshId)) return false;
       for (const k of ["totalEntries", "taskDispatched", "taskCompleted", "taskFailed", "taskStalled", "sessionLaunched", "checkpointCreated", "recentFailures"]) {
         if (!isNonNegativeInt2(value[k])) return false;
@@ -27653,11 +27653,11 @@ ${renderWorkerProtocolFooter2(input)}`;
         const base = byId.get(id222);
         byId.set(id222, base ? { ...base, ...row2 } : { ...row2 });
       }
-      for (const [id222, keys2] of Object.entries(change.unsetFields ?? {})) {
+      for (const [id222, keys3] of Object.entries(change.unsetFields ?? {})) {
         const base = byId.get(id222);
         if (!base) continue;
         const trimmed3 = { ...base };
-        for (const key7 of keys2) delete trimmed3[key7];
+        for (const key7 of keys3) delete trimmed3[key7];
         byId.set(id222, trimmed3);
       }
       const order = change.order ?? heldOrder;
@@ -27713,10 +27713,10 @@ ${renderWorkerProtocolFooter2(input)}`;
       }
       return next;
     }
-    function without2(value, keys2) {
+    function without2(value, keys3) {
       if (!isRecord4(value)) return value;
       const out = { ...value };
-      for (const key7 of keys2) delete out[key7];
+      for (const key7 of keys3) delete out[key7];
       return out;
     }
     function stableMeshNodeRow(row2) {
@@ -27800,8 +27800,8 @@ ${renderWorkerProtocolFooter2(input)}`;
       if (!value || typeof value !== "object" || Array.isArray(value)) return false;
       const b = value;
       if (b.transport !== "codex_rpc" && b.transport !== "codex_async") return false;
-      const keys2 = ["transport", "sessionId", "generation", "threadId", "turnId", "itemId", ...b.transport === "codex_rpc" ? ["requestId"] : []];
-      if (Reflect.ownKeys(b).some((key7) => typeof key7 !== "string" || !keys2.includes(key7))) return false;
+      const keys3 = ["transport", "sessionId", "generation", "threadId", "turnId", "itemId", ...b.transport === "codex_rpc" ? ["requestId"] : []];
+      if (Reflect.ownKeys(b).some((key7) => typeof key7 !== "string" || !keys3.includes(key7))) return false;
       if (["sessionId", "generation", "threadId", "turnId", "itemId"].some((key7) => typeof b[key7] !== "string" || !b[key7].trim())) return false;
       return b.transport === "codex_async" ? b.requestId === void 0 : typeof b.requestId === "string" && !!b.requestId.trim() || typeof b.requestId === "number" && Number.isFinite(b.requestId);
     }
@@ -30813,19 +30813,19 @@ ${renderWorkerProtocolFooter2(input)}`;
       return toggleRows;
     }
     function appendMultiSelectToggleKeys(toggleRows, initialCursorRow) {
-      let keys2 = "";
+      let keys3 = "";
       let cursorRow = initialCursorRow;
       for (const targetRow of toggleRows) {
         if (targetRow <= 9) {
-          keys2 += String(targetRow);
+          keys3 += String(targetRow);
           cursorRow = targetRow;
         } else {
-          keys2 += moveAntigravityCursor(cursorRow, targetRow);
-          keys2 += " ";
+          keys3 += moveAntigravityCursor(cursorRow, targetRow);
+          keys3 += " ";
           cursorRow = targetRow;
         }
       }
-      return { keys: keys2, cursorRow };
+      return { keys: keys3, cursorRow };
     }
     function buildAntigravityQuestionKeystrokes(question, answer2, options) {
       const realOptionCount = question.options.length;
@@ -30853,15 +30853,15 @@ ${renderWorkerProtocolFooter2(input)}`;
           if (options?.writingIn) {
             return `${freeform}\r`;
           }
-          let keys3 = "";
+          let keys4 = "";
           if (writeInRow <= 9) {
-            keys3 += String(writeInRow);
+            keys4 += String(writeInRow);
           } else {
-            keys3 += moveAntigravityCursor(cursorRow, writeInRow);
-            keys3 += "\r";
+            keys4 += moveAntigravityCursor(cursorRow, writeInRow);
+            keys4 += "\r";
           }
-          keys3 += `${freeform}\r`;
-          return keys3;
+          keys4 += `${freeform}\r`;
+          return keys4;
         }
         const desiredRows = resolveSelectedOptionRows(question, answer2.selectedLabels);
         const toggleRows = computeMultiSelectToggleRows(
@@ -30873,31 +30873,31 @@ ${renderWorkerProtocolFooter2(input)}`;
           if (toggleRows.length === 0) {
             return `${freeform}\r`;
           }
-          let keys3 = "\x1B";
+          let keys4 = "\x1B";
           const toggled2 = appendMultiSelectToggleKeys(toggleRows, writeInRow);
-          keys3 += toggled2.keys;
+          keys4 += toggled2.keys;
           cursorRow = toggled2.cursorRow;
           if (writeInRow <= 9) {
-            keys3 += String(writeInRow);
+            keys4 += String(writeInRow);
           } else {
-            keys3 += moveAntigravityCursor(cursorRow, writeInRow);
-            keys3 += "\r";
+            keys4 += moveAntigravityCursor(cursorRow, writeInRow);
+            keys4 += "\r";
           }
-          keys3 += `${freeform}\r`;
-          return keys3;
+          keys4 += `${freeform}\r`;
+          return keys4;
         }
-        let keys2 = "";
+        let keys3 = "";
         const toggled = appendMultiSelectToggleKeys(toggleRows, cursorRow);
-        keys2 += toggled.keys;
+        keys3 += toggled.keys;
         cursorRow = toggled.cursorRow;
         if (writeInRow <= 9) {
-          keys2 += String(writeInRow);
+          keys3 += String(writeInRow);
         } else {
-          keys2 += moveAntigravityCursor(cursorRow, writeInRow);
-          keys2 += "\r";
+          keys3 += moveAntigravityCursor(cursorRow, writeInRow);
+          keys3 += "\r";
         }
-        keys2 += `${freeform}\r`;
-        return keys2;
+        keys3 += `${freeform}\r`;
+        return keys3;
       }
       const treatAsMultiSelect = question.multiSelect || answer2.selectedLabels.length > 1;
       if (treatAsMultiSelect && !question.multiSelect) {
@@ -31004,7 +31004,7 @@ ${renderWorkerProtocolFooter2(input)}`;
     }
     function assertNativeInteractivePromptResponse(raw) {
       const isRecord13 = (value) => !!value && typeof value === "object" && !Array.isArray(value);
-      const hasUnknownKeys = (value, keys2) => Reflect.ownKeys(value).some((key7) => typeof key7 !== "string" || !keys2.includes(key7));
+      const hasUnknownKeys = (value, keys3) => Reflect.ownKeys(value).some((key7) => typeof key7 !== "string" || !keys3.includes(key7));
       if (!isRecord13(raw) || hasUnknownKeys(raw, ["promptId", "answers", "binding", "action"]) || typeof raw.promptId !== "string" || !raw.promptId.trim() || !isProviderQuestionBinding(raw.binding) || !isRecord13(raw.answers) || raw.action !== void 0 && raw.action !== "dismiss") {
         throw new Error("Malformed or unsupported native question response");
       }
@@ -31510,9 +31510,9 @@ ${renderWorkerProtocolFooter2(input)}`;
         const b = block3;
         const name = readString2(b.name);
         if (b.type !== "tool_use" || name !== "AskUserQuestion") continue;
-        const id4 = readString2(b.id) || readString2(record8.id) || `ask-user-${Date.now()}`;
+        const id5 = readString2(b.id) || readString2(record8.id) || `ask-user-${Date.now()}`;
         const prompt = interactivePromptFromClaudeAskUserQuestion(b.input, {
-          promptId: id4,
+          promptId: id5,
           providerType,
           origin: "cli"
         });
@@ -32128,8 +32128,8 @@ ${renderWorkerProtocolFooter2(input)}`;
               const modes = {};
               for (const [providerType, modeId] of Object.entries(rawModes)) {
                 const type2 = typeof providerType === "string" ? providerType.trim() : "";
-                const id4 = typeof modeId === "string" ? modeId.trim() : "";
-                if (type2 && id4) modes[type2] = id4;
+                const id5 = typeof modeId === "string" ? modeId.trim() : "";
+                if (type2 && id5) modes[type2] = id5;
               }
               if (Object.keys(modes).length) pd.autoApproveModes = modes;
             } else {
@@ -34784,41 +34784,41 @@ ${renderWorkerProtocolFooter2(input)}`;
       });
     }
     function validateRetirementProof(repo, layer, { ref: ref2, env: env2, proofFile } = {}) {
-      const fail24 = () => {
+      const fail25 = () => {
         throw Error("invalid_normal_retirement_proof: current source/output/config and successful command logs required");
       };
       try {
         const proof = JSON.parse((0, import_node_fs32.readFileSync)(proofFile || retirementProofPath(repo, layer, ref2, env2)));
-        if (proof.version !== 1 || proof.releaseReady !== false || !proof.rootRepo || !proof.ossRepo || proof.snapshots?.[layer] !== retirementSnapshot(repo, layer, ref2, env2)) fail24();
+        if (proof.version !== 1 || proof.releaseReady !== false || !proof.rootRepo || !proof.ossRepo || proof.snapshots?.[layer] !== retirementSnapshot(repo, layer, ref2, env2)) fail25();
         for (const target2 of ["root", "oss"]) {
-          if (target2 !== layer && proof.snapshots[target2] !== retirementSnapshot(proof[`${target2}Repo`], target2)) fail24();
-          if (proof.snapshots[target2] !== retirementSnapshot(proof[`${target2}Repo`], target2, proof.trees?.[target2])) fail24();
+          if (target2 !== layer && proof.snapshots[target2] !== retirementSnapshot(proof[`${target2}Repo`], target2)) fail25();
+          if (proof.snapshots[target2] !== retirementSnapshot(proof[`${target2}Repo`], target2, proof.trees?.[target2])) fail25();
         }
         if (layer === "root") {
           const pin3 = retirementGit(repo, ref2 ? ["rev-parse", `${ref2}:oss`] : ["rev-parse", ":oss"], env2);
-          if (retirementSnapshot(proof.ossRepo, "oss", pin3) !== proof.snapshots.oss) fail24();
+          if (retirementSnapshot(proof.ossRepo, "oss", pin3) !== proof.snapshots.oss) fail25();
         }
         const specs = configuredRetirementGates(proof.rootRepo, layer === "root" ? env2 : void 0);
-        if (JSON.stringify(specs) !== JSON.stringify(proof.specs) || proof.gates?.length !== specs.length) fail24();
+        if (JSON.stringify(specs) !== JSON.stringify(proof.specs) || proof.gates?.length !== specs.length) fail25();
         const verifyLog = (receipt) => receipt?.exit === 0 && receipt.logSha256 === digest((0, import_node_fs32.readFileSync)(receipt.log));
-        if (proof.generation?.command !== "npm run bundle:vendor:all" || !verifyLog(proof.generation)) fail24();
+        if (proof.generation?.command !== "npm run bundle:vendor:all" || !verifyLog(proof.generation)) fail25();
         for (const target2 of ["root", "oss"]) {
           const repo2 = proof[`${target2}Repo`];
           const files2 = entries(repo2, proof.trees[target2]);
           const generated = (name) => retirementVendorDirs[target2].some((dir) => name.startsWith(`${dir}/`));
           const sources = files2.filter((e) => !(target2 === "root" && e[2] === "oss") && !generated(e[2])).map(([mode, oid, path151]) => ({ mode, oid, path: path151 }));
           const outputs2 = files2.filter((e) => generated(e[2])).map(([mode, oid, name]) => [name, mode, digest(retirementGit(repo2, ["cat-file", "blob", oid], void 0, true))]);
-          if (proof.generation.sources?.[target2] !== digest(JSON.stringify(sources)) || JSON.stringify(proof.generation.outputs?.[target2]) !== JSON.stringify(outputs2)) fail24();
+          if (proof.generation.sources?.[target2] !== digest(JSON.stringify(sources)) || JSON.stringify(proof.generation.outputs?.[target2]) !== JSON.stringify(outputs2)) fail25();
         }
         for (let i = 0; i < specs.length; i++) {
-          if (JSON.stringify(proof.gates[i].spec) !== JSON.stringify(specs[i]) || !verifyLog(proof.gates[i])) fail24();
+          if (JSON.stringify(proof.gates[i].spec) !== JSON.stringify(specs[i]) || !verifyLog(proof.gates[i])) fail25();
           const args = [...specs[i].args];
           if (["vendor-drift-root", "vendor-drift-oss"].includes(specs[i].id)) args.push("--tree", proof.trees[specs[i].id === "vendor-drift-root" ? "root" : "oss"]);
-          if (JSON.stringify(args) !== JSON.stringify(proof.gates[i].args)) fail24();
+          if (JSON.stringify(args) !== JSON.stringify(proof.gates[i].args)) fail25();
         }
         return proof;
       } catch {
-        fail24();
+        fail25();
       }
     }
     var import_node_child_process22;
@@ -35025,12 +35025,12 @@ ${renderWorkerProtocolFooter2(input)}`;
     });
     function resolveIdentityPolicy(patterns) {
       if (!patterns || patterns.identity === void 0) return null;
-      const id4 = patterns.identity;
-      if (!id4 || typeof id4 !== "object" || Array.isArray(id4)) throw identityPolicyError();
-      if (Object.keys(id4).some((k) => !IDENTITY_KEYS.includes(k))) throw identityPolicyError();
-      for (const k of IDENTITY_KEYS) if (typeof id4[k] !== "string" || !id4[k] || id4[k] !== id4[k].trim() || /[\x00-\x1f<>\n]/.test(id4[k])) throw identityPolicyError();
-      if (!/^[^@\s]+@[^@\s]+$/.test(id4.email)) throw identityPolicyError();
-      return { name: id4.name, email: id4.email };
+      const id5 = patterns.identity;
+      if (!id5 || typeof id5 !== "object" || Array.isArray(id5)) throw identityPolicyError();
+      if (Object.keys(id5).some((k) => !IDENTITY_KEYS.includes(k))) throw identityPolicyError();
+      for (const k of IDENTITY_KEYS) if (typeof id5[k] !== "string" || !id5[k] || id5[k] !== id5[k].trim() || /[\x00-\x1f<>\n]/.test(id5[k])) throw identityPolicyError();
+      if (!/^[^@\s]+@[^@\s]+$/.test(id5.email)) throw identityPolicyError();
+      return { name: id5.name, email: id5.email };
     }
     function loadPublicPushPatterns(repo, { forRepo = repo, expectedDigest = process.env.ADHDEV_PUBLIC_PUSH_PATTERNS_SHA256, requireAuthorityPin = false } = {}) {
       try {
@@ -35897,13 +35897,13 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
           errors.push(`${where} must be an object`);
           return;
         }
-        const id4 = typeof rawPhase.id === "string" ? rawPhase.id : "";
-        if (!ID_RE2.test(id4)) {
+        const id5 = typeof rawPhase.id === "string" ? rawPhase.id : "";
+        if (!ID_RE2.test(id5)) {
           errors.push(`${where}.id must match ${ID_RE2}`);
           return;
         }
-        if (phaseIds.has(id4)) errors.push(`duplicate phase id "${id4}"`);
-        phaseIds.add(id4);
+        if (phaseIds.has(id5)) errors.push(`duplicate phase id "${id5}"`);
+        phaseIds.add(id5);
         if (!Array.isArray(rawPhase.lanes) || rawPhase.lanes.length === 0) {
           errors.push(`${where}.lanes must be a non-empty array`);
           return;
@@ -35949,10 +35949,10 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
             ...isRecord8(rawLane.env) ? { env: rawLane.env } : {}
           });
         });
-        phases.push({ id: id4, concurrency, lanes });
+        phases.push({ id: id5, concurrency, lanes });
       });
-      for (const id4 of byId.keys()) {
-        if (!placed.has(id4)) errors.push(`command "${id4}" is not scheduled in any lane \u2014 a schedule may not drop a gate`);
+      for (const id5 of byId.keys()) {
+        if (!placed.has(id5)) errors.push(`command "${id5}" is not scheduled in any lane \u2014 a schedule may not drop a gate`);
       }
       for (const phase of phases) {
         if (phase.lanes.length < 2 || phase.concurrency < 2) continue;
@@ -35993,7 +35993,7 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
         const lanes = phase.lanes.map((lane) => ({
           id: lane.id,
           ...lane.env ? { env: lane.env } : {},
-          commands: lane.commands.map((id4) => runnable.get(id4)).filter((c) => !!c)
+          commands: lane.commands.map((id5) => runnable.get(id5)).filter((c) => !!c)
         })).filter((lane) => lane.commands.length > 0);
         if (lanes.length) phases.push({ id: phase.id, concurrency: Math.min(phase.concurrency, lanes.length), lanes });
       }
@@ -36162,7 +36162,7 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
         errors.push("validation.profiles must be an object");
         return void 0;
       }
-      const ids = new Set(commands.map((c) => c.id).filter((id4) => !!id4));
+      const ids = new Set(commands.map((c) => c.id).filter((id5) => !!id5));
       const out = {};
       for (const [name, def] of Object.entries(raw)) {
         const where = `validation.profiles.${name}`;
@@ -36176,7 +36176,7 @@ ${message}`)) out.push({ kind: "path", sha: cur, file: "(tag object)", line: l.l
         }
         const list6 = def.commands;
         if (new Set(list6).size !== list6.length) errors.push(`${where}.commands lists a command id twice`);
-        for (const id4 of list6) if (!ids.has(id4)) errors.push(`${where}.commands references unknown command id "${id4}" (profiles may only select validation.commands that carry an id)`);
+        for (const id5 of list6) if (!ids.has(id5)) errors.push(`${where}.commands references unknown command id "${id5}" (profiles may only select validation.commands that carry an id)`);
         out[name] = { commands: [...new Set(list6)] };
       }
       return Object.keys(out).length ? out : void 0;
@@ -38479,8 +38479,8 @@ ${tail}`;
       }
     }
     async function assertRefineryPublishApproved(repo, commit2, branch, approvedShas, remoteName = "origin", repoKey, publicRepoCount = 1, publication = {}) {
-      const keys2 = await publicPushRepoKeys(repo, remoteName);
-      if (repoKey !== void 0 && keys2.some((destination) => repoKey !== destination.repoKey)) throw new Error("public publish repository key mismatch");
+      const keys3 = await publicPushRepoKeys(repo, remoteName);
+      if (repoKey !== void 0 && keys3.some((destination) => repoKey !== destination.repoKey)) throw new Error("public publish repository key mismatch");
       const request2 = await evaluatePublicPublishApproval(repo, commit2, branch, approvedShas, remoteName, repo, publicRepoCount, publication.standing);
       if (request2) throw new PublicPublishApprovalRequired(request2);
       const destinations = await resolvePushPolicy(repo, remoteName);
@@ -39127,7 +39127,7 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
         throw new Error(`send_keys: sequence exceeds ${MESH_SEND_KEYS_MAX_ITEMS} items`);
       }
       const parts = [];
-      const keys2 = [];
+      const keys3 = [];
       let hasDestructive = false;
       let submits = false;
       let textBytes = 0;
@@ -39148,11 +39148,11 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
         }
         const key7 = keyName;
         parts.push(MESH_SEND_KEY_ENCODING[key7]);
-        keys2.push(key7);
+        keys3.push(key7);
         if (MESH_DESTRUCTIVE_KEYS.has(key7)) hasDestructive = true;
         submits = key7 === "ENTER";
       }
-      return { sequence: parts.join(""), keys: keys2, hasDestructive, submits };
+      return { sequence: parts.join(""), keys: keys3, hasDestructive, submits };
     }
     function truncateToByteTailByLine(text14, maxBytes) {
       const input = String(text14 ?? "");
@@ -40251,9 +40251,9 @@ ${String(stdout || "")}`, stderr: String(stderr || ""), refspec };
     });
     function quotaPoolOf(groupLabel, bucket2) {
       const label2 = (groupLabel ?? "").trim().toLowerCase();
-      const id4 = typeof bucket2.bucketId === "string" ? bucket2.bucketId.trim().toLowerCase() : "";
-      if (/^gemini/.test(label2) || /^gemini/.test(id4)) return "gemini";
-      if (/^(?:claude|gpt)/.test(label2) || /^3p-/.test(id4)) return "claude-gpt";
+      const id5 = typeof bucket2.bucketId === "string" ? bucket2.bucketId.trim().toLowerCase() : "";
+      if (/^gemini/.test(label2) || /^gemini/.test(id5)) return "gemini";
+      if (/^(?:claude|gpt)/.test(label2) || /^3p-/.test(id5)) return "claude-gpt";
       return null;
     }
     function exhaustedByOmission(bucket2) {
@@ -44641,9 +44641,9 @@ ${error.message || ""}`;
       return base;
     }
     function getDefaultWorkspacePath(config) {
-      const id4 = config.defaultWorkspaceId;
-      if (!id4) return null;
-      const w = (config.workspaces || []).find((x) => x.id === id4);
+      const id5 = config.defaultWorkspaceId;
+      if (!id5) return null;
+      const w = (config.workspaces || []).find((x) => x.id === id5);
       if (!w) return null;
       const abs = expandPath(w.path);
       if (validateWorkspacePath(abs).ok !== true) return null;
@@ -44761,22 +44761,22 @@ ${error.message || ""}`;
       list6.push(entry);
       return { config: { ...config, workspaces: list6 }, entry };
     }
-    function removeWorkspaceEntry(config, id4) {
-      const list6 = (config.workspaces || []).filter((w) => w.id !== id4);
+    function removeWorkspaceEntry(config, id5) {
+      const list6 = (config.workspaces || []).filter((w) => w.id !== id5);
       if (list6.length === (config.workspaces || []).length) return { error: "Workspace not found" };
       let defaultWorkspaceId = config.defaultWorkspaceId;
-      if (defaultWorkspaceId === id4) defaultWorkspaceId = null;
+      if (defaultWorkspaceId === id5) defaultWorkspaceId = null;
       return { config: { ...config, workspaces: list6, defaultWorkspaceId } };
     }
-    function setDefaultWorkspaceId(config, id4) {
-      if (id4 === null) {
+    function setDefaultWorkspaceId(config, id5) {
+      if (id5 === null) {
         return { config: { ...config, defaultWorkspaceId: null } };
       }
-      const w = (config.workspaces || []).find((x) => x.id === id4);
+      const w = (config.workspaces || []).find((x) => x.id === id5);
       if (!w) return { error: "Workspace not found" };
       const abs = expandPath(w.path);
       if (validateWorkspacePath(abs).ok !== true) return { error: "Workspace path is no longer valid" };
-      return { config: { ...config, defaultWorkspaceId: id4 } };
+      return { config: { ...config, defaultWorkspaceId: id5 } };
     }
     function normalizeWorkspaceLabel(raw) {
       const stripped = String(raw ?? "").replace(/[\u0000-\u001F\u007F]/g, "").trim();
@@ -44813,11 +44813,11 @@ ${error.message || ""}`;
     });
     function normalizeSummaryItem(item) {
       if (!item || typeof item !== "object") return null;
-      const id4 = String(item.id || "").trim();
+      const id5 = String(item.id || "").trim();
       const value = String(item.value || "").trim();
-      if (!id4 || !value) return null;
+      if (!id5 || !value) return null;
       const normalized = {
-        id: id4,
+        id: id5,
         value
       };
       if (typeof item.label === "string" && item.label.trim()) normalized.label = item.label.trim();
@@ -45079,11 +45079,11 @@ ${error.message || ""}`;
           if (done.has(dependent.id)) continue;
           visiting.add(dependent.id);
           stack.push({ entry: dependent, leaving: true });
-          for (const id4 of dependent.dependsOn ?? []) {
-            const source2 = graph.get(id4);
+          for (const id5 of dependent.dependsOn ?? []) {
+            const source2 = graph.get(id5);
             if (!source2) continue;
             if (source2.phase === "source" && dependent.phase !== "integration") {
-              return `source_phase_requires_integration_dependents: ${dependent.id} -> ${id4}`;
+              return `source_phase_requires_integration_dependents: ${dependent.id} -> ${id5}`;
             }
             stack.push({ entry: source2 });
           }
@@ -45311,8 +45311,8 @@ ${error.message || ""}`;
       db3.transaction(() => {
         for (const spec of HOST_SNAPSHOT_TABLES) {
           const mesh = (row2) => spec.table === "assistant_memory_entry" ? `(CASE WHEN ${row2}.scope='project' THEN ${row2}.project_ref ELSE NULL END)` : spec.parentTable ? `(SELECT mesh_id FROM ${spec.parentTable} WHERE ${spec.parentColumn} = ${row2}.${spec.meshColumn})` : `${row2}.${spec.meshColumn}`;
-          const keys2 = db3.prepare(`PRAGMA table_info(${spec.table})`).all().filter((c) => c.pk).sort((a, b) => a.pk - b.pk).map((c) => c.name);
-          const frozen = (row2) => `EXISTS (SELECT 1 FROM mesh_host_frozen_rows r WHERE r.mesh_id=${mesh(row2)} AND r.table_name='${spec.table}' AND r.row_key=json_array(${keys2.map((k) => `${row2}.${k}`).join(",")}))`;
+          const keys3 = db3.prepare(`PRAGMA table_info(${spec.table})`).all().filter((c) => c.pk).sort((a, b) => a.pk - b.pk).map((c) => c.name);
+          const frozen = (row2) => `EXISTS (SELECT 1 FROM mesh_host_frozen_rows r WHERE r.mesh_id=${mesh(row2)} AND r.table_name='${spec.table}' AND r.row_key=json_array(${keys3.map((k) => `${row2}.${k}`).join(",")}))`;
           const oldAttempt = (row2) => spec.table === "turn_events" || spec.table === "turn_holds" ? ` OR EXISTS (SELECT 1 FROM mesh_host_frozen_rows r WHERE r.mesh_id=${mesh(row2)} AND r.table_name='turn_attempts' AND r.row_key=json_array(${row2}.attempt_id))` : "";
           const blocked = (row2) => `EXISTS (SELECT 1 FROM mesh_host_write_fences f WHERE f.mesh_id = ${mesh(row2)} AND f.mesh_id != adhdev_handoff_import_mesh()
             ${LOCAL_MEMBER_TABLES.has(spec.table) ? `AND (f.mode!='history' OR ${frozen(row2)}${oldAttempt(row2)})` : ""})`;
@@ -45331,9 +45331,9 @@ ${error.message || ""}`;
         db3.prepare("INSERT INTO mesh_host_write_fences (mesh_id,handoff_id,epoch,mode) VALUES (?,?,?,?) ON CONFLICT(mesh_id) DO UPDATE SET handoff_id=excluded.handoff_id,epoch=excluded.epoch,mode=excluded.mode").run(meshId2, handoffId, epoch, "transfer");
         const capture = db3.prepare("INSERT OR IGNORE INTO mesh_host_frozen_rows (mesh_id,table_name,row_key) VALUES (?,?,?)");
         for (const spec of HOST_SNAPSHOT_TABLES.filter((s2) => LOCAL_MEMBER_TABLES.has(s2.table))) {
-          const keys2 = db3.prepare(`PRAGMA table_info(${spec.table})`).all().filter((c) => c.pk).sort((a, b) => a.pk - b.pk).map((c) => c.name);
-          const rows = db3.prepare(`SELECT ${keys2.join(",")} FROM ${spec.table} WHERE ${spec.scopeSql ?? `${spec.meshColumn} = ?`}`).all(meshId2);
-          for (const row2 of rows) capture.run(meshId2, spec.table, JSON.stringify(keys2.map((k) => row2[k])));
+          const keys3 = db3.prepare(`PRAGMA table_info(${spec.table})`).all().filter((c) => c.pk).sort((a, b) => a.pk - b.pk).map((c) => c.name);
+          const rows = db3.prepare(`SELECT ${keys3.join(",")} FROM ${spec.table} WHERE ${spec.scopeSql ?? `${spec.meshColumn} = ?`}`).all(meshId2);
+          for (const row2 of rows) capture.run(meshId2, spec.table, JSON.stringify(keys3.map((k) => row2[k])));
         }
       })();
     }
@@ -45837,10 +45837,10 @@ ${error.message || ""}`;
             const ids = this.stmt(`SELECT attempt_id FROM turn_attempts WHERE scope = 'plain' AND terminal_outcome IS NOT NULL AND terminal_at < ?`).all(cutoff).map((r) => r.attempt_id);
             let events = 0;
             let holds = 0;
-            for (const id4 of ids) {
-              events += this.stmt("DELETE FROM turn_events WHERE attempt_id = ?").run(id4).changes;
-              holds += this.stmt("DELETE FROM turn_holds WHERE attempt_id = ?").run(id4).changes;
-              this.stmt("DELETE FROM turn_attempts WHERE attempt_id = ?").run(id4);
+            for (const id5 of ids) {
+              events += this.stmt("DELETE FROM turn_events WHERE attempt_id = ?").run(id5).changes;
+              holds += this.stmt("DELETE FROM turn_holds WHERE attempt_id = ?").run(id5).changes;
+              this.stmt("DELETE FROM turn_attempts WHERE attempt_id = ?").run(id5);
             }
             return { attempts: ids.length, events, holds };
           }
@@ -45862,10 +45862,10 @@ ${error.message || ""}`;
               AND NOT EXISTS (SELECT 1 FROM turn_events e WHERE e.attempt_id = a.attempt_id AND e.kind = 'worker_handoff_note')`).all(cutoff).map((r) => r.attempt_id);
             let events = 0;
             let holds = 0;
-            for (const id4 of ids) {
-              events += this.stmt("DELETE FROM turn_events WHERE attempt_id = ?").run(id4).changes;
-              holds += this.stmt("DELETE FROM turn_holds WHERE attempt_id = ?").run(id4).changes;
-              this.stmt("DELETE FROM turn_attempts WHERE attempt_id = ?").run(id4);
+            for (const id5 of ids) {
+              events += this.stmt("DELETE FROM turn_events WHERE attempt_id = ?").run(id5).changes;
+              holds += this.stmt("DELETE FROM turn_holds WHERE attempt_id = ?").run(id5).changes;
+              this.stmt("DELETE FROM turn_attempts WHERE attempt_id = ?").run(id5);
             }
             return { attempts: ids.length, events, holds };
           }
@@ -45899,7 +45899,7 @@ ${error.message || ""}`;
            * orphan holds stay intact: only their owner may resolve or adopt them. */
           holdOwnerScope(ownerDaemonId) {
             if (ownerDaemonId === void 0) return { sql: "", ids: [] };
-            const ids = this.stmt("SELECT DISTINCT owner_daemon_id FROM turn_attempts WHERE terminal_outcome IS NULL").all().map((r) => r.owner_daemon_id).filter((id4) => daemonIdsEquivalent5(id4, ownerDaemonId));
+            const ids = this.stmt("SELECT DISTINCT owner_daemon_id FROM turn_attempts WHERE terminal_outcome IS NULL").all().map((r) => r.owner_daemon_id).filter((id5) => daemonIdsEquivalent5(id5, ownerDaemonId));
             return {
               sql: ` AND attempt_id IN (SELECT attempt_id FROM turn_attempts WHERE terminal_outcome IS NULL
                 AND owner_daemon_id IN (${ids.map(() => "?").join(",") || "NULL"}))`,
@@ -46154,7 +46154,7 @@ ${error.message || ""}`;
           /** Keep-latest-N / tombstone prune (mesh-operating-notes.ts). Returns rows removed. */
           deleteOperatingNotes(meshId2, noteIds) {
             let removed = 0;
-            for (const id4 of noteIds) removed += this.stmt(`DELETE FROM mesh_operating_notes WHERE mesh_id = ? AND note_id = ?`).run(meshId2, id4).changes;
+            for (const id5 of noteIds) removed += this.stmt(`DELETE FROM mesh_operating_notes WHERE mesh_id = ? AND note_id = ?`).run(meshId2, id5).changes;
             return removed;
           }
           tombstoneOperatingNote(meshId2, noteId, atMs) {
@@ -47076,7 +47076,7 @@ ${error.message || ""}`;
             const targetId = typeof payload.targetNoteId === "string" ? payload.targetNoteId.trim() : "";
             const targetFp = typeof payload.targetFingerprint === "string" ? payload.targetFingerprint.trim() : "";
             if (targetId) store5.tombstoneOperatingNote(meshId2, targetId, at);
-            for (const id4 of targetFp ? byText.get(targetFp) ?? [] : []) store5.tombstoneOperatingNote(meshId2, id4, at);
+            for (const id5 of targetFp ? byText.get(targetFp) ?? [] : []) store5.tombstoneOperatingNote(meshId2, id5, at);
           }
         }
       }
@@ -47218,8 +47218,8 @@ ${error.message || ""}`;
           const targetId = str32(payload.targetNoteId);
           const targetText = str32(payload.targetFingerprint);
           if (targetId && store5.tombstoneOperatingNote(row2.mesh_id, targetId, atMs)) report.noteTombstonesApplied++;
-          for (const id4 of targetText ? idsByText.get(`${row2.mesh_id}\0${targetText}`) ?? [] : []) {
-            if (store5.tombstoneOperatingNote(row2.mesh_id, id4, atMs)) report.noteTombstonesApplied++;
+          for (const id5 of targetText ? idsByText.get(`${row2.mesh_id}\0${targetText}`) ?? [] : []) {
+            if (store5.tombstoneOperatingNote(row2.mesh_id, id5, atMs)) report.noteTombstonesApplied++;
           }
           if (targetText) {
             store5.insertOperatingNote({
@@ -47513,15 +47513,15 @@ ${error.message || ""}`;
             continue;
           }
           if (!entry || typeof entry !== "object" || "_table" in entry) continue;
-          const id4 = str42(entry.id);
+          const id5 = str42(entry.id);
           const meshId2 = str42(entry.meshId);
           const kind = str42(entry.kind);
           const at = Date.parse(typeof entry.timestamp === "string" ? entry.timestamp : "");
           const payload = entry.payload && typeof entry.payload === "object" && !Array.isArray(entry.payload) ? entry.payload : null;
-          if (!id4 || !meshId2 || !kind || !payload || !Number.isFinite(at) || safeMeshId(meshId2) !== m[1]) continue;
+          if (!id5 || !meshId2 || !kind || !payload || !Number.isFinite(at) || safeMeshId(meshId2) !== m[1]) continue;
           if (NOTE_KINDS.has(kind) || at < cutoffMs) continue;
           if (local.insert({
-            eventId: id4,
+            eventId: id5,
             meshId: meshId2,
             kind,
             nodeId: str42(entry.nodeId),
@@ -48543,7 +48543,7 @@ ${error.message || ""}`;
       return { counts: counts2, oldHistoricalCount, ...proven.size ? { legacyReportedBlockedCount: proven.size } : {} };
     }
     function getQueueDependencyHeads(self, meshId2, ids) {
-      const unique = [...new Set(ids.filter((id4) => typeof id4 === "string" && id4))];
+      const unique = [...new Set(ids.filter((id5) => typeof id5 === "string" && id5))];
       if (unique.length === 0) return [];
       self.ensureLegacyQueueMigrated(meshId2);
       const out = [];
@@ -48775,15 +48775,15 @@ ${error.message || ""}`;
     function sanitizeMeshNodeRuntimeSession(raw) {
       const s2 = readOptionalRecord2(raw);
       if (!s2) return null;
-      const id4 = readId(s2.instanceId) ?? readId(s2.id) ?? readId(s2.sessionId);
-      if (!id4) return null;
+      const id5 = readId(s2.instanceId) ?? readId(s2.id) ?? readId(s2.sessionId);
+      if (!id5) return null;
       const activeChat = readOptionalRecord2(s2.activeChat);
       const turn = readOptionalRecord2(s2.turn);
       const coordinator = readOptionalRecord2(s2.coordinator);
       const settings2 = readOptionalRecord2(s2.settings);
       const lastMessageRole = readId(s2.lastMessageRole);
       const session = {
-        id: id4,
+        id: id5,
         instanceId: readId(s2.instanceId),
         sessionId: readId(s2.sessionId),
         providerType: readId(s2.providerType) ?? readId(s2.cliType) ?? readId(s2.type),
@@ -48826,11 +48826,11 @@ ${error.message || ""}`;
       const modes = [];
       for (const entry of config.modes) {
         const mode = readOptionalRecord2(entry);
-        const id4 = readId(mode?.id);
-        if (!mode || !id4) continue;
+        const id5 = readId(mode?.id);
+        if (!mode || !id5) continue;
         if (modes.length >= MAX_AUTO_APPROVE_MODES) break;
         modes.push(compact({
-          id: id4,
+          id: id5,
           label: readLabel(mode.label),
           strategy: readId(mode.strategy),
           risk: readId(mode.risk),
@@ -49424,7 +49424,7 @@ ${error.message || ""}`;
               if (opts?.meshId && entry.meshId !== opts.meshId) continue;
               const runtime2 = entry.runtime;
               if (!runtime2) continue;
-              const session = runtime2.sessions.find((s2) => [s2.id, s2.instanceId, s2.sessionId].some((id4) => typeof id4 === "string" && sessionIdsEquivalent(id4, wanted)));
+              const session = runtime2.sessions.find((s2) => [s2.id, s2.instanceId, s2.sessionId].some((id5) => typeof id5 === "string" && sessionIdsEquivalent(id5, wanted)));
               if (!session) continue;
               matches.push({
                 meshId: entry.meshId,
@@ -51364,8 +51364,8 @@ ${error.message || ""}`;
         for (const item of staged2) {
           const offset = item.index * STAGE_DIFF_CHUNK_BYTES;
           const payload = complete.subarray(offset, offset + item.bytes);
-          const id4 = register(payload, `${operationKey}-chunk-${item.index}`, ".txt");
-          chunks.push({ id: id4, index: item.index, offset, bytes: item.bytes, sha256: item.sha256 });
+          const id5 = register(payload, `${operationKey}-chunk-${item.index}`, ".txt");
+          chunks.push({ id: id5, index: item.index, offset, bytes: item.bytes, sha256: item.sha256 });
         }
         const manifest = { header: STAGE_DIFF_HEADER, version: 1, state: "complete", scope: scope2, bytes, sha256: sha2564, sections, chunks };
         decodeStageDiffManifest(JSON.stringify(manifest));
@@ -51581,7 +51581,7 @@ ${error.message || ""}`;
       }
     });
     function createStageSourceGeneratedGit(rootGitDir, ossGitDir) {
-      function fail24(code) {
+      function fail25(code) {
         throw new StageDiffBlocked(code, {});
       }
       function git16(repo, args, maxBuffer = STAGE_DIFF_SCAN_BYTES) {
@@ -51594,36 +51594,36 @@ ${error.message || ""}`;
             ...args
           ], { maxBuffer, env: gitChildEnv(), windowsHide: true, timeout: 3e4, stdio: ["ignore", "pipe", "pipe"] });
         } catch {
-          return fail24("review_source_generated_git");
+          return fail25("review_source_generated_git");
         }
       }
       function ossLink(value) {
         if (pin.test(value)) return value;
         const links = value.split("\n").filter((line) => line.endsWith("	oss"));
         const match = /^160000 commit ([a-f0-9]+)\toss$/.exec(links[0] ?? "");
-        if (links.length !== 1 || !match || !pin.test(match[1])) fail24("review_source_generated_scope");
+        if (links.length !== 1 || !match || !pin.test(match[1])) fail25("review_source_generated_scope");
         return match[1];
       }
       const range = (scope2, repo) => repo === "root" ? [scope2.baseSha, scope2.headSha] : [ossLink(scope2.gitlinks.base), ossLink(scope2.gitlinks.head)];
       function tree(repo, commit2) {
-        if (!pin.test(commit2)) fail24("review_source_generated_scope");
+        if (!pin.test(commit2)) fail25("review_source_generated_scope");
         const treeId = git16(repo, ["rev-parse", "--verify", commit2 + "^{tree}"], 512).toString().trim();
-        if (!pin.test(treeId)) fail24("review_source_generated_scope");
+        if (!pin.test(treeId)) fail25("review_source_generated_scope");
         return treeId;
       }
       return {
         files(scope2, repo, side) {
           const bytes = git16(repo, ["ls-tree", "-r", "-z", range(scope2, repo)[side === "before" ? 0 : 1]]);
           const entries3 = new import_node_util7.TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes).split("\0");
-          if (entries3.pop() !== "") fail24("review_source_generated_inventory");
+          if (entries3.pop() !== "") fail25("review_source_generated_inventory");
           return new Map(entries3.map((entry) => {
             const parsed = /^([0-7]{6}) (?:blob|commit) ([a-f0-9]+)\t(.+)$/s.exec(entry);
-            if (!parsed || !pin.test(parsed[2])) return fail24("review_source_generated_inventory");
+            if (!parsed || !pin.test(parsed[2])) return fail25("review_source_generated_inventory");
             return [parsed[3], { mode: parsed[1], oid: parsed[2] }];
           }));
         },
         blob(repo, oid, maxBytes) {
-          if (!pin.test(oid)) fail24("review_source_generated_scope");
+          if (!pin.test(oid)) fail25("review_source_generated_scope");
           return git16(repo, ["cat-file", "blob", oid], maxBytes);
         },
         inventory(scope2) {
@@ -51637,10 +51637,10 @@ ${error.message || ""}`;
             const link2 = range(scope2, "oss")[i];
             const recorded = i === 0 ? scope2.gitlinks.base : scope2.gitlinks.head;
             const actual = git16("root", ["ls-tree", "-r", commit2]).toString().split("\n").filter((line) => line.startsWith("160000 ")).join("\n");
-            if (!pin.test(recorded) && recorded !== actual) fail24("review_source_generated_scope");
+            if (!pin.test(recorded) && recorded !== actual) fail25("review_source_generated_scope");
             if (git16("root", ["ls-tree", commit2, "--", "oss"], 512).toString() !== `160000 commit ${link2}	oss
 `) {
-              fail24("review_source_generated_scope");
+              fail25("review_source_generated_scope");
             }
           }
           for (const repo of ["root", "oss"]) {
@@ -51657,11 +51657,11 @@ ${error.message || ""}`;
             ]);
             if (!raw.length) continue;
             const values = new import_node_util7.TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw).split("\0");
-            if (values.pop() !== "" || values.length % 2) fail24("review_source_generated_inventory");
+            if (values.pop() !== "" || values.length % 2) fail25("review_source_generated_inventory");
             for (let i = 0; i < values.length; i += 2) {
               const parsed = rawHeader.exec(values[i]);
               if (!parsed || !values[i + 1] || !pin.test(parsed[3]) || !pin.test(parsed[4])) {
-                return fail24("review_source_generated_inventory");
+                return fail25("review_source_generated_inventory");
               }
               changes.push({
                 repo,
@@ -51934,8 +51934,8 @@ ${error.message || ""}`;
           }
           return evidence;
         },
-        *retainedBytes(id4, _output, side) {
-          const operationKey = id4 + "-" + side;
+        *retainedBytes(id5, _output, side) {
+          const operationKey = id5 + "-" + side;
           const parts = blocks2.get(operationKey);
           if (!parts || !readRetention) return deny2("review_source_generated_retention");
           for (const [index, part] of parts.entries()) {
@@ -52020,8 +52020,8 @@ ${error.message || ""}`;
       for (let offset = 0; offset < bytes; offset += STAGE_DIFF_CHUNK_BYTES) {
         const part = patch.subarray(offset, offset + STAGE_DIFF_CHUNK_BYTES);
         const index = manifest.sourceChunks.length;
-        const id4 = register(part, operationKey + "-source-" + index, ".txt");
-        manifest.sourceChunks.push({ id: id4, index, offset, bytes: part.length, sha256: diffDigest(part) });
+        const id5 = register(part, operationKey + "-source-" + index, ".txt");
+        manifest.sourceChunks.push({ id: id5, index, offset, bytes: part.length, sha256: diffDigest(part) });
       }
       readStageSourceGenerated(manifest, (chunk) => patch.subarray(chunk.offset, chunk.offset + chunk.bytes));
       const raw = Buffer.from(JSON.stringify(manifest));
@@ -52259,18 +52259,18 @@ ${error.message || ""}`;
       if (!ids.length) throw new Error("review_input_artifacts_missing");
       const grants = [];
       const withheld = [];
-      for (const id4 of new Set(ids)) {
+      for (const id5 of new Set(ids)) {
         try {
-          const grant = stageReviewArtifactGrant(store5, parent, id4);
+          const grant = stageReviewArtifactGrant(store5, parent, id5);
           const raw = readStageReviewArtifact(grant);
           const sourceGenerated = decodeStageSourceGenerated(raw);
           const bundle = sourceGenerated ?? decodeStageDiffManifest(raw);
           const expanded = [grant];
           if (bundle) {
-            const row2 = artifactRow(store5, id4);
+            const row2 = artifactRow(store5, id5);
             if (bundle.scope.meshId !== parent.meshId || bundle.scope.taskId !== parent.id || bundle.scope.parentTaskId !== parent.id || bundle.scope.missionId !== parent.missionId || (row2?.mission_id ?? void 0) !== bundle.scope.missionId || row2?.producer_role !== "pipeline" || row2.session_id !== `stage:${parent.id}` || row2.origin_daemon_id !== bundle.scope.originDaemonId || row2.task_id !== parent.id) throw new Error("review_input_artifact_unauthorized_manifest");
             const resolve85 = (c) => {
-              if (c.id === id4) throw new Error("review_diff_recursive_manifest");
+              if (c.id === id5) throw new Error("review_diff_recursive_manifest");
               const chunkRow = artifactRow(store5, c.id);
               if (!chunkRow || chunkRow.mesh_id !== parent.meshId || chunkRow.task_id !== parent.id || chunkRow.session_id !== row2.session_id || chunkRow.producer_role !== "pipeline" || chunkRow.mission_id !== row2.mission_id || chunkRow.origin_daemon_id !== row2.origin_daemon_id || chunkRow.workspace_root !== row2.workspace_root) throw new Error("review_input_artifact_unauthorized_chunk");
               const chunk = stageReviewArtifactGrant(store5, parent, c.id);
@@ -52284,40 +52284,40 @@ ${error.message || ""}`;
           for (const item of expanded) if (!grants.some((g3) => g3.id === item.id)) grants.push(item);
         } catch (e) {
           const msg = String(e?.message || e);
-          if (!optional.has(id4) || artifactRow(store5, id4)?.producer_role === "pipeline" || msg.startsWith("review_input_artifact_unauthorized")) throw e;
-          withheld.push(id4);
+          if (!optional.has(id5) || artifactRow(store5, id5)?.producer_role === "pipeline" || msg.startsWith("review_input_artifact_unauthorized")) throw e;
+          withheld.push(id5);
         }
       }
       if (!grants.length) throw new Error("review_input_artifacts_missing");
       return { grants, withheld };
     }
-    function artifactRow(store5, id4) {
-      return store5.db.prepare("SELECT * FROM session_artifacts WHERE artifact_id = ?").get(id4);
+    function artifactRow(store5, id5) {
+      return store5.db.prepare("SELECT * FROM session_artifacts WHERE artifact_id = ?").get(id5);
     }
     function readStagePassedSelfCheck(store5, parent, originDaemonId) {
-      const id4 = parent.stageState?.artifacts.selfCheck.at(-1);
-      const row2 = id4 ? artifactRow(store5, id4) : void 0;
-      if (!id4 || !row2 || !originDaemonId || row2.task_id !== parent.id || row2.mesh_id !== parent.meshId || row2.session_id !== `stage:${parent.id}` || row2.producer_role !== "pipeline" || !daemonIdsEquivalent5(row2.origin_daemon_id, originDaemonId)) throw new Error("review_self_check_evidence_missing");
-      const grant = stageReviewArtifactGrants(store5, parent, [id4])[0];
+      const id5 = parent.stageState?.artifacts.selfCheck.at(-1);
+      const row2 = id5 ? artifactRow(store5, id5) : void 0;
+      if (!id5 || !row2 || !originDaemonId || row2.task_id !== parent.id || row2.mesh_id !== parent.meshId || row2.session_id !== `stage:${parent.id}` || row2.producer_role !== "pipeline" || !daemonIdsEquivalent5(row2.origin_daemon_id, originDaemonId)) throw new Error("review_self_check_evidence_missing");
+      const grant = stageReviewArtifactGrants(store5, parent, [id5])[0];
       if (!readStageReviewArtifact(grant).toString("utf8").startsWith("# Self-check (passed)\n\n")) throw new Error("review_self_check_evidence_missing");
       return { grant, row: row2 };
     }
-    function stageReviewArtifactGrant(store5, parent, id4) {
-      const row2 = artifactRow(store5, id4);
-      if (!row2 || row2.mesh_id !== parent.meshId || !row2.session_id || row2.task_id !== parent.id && !parent.inputArtifactIds?.includes(id4) || row2.task_id === parent.id && !["worker", "pipeline"].includes(row2.producer_role)) throw new Error(`review_input_artifact_unauthorized: ${id4}`);
+    function stageReviewArtifactGrant(store5, parent, id5) {
+      const row2 = artifactRow(store5, id5);
+      if (!row2 || row2.mesh_id !== parent.meshId || !row2.session_id || row2.task_id !== parent.id && !parent.inputArtifactIds?.includes(id5) || row2.task_id === parent.id && !["worker", "pipeline"].includes(row2.producer_role)) throw new Error(`review_input_artifact_unauthorized: ${id5}`);
       const root = import_node_fs11.realpathSync.native(row2.workspace_root);
       const file = path30.resolve(root, row2.rel_path);
-      if (root !== row2.workspace_root || path30.isAbsolute(row2.rel_path) || row2.rel_path.split(/[\\/]/).includes("..")) throw new Error(`review_input_artifact_path: ${id4}`);
+      if (root !== row2.workspace_root || path30.isAbsolute(row2.rel_path) || row2.rel_path.split(/[\\/]/).includes("..")) throw new Error(`review_input_artifact_path: ${id5}`);
       const relative32 = path30.relative(root, file);
-      if (!relative32 || relative32 === ".." || relative32.startsWith(`..${path30.sep}`) || path30.isAbsolute(relative32)) throw new Error(`review_input_artifact_path: ${id4}`);
-      const grant = { id: id4, file, sha256: row2.sha256, size: row2.size_bytes };
-      if (!hashMatches(grant)) throw new Error(`review_input_artifact_hash: ${id4}`);
+      if (!relative32 || relative32 === ".." || relative32.startsWith(`..${path30.sep}`) || path30.isAbsolute(relative32)) throw new Error(`review_input_artifact_path: ${id5}`);
+      const grant = { id: id5, file, sha256: row2.sha256, size: row2.size_bytes };
+      if (!hashMatches(grant)) throw new Error(`review_input_artifact_hash: ${id5}`);
       return grant;
     }
     function retainedStageDiff(store5, parent) {
-      const id4 = parent.stageState?.artifacts.diff.at(-1);
-      if (!id4) return null;
-      const content = readStageReviewArtifact(stageReviewArtifactGrant(store5, parent, id4));
+      const id5 = parent.stageState?.artifacts.diff.at(-1);
+      if (!id5) return null;
+      const content = readStageReviewArtifact(stageReviewArtifactGrant(store5, parent, id5));
       return decodeStageSourceGenerated(content) ?? decodeStageDiffManifest(content);
     }
     function attestStageReviewInput(parent, input, artifacts) {
@@ -52370,9 +52370,9 @@ ${error.message || ""}`;
     }
     function validateStageSourceGeneratedRead(store5, parent, child) {
       if (parent.stageState && !Array.isArray(parent.stageState.artifacts?.diff)) throw new Error("review_diff_metadata_missing");
-      const id4 = parent.stageState?.artifacts.diff.at(-1);
-      if (!id4) return;
-      const grant = stageReviewArtifactGrant(store5, parent, id4);
+      const id5 = parent.stageState?.artifacts.diff.at(-1);
+      if (!id5) return;
+      const grant = stageReviewArtifactGrant(store5, parent, id5);
       if (!decodeStageSourceGenerated(readStageReviewArtifact(grant))) return;
       validateStageReviewRetainedGrants(store5, parent, child.inputArtifactIds ?? []);
       const scope2 = currentStageReviewScope(parent, child);
@@ -52386,7 +52386,7 @@ ${error.message || ""}`;
         if (!proof || proof.version !== 1 || !state2 || !Array.isArray(state2.artifacts?.diff) || proof.parentTaskId !== parent.id || proof.childTaskId !== child.id || child.origin !== "stage" || child.parentTaskId !== parent.id || child.stageRole !== "review" || child.stageRound !== state2.round || proof.round !== state2.round || !state2.reviewTaskIds.includes(child.id) || state2.stageHeads.at(-1)?.rootSha !== proof.headSha || JSON.stringify(child.inputArtifactIds ?? []) !== JSON.stringify(proof.artifacts.map((a) => a.id))) return void 0;
         const latest = proof.artifacts.find((a) => a.id === state2.artifacts.diff.at(-1));
         if (latest && decodeStageSourceGenerated(readStageReviewArtifact(latest))) {
-          if (child.meshId !== parent.meshId || child.missionId !== parent.missionId || child.review?.sourceTaskId !== parent.id || state2.reviewTaskIds.filter((id4) => id4 === child.id).length !== 1 || child.reviewerWorkspace?.path !== proof.checkout.worktree || child.reviewerWorkspace.headSha !== proof.headSha) return void 0;
+          if (child.meshId !== parent.meshId || child.missionId !== parent.missionId || child.review?.sourceTaskId !== parent.id || state2.reviewTaskIds.filter((id5) => id5 === child.id).length !== 1 || child.reviewerWorkspace?.path !== proof.checkout.worktree || child.reviewerWorkspace.headSha !== proof.headSha) return void 0;
         }
         const current5 = currentPhysicalScope(proof.checkout, { paths: [] });
         if (!current5 || checkoutState(current5.worktree, proof.headSha, current5) !== proof.submodules || !proof.artifacts.length || !proof.artifacts.every(hashMatches)) return void 0;
@@ -52507,9 +52507,9 @@ ${error.message || ""}`;
           }
           return held.stop_id;
         }
-        const id4 = stopId ?? (0, import_node_crypto13.randomUUID)();
-        db3.prepare("INSERT INTO mesh_session_stop_fences(session_id, mesh_id, stop_id, state, expected_json) VALUES (?, ?, ?, 'reserved', ?)").run(sessionId.trim(), meshId2, id4, expected ? JSON.stringify(expected) : null);
-        return id4;
+        const id5 = stopId ?? (0, import_node_crypto13.randomUUID)();
+        db3.prepare("INSERT INTO mesh_session_stop_fences(session_id, mesh_id, stop_id, state, expected_json) VALUES (?, ?, ?, 'reserved', ?)").run(sessionId.trim(), meshId2, id5, expected ? JSON.stringify(expected) : null);
+        return id5;
       }).immediate();
     }
     function readReservedCleanupExpected(db3, sessionId, stopId) {
@@ -52736,15 +52736,15 @@ ${error.message || ""}`;
       if (!attempt.meshId || !attempt.taskId || !attempt.terminal || attempt.state !== "completed" || attempt.terminal.outcome !== "completed" || !["genuine", "tool_report"].includes(attempt.terminal.strength) || attempt.data.writerStop?.settledBy || attempt.data.writerStop && !attempt.data.writerStop.confirmed || attemptHasWriterConflict(store5, attempt)) return void 0;
       const checkout = canonicalWorkspace(workspace);
       if (!checkout) return void 0;
-      const id4 = attempt.sessionId.trim();
+      const id5 = attempt.sessionId.trim();
       const app = resolveSessionHostAppName();
-      if (!/^[\w-]+$/.test(id4) || !/^[\w-]+$/.test(app)) return void 0;
+      if (!/^[\w-]+$/.test(id5) || !/^[\w-]+$/.test(app)) return void 0;
       if (store5.db.prepare(`SELECT 1 FROM turn_attempts WHERE attempt_id != ? AND
         (TRIM(session_id) = ? OR TRIM(prev_gen_session_id) = ?) AND
-        (accepted_at >= ? OR terminal_at >= ? OR terminal_outcome IS NULL) LIMIT 1`).get(attempt.attemptId, id4, id4, attempt.acceptedAt, attempt.acceptedAt)) return void 0;
-      if (attempt.prevGeneration && sessionIdsEquivalent(attempt.prevGeneration.sessionId, id4)) return void 0;
+        (accepted_at >= ? OR terminal_at >= ? OR terminal_outcome IS NULL) LIMIT 1`).get(attempt.attemptId, id5, id5, attempt.acceptedAt, attempt.acceptedAt)) return void 0;
+      if (attempt.prevGeneration && sessionIdsEquivalent(attempt.prevGeneration.sessionId, id5)) return void 0;
       const root = (0, import_node_path9.join)(import_node_fs12.realpathSync.native((0, import_session_host_core5.resolveInstanceConfigDir)(process.env)), "session-host", app);
-      const file = `${id4}.json`;
+      const file = `${id5}.json`;
       const raw = readHostFile((0, import_node_path9.join)(root, "tombstones"), file);
       if (!raw) return void 0;
       const dead = JSON.parse(raw.toString("utf8"));
@@ -52753,7 +52753,7 @@ ${error.message || ""}`;
       const maxStartedAt = attempt.consumedAt !== null ? Math.min(attempt.consumedAt, finishedAt) : finishedAt;
       const unboundStartedUpperBound = attempt.consumedAt !== null ? maxStartedAt : Math.min(attempt.acceptedAt, finishedAt);
       const requestedStop = exit?.requestedStop;
-      if (Object.keys(dead).some((key7) => !["sessionId", "termination", "updatedAt"].includes(key7)) || dead.sessionId !== id4 || exit?.lifecycle !== "stopped" || exit.reason !== "exit" || Object.keys(exit).some((key7) => !HOST_TERMINATION_KEYS.has(key7)) || exit.exitCode !== 0 || exit.signal !== null && exit.signal !== 0 || requestedStop !== void 0 && requestedStop !== "stop" || !Number.isSafeInteger(exit.terminatedAt) || exit.terminatedAt < attempt.acceptedAt || exit.terminatedAt < finishedAt || !Number.isSafeInteger(dead.updatedAt) || dead.updatedAt < exit.terminatedAt || dead.updatedAt > Date.now()) return void 0;
+      if (Object.keys(dead).some((key7) => !["sessionId", "termination", "updatedAt"].includes(key7)) || dead.sessionId !== id5 || exit?.lifecycle !== "stopped" || exit.reason !== "exit" || Object.keys(exit).some((key7) => !HOST_TERMINATION_KEYS.has(key7)) || exit.exitCode !== 0 || exit.signal !== null && exit.signal !== 0 || requestedStop !== void 0 && requestedStop !== "stop" || !Number.isSafeInteger(exit.terminatedAt) || exit.terminatedAt < attempt.acceptedAt || exit.terminatedAt < finishedAt || !Number.isSafeInteger(dead.updatedAt) || dead.updatedAt < exit.terminatedAt || dead.updatedAt > Date.now()) return void 0;
       const sha2564 = (0, import_node_crypto15.createHash)("sha256").update(raw).digest("hex");
       const persisted = readHostFile((0, import_node_path9.join)(root, "runtimes"), file);
       let incarnation = pinned?.sha256 === sha2564 ? pinned.incarnation : void 0;
@@ -52764,16 +52764,16 @@ ${error.message || ""}`;
         const record8 = JSON.parse(persisted.toString("utf8")).record;
         const assignment = record8?.meta?.meshActiveAssignment;
         const hasAssignment = assignment !== void 0 && assignment !== null;
-        if (record8?.sessionId !== id4 || canonicalWorkspace(record8.workspace) !== checkout || record8.providerType !== attempt.providerType || record8.lifecycle !== "stopped" || record8.termination?.terminatedAt !== exit.terminatedAt || !Number.isSafeInteger(record8.startedAt) || record8.startedAt <= 0 || record8.startedAt > maxStartedAt || typeof record8.runtimeKey !== "string" || !record8.runtimeKey || incarnation && (incarnation.startedAt !== record8.startedAt || incarnation.runtimeKey !== record8.runtimeKey) || hasAssignment && (typeof assignment !== "object" || Array.isArray(assignment) || assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent5(assignment.ownerDaemonId, attempt.ownerDaemonId) || !attempt.nodeId || !meshNodeIdMatches7({ nodeId: assignment.nodeId }, attempt.nodeId))) return void 0;
+        if (record8?.sessionId !== id5 || canonicalWorkspace(record8.workspace) !== checkout || record8.providerType !== attempt.providerType || record8.lifecycle !== "stopped" || record8.termination?.terminatedAt !== exit.terminatedAt || !Number.isSafeInteger(record8.startedAt) || record8.startedAt <= 0 || record8.startedAt > maxStartedAt || typeof record8.runtimeKey !== "string" || !record8.runtimeKey || incarnation && (incarnation.startedAt !== record8.startedAt || incarnation.runtimeKey !== record8.runtimeKey) || hasAssignment && (typeof assignment !== "object" || Array.isArray(assignment) || assignment.meshId !== attempt.meshId || assignment.taskId !== attempt.taskId || assignment.attemptId !== attempt.attemptId || assignment.generation !== attempt.generation || assignment.dispatchNonce !== attempt.dispatchNonce || !daemonIdsEquivalent5(assignment.ownerDaemonId, attempt.ownerDaemonId) || !attempt.nodeId || !meshNodeIdMatches7({ nodeId: assignment.nodeId }, attempt.nodeId))) return void 0;
         incarnation = { startedAt: record8.startedAt, runtimeKey: record8.runtimeKey };
         runtimeCorroborated = true;
         runtimeBoundToAttempt = hasAssignment;
         runtimeStartedAt = record8.startedAt;
       }
-      const ledger = new LocalRecordStore(store5.db).query(attempt.meshId, { kinds: ["session_stopped"], sessionId: id4 });
+      const ledger = new LocalRecordStore(store5.db).query(attempt.meshId, { kinds: ["session_stopped"], sessionId: id5 });
       const native = ledger.filter((record8) => record8.payload?.source === "session_host_tombstone");
       if (requestedStop === "stop") {
-        const fence = readConfirmedStopFence(store5.db, attempt.meshId, id4);
+        const fence = readConfirmedStopFence(store5.db, attempt.meshId, id5);
         if (!fence || fence.startedAt > maxStartedAt) return void 0;
         const fenceBoundToAttempt = fence.taskId !== null;
         if (fenceBoundToAttempt) {
@@ -52811,7 +52811,7 @@ ${error.message || ""}`;
         dispatchNonce: attempt.dispatchNonce,
         acceptedAt: attempt.acceptedAt,
         terminalAt: attempt.terminal.at,
-        sessionId: id4,
+        sessionId: id5,
         endedAt: exit.terminatedAt,
         sha256: sha2564,
         ...incarnation ? { incarnation } : {}
@@ -55569,7 +55569,7 @@ Next step: ${nextStep}`;
     }
     function isSelf(selfIds, daemonId) {
       if (!daemonId) return false;
-      return selfIds.some((id4) => daemonIdsEquivalent5(id4, daemonId));
+      return selfIds.some((id5) => daemonIdsEquivalent5(id5, daemonId));
     }
     function jsonSafe(value) {
       try {
@@ -59193,7 +59193,7 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
         }
         return { blockingTaskIds: blockingTaskIds2, detail };
       }
-      const blockingTaskIds = reason === "dependencies_unsatisfied" ? (task.dependsOn || []).filter((id4) => !queue.some((other) => other.id === id4 && other.status === "completed")) : reason === "node_busy_with_active_assignment" || reason === "node_has_active_assignment" ? active.filter((other) => !other.readonly && other.taskMode !== "live_debug_readonly" && nodeId && meshNodeIdMatches7({ id: other.assignedNodeId }, nodeId)).map((other) => other.id) : [];
+      const blockingTaskIds = reason === "dependencies_unsatisfied" ? (task.dependsOn || []).filter((id5) => !queue.some((other) => other.id === id5 && other.status === "completed")) : reason === "node_busy_with_active_assignment" || reason === "node_has_active_assignment" ? active.filter((other) => !other.readonly && other.taskMode !== "live_debug_readonly" && nodeId && meshNodeIdMatches7({ id: other.assignedNodeId }, nodeId)).map((other) => other.id) : [];
       return { blockingTaskIds, detail: overlaps2.length ? { overlappingPaths: overlaps2 } : {} };
     }
     function ownershipUnprovenResolution(message) {
@@ -59249,8 +59249,8 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
     });
     function normalizeWorkerDeliveryId(raw) {
       if (typeof raw !== "string") return void 0;
-      const id4 = raw.trim();
-      return /^[A-Za-z0-9_.:-]{8,128}$/.test(id4) ? id4 : void 0;
+      const id5 = raw.trim();
+      return /^[A-Za-z0-9_.:-]{8,128}$/.test(id5) ? id5 : void 0;
     }
     function deliveryKey(kind, credential, deliveryId) {
       const bind = typeof credential.bind === "string" ? credential.bind.trim() : "";
@@ -59303,8 +59303,8 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       if (raw === null) return "null";
       if (Array.isArray(raw)) return "an array";
       if (typeof raw !== "object") return `a ${typeof raw}`;
-      const keys2 = Object.keys(raw).slice(0, 6);
-      return `an object without a boolean success (keys: ${keys2.length > 0 ? keys2.join(", ") : "none"})`;
+      const keys3 = Object.keys(raw).slice(0, 6);
+      return `an object without a boolean success (keys: ${keys3.length > 0 ? keys3.join(", ") : "none"})`;
     }
     function findMeshRelayAnswer(raw) {
       let cursor = raw;
@@ -59775,9 +59775,9 @@ ${deliveryClosing} To avoid this next time, check parkedTasks in mesh_view_queue
       const cap = stageRoundCapStatus(row2.stagePlan, st);
       return `${row2.id} is blocked (${st.blockedReason}) after ${cap.reviewRounds} review round(s) and ${cap.revisionsRun} revise round(s)`;
     }
-    function mentions(message, id4) {
-      if (message.includes(id4)) return true;
-      const short2 = id4.slice(0, 8);
+    function mentions(message, id5) {
+      if (message.includes(id5)) return true;
+      const short2 = id5.slice(0, 8);
       return short2.length === 8 && /^[0-9a-f]{8}$/i.test(short2) && new RegExp(`(^|[^0-9A-Za-z])${short2}($|[^0-9A-Za-z])`, "i").test(message);
     }
     function assertNoUndecidedStageSourceReference(meshId2, ref2) {
@@ -60168,8 +60168,8 @@ ${lines.join("\n")}
       if (value === null || typeof value !== "object") return JSON.stringify(value) ?? "null";
       if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
       const obj = value;
-      const keys2 = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
-      return `{${keys2.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
+      const keys3 = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
+      return `{${keys3.map((k) => `${JSON.stringify(k)}:${canonicalJson(obj[k])}`).join(",")}}`;
     }
     function stripControlCharacters(text14) {
       return text14.replace(/\r\n?/g, "\n").replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, "");
@@ -62514,9 +62514,9 @@ ${rendered.join("\n\n")}`,
         for (let i = 0; i < 16; i++)
           hex += Math.floor(rng() * 16).toString(16);
       }
-      const id4 = `${o?.prefix ?? "node"}-${hex}`;
-      storage.run("INSERT INTO sq_meta (k, v) VALUES ('writer_id', ?)", [id4]);
-      return id4;
+      const id5 = `${o?.prefix ?? "node"}-${hex}`;
+      storage.run("INSERT INTO sq_meta (k, v) VALUES ('writer_id', ?)", [id5]);
+      return id5;
     }
     var utf82;
     var g;
@@ -65067,8 +65067,8 @@ ${rendered.join("\n\n")}`,
             head.contigChain = entry.chain;
             this.saveHead(head);
             applied.push({ entry, rowid, via: void 0 });
-            const id4 = [entry.topic, entry.writer, entry.seq];
-            settle2.push(() => item.resolve(id4));
+            const id5 = [entry.topic, entry.writer, entry.seq];
+            settle2.push(() => item.resolve(id5));
           }
           processExternal(item, settle2, applied, anomalies) {
             const done = (r) => settle2.push(() => item.resolve(r));
@@ -65426,9 +65426,9 @@ ${rendered.join("\n\n")}`,
             return this.snapshotOf(st);
           }
           installSnapshot(topic, snap, ord) {
-            const keys2 = this.keysFromSnapshot(snap);
+            const keys3 = this.keysFromSnapshot(snap);
             const st = this.topicState(topic);
-            st.keys = keys2;
+            st.keys = keys3;
             st.ord = ord;
             st.lastRowid = this.deps.store.maxRowid(topic);
             st.base = { keys: this.keysFromSnapshot(snap), ord };
@@ -65436,7 +65436,7 @@ ${rendered.join("\n\n")}`,
             this.rewriteTable(topic, st);
           }
           keysFromSnapshot(snap) {
-            const keys2 = /* @__PURE__ */ new Map();
+            const keys3 = /* @__PURE__ */ new Map();
             for (const [key7, k] of Object.entries(snap.keys)) {
               const members = /* @__PURE__ */ new Map();
               for (const [m, mm] of Object.entries(k.members ?? {})) {
@@ -65463,13 +65463,13 @@ ${rendered.join("\n\n")}`,
                 ks.value = k.value;
               if (k.owner !== void 0)
                 ks.owner = k.owner;
-              keys2.set(key7, ks);
+              keys3.set(key7, ks);
             }
-            return keys2;
+            return keys3;
           }
-          cloneKeys(keys2) {
+          cloneKeys(keys3) {
             const out = /* @__PURE__ */ new Map();
-            for (const [k, ks] of keys2) {
+            for (const [k, ks] of keys3) {
               const members = /* @__PURE__ */ new Map();
               for (const [m, ms3] of ks.members)
                 members.set(m, { ...ms3, frontier: [...ms3.frontier], superseded: [...ms3.superseded] });
@@ -65484,7 +65484,7 @@ ${rendered.join("\n\n")}`,
             return out;
           }
           snapshotOf(st) {
-            const keys2 = {};
+            const keys3 = {};
             for (const [key7, ks] of st.keys) {
               if (!ks.winner || !ks.winnerOrder)
                 continue;
@@ -65515,9 +65515,9 @@ ${rendered.join("\n\n")}`,
                   k.members[m] = mm;
                 }
               }
-              keys2[key7] = k;
+              keys3[key7] = k;
             }
-            return { keys: keys2 };
+            return { keys: keys3 };
           }
           notifyApplied(topic) {
             if (this.closed)
@@ -65689,12 +65689,12 @@ ${rendered.join("\n\n")}`,
               st.keys.set(key7, ks);
             }
             const policy = conflictPolicyFor(this.deps.topics.get(topic).policy, key7);
-            const id4 = [topic, e.writer, e.seq];
+            const id5 = [topic, e.writer, e.seq];
             const payload = e.payload ?? {};
             switch (e.kind) {
               case "request": {
                 const req = {
-                  entry: id4,
+                  entry: id5,
                   requester: e.writer,
                   value: payload.value ?? null,
                   at: e.hlc
@@ -65740,9 +65740,9 @@ ${rendered.join("\n\n")}`,
                   ks.resetGen++;
                   ks.scalar = true;
                 }
-                this.foldKeyWrite(topic, ks, e, id4, policy, e.kind === "set" ? payload.value : void 0, events);
+                this.foldKeyWrite(topic, ks, e, id5, policy, e.kind === "set" ? payload.value : void 0, events);
                 if (e.kind === "set" && e.ref)
-                  this.markApproved(ks, e.ref, id4);
+                  this.markApproved(ks, e.ref, id5);
                 if (policy === "owned" && ks.owner === void 0)
                   ks.owner = e.writer;
                 return;
@@ -65750,7 +65750,7 @@ ${rendered.join("\n\n")}`,
               case "resolve": {
                 const supersedes = payload.supersedes ?? [];
                 this.applySupersedes(ks.frontier, ks.superseded, supersedes);
-                this.foldKeyWrite(topic, ks, e, id4, policy, payload.value, events);
+                this.foldKeyWrite(topic, ks, e, id5, policy, payload.value, events);
                 return;
               }
               case "add":
@@ -65762,7 +65762,7 @@ ${rendered.join("\n\n")}`,
                   ks.resetGen++;
                 }
                 ks.scalar = false;
-                this.foldMemberOp(topic, ks, e, id4, policy, String(payload.member ?? ""), e.kind === "add", events);
+                this.foldMemberOp(topic, ks, e, id5, policy, String(payload.member ?? ""), e.kind === "add", events);
                 if (policy === "owned" && ks.owner === void 0)
                   ks.owner = e.writer;
                 return;
@@ -65773,14 +65773,14 @@ ${rendered.join("\n\n")}`,
                 const supersedes = payload.supersedes ?? [];
                 if (ms3)
                   this.applySupersedes(ms3.frontier, ms3.superseded, supersedes);
-                this.foldMemberOp(topic, ks, e, id4, policy, member, Boolean(payload.present), events);
+                this.foldMemberOp(topic, ks, e, id5, policy, member, Boolean(payload.present), events);
                 return;
               }
               default:
                 return;
             }
           }
-          foldKeyWrite(topic, ks, e, id4, policy, value, events) {
+          foldKeyWrite(topic, ks, e, id5, policy, value, events) {
             const ord = orderOf(e);
             const prevWinner = ks.winner;
             let adopt;
@@ -65791,10 +65791,10 @@ ${rendered.join("\n\n")}`,
             } else {
               adopt = orderCompare(ord, ks.winnerOrder) > 0;
             }
-            ks.frontier = ks.frontier.filter((h) => !this.isAncestor(topic, h, e) && !this.sameId(h, id4));
-            ks.frontier.push(id4);
+            ks.frontier = ks.frontier.filter((h) => !this.isAncestor(topic, h, e) && !this.sameId(h, id5));
+            ks.frontier.push(id5);
             if (adopt) {
-              ks.winner = id4;
+              ks.winner = id5;
               ks.winnerOrder = ord;
               if (e.kind === "del")
                 ks.value = void 0;
@@ -65805,15 +65805,15 @@ ${rendered.join("\n\n")}`,
               events.push(() => this.surfaceConflict(topic, e.key, ks, void 0));
             }
           }
-          foldMemberOp(topic, ks, e, id4, policy, member, present2, events) {
+          foldMemberOp(topic, ks, e, id5, policy, member, present2, events) {
             const ord = orderOf(e);
             if (ks.winnerOrder === void 0 || orderCompare(ord, ks.winnerOrder) > 0) {
-              ks.winner = id4;
+              ks.winner = id5;
               ks.winnerOrder = ord;
             }
             let ms3 = ks.members.get(member);
             if (!ms3) {
-              ms3 = { present: present2, entry: id4, order: ord, frontier: [id4], superseded: [] };
+              ms3 = { present: present2, entry: id5, order: ord, frontier: [id5], superseded: [] };
               ks.members.set(member, ms3);
               return;
             }
@@ -65823,11 +65823,11 @@ ${rendered.join("\n\n")}`,
               adopt = this.isAncestor(topic, ms3.entry, e);
             else
               adopt = orderCompare(ord, ms3.order) > 0;
-            ms3.frontier = ms3.frontier.filter((h) => !this.isAncestor(topic, h, e) && !this.sameId(h, id4));
-            ms3.frontier.push(id4);
+            ms3.frontier = ms3.frontier.filter((h) => !this.isAncestor(topic, h, e) && !this.sameId(h, id5));
+            ms3.frontier.push(id5);
             if (adopt) {
               ms3.present = present2;
-              ms3.entry = id4;
+              ms3.entry = id5;
               ms3.order = ord;
             }
             if (ms3.frontier.length > 1 && !this.isAncestor(topic, prev, e)) {
@@ -69939,9 +69939,9 @@ CREATE TABLE IF NOT EXISTS sq_archive (
       }
       const ref2 = opts.ref ? summaryRefToEntryId(opts.ref) : void 0;
       return track(appendWithSlot(node, topic, entry.k, payload, ref2).then(
-        (id4) => {
+        (id5) => {
           counters.published++;
-          return id4;
+          return id5;
         },
         (error) => {
           counters.publishFailed++;
@@ -69961,9 +69961,9 @@ CREATE TABLE IF NOT EXISTS sq_archive (
       } catch (error) {
         return Promise.reject(error);
       }
-      return track(appendWithSlot(node, topic, kind, safe).then((id4) => {
+      return track(appendWithSlot(node, topic, kind, safe).then((id5) => {
         counters.handoffWritten++;
-        return { topic: id4[0], writer: id4[1], seq: id4[2] };
+        return { topic: id5[0], writer: id5[1], seq: id5[2] };
       }));
     }
     function projectMeshRecord(entry) {
@@ -70006,9 +70006,9 @@ CREATE TABLE IF NOT EXISTS sq_archive (
           return null;
         }
         const appended = appendWithSlot(node, topic, MESH_EVENT_ENTRY_KIND, payload).then(
-          (id4) => {
+          (id5) => {
             counters.recordsWritten++;
-            return id4;
+            return id5;
           },
           (error) => {
             counters.recordsFailed++;
@@ -70177,10 +70177,10 @@ CREATE TABLE IF NOT EXISTS sq_archive (
       const entry = buildMeshRecordEntry(kind, scalars);
       const local = localPayload(scalars, opts);
       if (local) storeLocal(meshId2, entry, local);
-      const id4 = await publishMeshRecordAwaited(meshId2, entry);
+      const id5 = await publishMeshRecordAwaited(meshId2, entry);
       return {
         eventId: entry.id,
-        appended: id4 ? { topic: String(id4[0]), writer: String(id4[1]), seq: Number(id4[2]) } : null
+        appended: id5 ? { topic: String(id5[0]), writer: String(id5[1]), seq: Number(id5[2]) } : null
       };
     }
     var import_crypto11;
@@ -71788,15 +71788,15 @@ ${mergeTreeErr?.stderr || ""}`;
       };
     }
     function readMissionGitState(meshId2, missionId, nowMs2 = Date.now()) {
-      const keys2 = new Set(collectMissionRefTargets(meshId2, missionId).map((t) => `${t.itemId}\0${t.refKey}`));
-      return project(missionId, missionRefEvals().list(meshId2, missionId), keys2, nowMs2);
+      const keys3 = new Set(collectMissionRefTargets(meshId2, missionId).map((t) => `${t.itemId}\0${t.refKey}`));
+      return project(missionId, missionRefEvals().list(meshId2, missionId), keys3, nowMs2);
     }
     function readMissionGitStates(meshId2, missionIds, nowMs2 = Date.now()) {
       const byMission = missionRefEvals().listByMesh(meshId2);
       const out = /* @__PURE__ */ new Map();
-      for (const id4 of missionIds) {
-        const keys2 = new Set(collectMissionRefTargets(meshId2, id4).map((t) => `${t.itemId}\0${t.refKey}`));
-        out.set(id4, project(id4, byMission.get(id4) ?? [], keys2, nowMs2));
+      for (const id5 of missionIds) {
+        const keys3 = new Set(collectMissionRefTargets(meshId2, id5).map((t) => `${t.itemId}\0${t.refKey}`));
+        out.set(id5, project(id5, byMission.get(id5) ?? [], keys3, nowMs2));
       }
       return out;
     }
@@ -71890,12 +71890,12 @@ ${mergeTreeErr?.stderr || ""}`;
       if (!p || typeof p !== "object" || Array.isArray(p)) return null;
       const payload = p;
       if (input.kind === MESH_RECORD_APPEND_KIND) {
-        const id4 = str6(payload.eventId) ?? str6(payload.id);
+        const id5 = str6(payload.eventId) ?? str6(payload.id);
         const ledgerKind = str6(payload.ledgerKind);
-        if (!id4 || !ledgerKind) return null;
+        if (!id5 || !ledgerKind) return null;
         const at = typeof payload.at === "number" && Number.isFinite(payload.at) && payload.at > 0 ? payload.at : Date.parse(typeof payload.timestamp === "string" ? payload.timestamp : "");
         return {
-          eventId: id4,
+          eventId: id5,
           ledgerKind,
           taskId: str6(payload.taskId) ?? null,
           sessionId: str6(payload.sessionId) ?? null,
@@ -72205,7 +72205,7 @@ ${mergeTreeErr?.stderr || ""}`;
       if (wanted.length === 0) return out;
       const queue = MeshRuntimeStore.getInstance().getQueueFacts(meshId2);
       const wantedSet = new Set(wanted);
-      const taskIdsByMission = new Map(wanted.map((id4) => [id4, []]));
+      const taskIdsByMission = new Map(wanted.map((id5) => [id5, []]));
       for (const task of queue) {
         if (task.missionId && wantedSet.has(task.missionId)) taskIdsByMission.get(task.missionId).push(task.id);
       }
@@ -72392,14 +72392,14 @@ ${mergeTreeErr?.stderr || ""}`;
           );
         }
       }
-      const id4 = requestedId ?? (0, import_crypto12.randomUUID)();
-      const existing = requestedId ? store5.getMission(meshId2, id4) : null;
+      const id5 = requestedId ?? (0, import_crypto12.randomUUID)();
+      const existing = requestedId ? store5.getMission(meshId2, id5) : null;
       const prevStatus = existing ? normalizeMissionStatus(existing.status) : null;
       const prevGoal = existing?.goal ?? "";
       const normalizedBrief = input.brief === void 0 ? void 0 : normalizeMissionBrief(input.brief).brief;
       const briefJson = input.brief === void 0 ? void 0 : normalizedBrief ? JSON.stringify(normalizedBrief) : null;
       const record8 = {
-        id: id4,
+        id: id5,
         meshId: meshId2,
         title,
         goal: typeof input.goal === "string" ? input.goal : existing?.goal ?? "",
@@ -72407,7 +72407,7 @@ ${mergeTreeErr?.stderr || ""}`;
         briefJson
       };
       store5.upsertMission(record8);
-      const saved = store5.getMission(meshId2, id4);
+      const saved = store5.getMission(meshId2, id5);
       const result = {
         ...saved,
         status: normalizeMissionStatus(saved.status),
@@ -72423,20 +72423,20 @@ ${mergeTreeErr?.stderr || ""}`;
         const items = store5.missionItems();
         const actor = opts?.actor ?? "coordinator";
         if (!existing) {
-          items.appendEvent(meshId2, id4, "created", actor, { title: result.title, status: result.status, goal: result.goal });
+          items.appendEvent(meshId2, id5, "created", actor, { title: result.title, status: result.status, goal: result.goal });
         } else {
           if (prevStatus !== null && prevStatus !== result.status) {
-            items.appendEvent(meshId2, id4, "status_changed", actor, { from: prevStatus, to: result.status });
+            items.appendEvent(meshId2, id5, "status_changed", actor, { from: prevStatus, to: result.status });
           }
           if ((result.goal ?? "") !== prevGoal) {
-            items.appendEvent(meshId2, id4, "goal_changed", actor, { previousGoal: prevGoal, goal: result.goal ?? "" });
+            items.appendEvent(meshId2, id5, "goal_changed", actor, { previousGoal: prevGoal, goal: result.goal ?? "" });
           }
         }
-        if (existing && opts?.bump !== false) items.bumpVersion(meshId2, id4);
-        const refreshed = store5.getMission(meshId2, id4);
+        if (existing && opts?.bump !== false) items.bumpVersion(meshId2, id5);
+        const refreshed = store5.getMission(meshId2, id5);
         if (refreshed) return { ...result, updatedAt: refreshed.updatedAt, version: refreshed.version, summary: refreshed.summary, outcome: refreshed.outcome, outcomeReason: refreshed.outcomeReason, isCarryOver: refreshed.isCarryOver };
       } catch (e) {
-        LOG.warn("MeshMissions", `mission history write failed for ${id4}: ${e?.message || e}`);
+        LOG.warn("MeshMissions", `mission history write failed for ${id5}: ${e?.message || e}`);
       }
       return result;
     }
@@ -72497,7 +72497,7 @@ ${mergeTreeErr?.stderr || ""}`;
     function summarizeMissionTasksBatch(meshId2, missionIds, facts = MeshRuntimeStore.getInstance().getQueueFacts(meshId2)) {
       const wanted = new Set(missionIds);
       const out = /* @__PURE__ */ new Map();
-      for (const id4 of wanted) out.set(id4, emptyMissionTaskAggregate());
+      for (const id5 of wanted) out.set(id5, emptyMissionTaskAggregate());
       if (wanted.size === 0) return out;
       const statusById = new Map(facts.map((task) => [task.id, task.status]));
       const depMetaById = new Map(facts.map((task) => [task.id, { cancelReason: task.cancelReason, status: task.status }]));
@@ -72754,8 +72754,8 @@ ${mergeTreeErr?.stderr || ""}`;
     function mergeInputArtifactIds(explicit, inherited) {
       const seen2 = /* @__PURE__ */ new Set();
       const out = [];
-      for (const id4 of [...explicit, ...inherited]) {
-        const clean3 = trimmed(id4);
+      for (const id5 of [...explicit, ...inherited]) {
+        const clean3 = trimmed(id5);
         if (!clean3 || seen2.has(clean3)) continue;
         seen2.add(clean3);
         out.push(clean3);
@@ -72832,7 +72832,7 @@ ${mergeTreeErr?.stderr || ""}`;
       let records = [];
       try {
         const stmt = MeshRuntimeStore.getInstance().db.prepare(`SELECT ${ROW_COLUMNS} FROM session_artifacts WHERE artifact_id = ?`);
-        records = ids.map((id4) => stmt.get(id4)).filter((row2) => !!row2).map(rowToInheritable).filter((rec8) => isSameBoundMesh(rec8.meshId, meshId2));
+        records = ids.map((id5) => stmt.get(id5)).filter((row2) => !!row2).map(rowToInheritable).filter((rec8) => isSameBoundMesh(rec8.meshId, meshId2));
       } catch {
       }
       const header = `${INPUT_ARTIFACTS_HEADING}
@@ -72857,7 +72857,7 @@ Artifact ids: ${ids.join(", ")}`;
         const unlisted = ids.length - rows.length;
         const tail = omitted > 0 || unlisted > 0 ? `
 
-_${Math.max(omitted, unlisted)} more artifact id(s) not shown: ${ids.filter((id4) => !rows.some((r) => r.artifactId === id4)).join(", ")}_` : "";
+_${Math.max(omitted, unlisted)} more artifact id(s) not shown: ${ids.filter((id5) => !rows.some((r) => r.artifactId === id5)).join(", ")}_` : "";
         return `${header}
 
 ${env2.preamble}
@@ -72950,8 +72950,8 @@ ${env2.envelopes.join("\n\n")}${tail}`;
         (m) => Object.entries(aliases).some(([alias, meshId2]) => alias.trim().toLowerCase() === lower && (meshId2 === m.id || !!m.canonicalKey && meshId2 === m.canonicalKey)),
         (m) => slugOf(m) === lower,
         (m) => {
-          const id4 = String(m.repoIdentity ?? "").toLowerCase().replace(/\.git$/i, "");
-          return !!lower && (id4 === lower || id4.endsWith(`/${lower}`));
+          const id5 = String(m.repoIdentity ?? "").toLowerCase().replace(/\.git$/i, "");
+          return !!lower && (id5 === lower || id5.endsWith(`/${lower}`));
         }
       ];
       if (r) {
@@ -73504,13 +73504,13 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       if (!current5 && (0, import_fs22.existsSync)(getMeshConfigPath())) throw new MeshConfigStrictLockError("project_storage_unavailable");
       if (!current5) current5 = { meshes: [] };
       const ids = new Set([...current5.meshes, ...config.meshes].map((m) => m.id));
-      for (const id4 of ids) {
-        if (handoffConfigPermits.has(id4)) continue;
-        const project2 = current5.meshes.find((m) => m.id === id4);
-        const next = config.meshes.find((m) => m.id === id4);
+      for (const id5 of ids) {
+        if (handoffConfigPermits.has(id5)) continue;
+        const project2 = current5.meshes.find((m) => m.id === id5);
+        const next = config.meshes.find((m) => m.id === id5);
         if (JSON.stringify(next) === JSON.stringify(project2)) continue;
         if (handoffAdoptionOfFencedMember(project2, config)) continue;
-        if (project2?.meshHost?.handoffFence !== void 0 || projectHasDurableWriteCut(getConfigDir2(), id4, project2?.meshHost?.hostEpoch ?? 0, false)) {
+        if (project2?.meshHost?.handoffFence !== void 0 || projectHasDurableWriteCut(getConfigDir2(), id5, project2?.meshHost?.hostEpoch ?? 0, false)) {
           throw Object.assign(new Error("project_host_handoff_fenced"), { code: "project_host_handoff_fenced" });
         }
       }
@@ -73873,9 +73873,9 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       return meshes.length === 1 ? meshes[0].id : void 0;
     }
     function resolveScopedMesh(config, meshId2) {
-      const id4 = meshId2?.trim() || resolveScopedMeshId(config);
-      if (!id4) return void 0;
-      return config.meshes.find((m) => m.id === id4);
+      const id5 = meshId2?.trim() || resolveScopedMeshId(config);
+      if (!id5) return void 0;
+      return config.meshes.find((m) => m.id === id5);
     }
     function getDifficultyBrains(meshId2) {
       const config = loadMeshConfig();
@@ -73981,9 +73981,9 @@ ${env2.envelopes.join("\n\n")}${tail}`;
     function normalizeDependsOn(value) {
       if (!Array.isArray(value)) return [];
       const seen2 = /* @__PURE__ */ new Set();
-      return value.map((id4) => typeof id4 === "string" ? id4.trim() : "").filter(Boolean).filter((id4) => {
-        if (seen2.has(id4)) return false;
-        seen2.add(id4);
+      return value.map((id5) => typeof id5 === "string" ? id5.trim() : "").filter(Boolean).filter((id5) => {
+        if (seen2.has(id5)) return false;
+        seen2.add(id5);
         return true;
       });
     }
@@ -74047,7 +74047,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       }
       const light = opts?.light === true;
       if (light) assertLightEnqueueShape(modeValidation.taskMode, readonly, opts?.ownedPaths);
-      const id4 = typeof opts?.id === "string" && opts.id.trim() ? opts.id.trim() : (0, import_crypto14.randomUUID)();
+      const id5 = typeof opts?.id === "string" && opts.id.trim() ? opts.id.trim() : (0, import_crypto14.randomUUID)();
       const dependsOn = normalizeDependsOn(opts?.dependsOn);
       const explicitInputArtifactIds = normalizeInputArtifactIds(opts?.inputArtifactIds ?? opts?.input_artifact_ids);
       const inheritArtifacts = isArtifactInheritanceEnabled(opts);
@@ -74079,16 +74079,16 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       if (stagePlan && light) throw new Error("light_review_unsupported: in-task review is not supported for light tasks yet; enqueue a normal worktree task to get a review, or omit review.");
       if (!stageChild) assertNoUndecidedStageSourceReference(meshId2, { message, dependsOn, inputArtifactIds: explicitInputArtifactIds });
       const result = withQueueLock(meshId2, () => {
-        if (MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, id4)) {
-          throw new Error(`duplicate_task_id: task '${id4}' already exists in mesh '${meshId2}'`);
+        if (MeshRuntimeStore.getInstance().findQueueEntryById(meshId2, id5)) {
+          throw new Error(`duplicate_task_id: task '${id5}' already exists in mesh '${meshId2}'`);
         }
-        assertNoDependencyCycle(meshId2, id4, dependsOn);
+        assertNoDependencyCycle(meshId2, id5, dependsOn);
         const callerTags = normalizeMeshCapabilityTags2(opts?.requiredTags);
         const missionIdForScope = typeof opts?.missionId === "string" && opts.missionId.trim() ? opts.missionId.trim() : void 0;
         const resolvedRequiredTags = callerTags;
-        const inputArtifactIds = inheritArtifacts && missionIdForScope ? mergeInputArtifactIds(explicitInputArtifactIds, resolveInheritedArtifactIds(meshId2, missionIdForScope, { excludeTaskId: id4, explicit: explicitInputArtifactIds })) : explicitInputArtifactIds;
+        const inputArtifactIds = inheritArtifacts && missionIdForScope ? mergeInputArtifactIds(explicitInputArtifactIds, resolveInheritedArtifactIds(meshId2, missionIdForScope, { excludeTaskId: id5, explicit: explicitInputArtifactIds })) : explicitInputArtifactIds;
         const entry = {
-          id: id4,
+          id: id5,
           meshId: meshId2,
           message,
           status: "pending",
@@ -74983,7 +74983,7 @@ ${env2.envelopes.join("\n\n")}${tail}`;
       return !!attempt && (!attempt.terminal || attempt.state === "stopping" || !!attempt.data.writerStop && attempt.data.writerStop.confirmed !== true);
     }
     function includesSession(ids, candidate) {
-      return [...ids].some((id4) => sessionIdsEquivalent(id4, candidate));
+      return [...ids].some((id5) => sessionIdsEquivalent(id5, candidate));
     }
     function sessionStopRetryDue(key7, now) {
       return (retries.get(key7)?.nextAt ?? 0) <= now;
@@ -75320,20 +75320,20 @@ ${body.replace(/<\/?\s*(untrusted_[a-z_]+)\b[^>]*>/gi, "[tag removed]")}
         return verdict;
       });
       if ((st.lastVerdict || st.openFindingIds?.length || st.openFindings?.length || st.openNits?.length) && (!verdicts.length || verdicts.at(-1)?.verdict !== st.lastVerdict)) throw new Error("review_prior_evidence_unsettled");
-      const children = childIds.map((id4) => {
-        const child = store5.findQueueEntryById(parent.meshId, id4);
+      const children = childIds.map((id5) => {
+        const child = store5.findQueueEntryById(parent.meshId, id5);
         const attempt = child.status === "failed" ? failedCeilingReviewAttempt(store5, child, actor) : stageReviewAttempt(store5, child, actor);
         if (!attempt || !child.stageRound || child.stageRound > st.round || !attempt.terminal || !(attempt.terminal.at <= ceilingAt)) throw new Error("review_prior_evidence_unsettled");
-        const matches = verdicts.filter((verdict) => verdict.reviewTaskId === id4);
+        const matches = verdicts.filter((verdict) => verdict.reviewTaskId === id5);
         if (child.status === "completed") {
           if (attempt.state !== "completed" || attempt.terminal.outcome !== "completed" || matches.length !== 1 || matches[0].round !== child.stageRound) throw new Error("review_prior_evidence_unsettled");
         } else {
           const prevSession = attempt.prevGeneration?.sessionId?.trim();
           const prevConflict = !!prevSession && !sessionIdsEquivalent(prevSession, attempt.sessionId) && (activity2?.(prevSession) === "GENERATING" || attemptHasWriterConflict(store5, { ...attempt, sessionId: prevSession }));
-          if (child.status !== "failed" || attempt.state !== "failed" || attempt.terminal.outcome !== "failed" || attempt.terminal.strength !== "genuine" || attempt.terminal.reason !== "reclaim_budget_exhausted" || attempt.data.writerStop?.confirmed !== true || attempt.data.writerStop.settledBy || attempt.data.report?.outcome === "completed" || matches.length || peekStageReport(parent.meshId, id4)?.review || activity2?.(attempt.sessionId) === "GENERATING" || attemptHasWriterConflict(store5, attempt) || prevConflict) throw new Error("review_prior_evidence_unsettled");
+          if (child.status !== "failed" || attempt.state !== "failed" || attempt.terminal.outcome !== "failed" || attempt.terminal.strength !== "genuine" || attempt.terminal.reason !== "reclaim_budget_exhausted" || attempt.data.writerStop?.confirmed !== true || attempt.data.writerStop.settledBy || attempt.data.report?.outcome === "completed" || matches.length || peekStageReport(parent.meshId, id5)?.review || activity2?.(attempt.sessionId) === "GENERATING" || attemptHasWriterConflict(store5, attempt) || prevConflict) throw new Error("review_prior_evidence_unsettled");
         }
         return {
-          id: id4,
+          id: id5,
           revision: child.revision,
           status: child.status,
           round: child.stageRound,
@@ -75356,7 +75356,7 @@ ${body.replace(/<\/?\s*(untrusted_[a-z_]+)\b[^>]*>/gi, "[tag removed]")}
     }
     function resolveStageSourceProvenance(store5, parent) {
       const reviewerSessions = new Set(
-        (parent.stageState?.reviewTaskIds ?? []).map((id4) => store5.findQueueEntryById(parent.meshId, id4)?.assignedSessionId).filter(nonEmpty).map((s2) => s2.trim())
+        (parent.stageState?.reviewTaskIds ?? []).map((id5) => store5.findQueueEntryById(parent.meshId, id5)?.assignedSessionId).filter(nonEmpty).map((s2) => s2.trim())
       );
       const accept = (nodeId, sessionId, providerType, via) => {
         if (!nonEmpty(nodeId) || !nonEmpty(sessionId) || !nonEmpty(providerType)) return void 0;
@@ -75446,8 +75446,8 @@ ${body.replace(/<\/?\s*(untrusted_[a-z_]+)\b[^>]*>/gi, "[tag removed]")}
           if (!continuation || continuation.id === parent.id || continuation.status !== "completed" || continuation.taskMode !== "code_change" || continuation.missionId !== parent.missionId || !parent.assignedSessionId || continuation.assignedSessionId !== parent.assignedSessionId || continuation.assignedNodeId !== parent.assignedNodeId) throw new Error("review_continuation_evidence_mismatch");
         }
         if (r.expectedHeadSha !== r.expectedStageHeadSha && !continuation) throw new Error("review_continuation_required");
-        for (const id4 of r.inputArtifactIds) {
-          const artifact = store5.db.prepare("SELECT task_id, mesh_id, producer_role FROM session_artifacts WHERE artifact_id = ?").get(id4);
+        for (const id5 of r.inputArtifactIds) {
+          const artifact = store5.db.prepare("SELECT task_id, mesh_id, producer_role FROM session_artifacts WHERE artifact_id = ?").get(id5);
           if (!artifact || artifact.mesh_id !== parent.meshId || ![parent.id, continuation?.id].includes(artifact.task_id) || !["worker", "pipeline"].includes(artifact.producer_role)) throw new Error("review_recovery_artifact_unauthorized");
         }
         const prepared = structuredClone(parent);
@@ -75590,8 +75590,8 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         if (isTaskDispatchInFlight(r.meshId, continuation.id) || findOpenQueueAttempt(store5.turnStore(), r.meshId, continuation.id)) throw new Error("review_source_attempt_active");
         if (!r.inputArtifactIds.length) throw new Error("review_recovery_artifact_unauthorized");
         let hasContinuationArt = false;
-        for (const id4 of r.inputArtifactIds) {
-          const artifact = store5.db.prepare("SELECT task_id, mesh_id, session_id, producer_role FROM session_artifacts WHERE artifact_id = ?").get(id4);
+        for (const id5 of r.inputArtifactIds) {
+          const artifact = store5.db.prepare("SELECT task_id, mesh_id, session_id, producer_role FROM session_artifacts WHERE artifact_id = ?").get(id5);
           if (!artifact || artifact.mesh_id !== parent.meshId || ![parent.id, continuation.id].includes(artifact.task_id) || !["worker", "pipeline"].includes(artifact.producer_role) || artifact.task_id === continuation.id && artifact.producer_role === "worker" && artifact.session_id !== continuation.assignedSessionId) throw new Error("review_recovery_artifact_unauthorized");
           if (artifact.task_id === continuation.id) hasContinuationArt = true;
         }
@@ -75651,7 +75651,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             proof: proof2,
             artifactDigest: lastAudit.preApplyArtifactDigest ?? lastAudit.artifactDigest,
             nextRound: parent.stageState.round,
-            preservedCompletedChildIds: parent.stageState.reviewTaskIds.slice(0, -1).filter((id4) => !lastAudit.preservedFailedChildIds?.includes(id4)),
+            preservedCompletedChildIds: parent.stageState.reviewTaskIds.slice(0, -1).filter((id5) => !lastAudit.preservedFailedChildIds?.includes(id5)),
             preservedFailedChildIds: lastAudit.preservedFailedChildIds ?? [],
             ceilingWriterEnd: lastAudit.ceilingWriterEnd,
             ceilingPriorReviewDigest: lastAudit.ceilingPriorReviewDigest
@@ -75706,7 +75706,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
         }
         if (!beforeChild && !ceiling) prepared.stageState.selfCheck = "unavailable";
         const requestedIds = beforeChild && !ceiling ? [] : [.../* @__PURE__ */ new Set([...selectStageInputArtifacts(parent.stageState), ...r.inputArtifactIds])];
-        const retainedIds = ceiling ? requestedIds.filter((id4) => !parent.stageState.artifacts.diff.includes(id4) && id4 !== retained2?.artifactId) : requestedIds;
+        const retainedIds = ceiling ? requestedIds.filter((id5) => !parent.stageState.artifacts.diff.includes(id5) && id5 !== retained2?.artifactId) : requestedIds;
         const grants = retainedIds.length ? stageReviewArtifactGrants(store5, prepared, retainedIds) : [];
         const ids = grants.map((grant) => grant.id);
         const artifactDigest2 = (0, import_node_crypto20.createHash)("sha256").update(JSON.stringify(grants.map((grant) => ({ ...grant, provenance: store5.db.prepare("SELECT task_id, mesh_id, session_id, producer_role FROM session_artifacts WHERE artifact_id = ?").get(grant.id) })))).digest("hex");
@@ -75743,7 +75743,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
           nextRound,
           retained: retained2,
           ceilingWriterEnd,
-          preservedCompletedChildIds: childIds.filter((id4) => !failedChildren.includes(id4)),
+          preservedCompletedChildIds: childIds.filter((id5) => !failedChildren.includes(id5)),
           preservedFailedChildIds: failedChildren,
           ceilingPriorReviewDigest: prior?.digest
         };
@@ -77240,11 +77240,11 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
             }
           }
           async runEffect(parent, effect) {
-            const { meshId: meshId2, id: id4 } = parent;
+            const { meshId: meshId2, id: id5 } = parent;
             const st = parent.stageState;
             switch (effect.kind) {
               case "progress":
-                this.ports.events.progress(meshId2, id4, effect.text);
+                this.ports.events.progress(meshId2, id5, effect.text);
                 return;
               case "cancel_review_children":
                 for (const cid of st.reviewTaskIds) {
@@ -77254,7 +77254,7 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                 }
                 return;
               case "run_self_check": {
-                this.ports.events.progress(meshId2, id4, "stage: self-check");
+                this.ports.events.progress(meshId2, id5, "stage: self-check");
                 const workspace = this.ports.workspaceOf(parent);
                 let result;
                 if (!workspace) result = { status: "unavailable", log: "no workspace resolvable for the stage parent" };
@@ -77262,12 +77262,12 @@ Owner-authorized input recovery: review ${r.expectedHeadSha} in the authenticate
                 else if (!await this.ports.git.isClean(workspace)) result = { status: "failed", log: "uncommitted changes: commit all work before reporting" };
                 else {
                   try {
-                    result = await this.ports.selfCheck.run({ meshId: meshId2, taskId: id4, workspace, baseSha: st.baseSha, profile: "fast" });
+                    result = await this.ports.selfCheck.run({ meshId: meshId2, taskId: id5, workspace, baseSha: st.baseSha, profile: "fast" });
                   } catch (e) {
                     result = { status: "skipped_infra_error", log: `self-check runner error: ${e?.message || e}` };
                   }
                 }
-                const current5 = this.ports.queue.get(meshId2, id4);
+                const current5 = this.ports.queue.get(meshId2, id5);
                 if (!current5 || !sameStageSource(parent, current5)) return;
                 const checkedHead = st.stageHeads.at(-1)?.rootSha;
                 if (this.ports.git.diffStream && workspace && checkedHead && await this.ports.git.headSha(workspace) !== checkedHead) {
@@ -77281,7 +77281,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 const art = this.ports.artifacts.register({
                   meshId: meshId2,
                   ...parent.missionId ? { missionId: parent.missionId } : {},
-                  taskId: id4,
+                  taskId: id5,
                   kind: "self_check",
                   title: `Self-check: ${result.status}`,
                   ext: ".md",
@@ -77290,7 +77290,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   operationKey: selfCheckOpKey
                 });
                 if (!art.ok) {
-                  const recorded = recordStageArtifactFailure(this.ports, meshId2, id4, "self_check", art, {
+                  const recorded = recordStageArtifactFailure(this.ports, meshId2, id5, "self_check", art, {
                     inspectionStatus: result.status,
                     operationKey: selfCheckOpKey,
                     fullContent: selfCheckContent,
@@ -77299,18 +77299,18 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   });
                   this.ports.events.progress(
                     meshId2,
-                    id4,
+                    id5,
                     `stage: self-check artifact failed (${art.code}): ${art.message}` + (result.status === "failed" ? "; preserving failed self-check status" : "") + (recorded.evidenceDurable ? `; hold recorded (retryable=${recorded.hold.retryable})` : "; recovery write failed and body not durable \u2014 fail-closed pending retry")
                   );
                   if (!recorded.evidenceDurable) return;
                   const status = result.status === "failed" || result.status === "unavailable" ? result.status : "skipped_infra_error";
-                  await this.apply(meshId2, id4, { kind: "self_check_done", status, at: this.iso() }, void 0, (current6) => sameStageSource(parent, current6));
+                  await this.apply(meshId2, id5, { kind: "self_check_done", status, at: this.iso() }, void 0, (current6) => sameStageSource(parent, current6));
                   return;
                 }
-                clearStageArtifactFailureOp(this.ports, meshId2, id4, selfCheckOpKey, contentSha256(selfCheckContent));
+                clearStageArtifactFailureOp(this.ports, meshId2, id5, selfCheckOpKey, contentSha256(selfCheckContent));
                 const head = st.stageHeads.at(-1)?.rootSha;
-                if (!this.ports.git.diffStream && workspace && st.baseSha && head && !st.artifacts.diff.length) await this.registerDiff(id4, workspace, st.baseSha, head);
-                await this.apply(meshId2, id4, { kind: "self_check_done", status: result.status, at: this.iso() }, (s2) => {
+                if (!this.ports.git.diffStream && workspace && st.baseSha && head && !st.artifacts.diff.length) await this.registerDiff(id5, workspace, st.baseSha, head);
+                await this.apply(meshId2, id5, { kind: "self_check_done", status: result.status, at: this.iso() }, (s2) => {
                   s2.artifacts.selfCheck.push(art.artifactId);
                 }, (current6) => sameStageSource(parent, current6));
                 return;
@@ -77327,7 +77327,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 const head = st.stageHeads[st.stageHeads.length - 1]?.rootSha ?? "";
                 const plan = parent.stagePlan;
                 const child0 = st.reviewTaskIds.length;
-                const reviewId = `${id4}:review:${effect.round}:${child0}`;
+                const reviewId = `${id5}:review:${effect.round}:${child0}`;
                 if (this.ports.git.diffStream && this.ports.queue.reviewDiffCurrent && !this.ports.queue.reviewDiffCurrent(parent)) {
                   if (!this.ports.queue.reviewWriterSettled?.(parent)) throw new Error(SOURCE_SETTLEMENT_PENDING);
                   const originDaemonId = this.ports.artifactOrigin?.();
@@ -77342,7 +77342,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                       head,
                       base: st.baseSha,
                       meshId: meshId2,
-                      taskId: id4,
+                      taskId: id5,
                       missionId: parent.missionId,
                       round: effect.round,
                       originDaemonId,
@@ -77350,7 +77350,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                       sourceGenerated: this.ports.sourceGenerated
                     })).artifactId;
                     let linked = false;
-                    this.ports.queue.mutate(meshId2, id4, (current5) => {
+                    this.ports.queue.mutate(meshId2, id5, (current5) => {
                       if (!sameStageSource(parent, current5) || (current5.revision ?? 0) !== (parent.revision ?? 0) || !this.ports.queue.reviewWriterSettled?.(current5)) return;
                       if (this.ports.now() - Date.parse(st.startedAt) > this.ports.pipelineCeilingMs()) {
                         current5.stageState.startedAt = this.iso();
@@ -77378,10 +77378,10 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                     const next = reason.startsWith("review_source_generated_producer") ? "Restore signed vendor replay evidence for the pinned base and head, then request rereview." : reason === "secret_file_refused" ? "Request a clean source revision before review." : "Restore committed checkout or artifact admission, then request rereview.";
                     throw new Error(`review_diff_capture_blocked: ${reason}${evidence}. ${next}`);
                   }
-                  return this.runEffect(this.ports.queue.get(meshId2, id4), effect);
+                  return this.runEffect(this.ports.queue.get(meshId2, id5), effect);
                 }
                 const required = this.ports.queue.requiresDetachedReview?.(parent) ?? false;
-                const ws = workspace && head ? await this.ports.reviewerWorkspace.prepare({ meshId: meshId2, parentTaskId: id4, reviewTaskId: reviewId, round: effect.round, rootSha: head, required, baseSha: st.baseSha, sourceWorkspace: workspace }) : null;
+                const ws = workspace && head ? await this.ports.reviewerWorkspace.prepare({ meshId: meshId2, parentTaskId: id5, reviewTaskId: reviewId, round: effect.round, rootSha: head, required, baseSha: st.baseSha, sourceWorkspace: workspace }) : null;
                 if (required && !ws) throw new Error("review_detached_checkout_required");
                 if (parent.light) {
                   const cand = parent.lightResult?.sourceCandidate;
@@ -77390,7 +77390,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 }
                 const reviewDifficulty = parent.difficulty === "difficult" ? "difficult" : "medium";
                 const reuse = !ws && effect.reuseSessionId && this.ports.queue.sessionAlive(effect.reuseSessionId) && (this.ports.queue.sessionMeetsDifficulty?.(meshId2, effect.reuseSessionId, reviewDifficulty) ?? true) ? effect.reuseSessionId : void 0;
-                const stash2 = peekStageReport(meshId2, id4);
+                const stash2 = peekStageReport(meshId2, id5);
                 const msg = buildReviewerMessage({
                   originalMessage: st.originalMessage ?? parent.message,
                   implementerSummary: stash2?.summary ?? "(see artifacts)",
@@ -77411,7 +77411,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 }
                 let child;
                 try {
-                  const current5 = this.ports.queue.get(meshId2, id4);
+                  const current5 = this.ports.queue.get(meshId2, id5);
                   if (!current5 || !sameStageSource(parent, current5) || JSON.stringify(selectStageInputArtifacts(current5.stageState)) !== JSON.stringify(inputs)) {
                     throw new Error("stage_review_stale_parent");
                   }
@@ -77432,7 +77432,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   if (child.reviewerWorkspace?.path === ws.path) this.reviewerWorkspaces.set(child.id, ws);
                   else await ws.release().catch(() => void 0);
                 }
-                this.ports.queue.mutate(meshId2, id4, (e) => {
+                this.ports.queue.mutate(meshId2, id5, (e) => {
                   if (e.stageState.reviewTaskIds.includes(child.id)) return;
                   e.stageState.reviewTaskIds.push(child.id);
                   delete e.stageState.reviewFingerprint;
@@ -77442,14 +77442,14 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                     else e.stageState.reviewFingerprintUnavailable = true;
                   }
                 });
-                this.ports.events.progress(meshId2, id4, `stage: review round ${effect.round} queued`);
+                this.ports.events.progress(meshId2, id5, `stage: review round ${effect.round} queued`);
                 return;
               }
               case "send_revision": {
                 if (parent.status !== "assigned" || st.released || st.phase !== "revising") return;
                 if (!st.pendingRevision && parent.attemptId && st.handledAttemptIds?.length && !st.handledAttemptIds.includes(parent.attemptId)) return;
                 const prepared = await prepareStageRevisionInput(this.ports, parent, effect.round);
-                const current5 = this.ports.queue.get(meshId2, id4);
+                const current5 = this.ports.queue.get(meshId2, id5);
                 if (!current5 || !sameStageSource(parent, current5)) throw new Error("stage_revision_stale_parent");
                 const memo = buildRevisionMemo({
                   reason: effect.reason,
@@ -77469,29 +77469,29 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   });
                 } else {
                   if (prepared.capturedDiffId) {
-                    this.ports.queue.mutate(meshId2, id4, (e) => {
+                    this.ports.queue.mutate(meshId2, id5, (e) => {
                       if (!e.stageState.artifacts.diff.includes(prepared.capturedDiffId)) e.stageState.artifacts.diff.push(prepared.capturedDiffId);
                     });
                   }
-                  this.ports.queue.mutate(meshId2, id4, (e) => {
+                  this.ports.queue.mutate(meshId2, id5, (e) => {
                     e.stageState.originalMessage ??= e.message;
                   });
-                  this.ports.queue.requeueForRevision(this.ports.queue.get(meshId2, id4), memo, {
+                  this.ports.queue.requeueForRevision(this.ports.queue.get(meshId2, id5), memo, {
                     ...sameSessionId ? { sameSessionId } : {},
                     inputArtifactIds: prepared.inputArtifactIds
                   });
-                  this.ports.queue.mutate(meshId2, id4, (e) => {
+                  this.ports.queue.mutate(meshId2, id5, (e) => {
                     delete e.stageState?.pendingRevision;
                   });
                 }
-                this.ports.events.progress(meshId2, id4, `stage: revising (${effect.reason})`);
+                this.ports.events.progress(meshId2, id5, `stage: revising (${effect.reason})`);
                 return;
               }
               case "release": {
                 const pendingBlocked = effect.status === "blocked" && isPendingBlockedRelease(st);
                 if (pendingBlocked && parent.status !== "assigned") return;
                 const skipped = st.round === 0 && effect.status === "completed";
-                const summary = peekStageReport(meshId2, id4)?.summary ?? "Stage task finished.";
+                const summary = peekStageReport(meshId2, id5)?.summary ?? "Stage task finished.";
                 const text14 = buildFinalReport({
                   outcome: effect.status,
                   implementerSummary: summary,
@@ -77502,7 +77502,7 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                   reviewerProvider: st.reviewerProvider
                 });
                 let released = false;
-                const lifted = this.ports.queue.mutate(meshId2, id4, (e) => {
+                const lifted = this.ports.queue.mutate(meshId2, id5, (e) => {
                   if (pendingBlocked && (e.status !== "assigned" || e.stageState?.phaseSince !== st.phaseSince || e.stageState?.round !== st.round || e.stageState?.blockedDetail !== st.blockedDetail)) return;
                   e.stageState.released = true;
                   if (isStageReviewAdmissionHold(e.hold)) delete e.hold;
@@ -77510,10 +77510,10 @@ ${result.log.slice(-SELF_CHECK_LOG_MAX)}
                 });
                 if (!lifted || !released) return;
                 this.ports.queue.commitParent(lifted, effect.status, { finalSummary: text14, evidence: { stage: { phase: "done", rounds: st.round, lastVerdict: st.lastVerdict, blockedReason: st.blockedReason, ...st.blockedDetail ? { blockedDetail: st.blockedDetail } : {}, ...parent.stagePlan ? { roundCap: stageRoundCapStatus(parent.stagePlan, st) } : {} } } }, `stage_${effect.status}`);
-                if (pendingBlocked && this.ports.queue.get(meshId2, id4)?.status !== effect.status) return;
+                if (pendingBlocked && this.ports.queue.get(meshId2, id5)?.status !== effect.status) return;
                 this.ports.events.notifyParentTerminal(lifted, effect.status, text14);
                 if (effect.status === "completed") this.ports.events.implementerFinished?.(lifted);
-                dropStageReport(meshId2, id4);
+                dropStageReport(meshId2, id5);
                 return;
               }
             }
@@ -81202,8 +81202,8 @@ ${asText(streams.stderr)}
       if (machineName) {
         return machineName === readMeshNodeHostname(node) ? machineName.replace(/\.local$/i, "") : machineName;
       }
-      const id4 = readStringValue(node.daemonId, node.daemon_id, node.machineId, node.machine_id);
-      if (id4) return id4.length > 16 ? `${id4.slice(0, 12)}\u2026` : id4;
+      const id5 = readStringValue(node.daemonId, node.daemon_id, node.machineId, node.machine_id);
+      if (id5) return id5.length > 16 ? `${id5.slice(0, 12)}\u2026` : id5;
       return nodeId || "unidentified mesh node";
     }
     function buildMeshNodeCheckoutLabel(node, nodeId) {
@@ -81374,7 +81374,7 @@ ${asText(streams.stderr)}
     }
     function collectMeshNodeHostedSessionIds(node) {
       const ids = /* @__PURE__ */ new Set();
-      for (const id4 of readCachedInlineMeshActiveSessions(node)) ids.add(id4);
+      for (const id5 of readCachedInlineMeshActiveSessions(node)) ids.add(id5);
       const cachedStatus = readObjectRecord(node?.cachedStatus);
       for (const value of [
         node?.activeSessions,
@@ -81395,13 +81395,13 @@ ${asText(streams.stderr)}
         if (!Array.isArray(value)) continue;
         for (const item of value) {
           if (typeof item === "string") {
-            const id5 = readStringValue(item);
-            if (id5) ids.add(id5);
+            const id6 = readStringValue(item);
+            if (id6) ids.add(id6);
             continue;
           }
           const record8 = readObjectRecord(item);
-          const id4 = readStringValue(record8.id, record8.sessionId, record8.session_id, record8.runtimeSessionId, record8.instanceId);
-          if (id4) ids.add(id4);
+          const id5 = readStringValue(record8.id, record8.sessionId, record8.session_id, record8.runtimeSessionId, record8.instanceId);
+          if (id5) ids.add(id5);
         }
       }
       return ids;
@@ -82068,15 +82068,15 @@ ${asText(streams.stderr)}
     function projectMemberWorktreeNode(raw) {
       const node = readOptionalRecord2(raw);
       if (!node || node.isLocalWorktree !== true) return null;
-      const id4 = readId2(normalizeMeshNodeId(node));
+      const id5 = readId2(normalizeMeshNodeId(node));
       const workspace = readPath2(node.workspace);
       const daemonId = readId2(node.daemonId);
-      if (!id4 || !workspace || !daemonId) return null;
+      if (!id5 || !workspace || !daemonId) return null;
       const bootstrap = readOptionalRecord2(node.worktreeBootstrap);
       const bootstrapStatus = readId2(bootstrap?.status);
       const capabilities2 = Array.isArray(node.capabilities) ? node.capabilities.map(readId2).filter((tag) => !!tag).slice(0, 64) : void 0;
       const out = {
-        id: id4,
+        id: id5,
         workspace,
         daemonId,
         isLocalWorktree: true
@@ -84023,10 +84023,10 @@ ${asText(streams.stderr)}
       for (const candidate of list6) {
         if (!candidate || typeof candidate !== "object") continue;
         if (resolveNodeDaemonKey(candidate, list6) !== selfKey) continue;
-        const id4 = normalizeMeshNodeId(candidate);
-        if (!id4 || seen2.has(id4)) continue;
-        seen2.add(id4);
-        out.push(id4);
+        const id5 = normalizeMeshNodeId(candidate);
+        if (!id5 || seen2.has(id5)) continue;
+        seen2.add(id5);
+        out.push(id5);
       }
       return out;
     }
@@ -85136,7 +85136,7 @@ ${asText(streams.stderr)}
       return { status: "failed", log: `${summary.failureCode ? `${summary.failureCode}
 ` : ""}${log}` };
     }
-    function createRefineProfileSelfCheck(deps = { getMesh: (id4) => getMesh(id4), run: (m, w, p, o) => runMeshRefineValidationProfile(m, w, p, o) }) {
+    function createRefineProfileSelfCheck(deps = { getMesh: (id5) => getMesh(id5), run: (m, w, p, o) => runMeshRefineValidationProfile(m, w, p, o) }) {
       return {
         async run(req) {
           try {
@@ -85229,13 +85229,13 @@ ${asText(streams.stderr)}
         }
       }
       const retained = [];
-      for (const id4 of entry.inputArtifactIds ?? []) {
-        if (keep.has(id4) || superseded.has(id4)) continue;
-        const row2 = lookup3.get(id4);
+      for (const id5 of entry.inputArtifactIds ?? []) {
+        if (keep.has(id5) || superseded.has(id5)) continue;
+        const row2 = lookup3.get(id5);
         if (row2 && row2.mesh_id === entry.meshId && row2.task_id === entry.id && row2.session_id === stageSessionId && row2.producer_role === "pipeline" && row2.rel_path.startsWith("diff-")) {
           continue;
         }
-        retained.push(id4);
+        retained.push(id5);
       }
       return [.../* @__PURE__ */ new Set([...retained, ...revisionGrants])];
     }
@@ -85250,11 +85250,11 @@ ${asText(streams.stderr)}
       const reviewReplacementReady = (parent) => {
         const stage = parent.stageState;
         if (!stage) return false;
-        return stage.reviewTaskIds.every((id4) => {
-          const child = store5().findQueueEntryById(parent.meshId, id4);
+        return stage.reviewTaskIds.every((id5) => {
+          const child = store5().findQueueEntryById(parent.meshId, id5);
           if (!child || child.parentTaskId !== parent.id || child.stageRole !== "review") return false;
           if (child.status === "pending" || child.status === "assigned") return false;
-          const attempt = store5().turnStore().findLatestAttemptForTask(parent.meshId, id4);
+          const attempt = store5().turnStore().findLatestAttemptForTask(parent.meshId, id5);
           if (attempt && !isTerminalTurnState(attempt.state)) return false;
           const stop = attempt?.data.writerStop;
           if (attempt && stop) {
@@ -85491,7 +85491,7 @@ ${asText(streams.stderr)}
                   preserved: true
                 };
               }
-              const id4 = artifactRegistrar({
+              const id5 = artifactRegistrar({
                 sessionId: `stage:${input.taskId}`,
                 workspaceRoot: dir,
                 path: name,
@@ -85502,7 +85502,7 @@ ${asText(streams.stderr)}
                 title: input.title,
                 ...components.statusInstanceId ? { originDaemonId: components.statusInstanceId } : {}
               });
-              if (!id4) {
+              if (!id5) {
                 return {
                   ok: false,
                   code: "artifact_storage_unavailable",
@@ -85511,7 +85511,7 @@ ${asText(streams.stderr)}
                   preserved: true
                 };
               }
-              return { ok: true, artifactId: id4 };
+              return { ok: true, artifactId: id5 };
             } catch (e) {
               if (e instanceof StageDiffBlocked) return { ok: false, code: e.code, message: e.message, retryable: false, preserved: false, details: e.details };
               if (isArtifactGuardLike(e)) {
@@ -85719,7 +85719,7 @@ ${asText(streams.stderr)}
             return withQueueLock(parent.meshId, () => {
               const current5 = store5().findQueueEntryById(parent.meshId, parent.id);
               if (!current5 || current5.status !== "assigned" || current5.stageState?.released || current5.stageState?.phase !== "awaiting_review" && current5.stageState?.phase !== "reviewing" || current5.stageState.round !== spec.round || (current5.revision ?? 0) !== (parent.revision ?? 0)) throw new Error("stage_review_stale_parent");
-              const existing = current5.stageState.reviewTaskIds.map((id4) => store5().findQueueEntryById(parent.meshId, id4)).find((c) => c?.stageRound === spec.round && (c.status === "pending" || c.status === "assigned"));
+              const existing = current5.stageState.reviewTaskIds.map((id5) => store5().findQueueEntryById(parent.meshId, id5)).find((c) => c?.stageRound === spec.round && (c.status === "pending" || c.status === "assigned"));
               if (existing && (existing.status === "assigned" || existing.assignedSessionId || existing.attemptId || existing.autoLaunch?.sessionId)) throw new Error("stage_review_already_started");
               if (existing) return existing;
               if (current5.stageState.stageHeads.at(-1)?.rootSha !== parent.stageState?.stageHeads.at(-1)?.rootSha || current5.stageState.baseSha !== parent.stageState?.baseSha || current5.attemptId !== parent.attemptId || current5.assignedSessionId !== parent.assignedSessionId || current5.assignedNodeId !== parent.assignedNodeId || JSON.stringify(current5.ownershipScope) !== JSON.stringify(parent.ownershipScope)) throw new Error("stage_review_stale_parent");
@@ -86511,8 +86511,8 @@ ${report}`;
           const safe = p.label.replace(/[^a-zA-Z0-9_-]/g, "_");
           const name = p.label === "root" ? "uncommitted.root.patch" : `uncommitted.${safe}.patch`;
           patchBodies.push(p.patch);
-          const id4 = registerPatch(task, ws, name, p.patch, `Light task uncommitted packet (${p.label})`);
-          if (id4) patchIds2.push(id4);
+          const id5 = registerPatch(task, ws, name, p.patch, `Light task uncommitted packet (${p.label})`);
+          if (id5) patchIds2.push(id5);
         }
         const mesh2 = getMesh(meshId2);
         const logEvidence = (report.testsRun ?? []).map((t) => ({
@@ -86606,8 +86606,8 @@ ${report}`;
         if (!subFiles[s2].length) continue;
         const p = (await lightGit(path43.join(repo, s2), ["diff", "--binary", `${ws.submoduleBases[s2]}..${subHeads[s2]}`], { timeoutMs: 5e4 })).stdout;
         subPatches.push(p);
-        const id4 = registerPatch(task, ws, `${s2.replace(/[^a-zA-Z0-9_-]/g, "_")}.patch`, p, `Light task patch (${s2})`);
-        if (id4) patchIds.push(id4);
+        const id5 = registerPatch(task, ws, `${s2.replace(/[^a-zA-Z0-9_-]/g, "_")}.patch`, p, `Light task patch (${s2})`);
+        if (id5) patchIds.push(id5);
       }
       const depRoot = await dependencyChange(repo, ws.rootBaseSha, rootHead, rootFiles);
       let depHit = depRoot;
@@ -87045,8 +87045,8 @@ ${report}`;
       const key7 = dedupeKey ?? "";
       const p = `k:${TRANSFER_DECISION_KEY_PREFIX}`;
       if (!key7.startsWith(p)) return null;
-      const id4 = key7.slice(p.length);
-      return /^[0-9a-f]{32}$/.test(id4) ? id4 : null;
+      const id5 = key7.slice(p.length);
+      return /^[0-9a-f]{32}$/.test(id5) ? id5 : null;
     }
     var TRANSFER_DECISION_KEY_PREFIX;
     var TRANSFER_OWNER_RELAY_INGRESS;
@@ -87306,7 +87306,7 @@ ${report}`;
     }
     function quotaOverrideAnswerGuard(dedupeKey, via, optionId) {
       if (!taskIdFromQuotaOverrideKey(dedupeKey)) return null;
-      if ((via === "assistant" || via === "push") && optionId !== QUOTA_OVERRIDE_WAIT_OPTION_ID) {
+      if ((via === "assistant" || via === "push" || via === "watch") && optionId !== QUOTA_OVERRIDE_WAIT_OPTION_ID) {
         return { code: "quota_override_owner_only", error: 'a quota override can only be granted by the owner from the dashboard \u2014 the assistant and notifications may only choose "Wait for reset"' };
       }
       return null;
@@ -87427,7 +87427,14 @@ ${report}`;
           return fail2("decision_not_found", `no decision item '${req.itemId}' on this mesh`);
         }
         const d = item.decision;
-        if (transferIdFromDecisionKey(item.dedupeKey) && (actor.via === "assistant" || actor.via === "push") && !(actor.via === "assistant" && "ingress" in actor && actor.ingress === TRANSFER_OWNER_RELAY_INGRESS)) {
+        if (actor.via === "watch") {
+          const mission = s2.getMission(req.meshId, item.missionId);
+          if (!("ingress" in actor) || !actor.ingress?.startsWith("watch_companion:")) return fail2("decision_answer_not_allowed", "watch ingress required");
+          if (item.state !== "open") return fail2("decision_not_open", "reload the decision");
+          if (!Number.isInteger(req.expectedRevision) || !Number.isInteger(req.expectedMissionVersion) || !mission || mission.version !== req.expectedMissionVersion) return fail2("stale_revision", "reload the decision");
+          if (d.dueAt && (!Number.isFinite(Date.parse(d.dueAt)) || Date.parse(d.dueAt) <= nowMs2)) return fail2("decision_expired", "reload the decision");
+        }
+        if (transferIdFromDecisionKey(item.dedupeKey) && (actor.via === "assistant" || actor.via === "push" || actor.via === "watch") && !(actor.via === "assistant" && "ingress" in actor && actor.ingress === TRANSFER_OWNER_RELAY_INGRESS)) {
           return fail2("transfer_decision_dashboard_only", "a file-transfer approval is not answered with decision_answer: approve or reject the transfer itself (file_transfer action approve/reject), or from the dashboard");
         }
         if (item.state !== "open" && item.state !== "answered") {
@@ -87605,10 +87612,10 @@ ${report}`;
       for (const e of store().missionItems().listEvents(meshId2, missionId, { types: ["items_moved"], limit: 500 })) {
         if (e.payload.dir !== "in" || !Array.isArray(e.payload.ids)) continue;
         const from = typeof e.payload.from === "string" ? e.payload.from : void 0;
-        for (const id4 of e.payload.ids) {
-          if (typeof id4 !== "string") continue;
-          const prev = out.get(id4);
-          out.set(id4, { at: e.at, ...from ?? prev?.from ? { from: from ?? prev?.from } : {}, count: (prev?.count ?? 0) + 1 });
+        for (const id5 of e.payload.ids) {
+          if (typeof id5 !== "string") continue;
+          const prev = out.get(id5);
+          out.set(id5, { at: e.at, ...from ?? prev?.from ? { from: from ?? prev?.from } : {}, count: (prev?.count ?? 0) + 1 });
         }
       }
       return out;
@@ -87734,7 +87741,7 @@ ${report}`;
         init_mesh_quota_override();
         init_mesh_mission_decision_push_notifier();
         init_mesh_mission_decision_answer_notifier();
-        DECISION_ANSWER_VIAS = ["dashboard", "assistant", "push", "cli"];
+        DECISION_ANSWER_VIAS = ["dashboard", "assistant", "push", "cli", "watch"];
         DECISION_ANSWER_TEXT_MAX = 1e3;
         DECISION_INTERPRETED_FROM_MAX = 500;
         LIVE_CHECK_STALE_AGE_MS = 14 * 24 * 3600 * 1e3;
@@ -87776,12 +87783,12 @@ ${report}`;
       const items = store2().missionItems();
       const existing = items.findCarryOverMissionId(meshId2);
       if (existing) return existing;
-      const id4 = (0, import_crypto16.randomUUID)();
+      const id5 = (0, import_crypto16.randomUUID)();
       const s2 = store2();
-      s2.upsertMission({ id: id4, meshId: meshId2, title: CARRY_OVER_MISSION_TITLE, goal: CARRY_OVER_MISSION_GOAL, status: "active" });
-      items.flagCarryOver(meshId2, id4);
-      items.appendEvent(meshId2, id4, "created", "daemon", { title: CARRY_OVER_MISSION_TITLE, carryOver: true });
-      return id4;
+      s2.upsertMission({ id: id5, meshId: meshId2, title: CARRY_OVER_MISSION_TITLE, goal: CARRY_OVER_MISSION_GOAL, status: "active" });
+      items.flagCarryOver(meshId2, id5);
+      items.appendEvent(meshId2, id5, "created", "daemon", { title: CARRY_OVER_MISSION_TITLE, carryOver: true });
+      return id5;
     }
     function foldOverflow(items, meshId2, missionId) {
       const open = items.listItems(meshId2, missionId, { states: ["open"] });
@@ -87936,22 +87943,22 @@ ${report}`;
         const to = typeof e.payload.to === "string" ? e.payload.to : "";
         const moved = Array.isArray(e.payload.ids) ? e.payload.ids.filter((x) => typeof x === "string") : [];
         const merged = Array.isArray(e.payload.merged) ? e.payload.merged.filter((x) => typeof x === "string") : [];
-        for (const id4 of moved) {
-          if (seen2.has(id4)) continue;
-          seen2.add(id4);
-          const it = items.getItem(meshId2, id4);
+        for (const id5 of moved) {
+          if (seen2.has(id5)) continue;
+          seen2.add(id5);
+          const it = items.getItem(meshId2, id5);
           if (it && it.missionId !== missionId && it.state === "open") {
             if (items.findByDedupeKey(missionId, it.dedupeKey ?? "\0")) continue;
-            items.updateItem(meshId2, id4, { missionId });
+            items.updateItem(meshId2, id5, { missionId });
             restored++;
           }
         }
-        for (const id4 of merged) {
-          if (seen2.has(id4)) continue;
-          seen2.add(id4);
-          const it = items.getItem(meshId2, id4);
+        for (const id5 of merged) {
+          if (seen2.has(id5)) continue;
+          seen2.add(id5);
+          const it = items.getItem(meshId2, id5);
           if (it && it.missionId === missionId && it.state === "moved") {
-            items.updateItem(meshId2, id4, { state: "open", movedTo: null });
+            items.updateItem(meshId2, id5, { state: "open", movedTo: null });
             restored++;
           }
         }
@@ -88510,7 +88517,7 @@ ${block3.text}`,
         const open = entry.stageState.openFindingIds;
         if (open.length) {
           const answered = new Set((report.findingResponses ?? []).map((r) => r.id));
-          const missing = open.filter((id4) => !answered.has(id4));
+          const missing = open.filter((id5) => !answered.has(id5));
           if (missing.length) return `finding_responses_required: answer every open blocking/major finding with fixed|disputed; missing: ${missing.join(", ")}`;
         }
       }
@@ -89925,8 +89932,8 @@ ${block3.text}`,
     function decodeBridgeEnvelope(value) {
       if (!value || typeof value !== "object" || Array.isArray(value)) return null;
       const e = value;
-      const keys2 = ["protocol", "kind", "ownerDaemonId", "senderDaemonId", "senderCommit", "senderVersion", "meshId", "nodeId", "taskId", "sessionId", "attemptId", "generation", "deliveryId", "reportedAtMs", "payload"];
-      if (Object.keys(e).length !== keys2.length || Object.keys(e).some((k) => !keys2.includes(k)) || e.protocol !== BRIDGE_PROTOCOL || !["report", "progress", "refusal"].includes(e.kind) || ![e.ownerDaemonId, e.senderDaemonId, e.meshId, e.nodeId, e.taskId, e.sessionId, e.attemptId].every(id22) || !sha2.test(e.senderCommit) || !version.test(e.senderVersion) || !Number.isSafeInteger(e.generation) || e.generation < 0 || normalizeWorkerDeliveryId(e.deliveryId) !== e.deliveryId || !Number.isSafeInteger(e.reportedAtMs) || e.reportedAtMs <= 0 || !e.payload || typeof e.payload !== "object" || Array.isArray(e.payload)) return null;
+      const keys3 = ["protocol", "kind", "ownerDaemonId", "senderDaemonId", "senderCommit", "senderVersion", "meshId", "nodeId", "taskId", "sessionId", "attemptId", "generation", "deliveryId", "reportedAtMs", "payload"];
+      if (Object.keys(e).length !== keys3.length || Object.keys(e).some((k) => !keys3.includes(k)) || e.protocol !== BRIDGE_PROTOCOL || !["report", "progress", "refusal"].includes(e.kind) || ![e.ownerDaemonId, e.senderDaemonId, e.meshId, e.nodeId, e.taskId, e.sessionId, e.attemptId].every(id22) || !sha2.test(e.senderCommit) || !version.test(e.senderVersion) || !Number.isSafeInteger(e.generation) || e.generation < 0 || normalizeWorkerDeliveryId(e.deliveryId) !== e.deliveryId || !Number.isSafeInteger(e.reportedAtMs) || e.reportedAtMs <= 0 || !e.payload || typeof e.payload !== "object" || Array.isArray(e.payload)) return null;
       return e;
     }
     function admitted(policy, identity5) {
@@ -92016,15 +92023,15 @@ ${includeRefs[0]}`;
       daemonVersionForMcp = normalizeMcpBuild(version2);
     }
     function recordMcpClientBuild(sessionId, build) {
-      const id4 = trimString2(sessionId);
-      if (!id4) return;
-      if (build === null && mcpClientBuildBySession.get(id4)) return;
-      mcpClientBuildBySession.set(id4, build);
+      const id5 = trimString2(sessionId);
+      if (!id5) return;
+      if (build === null && mcpClientBuildBySession.get(id5)) return;
+      mcpClientBuildBySession.set(id5, build);
     }
     function getMcpOutdatedFact(sessionId) {
-      const id4 = trimString2(sessionId);
-      if (!daemonVersionForMcp || !mcpClientBuildBySession.has(id4)) return null;
-      const build = mcpClientBuildBySession.get(id4) ?? null;
+      const id5 = trimString2(sessionId);
+      if (!daemonVersionForMcp || !mcpClientBuildBySession.has(id5)) return null;
+      const build = mcpClientBuildBySession.get(id5) ?? null;
       return build === daemonVersionForMcp ? null : { outdated: true, mcpBuild: build, daemonBuild: daemonVersionForMcp };
     }
     function verifyMcpSessionCredential(credential) {
@@ -92644,7 +92651,7 @@ ${includeRefs[0]}`;
         init_dist();
         init_mcp_command_ingress();
         COMMAND_SOURCE_ARG = "_commandSource";
-        COMMAND_SOURCE_STAMPED = /* @__PURE__ */ new Set(["send_chat", "pty_input", "interactive_prompt_response", "assistant_staged_resolve", "mission_decision_answer", "mission_decision_push_relay_answer", "mission_live_check_resolve", "release_upsert", "release_scope", "release_list", "release_record_deploy", "release_changelog_draft"]);
+        COMMAND_SOURCE_STAMPED = /* @__PURE__ */ new Set(["watch_companion", "send_chat", "pty_input", "interactive_prompt_response", "assistant_staged_resolve", "mission_decision_answer", "mission_decision_push_relay_answer", "mission_live_check_resolve", "release_upsert", "release_scope", "release_list", "release_record_deploy", "release_changelog_draft"]);
         UNVERIFIED_DASHBOARD_INPUT_ARG = "_unverifiedDashboardInput";
         UNVERIFIED_DASHBOARD_INPUT_COMMANDS = /* @__PURE__ */ new Set(["send_chat", "pty_input"]);
         TRUSTED_OWNER_INGRESS_STATE_KEY = /* @__PURE__ */ Symbol.for("adhdev.daemon-core.trustedOwnerIngressState");
@@ -93155,7 +93162,7 @@ ${includeRefs[0]}`;
         const context2 = queueHoldContext(task, reason, queue, nodeId);
         if (reason === "dependencies_unsatisfied") {
           const completed = new Set(store5.getQueueHeads(meshId2, ["completed"]).map((head) => head.id));
-          context2.blockingTaskIds = (task.dependsOn || []).filter((id4) => !completed.has(id4));
+          context2.blockingTaskIds = (task.dependsOn || []).filter((id5) => !completed.has(id5));
         }
         const before = JSON.stringify(task.hold);
         setQueueTaskHold(task, reason, context2);
@@ -94994,9 +95001,9 @@ ${includeRefs[0]}`;
       const record8 = message;
       return readStringField(record8.transcriptVisibility ?? meta2?.transcriptVisibility ?? record8.visibility ?? meta2?.visibility);
     }
-    function hasBooleanMarker(message, meta2, keys2) {
+    function hasBooleanMarker(message, meta2, keys3) {
       const record8 = message;
-      return keys2.some((key7) => record8[key7] === true || meta2?.[key7] === true);
+      return keys3.some((key7) => record8[key7] === true || meta2?.[key7] === true);
     }
     function isActivityKind(kind) {
       return kind === "thought" || kind === "tool" || kind === "terminal";
@@ -96661,14 +96668,14 @@ ${includeRefs[0]}`;
             );
           }
           writeSessionStart(agentType, historySessionId, workspace, instanceId) {
-            const id4 = String(historySessionId || "").trim();
+            const id5 = String(historySessionId || "").trim();
             const ws = String(workspace || "").trim();
-            if (!id4 || !ws) return;
+            if (!id5 || !ws) return;
             try {
               const dir = path49.join(getHistoryDir(), this.sanitize(agentType));
               fs37.mkdirSync(dir, { recursive: true });
               const date = (/* @__PURE__ */ new Date()).toISOString().slice(0, 10);
-              const fileName = `${this.sanitize(id4)}_${date}.jsonl`;
+              const fileName = `${this.sanitize(id5)}_${date}.jsonl`;
               const filePath2 = path49.join(dir, fileName);
               const record8 = {
                 ts: (/* @__PURE__ */ new Date()).toISOString(),
@@ -96678,11 +96685,11 @@ ${includeRefs[0]}`;
                 content: ws,
                 agent: agentType,
                 instanceId,
-                historySessionId: id4,
+                historySessionId: id5,
                 workspace: ws
               };
               fs37.appendFileSync(filePath2, JSON.stringify(record8) + "\n", "utf-8");
-              updateSavedHistoryIndexForSessionStart(agentType, dir, fileName, id4, ws);
+              updateSavedHistoryIndexForSessionStart(agentType, dir, fileName, id5, ws);
             } catch {
             }
           }
@@ -99094,7 +99101,7 @@ ${preamble ? `${preamble}
     function buildUpstreamResultsAppendix(meshId2, task) {
       const predecessorIds = collectPredecessorTaskIds(task);
       if (predecessorIds.length === 0) return null;
-      const all = predecessorIds.map((id4) => loadPredecessor(meshId2, id4)).sort((a, b) => a.atMs - b.atMs || a.taskId.localeCompare(b.taskId));
+      const all = predecessorIds.map((id5) => loadPredecessor(meshId2, id5)).sort((a, b) => a.atMs - b.atMs || a.taskId.localeCompare(b.taskId));
       for (let drop = 0; drop < all.length; drop += 1) {
         const kept = all.slice(drop);
         const text14 = render(task.id, kept, drop);
@@ -101473,7 +101480,7 @@ If the pin is stale (session is actually gone), re-target now instead of waiting
             workspace: stageReviewerTaskId ? sessionWorkspace : lightWorkspaceId && sessionWorkspace || readText(node?.workspace),
             machineId: getMachineId() ?? "",
             repoIdentity: mesh.repoIdentity,
-            reviewWriterActivity: (id4) => resolveSessionBusyVerdict(components, id4),
+            reviewWriterActivity: (id5) => resolveSessionBusyVerdict(components, id5),
             ...remoteOwnership ? { remoteOwnership } : {}
           },
           ...lightWorkspaceId ? { lightWorkspaceId } : {},
@@ -104401,8 +104408,8 @@ ${continuationNotice}` } : dispatchTask,
         const notBeforeReady = (candidate) => meshTaskNotBeforeReady(candidate, claimNowMs);
         const nodeIsWorktree = opts?.nodeIsWorktree === true;
         const convergenceAllows = (candidate) => candidate.taskMode !== "convergence" || !nodeIsWorktree;
-        const reviewSource = (id4) => {
-          const row2 = host2.db.prepare("SELECT payload FROM mesh_queue WHERE mesh_id = ? AND id = ?").get(meshId2, id4);
+        const reviewSource = (id5) => {
+          const row2 = host2.db.prepare("SELECT payload FROM mesh_queue WHERE mesh_id = ? AND id = ?").get(meshId2, id5);
           return row2 ? JSON.parse(row2.payload) : void 0;
         };
         const physicalContextMatches = (candidate) => {
@@ -104491,7 +104498,7 @@ ${continuationNotice}` } : dispatchTask,
               context2.blockingTaskIds = [];
               context2.detail = { unknownField, resolution: ownershipUnprovenResolution(message) };
             }
-            if (gate.reason === "dependencies_unsatisfied") context2.blockingTaskIds = (candidate.dependsOn || []).filter((id4) => depStatus.get(id4) !== "completed");
+            if (gate.reason === "dependencies_unsatisfied") context2.blockingTaskIds = (candidate.dependsOn || []).filter((id5) => depStatus.get(id5) !== "completed");
             if (gate.reason === "node_busy_with_active_assignment" && nodeWriteBusy) context2.blockingTaskIds = host2.activeNodeWriteAssignmentIds(meshId2, nodeId);
             const previousHold = JSON.stringify(candidate.hold);
             setQueueTaskHold(candidate, gate.reason, context2);
@@ -104995,11 +105002,11 @@ ${continuationNotice}` } : dispatchTask,
             const seen2 = /* @__PURE__ */ new Set();
             let frontier = this.getQueueHeads(meshId2, ["pending"]).map((row2) => row2.id);
             while (frontier.length) {
-              const batch = [...new Set(frontier)].filter((id4) => !seen2.has(id4));
+              const batch = [...new Set(frontier)].filter((id5) => !seen2.has(id5));
               frontier = [];
               for (let offset = 0; offset < batch.length; offset += 500) {
                 const ids = batch.slice(offset, offset + 500);
-                for (const id4 of ids) seen2.add(id4);
+                for (const id5 of ids) seen2.add(id5);
                 const rows = this.db.prepare(`SELECT id, status,
                     json_extract(payload, '$.phase') AS phase,
                     json_extract(payload, '$.dependsOn') AS deps,
@@ -105008,7 +105015,7 @@ ${continuationNotice}` } : dispatchTask,
                 for (const { deps, ...row2 } of rows) {
                   const entry = { ...row2, dependsOn: deps ? JSON.parse(deps) : [] };
                   graph.push(entry);
-                  for (const id4 of entry.dependsOn ?? []) if (!seen2.has(id4)) frontier.push(id4);
+                  for (const id5 of entry.dependsOn ?? []) if (!seen2.has(id5)) frontier.push(id5);
                 }
               }
             }
@@ -105098,11 +105105,11 @@ ${continuationNotice}` } : dispatchTask,
               this.maybeCheckpointWal();
             });
           }
-          findQueueEntryById(meshId2, id4) {
+          findQueueEntryById(meshId2, id5) {
             this.ensureLegacyQueueMigrated(meshId2);
             const row2 = this.db.prepare(
               "SELECT payload FROM mesh_queue WHERE id = ? AND mesh_id = ?"
-            ).get(id4, meshId2);
+            ).get(id5, meshId2);
             return row2 ? JSON.parse(row2.payload) : null;
           }
           hasActiveAssignment(meshId2, sessionId, nodeId) {
@@ -105342,14 +105349,14 @@ ${continuationNotice}` } : dispatchTask,
             FROM mesh_queue WHERE mesh_id = ? AND status = 'assigned'
         `).all(meshId2);
             return rows.map((r) => {
-              let id4 = "", message = "";
+              let id5 = "", message = "";
               try {
                 const e = JSON.parse(r.payload);
-                id4 = e.id;
+                id5 = e.id;
                 message = e.message;
               } catch {
               }
-              return { id: id4, nodeId: r.assigned_node_id ?? void 0, sessionId: r.assigned_session_id ?? void 0, message };
+              return { id: id5, nodeId: r.assigned_node_id ?? void 0, sessionId: r.assigned_session_id ?? void 0, message };
             });
           }
           /**
@@ -105971,8 +105978,8 @@ ${continuationNotice}` } : dispatchTask,
         if (!host2.actor || !host2.machineId || !daemonIdsEquivalent5(host2.actor, host2.machineId) || !mesh.meshHost?.hostDaemonId || !daemonIdsEquivalent5(mesh.meshHost.hostDaemonId, host2.actor) || owner.role !== "host" || !daemonIdsEquivalent5(owner.hostDaemonId, host2.actor)) throw new Error("authenticated_local_mesh_host_required");
         if ((node.daemonId ?? null) !== request2.expectedDaemonId || (node.machineId ?? null) !== request2.expectedMachineId)
           throw new Error("stale_node_identity");
-        for (const id4 of [node.daemonId, node.machineId]) {
-          if (id4 != null && (!id4 || !daemonIdsEquivalent5(id4, host2.actor))) throw new Error("foreign_node_identity");
+        for (const id5 of [node.daemonId, node.machineId]) {
+          if (id5 != null && (!id5 || !daemonIdsEquivalent5(id5, host2.actor))) throw new Error("foreign_node_identity");
         }
         const localNodes = mesh.nodes.filter((n) => n.id !== node.id && n.daemonId && n.machineId && daemonIdsEquivalent5(n.daemonId, host2.actor) && daemonIdsEquivalent5(n.machineId, host2.machineId));
         if (!localNodes.length) throw new Error("local_repo_anchor_required");
@@ -106030,9 +106037,9 @@ ${continuationNotice}` } : dispatchTask,
         const relatedMeshIds = config.meshes.filter((m) => normalizeRepoIdentity(m.repoIdentity) === target2.repo).map((m) => m.id);
         const sharedRoots = /* @__PURE__ */ new Set([target2.root.path, target2.common.path, ...anchors.flatMap((a) => [a.proof.root.path, a.proof.common.path])]);
         const leased = (host2.refineryLeaseRoots ?? []).some((root) => sharedRoots.has(import_node_fs27.realpathSync.native(root)));
-        if (host2.refineryRunning || leased || host2.runningRefineMeshIds?.some((id4) => relatedMeshIds.includes(id4)) || relatedMeshIds.some((id4) => selectOpenRefineDispatches(readLocalRecords(id4, { kind: ["task_dispatched", "task_completed", "task_failed"], turnTerminals: false })).length))
+        if (host2.refineryRunning || leased || host2.runningRefineMeshIds?.some((id5) => relatedMeshIds.includes(id5)) || relatedMeshIds.some((id5) => selectOpenRefineDispatches(readLocalRecords(id5, { kind: ["task_dispatched", "task_completed", "task_failed"], turnTerminals: false })).length))
           throw new Error("node_identity_refinery_active");
-        if (relatedMeshIds.some((id4) => store5.assignedRowsMeshWide(id4).length || store5.turnStore().listOpenAttempts({ meshId: id4 }).length || store5.getQueueEntries(id4, ["pending"]).some((t) => pendingLaunchReservation(t))))
+        if (relatedMeshIds.some((id5) => store5.assignedRowsMeshWide(id5).length || store5.turnStore().listOpenAttempts({ meshId: id5 }).length || store5.getQueueEntries(id5, ["pending"]).some((t) => pendingLaunchReservation(t))))
           throw new Error("node_identity_active_claims");
         const scope2 = attestLocalOwnership2({
           repoIdentity: mesh.repoIdentity,
@@ -107036,8 +107043,8 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
               rec8.updatedAt
             );
           }
-          get(meshId2, id4) {
-            const row2 = this.db.prepare("SELECT * FROM mesh_releases WHERE mesh_id = ? AND id = ?").get(meshId2, id4);
+          get(meshId2, id5) {
+            const row2 = this.db.prepare("SELECT * FROM mesh_releases WHERE mesh_id = ? AND id = ?").get(meshId2, id5);
             return row2 ? rowToRelease(row2) : null;
           }
           list(meshId2, opts = {}) {
@@ -107055,7 +107062,7 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
             return rows.map(rowToRelease);
           }
           /** Patch columns; `null` clears, `undefined` leaves. Bumps version_seq and updated_at. */
-          update(meshId2, id4, patch, nowIso = (/* @__PURE__ */ new Date()).toISOString()) {
+          update(meshId2, id5, patch, nowIso = (/* @__PURE__ */ new Date()).toISOString()) {
             const sets = [];
             const args = [];
             const put2 = (col, v) => {
@@ -107073,7 +107080,7 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
             if (patch.note !== void 0) put2("note", patch.note);
             put2("updated_at", nowIso);
             sets.push("version_seq = version_seq + 1");
-            this.db.prepare(`UPDATE mesh_releases SET ${sets.join(", ")} WHERE mesh_id = ? AND id = ?`).run(...args, meshId2, id4);
+            this.db.prepare(`UPDATE mesh_releases SET ${sets.join(", ")} WHERE mesh_id = ? AND id = ?`).run(...args, meshId2, id5);
           }
           // ── membership ──────────────────────────────────────────────────────────
           members(releaseId, states) {
@@ -108616,47 +108623,47 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       identityCache.set(node, identity5);
       return identity5;
     }
-    function identityNames(id4) {
-      const names = [id4.exec];
-      if (id4.script) names.push(id4.script);
-      if (id4.scriptPackage) names.push(id4.scriptPackage);
-      if (id4.runnerSpec) names.push(id4.runnerSpec);
-      if (id4.pyModule) names.push(id4.pyModule);
+    function identityNames(id5) {
+      const names = [id5.exec];
+      if (id5.script) names.push(id5.script);
+      if (id5.scriptPackage) names.push(id5.scriptPackage);
+      if (id5.runnerSpec) names.push(id5.runnerSpec);
+      if (id5.pyModule) names.push(id5.pyModule);
       return names;
     }
-    function isMcpServerIdentity(id4) {
-      for (const name of identityNames(id4)) {
+    function isMcpServerIdentity(id5) {
+      for (const name of identityNames(id5)) {
         if (MCP_NAME.test(name) || MCP_SCOPED_PACKAGE.test(name)) return true;
         if (name.startsWith("@") && MCP_NAME.test(name.slice(name.indexOf("/") + 1))) return true;
       }
-      if ((id4.exec === "adhdev" || id4.script === "adhdev") && id4.argv.some((tok, idx) => idx > 0 && tok.toLowerCase() === "mcp" && normalizeExecName(id4.argv[idx - 1]) === "adhdev")) {
+      if ((id5.exec === "adhdev" || id5.script === "adhdev") && id5.argv.some((tok, idx) => idx > 0 && tok.toLowerCase() === "mcp" && normalizeExecName(id5.argv[idx - 1]) === "adhdev")) {
         return true;
       }
-      return id4.script !== null && MCP_ENTRY_BASENAMES.has(id4.script) && id4.scriptDirs.some((dir) => MCP_ENTRY_DIRS.has(dir));
+      return id5.script !== null && MCP_ENTRY_BASENAMES.has(id5.script) && id5.scriptDirs.some((dir) => MCP_ENTRY_DIRS.has(dir));
     }
-    function isLanguageServerIdentity(id4) {
-      return identityNames(id4).some((name) => LANGUAGE_SERVER_NAMES.has(name));
+    function isLanguageServerIdentity(id5) {
+      return identityNames(id5).some((name) => LANGUAGE_SERVER_NAMES.has(name));
     }
-    function isCliSidecarIdentity(id4) {
-      if (CLI_SIDECAR_NAMES.has(id4.exec) || id4.script !== null && CLI_SIDECAR_NAMES.has(id4.script)) return true;
-      if (id4.exec === "esbuild" && id4.argv.some((tok) => tok === "--ping" || tok.startsWith("--service"))) return true;
-      return id4.argv.includes("--type=crashpad-handler");
+    function isCliSidecarIdentity(id5) {
+      if (CLI_SIDECAR_NAMES.has(id5.exec) || id5.script !== null && CLI_SIDECAR_NAMES.has(id5.script)) return true;
+      if (id5.exec === "esbuild" && id5.argv.some((tok) => tok === "--ping" || tok.startsWith("--service"))) return true;
+      return id5.argv.includes("--type=crashpad-handler");
     }
-    function isProviderCliIdentity(id4) {
-      if (PROVIDER_CLI_BINARIES.has(id4.exec)) return true;
-      if (id4.script && PROVIDER_CLI_BINARIES.has(id4.script)) return true;
-      if (id4.scriptPackage && PROVIDER_CLI_PACKAGES.has(id4.scriptPackage)) return true;
+    function isProviderCliIdentity(id5) {
+      if (PROVIDER_CLI_BINARIES.has(id5.exec)) return true;
+      if (id5.script && PROVIDER_CLI_BINARIES.has(id5.script)) return true;
+      if (id5.scriptPackage && PROVIDER_CLI_PACKAGES.has(id5.scriptPackage)) return true;
       return false;
     }
-    function isShellIdentity(id4) {
-      return SHELL_WRAPPERS.has(id4.exec);
+    function isShellIdentity(id5) {
+      return SHELL_WRAPPERS.has(id5.exec);
     }
-    function isLaunchWrapperIdentity(id4) {
-      return isShellIdentity(id4) || SCRIPT_RUNTIMES.has(id4.exec) || /^python\d/.test(id4.exec) || PACKAGE_RUNNERS.has(id4.exec);
+    function isLaunchWrapperIdentity(id5) {
+      return isShellIdentity(id5) || SCRIPT_RUNTIMES.has(id5.exec) || /^python\d/.test(id5.exec) || PACKAGE_RUNNERS.has(id5.exec);
     }
-    function isInteractiveShellIdentity(id4) {
-      if (!isShellIdentity(id4)) return false;
-      return id4.argv.slice(1).every((tok) => tok.startsWith("-") && tok !== "-c" && !/^-[a-z]*c[a-z]*$/i.test(tok));
+    function isInteractiveShellIdentity(id5) {
+      if (!isShellIdentity(id5)) return false;
+      return id5.argv.slice(1).every((tok) => tok.startsWith("-") && tok !== "-c" && !/^-[a-z]*c[a-z]*$/i.test(tok));
     }
     function parsePsElapsed(token) {
       const m = /^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/.exec(token);
@@ -108829,8 +108836,8 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
         for (const child of children) {
           if (visited.has(child.pid)) continue;
           visited.add(child.pid);
-          const id4 = identify(child);
-          if (child.pid === selfPid || isMcpServerIdentity(id4) || isLanguageServerIdentity(id4) || isCliSidecarIdentity(id4)) {
+          const id5 = identify(child);
+          if (child.pid === selfPid || isMcpServerIdentity(id5) || isLanguageServerIdentity(id5) || isCliSidecarIdentity(id5)) {
             excludedPids.push(child.pid);
             continue;
           }
@@ -110199,7 +110206,7 @@ When the user asks to set up / onboard (or re-init) this repo for Repo Mesh, fol
       if (!daemonId) return "unknown";
       const held = readLiveHeldRuntime(components.router?.meshNodeGitState, { meshId: meshId2, nodeId, daemonId });
       if (!held) return "unknown";
-      const listed = held.runtime.sessions.some((s2) => [s2.id, s2.sessionId, s2.instanceId].some((id4) => !!readText(id4) && sessionIdsEquivalent(readText(id4), sessionId)));
+      const listed = held.runtime.sessions.some((s2) => [s2.id, s2.sessionId, s2.instanceId].some((id5) => !!readText(id5) && sessionIdsEquivalent(readText(id5), sessionId)));
       if (listed) return "live";
       const rowUpdatedMs = Date.parse(row2.updatedAt || row2.createdAt || "");
       const complete = !held.runtime.sessionsTruncated;
@@ -110499,8 +110506,8 @@ Check mesh_task_history / git, then use mesh_requeue_task with this task_id and 
       }
       const session = candidates.find((item) => {
         if (typeof item === "string") return sessionIdsEquivalent(item, sessionId);
-        const id4 = readString2(item?.id) || readString2(item?.sessionId) || readString2(item?.session_id) || readString2(item?.runtimeSessionId) || readString2(item?.instanceId);
-        return sessionIdsEquivalent(id4, sessionId);
+        const id5 = readString2(item?.id) || readString2(item?.sessionId) || readString2(item?.session_id) || readString2(item?.runtimeSessionId) || readString2(item?.instanceId);
+        return sessionIdsEquivalent(id5, sessionId);
       });
       if (!session) return { staleReason: "direct task session is not present in live session records" };
       if (typeof session === "string") return {};
@@ -111054,13 +111061,13 @@ Check mesh_task_history / git, then use mesh_requeue_task with this task_id and 
       return [...missions.map((m) => m.id), ...items.map((u) => `i:${u.item.id}`)].sort().join(",");
     }
     function parseMissionSetHash(hash5) {
-      return new Set(hash5.split(",").filter((id4) => id4.length > 0));
+      return new Set(hash5.split(",").filter((id5) => id5.length > 0));
     }
     function missionSetGrew(prevHash, hash5) {
       if (hash5 === prevHash) return false;
       const prevIds = parseMissionSetHash(prevHash);
-      for (const id4 of parseMissionSetHash(hash5)) {
-        if (!prevIds.has(id4)) return true;
+      for (const id5 of parseMissionSetHash(hash5)) {
+        if (!prevIds.has(id5)) return true;
       }
       return false;
     }
@@ -113169,11 +113176,11 @@ ${closeSentinel}`;
       return args;
     }
     function withAssistantSessionEnv(server, sessionId, sessionCredential) {
-      const id4 = typeof sessionId === "string" ? sessionId.trim() : "";
+      const id5 = typeof sessionId === "string" ? sessionId.trim() : "";
       const credential = typeof sessionCredential === "string" ? sessionCredential.trim() : "";
-      if (!id4 && !credential) return server;
+      if (!id5 && !credential) return server;
       const env2 = { ...server.env ?? {} };
-      if (id4) env2[ASSISTANT_SESSION_ID_ENV2] = id4;
+      if (id5) env2[ASSISTANT_SESSION_ID_ENV2] = id5;
       if (credential) env2[ADHDEV_MCP_SESSION_CREDENTIAL_ENV3] = credential;
       return { ...server, env: env2 };
     }
@@ -113269,14 +113276,14 @@ ${closeSentinel}`;
       return { supported: false, toolRestriction: "prompt_only", code: plan.code, reason: plan.error };
     }
     function resolveAssistantApprovalSettings(provider, requested) {
-      const id4 = typeof requested === "string" ? requested.trim() : "";
-      if (!id4) return { ok: true, settings: { autoApprove: false, autoApproveMode: void 0 } };
-      const mode = provider?.autoApproveModes?.modes.find((m) => m.id === id4);
-      if (!mode) return { ok: false, code: "invalid_args", error: `unknown autoApproveMode: ${id4}` };
+      const id5 = typeof requested === "string" ? requested.trim() : "";
+      if (!id5) return { ok: true, settings: { autoApprove: false, autoApproveMode: void 0 } };
+      const mode = provider?.autoApproveModes?.modes.find((m) => m.id === id5);
+      if (!mode) return { ok: false, code: "invalid_args", error: `unknown autoApproveMode: ${id5}` };
       if (deriveAutoApproveModeRisk(mode) === "dangerous") {
-        return { ok: false, code: "assistant_dangerous_mode_refused", error: `autoApproveMode ${id4} is dangerous; the assistant never runs in a dangerous mode` };
+        return { ok: false, code: "assistant_dangerous_mode_refused", error: `autoApproveMode ${id5} is dangerous; the assistant never runs in a dangerous mode` };
       }
-      return { ok: true, settings: { autoApproveMode: id4, autoApprove: void 0 } };
+      return { ok: true, settings: { autoApproveMode: id5, autoApprove: void 0 } };
     }
     function assistantSessionSettings(approval) {
       return { assistant: true, ...approval };
@@ -116369,15 +116376,15 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         };
       }
     });
-    function maskDaemonId(id4) {
-      if (!id4) return "(empty)";
+    function maskDaemonId(id5) {
+      if (!id5) return "(empty)";
       for (const prefix of KNOWN_PREFIXES) {
-        if (id4.startsWith(prefix)) {
-          const rest = id4.slice(prefix.length);
+        if (id5.startsWith(prefix)) {
+          const rest = id5.slice(prefix.length);
           return rest.length <= KEEP ? `${prefix}${rest}` : `${prefix}${rest.slice(0, KEEP)}\u2026`;
         }
       }
-      return id4.length <= KEEP ? id4 : `${id4.slice(0, KEEP)}\u2026`;
+      return id5.length <= KEEP ? id5 : `${id5.slice(0, KEEP)}\u2026`;
     }
     var KNOWN_PREFIXES;
     var KEEP;
@@ -116393,8 +116400,8 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       for (let depth = 0; depth < 6 && current5 && typeof current5 === "object"; depth += 1) {
         const rec8 = current5;
         if (rec8.success === false) return "";
-        const id4 = trim(rec8.sessionId);
-        if (id4) return id4;
+        const id5 = trim(rec8.sessionId);
+        if (id5) return id5;
         current5 = rec8.result;
       }
       return "";
@@ -116584,14 +116591,14 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         return {};
       }
     }
-    function writeStoredKeyPairs(filePath2, keys2) {
+    function writeStoredKeyPairs(filePath2, keys3) {
       try {
         const dir = path52.dirname(filePath2);
         if (!fs41.existsSync(dir)) {
           fs41.mkdirSync(dir, { recursive: true, mode: 448 });
         }
         const tmp = `${filePath2}.tmp-${process.pid}-${Date.now()}-${crypto8.randomBytes(4).toString("hex")}`;
-        const payload = { version: 1, keys: keys2 };
+        const payload = { version: 1, keys: keys3 };
         fs41.writeFileSync(tmp, JSON.stringify(payload, null, 2), { encoding: "utf8", mode: 384 });
         fs41.renameSync(tmp, filePath2);
         try {
@@ -116915,10 +116922,10 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
       if (!(0, import_fs30.existsSync)(path151)) return {};
       try {
         const parsed = JSON.parse((0, import_fs30.readFileSync)(path151, "utf8"));
-        const keys2 = parsed && typeof parsed === "object" ? parsed.keys : void 0;
-        if (!keys2 || typeof keys2 !== "object" || Array.isArray(keys2)) return {};
+        const keys3 = parsed && typeof parsed === "object" ? parsed.keys : void 0;
+        if (!keys3 || typeof keys3 !== "object" || Array.isArray(keys3)) return {};
         const out = {};
-        for (const [k, v] of Object.entries(keys2)) {
+        for (const [k, v] of Object.entries(keys3)) {
           if (typeof v === "string" && isValidOriginGrantPublicKey(v)) {
             out[k] = v.trim();
           }
@@ -116928,10 +116935,10 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         return {};
       }
     }
-    function writePeerGrantKeysFile(keys2, configDir = getConfigDir2()) {
+    function writePeerGrantKeysFile(keys3, configDir = getConfigDir2()) {
       const path151 = peerGrantKeysFilePath(configDir);
       const tmp = `${path151}.${process.pid}.tmp`;
-      (0, import_fs30.writeFileSync)(tmp, JSON.stringify({ version: 1, keys: keys2 }, null, 2), { encoding: "utf8", mode: 384 });
+      (0, import_fs30.writeFileSync)(tmp, JSON.stringify({ version: 1, keys: keys3 }, null, 2), { encoding: "utf8", mode: 384 });
       (0, import_fs30.renameSync)(tmp, path151);
     }
     function isBackedByRealPairingOnDisk(meshId2, hostDaemonId2, configDir = getConfigDir2()) {
@@ -117497,8 +117504,8 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     function mintPeerSecret() {
       return (0, import_crypto28.randomBytes)(32).toString("base64");
     }
-    function canonicalOrThrow(id4, what) {
-      const canonical2 = canonicalDaemonId2(id4);
+    function canonicalOrThrow(id5, what) {
+      const canonical2 = canonicalDaemonId2(id5);
       if (!canonical2) throw new Error(`${what} requires a non-empty peerDaemonId`);
       return canonical2;
     }
@@ -118726,31 +118733,31 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     function synthesizeControlsFromControlBar(specControls) {
       const out = [];
       specControls.forEach((ctl, index) => {
-        const id4 = typeof ctl?.id === "string" ? ctl.id.trim() : "";
+        const id5 = typeof ctl?.id === "string" ? ctl.id.trim() : "";
         const actionType = ctl?.action?.type;
-        if (!id4 || !actionType) return;
-        const label2 = typeof ctl?.label === "string" && ctl.label.trim() ? ctl.label : id4;
+        if (!id5 || !actionType) return;
+        const label2 = typeof ctl?.label === "string" && ctl.label.trim() ? ctl.label : id5;
         const visibleWhenState = Array.isArray(ctl?.visible_when_state) ? ctl.visible_when_state.filter((s2) => typeof s2 === "string") : void 0;
         if (actionType === "open_picker") {
           out.push({
-            id: id4,
+            id: id5,
             type: "select",
             label: label2,
             placement: "bar",
             dynamic: true,
-            listScript: id4,
-            setScript: id4,
-            readFrom: id4,
+            listScript: id5,
+            setScript: id5,
+            readFrom: id5,
             order: index,
             ...visibleWhenState && visibleWhenState.length > 0 ? { visibleWhenState } : {}
           });
         } else if (actionType === "send_keys") {
           out.push({
-            id: id4,
+            id: id5,
             type: "action",
             label: label2,
             placement: "bar",
-            invokeScript: id4,
+            invokeScript: id5,
             resultDisplay: "none",
             order: index,
             ...visibleWhenState && visibleWhenState.length > 0 ? { visibleWhenState } : {}
@@ -121063,22 +121070,22 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
     }
     function describeCanaryContract(provider, selection) {
       const spec = provider.hostHandoffCanary;
-      const fail24 = (reason) => `canary_contract_unsupported: ${reason}`;
-      if (provider.type !== selection.provider) return fail24("provider_mismatch");
-      if (!spec) return fail24(`missing_declaration:${selection.provider || "unknown"}`);
+      const fail25 = (reason) => `canary_contract_unsupported: ${reason}`;
+      if (provider.type !== selection.provider) return fail25("provider_mismatch");
+      if (!spec) return fail25(`missing_declaration:${selection.provider || "unknown"}`);
       const thinkingArgs = spec.thinkingArgs;
       if (spec.version !== 1 || spec.enforcement !== "host" || spec.hostTimeoutMs !== HANDOFF_CANARY_HOST_TIMEOUT_MS || spec.hostMaxOutputBytes !== HANDOFF_CANARY_HOST_MAX_OUTPUT_BYTES || spec.nativeTurnCap !== false || spec.nativeOutputTokenCap !== false || spec.privateContextDisabled !== true || spec.toolsDisabled !== true || !argvTemplate(spec.args) || thinkingArgs !== void 0 && !argvTemplate(thinkingArgs) || !provider.spawn?.command) {
-        return fail24("declaration_incomplete");
+        return fail25("declaration_incomplete");
       }
       const declared = [...spec.args, ...thinkingArgs ?? []];
-      if (declared.some((arg) => NATIVE_CAP_PLACEHOLDERS.some((token) => arg.includes(token)))) return fail24("native_cap_placeholder");
-      if (spec.args.some((arg) => arg.includes("{{thinkingLevel}}"))) return fail24("thinking_binding_in_base_args");
-      if (!spec.args.some((arg) => arg.includes("{{prompt}}"))) return fail24("missing_prompt_binding");
+      if (declared.some((arg) => NATIVE_CAP_PLACEHOLDERS.some((token) => arg.includes(token)))) return fail25("native_cap_placeholder");
+      if (spec.args.some((arg) => arg.includes("{{thinkingLevel}}"))) return fail25("thinking_binding_in_base_args");
+      if (!spec.args.some((arg) => arg.includes("{{prompt}}"))) return fail25("missing_prompt_binding");
       const modelBound = spec.args.some((arg) => arg.includes("{{model}}"));
-      if (selection.model !== void 0 && selection.model !== "" && !modelBound) return fail24("missing_model_binding");
-      if (modelBound && (selection.model === void 0 || selection.model === "")) return fail24("missing_model_selection");
-      if (thinkingArgs !== void 0 && !thinkingArgs.some((arg) => arg.includes("{{thinkingLevel}}"))) return fail24("declaration_incomplete");
-      if (typeof selection.thinkingLevel === "string" && selection.thinkingLevel.length > 0 && !thinkingArgs?.some((arg) => arg.includes("{{thinkingLevel}}"))) return fail24("missing_thinking_binding");
+      if (selection.model !== void 0 && selection.model !== "" && !modelBound) return fail25("missing_model_binding");
+      if (modelBound && (selection.model === void 0 || selection.model === "")) return fail25("missing_model_selection");
+      if (thinkingArgs !== void 0 && !thinkingArgs.some((arg) => arg.includes("{{thinkingLevel}}"))) return fail25("declaration_incomplete");
+      if (typeof selection.thinkingLevel === "string" && selection.thinkingLevel.length > 0 && !thinkingArgs?.some((arg) => arg.includes("{{thinkingLevel}}"))) return fail25("missing_thinking_binding");
       return void 0;
     }
     var HANDOFF_CANARY_HOST_TIMEOUT_MS;
@@ -121177,14 +121184,14 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
           continue;
         }
         const mode = rawMode;
-        const id4 = typeof mode.id === "string" ? mode.id.trim() : "";
-        if (!id4) {
+        const id5 = typeof mode.id === "string" ? mode.id.trim() : "";
+        if (!id5) {
           errors.push(`${prefix}.id must be a non-empty string`);
-        } else if (ids.has(id4)) {
-          errors.push(`${prefix}.id must be unique (duplicate: ${id4})`);
+        } else if (ids.has(id5)) {
+          errors.push(`${prefix}.id must be unique (duplicate: ${id5})`);
         } else {
-          ids.add(id4);
-          mode.id = id4;
+          ids.add(id5);
+          mode.id = id5;
         }
         if (typeof mode.label !== "string" || !mode.label.trim()) {
           errors.push(`${prefix}.label must be a non-empty string`);
@@ -121533,8 +121540,8 @@ The pin is NOT cleared automatically: a pin often encodes required context conti
         errors.push("controls: each control must be an object");
         return;
       }
-      const id4 = typeof control.id === "string" && control.id.trim() ? control.id.trim() : "unknown";
-      const prefix = `controls.${id4}`;
+      const id5 = typeof control.id === "string" && control.id.trim() ? control.id.trim() : "unknown";
+      const prefix = `controls.${id5}`;
       if (!control.id || !String(control.id).trim()) errors.push(`${prefix}: id is required`);
       if (!control.type) errors.push(`${prefix}: type is required`);
       if (!control.label || !String(control.label).trim()) errors.push(`${prefix}: label is required`);
@@ -122390,7 +122397,7 @@ ${result.stderr}`, result.code);
     var init_command_registry = __esm2({
       "src/commands/command-registry.ts"() {
         "use strict";
-        COMMAND_SOURCES = ["ws", "p2p", "ext", "api", "project_attach", "standalone", "ipc", "mesh", "internal", "push_relay", "external_agent"];
+        COMMAND_SOURCES = ["ws", "p2p", "ext", "api", "project_attach", "standalone", "ipc", "mesh", "internal", "push_relay", "external_agent", "watch_companion"];
         COMMAND_PREFIX_DEFAULTS = [
           { prefix: "workspace_", invalidates: ["daemon.metadata"] },
           { prefix: "session_host_", invalidates: ["daemon.metadata", "session_host.diagnostics"] },
@@ -124409,12 +124416,12 @@ exec "${portableNode}" "${cliEntry}" "$@"
             const used2 = this.countActive(input.scope, projectRef);
             if (used2 >= ARCHIVE_MAX_ACTIVE_PER_SCOPE) return { result: "memory_budget_exceeded", used: used2, budget: ARCHIVE_MAX_ACTIVE_PER_SCOPE };
             const at = this.now();
-            let id4 = (0, import_crypto33.createHash)("sha1").update(`${input.scope}|${projectRef ?? ""}|${input.text}`).digest("hex").slice(0, 10);
-            if (this.get(id4)) id4 = (0, import_crypto33.randomBytes)(5).toString("hex");
+            let id5 = (0, import_crypto33.createHash)("sha1").update(`${input.scope}|${projectRef ?? ""}|${input.text}`).digest("hex").slice(0, 10);
+            if (this.get(id5)) id5 = (0, import_crypto33.randomBytes)(5).toString("hex");
             this.db.prepare(`INSERT INTO assistant_memory_entry
             (id, scope, project_ref, kind, text, origin, created_at, updated_at, expires_at, source_ref)
             VALUES (?,?,?,?,?,?,?,?,?,?)`).run(
-              id4,
+              id5,
               input.scope,
               projectRef,
               input.kind,
@@ -124425,10 +124432,10 @@ exec "${portableNode}" "${cliEntry}" "$@"
               this.expiryFor(input.kind, input.origin, at),
               input.sourceRef ?? null
             );
-            return { result: "applied", entry: this.get(id4) };
+            return { result: "applied", entry: this.get(id5) };
           }
-          get(id4) {
-            const r = this.db.prepare("SELECT * FROM assistant_memory_entry WHERE id=?").get(id4);
+          get(id5) {
+            const r = this.db.prepare("SELECT * FROM assistant_memory_entry WHERE id=?").get(id5);
             return r ? toEntry3(r) : null;
           }
           /** Active entries whose text contains `match` (case-sensitive, like the core tier). */
@@ -124440,23 +124447,23 @@ exec "${portableNode}" "${cliEntry}" "$@"
             return this.active(scope2, projectRef).find((e) => normalizeMemoryText(e.text) === norm2) ?? null;
           }
           /** Keeps `id`, `created_at` and provenance; only text/kind/updated change. */
-          replaceText(id4, text14, kind) {
+          replaceText(id5, text14, kind) {
             const at = this.now();
-            this.db.prepare("UPDATE assistant_memory_entry SET text=?, kind=COALESCE(?, kind), updated_at=? WHERE id=?").run(text14, kind ?? null, at, id4);
+            this.db.prepare("UPDATE assistant_memory_entry SET text=?, kind=COALESCE(?, kind), updated_at=? WHERE id=?").run(text14, kind ?? null, at, id5);
           }
-          archive(id4) {
-            return this.db.prepare("UPDATE assistant_memory_entry SET archived_at=? WHERE id=? AND archived_at IS NULL").run(this.now(), id4).changes > 0;
+          archive(id5) {
+            return this.db.prepare("UPDATE assistant_memory_entry SET archived_at=? WHERE id=? AND archived_at IS NULL").run(this.now(), id5).changes > 0;
           }
-          restore(id4) {
-            const e = this.get(id4);
+          restore(id5) {
+            const e = this.get(id5);
             if (!e || e.archivedAt === null) return false;
             const same = this.findActiveByText(e.scope, e.projectRef, e.text);
             if (same) return false;
-            return this.db.prepare("UPDATE assistant_memory_entry SET archived_at=NULL, updated_at=? WHERE id=?").run(this.now(), id4).changes > 0;
+            return this.db.prepare("UPDATE assistant_memory_entry SET archived_at=NULL, updated_at=? WHERE id=?").run(this.now(), id5).changes > 0;
           }
           /** Hard delete (undo of an add that must leave no row, and the grace sweep). */
-          purge(id4) {
-            return this.db.prepare("DELETE FROM assistant_memory_entry WHERE id=?").run(id4).changes > 0;
+          purge(id5) {
+            return this.db.prepare("DELETE FROM assistant_memory_entry WHERE id=?").run(id5).changes > 0;
           }
           active(scope2, projectRef) {
             let sql = "SELECT * FROM assistant_memory_entry WHERE archived_at IS NULL";
@@ -124546,7 +124553,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
             const upd = this.db.prepare("UPDATE assistant_memory_entry SET last_hit_at=?, hit_count=hit_count+1, expires_at=CASE WHEN expires_at IS NULL THEN NULL ELSE ? END WHERE id=?");
             const ttl = this.lessonTtlMs();
             this.db.transaction(() => {
-              for (const id4 of ids) upd.run(at, at + ttl, id4);
+              for (const id5 of ids) upd.run(at, at + ttl, id5);
             })();
           }
           // ── expiry (§3.10) ─────────────────────────────────────────────────────
@@ -124626,36 +124633,36 @@ exec "${portableNode}" "${cliEntry}" "$@"
         ...extra.restoredFrom ? { restoredFrom: extra.restoredFrom } : {},
         ...op.sourceRef ? { sourceRef: op.sourceRef } : {}
       });
-      const fail24 = (outcome) => (journal2(outcome.result), outcome);
+      const fail25 = (outcome) => (journal2(outcome.result), outcome);
       const archive = host2.archive;
-      if (!archive) return fail24({ result: "memory_archive_unavailable" });
-      if (!resolving && op.target === "user" && !userTargetAllowed(origin)) return fail24({ result: "memory_user_requires_human" });
-      if (originScopeDenied(op, origin)) return fail24({ result: "memory_origin_scope_denied" });
-      if (kindOrBad === "bad") return fail24({ result: "memory_invalid_format", reason: "bad_kind" });
-      if (scope2 === "project" && !projectRef) return fail24({ result: "memory_invalid_format", reason: "bad_scope" });
+      if (!archive) return fail25({ result: "memory_archive_unavailable" });
+      if (!resolving && op.target === "user" && !userTargetAllowed(origin)) return fail25({ result: "memory_user_requires_human" });
+      if (originScopeDenied(op, origin)) return fail25({ result: "memory_origin_scope_denied" });
+      if (kindOrBad === "bad") return fail25({ result: "memory_invalid_format", reason: "bad_kind" });
+      if (scope2 === "project" && !projectRef) return fail25({ result: "memory_invalid_format", reason: "bad_scope" });
       const kind = kindOrBad;
       if (content !== null) {
         const reason = validateContent(content);
-        if (reason) return fail24({ result: "memory_invalid_format", reason });
+        if (reason) return fail25({ result: "memory_invalid_format", reason });
       }
       if (op.action !== "add") {
         const match = typeof op.match === "string" ? op.match : "";
-        if (!match.trim()) return fail24({ result: "memory_invalid_format", reason: "empty_match" });
+        if (!match.trim()) return fail25({ result: "memory_invalid_format", reason: "empty_match" });
         const pool = archive.active(scope2, projectRef).filter((e) => e.kind === "preference" === (op.target === "user"));
         const hits = pool.filter((e) => extra.exactMatch ? e.text === match : e.text.includes(match));
-        if (hits.length === 0) return fail24({ result: "memory_no_match" });
-        if (hits.length > 1) return fail24({ result: "memory_ambiguous", candidates: hits.map((e) => firstChars(e.text, CANDIDATE_PREVIEW_CHARS)) });
+        if (hits.length === 0) return fail25({ result: "memory_no_match" });
+        if (hits.length > 1) return fail25({ result: "memory_ambiguous", candidates: hits.map((e) => firstChars(e.text, CANDIDATE_PREVIEW_CHARS)) });
         target2 = hits[0];
         before = target2.text;
-        if (op.action === "replace" && before === content) return fail24({ result: "memory_duplicate" });
+        if (op.action === "replace" && before === content) return fail25({ result: "memory_duplicate" });
       }
       if (content !== null && !(op.action === "replace" && target2 && archive.findActiveByText(scope2, projectRef, content)?.id === target2.id)) {
-        if (archive.findActiveByText(scope2, projectRef, content)) return fail24({ result: "memory_duplicate" });
+        if (archive.findActiveByText(scope2, projectRef, content)) return fail25({ result: "memory_duplicate" });
       }
-      if (content !== null && detectCredential(content)) return fail24({ result: "memory_secret_rejected" });
+      if (content !== null && detectCredential(content)) return fail25({ result: "memory_secret_rejected" });
       const finding = content !== null ? scanWriteContent(content) : null;
       if (finding) {
-        return fail24(finding.kind === "hidden_chars" ? { result: "memory_hidden_chars_rejected", pattern: finding.pattern } : { result: "memory_injection_rejected", pattern: finding.pattern });
+        return fail25(finding.kind === "hidden_chars" ? { result: "memory_hidden_chars_rejected", pattern: finding.pattern } : { result: "memory_injection_rejected", pattern: finding.pattern });
       }
       if (!resolving && mustStage(origin)) {
         const stagedId = host2.stage(op, origin, reviewTurnId);
@@ -124665,8 +124672,8 @@ exec "${portableNode}" "${cliEntry}" "$@"
       if (op.action === "add") {
         const added = archive.add({ scope: scope2, projectRef, kind, text: content, origin, sourceRef: op.sourceRef ?? null });
         if (added.result !== "applied") {
-          if (added.result === "memory_duplicate") return fail24({ result: "memory_duplicate" });
-          return fail24({ result: "memory_budget_exceeded", used: added.used, budget: added.budget });
+          if (added.result === "memory_duplicate") return fail25({ result: "memory_duplicate" });
+          return fail25({ result: "memory_budget_exceeded", used: added.used, budget: added.budget });
         }
         target2 = added.entry;
       } else if (op.action === "replace") {
@@ -124701,22 +124708,22 @@ exec "${portableNode}" "${cliEntry}" "$@"
         tier: "core",
         ...extra.batchId ? { batchId: extra.batchId } : {}
       });
-      const fail24 = (outcome, before = null) => (journalFail(outcome.result, before), outcome);
+      const fail25 = (outcome, before = null) => (journalFail(outcome.result, before), outcome);
       const archive = host2.archive;
-      if (!archive) return fail24({ result: "memory_archive_unavailable" });
-      if (!resolving && op.target === "user" && !userTargetAllowed(origin)) return fail24({ result: "memory_user_requires_human" });
-      if (originScopeDenied(op, origin)) return fail24({ result: "memory_origin_scope_denied" });
+      if (!archive) return fail25({ result: "memory_archive_unavailable" });
+      if (!resolving && op.target === "user" && !userTargetAllowed(origin)) return fail25({ result: "memory_user_requires_human" });
+      if (originScopeDenied(op, origin)) return fail25({ result: "memory_origin_scope_denied" });
       const kind = archiveKindFor(op.target, op.kind);
-      if (kind === "bad") return fail24({ result: "memory_invalid_format", reason: "bad_kind" });
+      if (kind === "bad") return fail25({ result: "memory_invalid_format", reason: "bad_kind" });
       const state2 = host2.readCore(op.target);
-      if (state2.unreadable) return fail24({ result: "memory_store_unreadable" });
+      if (state2.unreadable) return fail25({ result: "memory_store_unreadable" });
       const match = typeof op.match === "string" ? op.match : "";
-      if (!match.trim()) return fail24({ result: "memory_invalid_format", reason: "empty_match" });
+      if (!match.trim()) return fail25({ result: "memory_invalid_format", reason: "empty_match" });
       const hits = state2.entries.filter((e) => e.includes(match));
-      if (hits.length === 0) return fail24({ result: "memory_no_match" });
-      if (hits.length > 1) return fail24({ result: "memory_ambiguous", candidates: hits.map((e) => firstChars(e, CANDIDATE_PREVIEW_CHARS)) });
+      if (hits.length === 0) return fail25({ result: "memory_no_match" });
+      if (hits.length > 1) return fail25({ result: "memory_ambiguous", candidates: hits.map((e) => firstChars(e, CANDIDATE_PREVIEW_CHARS)) });
       const text14 = hits[0];
-      if (archive.findActiveByText("global", null, text14)) return fail24({ result: "memory_duplicate" }, text14);
+      if (archive.findActiveByText("global", null, text14)) return fail25({ result: "memory_duplicate" }, text14);
       if (!resolving && mustStage(origin)) {
         const stagedId = host2.stage(op, origin, reviewTurnId);
         journalFail("staged", text14, stagedId);
@@ -124725,7 +124732,7 @@ exec "${portableNode}" "${cliEntry}" "$@"
       const batchId = extra.batchId ?? `b${Date.now().toString(36)}${(0, import_crypto34.randomBytes)(3).toString("hex")}`;
       const added = archive.add({ scope: "global", kind, text: text14, origin });
       if (added.result !== "applied") {
-        return added.result === "memory_duplicate" ? fail24({ result: "memory_duplicate" }, text14) : fail24({ result: "memory_budget_exceeded", used: added.used, budget: added.budget }, text14);
+        return added.result === "memory_duplicate" ? fail25({ result: "memory_duplicate" }, text14) : fail25({ result: "memory_budget_exceeded", used: added.used, budget: added.budget }, text14);
       }
       const removed = host2.applyCore({ action: "remove", target: op.target, match: text14 }, resolving ? "owner" : origin, { batchId, exactMatch: true });
       if (removed.result !== "applied") {
@@ -125556,10 +125563,10 @@ exec "${portableNode}" "${cliEntry}" "$@"
                 const st = this.readFile(t);
                 return st.unreadable ? null : st.entries;
               },
-              archiveRow: (id4) => this.archiveTier?.get(id4) ?? null,
-              restoreArchiveRow: (id4) => {
-                const row2 = this.archiveTier?.get(id4) ?? null;
-                const ok = this.archiveTier?.restore(id4) ?? false;
+              archiveRow: (id5) => this.archiveTier?.get(id5) ?? null,
+              restoreArchiveRow: (id5) => {
+                const row2 = this.archiveTier?.get(id5) ?? null;
+                const ok = this.archiveTier?.restore(id5) ?? false;
                 if (ok && row2) {
                   this.emitChange({ tier: "archive", target: row2.kind === "preference" ? "user" : "memory", action: "add", origin: "owner", text: row2.text, reverted: true, scope: row2.scope === "project" ? "project" : "archive", kind: row2.kind });
                 }
@@ -125609,16 +125616,16 @@ exec "${portableNode}" "${cliEntry}" "$@"
            * staging) and keeps the staged file when a check fails, so the owner can
            * free budget and retry. `discard` removes it.
            */
-          resolveStaged(id4, decision) {
-            const rec8 = this.readStaged(id4);
+          resolveStaged(id5, decision) {
+            const rec8 = this.readStaged(id5);
             return withProjectApprovalWrite(
               this.configDir,
               rec8 && "scope" in rec8.op && rec8.op.scope === "project" ? rec8.op.projectRef : void 0,
-              () => this.resolveStagedUnlocked(id4, decision)
+              () => this.resolveStagedUnlocked(id5, decision)
             );
           }
-          resolveStagedUnlocked(id4, decision) {
-            const rec8 = this.readStaged(id4);
+          resolveStagedUnlocked(id5, decision) {
+            const rec8 = this.readStaged(id5);
             if (!rec8) return { result: "staged_not_found", usage: this.usage() };
             if (decision === "discard") {
               this.dropStaged(rec8, "owner");
@@ -125668,22 +125675,22 @@ exec "${portableNode}" "${cliEntry}" "$@"
               ...extra.batchId ? { batchId: extra.batchId } : {},
               ...extra.restoredFrom ? { restoredFrom: extra.restoredFrom } : {}
             });
-            const fail24 = (outcome) => (journal2(outcome.result), outcome);
-            if (state2.unreadable) return fail24({ result: "memory_store_unreadable" });
-            if (!resolving && op.target === "user" && !userTargetAllowed(origin)) return fail24({ result: "memory_user_requires_human" });
-            if (originScopeDenied(op, origin)) return fail24({ result: "memory_origin_scope_denied" });
+            const fail25 = (outcome) => (journal2(outcome.result), outcome);
+            if (state2.unreadable) return fail25({ result: "memory_store_unreadable" });
+            if (!resolving && op.target === "user" && !userTargetAllowed(origin)) return fail25({ result: "memory_user_requires_human" });
+            if (originScopeDenied(op, origin)) return fail25({ result: "memory_origin_scope_denied" });
             if (content !== null) {
               const reason = validateContent(content);
-              if (reason) return fail24({ result: "memory_invalid_format", reason });
+              if (reason) return fail25({ result: "memory_invalid_format", reason });
             }
             let index = -1;
             if (op.action !== "add") {
               const match = typeof op.match === "string" ? op.match : "";
-              if (!match.trim()) return fail24({ result: "memory_invalid_format", reason: "empty_match" });
+              if (!match.trim()) return fail25({ result: "memory_invalid_format", reason: "empty_match" });
               const hits = state2.entries.map((e, i) => (extra.exactMatch ? e === match : e.includes(match)) ? i : -1).filter((i) => i >= 0);
-              if (hits.length === 0) return fail24({ result: "memory_no_match" });
+              if (hits.length === 0) return fail25({ result: "memory_no_match" });
               if (hits.length > 1) {
-                return fail24({
+                return fail25({
                   result: "memory_ambiguous",
                   candidates: hits.map((i) => firstChars(state2.entries[i], CANDIDATE_PREVIEW_CHARS2))
                 });
@@ -125697,16 +125704,16 @@ exec "${portableNode}" "${cliEntry}" "$@"
             else next.splice(index, 1);
             const used2 = usedOf(next);
             if (used2 > state2.budget && used2 > state2.used) {
-              return fail24({ result: "memory_budget_exceeded", used: used2, budget: state2.budget });
+              return fail25({ result: "memory_budget_exceeded", used: used2, budget: state2.budget });
             }
             if (content !== null && state2.entries.some((e, i) => e === content && i !== index)) {
-              return fail24({ result: "memory_duplicate" });
+              return fail25({ result: "memory_duplicate" });
             }
-            if (op.action === "replace" && before === content) return fail24({ result: "memory_duplicate" });
-            if (content !== null && detectCredential(content)) return fail24({ result: "memory_secret_rejected" });
+            if (op.action === "replace" && before === content) return fail25({ result: "memory_duplicate" });
+            if (content !== null && detectCredential(content)) return fail25({ result: "memory_secret_rejected" });
             const finding = content !== null ? scanWriteContent(content) : null;
             if (finding) {
-              return fail24(finding.kind === "hidden_chars" ? { result: "memory_hidden_chars_rejected", pattern: finding.pattern } : { result: "memory_injection_rejected", pattern: finding.pattern });
+              return fail25(finding.kind === "hidden_chars" ? { result: "memory_hidden_chars_rejected", pattern: finding.pattern } : { result: "memory_injection_rejected", pattern: finding.pattern });
             }
             if (!resolving && mustStage(origin)) {
               const stagedId = this.stage(op, origin, reviewTurnId);
@@ -125794,29 +125801,29 @@ exec "${portableNode}" "${cliEntry}" "$@"
             } catch {
             }
           }
-          stagedPath(id4) {
-            return (0, import_path28.join)(this.stagedDir, `${id4}.json`);
+          stagedPath(id5) {
+            return (0, import_path28.join)(this.stagedDir, `${id5}.json`);
           }
           stage(op, origin, reviewTurnId) {
-            const id4 = `mem-${this.now().getTime()}-${(0, import_crypto36.randomBytes)(4).toString("hex")}`;
-            const rec8 = { kind: "memory", id: id4, createdAt: this.now().toISOString(), origin, op, ...reviewTurnId ? { reviewTurnId } : {} };
-            withProjectApprovalWrite(this.configDir, "scope" in op && op.scope === "project" ? op.projectRef : void 0, () => writeFileAtomic600(this.stagedPath(id4), JSON.stringify(rec8, null, 2)));
-            return id4;
+            const id5 = `mem-${this.now().getTime()}-${(0, import_crypto36.randomBytes)(4).toString("hex")}`;
+            const rec8 = { kind: "memory", id: id5, createdAt: this.now().toISOString(), origin, op, ...reviewTurnId ? { reviewTurnId } : {} };
+            withProjectApprovalWrite(this.configDir, "scope" in op && op.scope === "project" ? op.projectRef : void 0, () => writeFileAtomic600(this.stagedPath(id5), JSON.stringify(rec8, null, 2)));
+            return id5;
           }
-          readStaged(id4) {
-            if (!/^[A-Za-z0-9-]+$/.test(id4)) return null;
+          readStaged(id5) {
+            if (!/^[A-Za-z0-9-]+$/.test(id5)) return null;
             try {
-              const v = JSON.parse((0, import_fs33.readFileSync)(this.stagedPath(id4), "utf-8"));
-              if (v && v.kind === "memory" && v.id === id4 && typeof v.createdAt === "string" && v.op && typeof v.op.action === "string") {
+              const v = JSON.parse((0, import_fs33.readFileSync)(this.stagedPath(id5), "utf-8"));
+              if (v && v.kind === "memory" && v.id === id5 && typeof v.createdAt === "string" && v.op && typeof v.op.action === "string") {
                 return v;
               }
             } catch {
             }
             return null;
           }
-          unlinkStaged(id4) {
+          unlinkStaged(id5) {
             try {
-              (0, import_fs33.unlinkSync)(this.stagedPath(id4));
+              (0, import_fs33.unlinkSync)(this.stagedPath(id5));
             } catch {
             }
           }
@@ -126118,8 +126125,8 @@ ${body}`;
       const v = (next[key7] ?? 0) + 1;
       delete next[key7];
       next[key7] = v;
-      const keys2 = Object.keys(next);
-      for (const k of keys2.slice(0, Math.max(0, keys2.length - MAX_TRACKED_KEYS))) delete next[k];
+      const keys3 = Object.keys(next);
+      for (const k of keys3.slice(0, Math.max(0, keys3.length - MAX_TRACKED_KEYS))) delete next[k];
       return next;
     }
     function sanitize(raw, fallbackIso) {
@@ -126341,20 +126348,20 @@ ${body}`;
             this.dir = dir;
             this.now = now;
           }
-          path(id4) {
-            return (0, import_path31.join)(this.dir, `${id4}.json`);
+          path(id5) {
+            return (0, import_path31.join)(this.dir, `${id5}.json`);
           }
           write(rec8) {
-            const id4 = `skl-${this.now().getTime()}-${(0, import_crypto37.randomBytes)(4).toString("hex")}`;
-            const full = { kind: "skill", id: id4, createdAt: this.now().toISOString(), ...rec8 };
-            writeFileAtomic600(this.path(id4), JSON.stringify(full, null, 2));
-            return id4;
+            const id5 = `skl-${this.now().getTime()}-${(0, import_crypto37.randomBytes)(4).toString("hex")}`;
+            const full = { kind: "skill", id: id5, createdAt: this.now().toISOString(), ...rec8 };
+            writeFileAtomic600(this.path(id5), JSON.stringify(full, null, 2));
+            return id5;
           }
-          read(id4) {
-            if (!/^skl-[A-Za-z0-9-]+$/.test(id4)) return null;
+          read(id5) {
+            if (!/^skl-[A-Za-z0-9-]+$/.test(id5)) return null;
             try {
-              const v = JSON.parse((0, import_fs37.readFileSync)(this.path(id4), "utf-8"));
-              if (v && v.kind === "skill" && v.id === id4 && typeof v.createdAt === "string" && v.op && typeof v.op.action === "string") return v;
+              const v = JSON.parse((0, import_fs37.readFileSync)(this.path(id5), "utf-8"));
+              if (v && v.kind === "skill" && v.id === id5 && typeof v.createdAt === "string" && v.op && typeof v.op.action === "string") return v;
             } catch {
             }
             return null;
@@ -126369,9 +126376,9 @@ ${body}`;
             }
             return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
           }
-          remove(id4) {
+          remove(id5) {
             try {
-              (0, import_fs37.unlinkSync)(this.path(id4));
+              (0, import_fs37.unlinkSync)(this.path(id5));
             } catch {
             }
           }
@@ -126857,8 +126864,8 @@ ${body}`;
             return this.staging.list();
           }
           /** Apply re-runs every check except caps/staging against the current files; a failure keeps the staged write. */
-          resolveStaged(id4, decision, settleAs) {
-            const rec8 = this.staging.read(id4);
+          resolveStaged(id5, decision, settleAs) {
+            const rec8 = this.staging.read(id5);
             if (!rec8) return { result: "staged_not_found" };
             if (decision === "discard") {
               this.dropStaged(rec8, "owner", settleAs);
@@ -126998,11 +127005,11 @@ ${body}`;
           }
           /** Owner import (Hermes): origin `imported`, no staging, every format/limit/credential check. */
           importSkill(input) {
-            const fail24 = (r) => (this.journal.append({ action: "import", name: String(input.name), origin: "owner", result: r.result }), r);
+            const fail25 = (r) => (this.journal.append({ action: "import", name: String(input.name), origin: "owner", result: r.result }), r);
             const { refusal: refusal2, files: files2 } = this.prepareImport(input);
-            if (refusal2) return fail24(refusal2);
+            if (refusal2) return fail25(refusal2);
             const live = this.liveCount();
-            if (live >= SKILL_LIMITS.liveSkills) return fail24({ result: "skill_limit", live, limit: SKILL_LIMITS.liveSkills });
+            if (live >= SKILL_LIMITS.liveSkills) return fail25({ result: "skill_limit", live, limit: SKILL_LIMITS.liveSkills });
             this.writeFiles(input.name, [{ path: SKILL_FILE, content: composeSkillMd(input.frontmatterRaw, input.body) }, ...files2]);
             const { file } = this.loadState();
             file.skills[input.name] = newSkillState("imported", this.now().toISOString());
@@ -127201,9 +127208,9 @@ ${body}`;
           memory: [...stores.memory.readFile("memory").entries],
           user: [...stores.memory.readFile("user").entries]
         };
-        for (const { id: id4, destination } of req.memory) {
-          const c = candidates.get(id4);
-          const push = (r) => result.memory.push({ id: id4, destination, result: r });
+        for (const { id: id5, destination } of req.memory) {
+          const c = candidates.get(id5);
+          const push = (r) => result.memory.push({ id: id5, destination, result: r });
           if (!c) {
             push("not_found");
             continue;
@@ -127222,7 +127229,7 @@ ${body}`;
               push("invalid_destination");
               continue;
             }
-            result.operatingNotes.push({ id: id4, project: project2, text: c.text });
+            result.operatingNotes.push({ id: id5, project: project2, text: c.text });
             push("operating_note_deferred");
             continue;
           }
@@ -127403,8 +127410,8 @@ ${body}`;
             this.dir = (0, import_node_path28.join)(opts.configDir ?? getConfigDir2(), "assistant", "staged");
             this.now = opts.now ?? (() => /* @__PURE__ */ new Date());
           }
-          path(id4) {
-            return (0, import_node_path28.join)(this.dir, `${id4}.json`);
+          path(id5) {
+            return (0, import_node_path28.join)(this.dir, `${id5}.json`);
           }
           write(module22, digest9) {
             if (!validDriverDigest(digest9) || module22.category !== "driver") throw new Error("Invalid driver proposal");
@@ -127412,10 +127419,10 @@ ${body}`;
             this.expire();
             const existing = this.list().find((r) => r.type === module22.type && r.treeDigest === digest9);
             if (existing) return existing.id;
-            const id4 = `driver-activation-${this.now().getTime()}-${(0, import_node_crypto36.randomBytes)(8).toString("hex")}`;
+            const id5 = `driver-activation-${this.now().getTime()}-${(0, import_node_crypto36.randomBytes)(8).toString("hex")}`;
             const rec8 = {
               kind: "driver_activation",
-              id: id4,
+              id: id5,
               createdAt: this.now().toISOString(),
               origin: "driver",
               type: module22.type,
@@ -127428,14 +127435,14 @@ ${body}`;
               runtime: structuredClone(module22.runtime),
               ...deriveDriverRiskClass(module22)
             };
-            writeFileAtomic600(this.path(id4), JSON.stringify(rec8, null, 2));
-            return id4;
+            writeFileAtomic600(this.path(id5), JSON.stringify(rec8, null, 2));
+            return id5;
           }
-          read(id4) {
-            if (!ID.test(id4)) return null;
+          read(id5) {
+            if (!ID.test(id5)) return null;
             try {
-              const r = JSON.parse((0, import_node_fs34.readFileSync)(this.path(id4), "utf8"));
-              if (r?.kind === "driver_activation" && r.id === id4 && r.origin === "driver" && typeof r.type === "string" && !!r.type && typeof r.name === "string" && !!r.name && typeof r.providerVersion === "string" && !!r.providerVersion && (r.publisher === void 0 || typeof r.publisher === "string") && validDriverDigest(r.treeDigest) && typeof r.trust === "string" && r.runtime?.kind === "mcp-stdio" && typeof r.runtime.command === "string" && r.declaredAccess && typeof r.declaredAccess === "object" && !Array.isArray(r.declaredAccess) && ["low", "elevated"].includes(r.riskClass) && Array.isArray(r.reasons) && r.reasons.every((s2) => typeof s2 === "string") && Number.isFinite(Date.parse(r.createdAt))) return r;
+              const r = JSON.parse((0, import_node_fs34.readFileSync)(this.path(id5), "utf8"));
+              if (r?.kind === "driver_activation" && r.id === id5 && r.origin === "driver" && typeof r.type === "string" && !!r.type && typeof r.name === "string" && !!r.name && typeof r.providerVersion === "string" && !!r.providerVersion && (r.publisher === void 0 || typeof r.publisher === "string") && validDriverDigest(r.treeDigest) && typeof r.trust === "string" && r.runtime?.kind === "mcp-stdio" && typeof r.runtime.command === "string" && r.declaredAccess && typeof r.declaredAccess === "object" && !Array.isArray(r.declaredAccess) && ["low", "elevated"].includes(r.riskClass) && Array.isArray(r.reasons) && r.reasons.every((s2) => typeof s2 === "string") && Number.isFinite(Date.parse(r.createdAt))) return r;
             } catch {
             }
             return null;
@@ -127444,10 +127451,10 @@ ${body}`;
             if (!(0, import_node_fs34.existsSync)(this.dir)) return [];
             return (0, import_node_fs34.readdirSync)(this.dir).filter((n) => n.startsWith("driver-activation-") && n.endsWith(".json")).map((n) => this.read(n.slice(0, -5))).filter((r) => r !== null).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
           }
-          remove(id4) {
-            if (!ID.test(id4)) return;
+          remove(id5) {
+            if (!ID.test(id5)) return;
             try {
-              (0, import_node_fs34.unlinkSync)(this.path(id4));
+              (0, import_node_fs34.unlinkSync)(this.path(id5));
             } catch (error) {
               if (error.code !== "ENOENT") throw error;
             }
@@ -127476,23 +127483,23 @@ ${body}`;
           }
           /** Called only behind assistant_staged_resolve's owner-source gate. Read the
            * currently installed tree, never caller-supplied type/digest/permissions. */
-          resolve(id4, decision, store5, readCurrent) {
-            const fail24 = (code) => ({ success: false, code });
-            if (decision !== "apply" && decision !== "discard") return fail24("invalid_args");
-            const rec8 = this.read(id4);
-            if (!rec8) return fail24("staged_not_found");
+          resolve(id5, decision, store5, readCurrent) {
+            const fail25 = (code) => ({ success: false, code });
+            if (decision !== "apply" && decision !== "discard") return fail25("invalid_args");
+            const rec8 = this.read(id5);
+            if (!rec8) return fail25("staged_not_found");
             if (decision === "discard") {
               this.discarded.add(`${rec8.type}\0${rec8.treeDigest}`);
-              this.remove(id4);
+              this.remove(id5);
               return { success: true, result: "discarded" };
             }
-            if (this.now().getTime() - Date.parse(rec8.createdAt) >= MAX_AGE) return fail24("expired");
+            if (this.now().getTime() - Date.parse(rec8.createdAt) >= MAX_AGE) return fail25("expired");
             const current5 = readCurrent(rec8.type);
-            if (!current5) return fail24("driver_not_installed");
+            if (!current5) return fail25("driver_not_installed");
             const risk = deriveDriverRiskClass(current5.module);
-            if (current5.module.type !== rec8.type || current5.module.name !== rec8.name || current5.module.providerVersion !== rec8.providerVersion || (current5.module.publisher ?? void 0) !== (rec8.publisher ?? void 0) || current5.treeDigest !== rec8.treeDigest || risk.riskClass !== rec8.riskClass || JSON.stringify(risk.reasons) !== JSON.stringify(rec8.reasons) || JSON.stringify(current5.module.declaredAccess ?? {}) !== JSON.stringify(rec8.declaredAccess) || JSON.stringify(current5.module.runtime) !== JSON.stringify(rec8.runtime)) return fail24("stale");
-            if (!store5.approve(current5.module, rec8.treeDigest)) return fail24("driver_disabled");
-            this.remove(id4);
+            if (current5.module.type !== rec8.type || current5.module.name !== rec8.name || current5.module.providerVersion !== rec8.providerVersion || (current5.module.publisher ?? void 0) !== (rec8.publisher ?? void 0) || current5.treeDigest !== rec8.treeDigest || risk.riskClass !== rec8.riskClass || JSON.stringify(risk.reasons) !== JSON.stringify(rec8.reasons) || JSON.stringify(current5.module.declaredAccess ?? {}) !== JSON.stringify(rec8.declaredAccess) || JSON.stringify(current5.module.runtime) !== JSON.stringify(rec8.runtime)) return fail25("stale");
+            if (!store5.approve(current5.module, rec8.treeDigest)) return fail25("driver_disabled");
+            this.remove(id5);
             return { success: true, result: "applied", type: rec8.type, treeDigest: rec8.treeDigest };
           }
         };
@@ -127524,20 +127531,20 @@ ${body}`;
             this.dir = (0, import_path34.join)(this.configDir, "assistant", "staged");
             this.now = opts.now ?? (() => /* @__PURE__ */ new Date());
           }
-          path(id4) {
-            return (0, import_path34.join)(this.dir, `${id4}.json`);
+          path(id5) {
+            return (0, import_path34.join)(this.dir, `${id5}.json`);
           }
           write(rec8) {
-            const id4 = `note-${this.now().getTime()}-${(0, import_crypto38.randomBytes)(4).toString("hex")}`;
-            const full = { kind: "note", id: id4, createdAt: this.now().toISOString(), ...rec8 };
-            withProjectApprovalWrite(this.configDir, rec8.meshId, () => writeFileAtomic600(this.path(id4), JSON.stringify(full, null, 2)));
-            return id4;
+            const id5 = `note-${this.now().getTime()}-${(0, import_crypto38.randomBytes)(4).toString("hex")}`;
+            const full = { kind: "note", id: id5, createdAt: this.now().toISOString(), ...rec8 };
+            withProjectApprovalWrite(this.configDir, rec8.meshId, () => writeFileAtomic600(this.path(id5), JSON.stringify(full, null, 2)));
+            return id5;
           }
-          read(id4) {
-            if (!ID_RE3.test(id4)) return null;
+          read(id5) {
+            if (!ID_RE3.test(id5)) return null;
             try {
-              const v = JSON.parse((0, import_fs40.readFileSync)(this.path(id4), "utf-8"));
-              if (v && v.kind === "note" && v.id === id4 && typeof v.meshId === "string" && v.op && typeof v.op.action === "string") return v;
+              const v = JSON.parse((0, import_fs40.readFileSync)(this.path(id5), "utf-8"));
+              if (v && v.kind === "note" && v.id === id5 && typeof v.meshId === "string" && v.op && typeof v.op.action === "string") return v;
             } catch {
             }
             return null;
@@ -127552,23 +127559,23 @@ ${body}`;
             }
             return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt));
           }
-          remove(id4) {
-            const rec8 = this.read(id4);
+          remove(id5) {
+            const rec8 = this.read(id5);
             if (!rec8) return;
-            withProjectApprovalWrite(this.configDir, rec8.meshId, () => this.removeUnlocked(id4));
+            withProjectApprovalWrite(this.configDir, rec8.meshId, () => this.removeUnlocked(id5));
           }
-          removeUnlocked(id4) {
+          removeUnlocked(id5) {
             try {
-              (0, import_fs40.unlinkSync)(this.path(id4));
+              (0, import_fs40.unlinkSync)(this.path(id5));
             } catch {
             }
           }
-          async withResolution(id4, operation) {
-            const rec8 = this.read(id4);
+          async withResolution(id5, operation) {
+            const rec8 = this.read(id5);
             if (!rec8) return null;
             return withProjectApprovalWrite(this.configDir, rec8.meshId, async () => {
-              const current5 = this.read(id4);
-              return current5 ? operation(current5, () => this.removeUnlocked(id4)) : null;
+              const current5 = this.read(id5);
+              return current5 ? operation(current5, () => this.removeUnlocked(id5)) : null;
             });
           }
           /** Drop staged notes older than maxAgeMs. Returns ids dropped. */
@@ -127595,8 +127602,8 @@ ${body}`;
     function isRecord12(value) {
       return value !== null && typeof value === "object" && !Array.isArray(value) && [Object.prototype, null].includes(Object.getPrototypeOf(value));
     }
-    function hasOnlyKeys3(value, keys2) {
-      return Object.keys(value).every((key7) => keys2.includes(key7));
+    function hasOnlyKeys3(value, keys3) {
+      return Object.keys(value).every((key7) => keys3.includes(key7));
     }
     function isValue(value) {
       return typeof value === "string" && value.length > 0 && value.length <= 512 && value === value.trim() && !/[\u0000-\u001f\u007f]/.test(value);
@@ -127616,36 +127623,36 @@ ${body}`;
       const issue = selectionSchemaIssue(candidate);
       if (!isLaunchRole(role) || issue) return { ok: false, issue: issue ?? { field: "provider", reason: "invalid_schema" } };
       const selection = { ...candidate };
-      const fail24 = (field3, reason, candidates) => ({ ok: false, issue: { field: field3, reason, ...candidates ? { candidates } : {} } });
+      const fail25 = (field3, reason, candidates) => ({ ok: false, issue: { field: field3, reason, ...candidates ? { candidates } : {} } });
       try {
         selection.provider = ports.resolveAlias(selection.provider);
         const facts = ports.getProvider(selection.provider, selection.model);
-        if (!facts || facts.type !== selection.provider) return fail24("provider", "provider_unknown");
-        if (facts.category !== "cli") return fail24("provider", "provider_not_cli");
-        if (facts.enabled !== true) return fail24("provider", "provider_disabled");
-        if (facts.detected !== true) return fail24("provider", "provider_not_detected");
-        if (facts.quotaGated === true) return fail24("provider", "provider_quota_gated");
+        if (!facts || facts.type !== selection.provider) return fail25("provider", "provider_unknown");
+        if (facts.category !== "cli") return fail25("provider", "provider_not_cli");
+        if (facts.enabled !== true) return fail25("provider", "provider_disabled");
+        if (facts.detected !== true) return fail25("provider", "provider_not_detected");
+        if (facts.quotaGated === true) return fail25("provider", "provider_quota_gated");
         if (role === "assistant" ? facts.assistant.supported !== true : !["supported", "manual"].includes(facts.coordinator)) {
-          return fail24("provider", "provider_not_eligible");
+          return fail25("provider", "provider_not_eligible");
         }
         const warnings = [];
         if (role === "coordinator" && facts.coordinator === "manual") warnings.push("manual_mcp_setup_required");
         if (selection.model !== void 0) {
-          if (!facts.modelLaunchArgs?.length) return fail24("model", "model_unsupported");
-          if (!isModelCompatibleWithProvider(selection.model, selection.provider)) return fail24("model", "model_provider_mismatch");
+          if (!facts.modelLaunchArgs?.length) return fail25("model", "model_unsupported");
+          if (!isModelCompatibleWithProvider(selection.model, selection.provider)) return fail25("model", "model_provider_mismatch");
           const overlay = buildModelOverlayPatch(facts.discovery, {
             modelOptions: facts.modelOptions,
             modelLaunchValueMap: facts.modelLaunchValueMap
           });
           const options = overlay.modelOptions ?? (Array.isArray(facts.modelOptions) ? facts.modelOptions : []);
           if (facts.discovery?.status === "ok") {
-            if (!facts.discovery.models.length) return fail24("model", "catalog_unavailable");
+            if (!facts.discovery.models.length) return fail25("model", "catalog_unavailable");
             if (!options.includes(selection.model)) {
               const canonical2 = overlay.modelLaunchValueMap?.[selection.model];
               if (typeof canonical2 === "string" && options.includes(canonical2)) {
                 selection.model = canonical2;
               } else {
-                return fail24("model", "model_not_offered", options);
+                return fail25("model", "model_not_offered", options);
               }
             }
           } else {
@@ -127653,9 +127660,9 @@ ${body}`;
           }
         }
         if (selection.thinkingLevel !== void 0) {
-          if (!facts.thinkingLaunchArgs?.length && facts.runtimeThinking !== true) return fail24("thinkingLevel", "thinking_unsupported");
+          if (!facts.thinkingLaunchArgs?.length && facts.runtimeThinking !== true) return fail25("thinkingLevel", "thinking_unsupported");
           if (!facts.thinkingLevelOptions?.includes(selection.thinkingLevel)) {
-            return fail24("thinkingLevel", "thinking_not_offered", facts.thinkingLevelOptions ?? []);
+            return fail25("thinkingLevel", "thinking_not_offered", facts.thinkingLevelOptions ?? []);
           }
         }
         const toolRestriction = facts.assistant.toolRestriction;
@@ -127667,7 +127674,7 @@ ${body}`;
           lowersToolLock: role === "assistant" && previousToolRestriction === "enforced" && toolRestriction === "prompt_only"
         };
       } catch {
-        return fail24("provider", "catalog_unavailable");
+        return fail25("provider", "catalog_unavailable");
       }
     }
     var init_validate = __esm2({
@@ -127759,25 +127766,25 @@ ${body}`;
           }
           /** Call only after owner/tool authorization and staging decisions. */
           write(request2) {
-            const fail24 = (code, reason) => ({ ok: false, code, reason, committed: false });
+            const fail25 = (code, reason) => ({ ok: false, code, reason, committed: false });
             if (!isRecord12(request2) || !hasOnlyKeys3(request2, ["role", "selection", "fallback", "expectedRevision", "by", "origin", "previousToolRestriction"]) || !isLaunchRole(request2.role) || !integer(request2.expectedRevision) || !["owner", "assistant"].includes(request2.by) || !origins.includes(request2.origin) || request2.previousToolRestriction !== void 0 && !["enforced", "prompt_only"].includes(request2.previousToolRestriction)) {
-              return fail24("invalid_args", "invalid_write_request");
+              return fail25("invalid_args", "invalid_write_request");
             }
             const dir = (0, import_node_path29.resolve)(this.path, "..");
             const lock = `${this.path}.lock`;
             try {
               (0, import_node_fs35.mkdirSync)(dir, { recursive: true, mode: 448 });
             } catch {
-              return fail24("persistence_failed", "config_directory_unavailable");
+              return fail25("persistence_failed", "config_directory_unavailable");
             }
             const acquired = acquireOwnedLock(lock, this.lockOptions);
-            if (!acquired.ok) return fail24(acquired.busy ? "store_busy" : "persistence_failed", acquired.reason);
+            if (!acquired.ok) return fail25(acquired.busy ? "store_busy" : "persistence_failed", acquired.reason);
             try {
               const current5 = this.read();
-              if (current5.status === "invalid" || current5.status === "unreadable") return fail24("store_unavailable", current5.reason);
+              if (current5.status === "invalid" || current5.status === "unreadable") return fail25("store_unavailable", current5.reason);
               const revision = current5.status === "ok" ? current5.document.revision : 0;
               if (revision !== request2.expectedRevision) return { ok: false, code: "revision_conflict", reason: "document_revision_changed", committed: false, actualRevision: revision };
-              if (revision >= Number.MAX_SAFE_INTEGER) return fail24("store_unavailable", "revision_exhausted");
+              if (revision >= Number.MAX_SAFE_INTEGER) return fail25("store_unavailable", "revision_exhausted");
               let selection = null;
               let warnings = [];
               let lowersToolLock = false;
@@ -128001,8 +128008,8 @@ ${body}`;
             this.now = opts.now ?? (() => /* @__PURE__ */ new Date());
             this.lockOptions = { probePeerIdentity: true, ...opts.lock };
           }
-          path(id4) {
-            return (0, import_node_path30.join)(this.dir, `${id4}.json`);
+          path(id5) {
+            return (0, import_node_path30.join)(this.dir, `${id5}.json`);
           }
           /** Return an id only after the Inbox record and its directory are durable. */
           write(proposal, binding) {
@@ -128021,14 +128028,14 @@ ${body}`;
               documentRevision,
               ...proposal
             };
-            const id4 = `ldf-${body.generation}-${digest3(body)}`;
-            const record8 = { ...body, id: id4 };
+            const id5 = `ldf-${body.generation}-${digest3(body)}`;
+            const record8 = { ...body, id: id5 };
             const assistantDir = (0, import_node_path30.join)(this.configDir, "assistant");
             (0, import_node_fs36.mkdirSync)(assistantDir, { recursive: true, mode: 448 });
             syncDir(this.configDir);
             (0, import_node_fs36.mkdirSync)(this.dir, { recursive: true, mode: 448 });
             syncDir(assistantDir);
-            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto38.randomBytes)(8).toString("hex")}`;
+            const tmp = `${this.path(id5)}.tmp-${(0, import_node_crypto38.randomBytes)(8).toString("hex")}`;
             try {
               const fd = (0, import_node_fs36.openSync)(tmp, "wx", 384);
               try {
@@ -128037,7 +128044,7 @@ ${body}`;
               } finally {
                 (0, import_node_fs36.closeSync)(fd);
               }
-              (0, import_node_fs36.renameSync)(tmp, this.path(id4));
+              (0, import_node_fs36.renameSync)(tmp, this.path(id5));
               syncDir(this.dir);
             } catch (error) {
               try {
@@ -128046,17 +128053,17 @@ ${body}`;
               }
               throw error;
             }
-            return id4;
+            return id5;
           }
-          read(id4) {
-            if (!ID2.test(id4)) return null;
+          read(id5) {
+            if (!ID2.test(id5)) return null;
             try {
-              const value = JSON.parse((0, import_node_fs36.readFileSync)(this.path(id4), "utf8"));
+              const value = JSON.parse((0, import_node_fs36.readFileSync)(this.path(id5), "utf8"));
               if (!isRecord12(value) || !hasOnlyKeys3(value, [...proposalKeys, "version", "createdAt", "generation", "documentRevision", "id"])) return null;
               const { version: version2, createdAt, generation, documentRevision, id: storedId, ...proposal } = value;
-              if (version2 !== 1 || !text(createdAt) || !Number.isFinite(Date.parse(createdAt)) || typeof generation !== "string" || !/^[a-f0-9]{32}$/.test(generation) || storedId !== id4 || !validProposal(proposal) || !Number.isSafeInteger(documentRevision) || documentRevision < 0 || proposal.project && documentRevision === 0 || !proposal.project && documentRevision !== proposal.expectedRevision) return null;
+              if (version2 !== 1 || !text(createdAt) || !Number.isFinite(Date.parse(createdAt)) || typeof generation !== "string" || !/^[a-f0-9]{32}$/.test(generation) || storedId !== id5 || !validProposal(proposal) || !Number.isSafeInteger(documentRevision) || documentRevision < 0 || proposal.project && documentRevision === 0 || !proposal.project && documentRevision !== proposal.expectedRevision) return null;
               const { id: _id, ...body } = value;
-              if (id4 !== `ldf-${generation}-${digest3(body)}`) return null;
+              if (id5 !== `ldf-${generation}-${digest3(body)}`) return null;
               return value;
             } catch {
               return null;
@@ -128068,24 +128075,24 @@ ${body}`;
           }
           /** Only call after the existing owner-source gate. No consent/modal token
            * can substitute for that gate or alter this immutable proposal's scope. */
-          async resolve(id4, decision, apply) {
-            const rec8 = this.read(id4);
+          async resolve(id5, decision, apply) {
+            const rec8 = this.read(id5);
             if (!rec8) return failure4("staged_not_found", "Launch-default proposal not found.");
             try {
-              return await withProjectApprovalWrite(this.configDir, rec8.project, () => this.resolveUnlocked(id4, decision, apply));
+              return await withProjectApprovalWrite(this.configDir, rec8.project, () => this.resolveUnlocked(id5, decision, apply));
             } catch (error) {
               return failure4("project_host_handoff_fenced", error.message);
             }
           }
-          async resolveUnlocked(id4, decision, apply) {
+          async resolveUnlocked(id5, decision, apply) {
             if (decision !== "apply" && decision !== "discard") return failure4("invalid_args", "Invalid proposal decision.");
-            if (!ID2.test(id4)) return failure4("staged_not_found", "Launch-default proposal not found.");
-            const lock = acquireOwnedLock((0, import_node_path30.join)(this.dir, `${id4}.lock`), this.lockOptions);
+            if (!ID2.test(id5)) return failure4("staged_not_found", "Launch-default proposal not found.");
+            const lock = acquireOwnedLock((0, import_node_path30.join)(this.dir, `${id5}.lock`), this.lockOptions);
             if (!lock.ok) {
               return lock.errno === "ENOENT" ? failure4("staged_not_found", "Launch-default proposal not found.") : failure4("staged_busy", "Proposal resolution lock unavailable.", { reason: lock.reason });
             }
             try {
-              const rec8 = this.read(id4);
+              const rec8 = this.read(id5);
               if (!rec8) return failure4("staged_not_found", "Launch-default proposal not found.");
               let applied;
               if (decision === "apply") {
@@ -128097,7 +128104,7 @@ ${body}`;
                 }
               }
               try {
-                (0, import_node_fs36.unlinkSync)(this.path(id4));
+                (0, import_node_fs36.unlinkSync)(this.path(id5));
                 syncDir(this.dir);
               } catch {
                 return failure4(
@@ -128116,8 +128123,8 @@ ${body}`;
         };
       }
     });
-    function normalizeId(id4) {
-      return typeof id4 === "string" ? id4.trim() : "";
+    function normalizeId(id5) {
+      return typeof id5 === "string" ? id5.trim() : "";
     }
     var ASSISTANT_INPUT_LOG_MAX_ENTRIES;
     var ASSISTANT_INPUT_LOG_MAX_SESSIONS;
@@ -128141,15 +128148,15 @@ ${body}`;
            * which case the input joins it (steer). Returns the turn id.
            */
           append(sessionId, source2, opts = {}) {
-            const id4 = normalizeId(sessionId);
-            if (!id4) throw new Error("AssistantInputLog.append requires a session id");
-            let log = this.sessions.get(id4);
+            const id5 = normalizeId(sessionId);
+            if (!id5) throw new Error("AssistantInputLog.append requires a session id");
+            let log = this.sessions.get(id5);
             if (log) {
-              this.sessions.delete(id4);
+              this.sessions.delete(id5);
             } else {
               log = { entries: [], turnSeq: 0, current: null, humanInputs: 0, truncated: false, fromStart: false };
             }
-            this.sessions.set(id4, log);
+            this.sessions.set(id5, log);
             while (this.sessions.size > this.maxSessions) {
               const oldest = this.sessions.keys().next().value;
               this.sessions.delete(oldest);
@@ -128181,10 +128188,10 @@ ${body}`;
            * judged from the session start.
            */
           begin(sessionId) {
-            const id4 = normalizeId(sessionId);
-            if (!id4) return;
-            this.sessions.delete(id4);
-            this.sessions.set(id4, { entries: [], turnSeq: 0, current: null, humanInputs: 0, truncated: false, fromStart: true });
+            const id5 = normalizeId(sessionId);
+            if (!id5) return;
+            this.sessions.delete(id5);
+            this.sessions.set(id5, { entries: [], turnSeq: 0, current: null, humanInputs: 0, truncated: false, fromStart: true });
             while (this.sessions.size > this.maxSessions) {
               const oldest = this.sessions.keys().next().value;
               this.sessions.delete(oldest);
@@ -128231,19 +128238,19 @@ ${body}`;
            * or unknown session classifies over an empty list, which stages.
            */
           writeContext(sessionId) {
-            const id4 = normalizeId(sessionId);
-            const log = id4 ? this.sessions.get(id4) : void 0;
+            const id5 = normalizeId(sessionId);
+            const log = id5 ? this.sessions.get(id5) : void 0;
             let origin = classifyWriteOrigin(log ? log.entries.map((e) => e.source) : [], { truncated: !log || log.truncated || !log.fromStart });
             const reviewTurnOpen = !!(log?.current?.open && log.current.openedBy === "review");
             if (isReviewOrigin(origin) && !reviewTurnOpen) origin = "relay";
             let reviewTurnId;
             if (isReviewOrigin(origin) && log?.current) {
               const opener = log.entries.find((e) => e.turnId === log.current.turnId && e.source === "review");
-              reviewTurnId = opener?.messageId || `${id4}:${log.current.turnId}`;
+              reviewTurnId = opener?.messageId || `${id5}:${log.current.turnId}`;
             }
             return {
               origin,
-              sessionId: id4 || "unbound",
+              sessionId: id5 || "unbound",
               turnId: log?.current?.turnId ?? "no-turn",
               logged: !!log,
               ...reviewTurnId ? { reviewTurnId } : {}
@@ -128364,30 +128371,30 @@ ${body}`;
       const self = readText(ev.selfDaemonId);
       const inlineById = /* @__PURE__ */ new Map();
       for (const m of ev.inlineMeshes) {
-        const id4 = readText(rec(m)?.id);
-        if (id4 && !inlineById.has(id4)) inlineById.set(id4, rec(m));
+        const id5 = readText(rec(m)?.id);
+        if (id5 && !inlineById.has(id5)) inlineById.set(id5, rec(m));
       }
       const recordOf = new Map(ev.hostRecords.map((r) => [readText(r.meshId), readText(r.hostDaemonId)]));
       const targetsOf = /* @__PURE__ */ new Map();
       for (const t of ev.pushTargets) {
-        const id4 = readText(t.meshId);
-        if (id4) targetsOf.set(id4, [...targetsOf.get(id4) ?? [], t]);
+        const id5 = readText(t.meshId);
+        if (id5) targetsOf.set(id5, [...targetsOf.get(id5) ?? [], t]);
       }
-      const ids = [.../* @__PURE__ */ new Set([...inlineById.keys(), ...recordOf.keys(), ...targetsOf.keys()])].filter((id4) => id4 && !ev.configMeshIds.has(id4));
+      const ids = [.../* @__PURE__ */ new Set([...inlineById.keys(), ...recordOf.keys(), ...targetsOf.keys()])].filter((id5) => id5 && !ev.configMeshIds.has(id5));
       const out = [];
-      for (const id4 of ids) {
-        const inline = inlineById.get(id4);
+      for (const id5 of ids) {
+        const inline = inlineById.get(id5);
         let described = null;
         try {
-          described = rec(ev.described?.(id4));
+          described = rec(ev.described?.(id5));
         } catch {
           described = null;
         }
-        const source2 = inline ?? (described && readText(described.id) === id4 ? described : null);
-        const targets = targetsOf.get(id4) ?? [];
-        if (!recordOf.has(id4) && targets.length === 0 && !(source2 && ownsANode(source2, self))) continue;
+        const source2 = inline ?? (described && readText(described.id) === id5 ? described : null);
+        const targets = targetsOf.get(id5) ?? [];
+        if (!recordOf.has(id5) && targets.length === 0 && !(source2 && ownsANode(source2, self))) continue;
         const declared = declaredHost(inline, self) ?? declaredHost(described, self);
-        const hostDaemonId2 = declared?.hostDaemonId || recordOf.get(id4) || readText(targets[0]?.coordinatorDaemonId);
+        const hostDaemonId2 = declared?.hostDaemonId || recordOf.get(id5) || readText(targets[0]?.coordinatorDaemonId);
         if (!hostDaemonId2 || self && daemonIdsEquivalent5(hostDaemonId2, self)) continue;
         const nodes = nodesOf3(source2).length > 0 ? nodesOf3(source2).map((n) => ({ ...n })) : targets.map((t) => ({ id: t.nodeId, workspace: t.workspace, daemonId: self }));
         for (const t of targets) {
@@ -128396,8 +128403,8 @@ ${body}`;
         const ownWorkspace = readText(nodes.find((n) => daemonIdsEquivalent5(readText(n.daemonId), self))?.workspace);
         const now = (/* @__PURE__ */ new Date(0)).toISOString();
         out.push({
-          id: id4,
-          name: readText(source2?.name) || (ownWorkspace ? (0, import_path36.basename)(ownWorkspace) : "") || id4,
+          id: id5,
+          name: readText(source2?.name) || (ownWorkspace ? (0, import_path36.basename)(ownWorkspace) : "") || id5,
           repoIdentity: readText(source2?.repoIdentity),
           policy: {},
           coordinator: {},
@@ -128788,7 +128795,7 @@ ${body}`;
         return currentMeshDispatchMessageId(host2.settings) === messageId && host2.turnEvidencePort === port2 && ref2?.attemptId === attemptRef?.attemptId && ref2?.generation === attemptRef?.generation;
       };
       const envelope = { sessionId: host2.instanceId, observedBy: "cli_fsm", source: "input_service", ...attemptRef ? { attemptRef } : { taskId } };
-      const fail24 = () => {
+      const fail25 = () => {
         LOG.warn("MeshTaskAttach", `${tag} \u2014 reporting dispatch_failed(submit_unconfirmed)${attemptRef ? ` for attempt ${attemptRef.attemptId} g${attemptRef.generation}` : ""}`);
         emitDispatchFailed(port2, { ...envelope, workerAbsent: false, reason: "submit_unconfirmed" });
       };
@@ -128813,7 +128820,7 @@ ${body}`;
           LOG.warn("MeshTaskAttach", `${tag} \u2014 non-consumption unproven (${check}); quarantining without dispatch_failed reclaim`);
           return;
         }
-        fail24();
+        fail25();
       });
       return true;
     }
@@ -128910,7 +128917,7 @@ ${body}`;
           /**
           * Instance add and initialize
           */
-          async addInstance(id4, instance, context2, options) {
+          async addInstance(id5, instance, context2, options) {
             const deferPublish = Boolean(options?.publishAfterInit || options?.beforePublish);
             let published = !deferPublish;
             let aborted = false;
@@ -128946,11 +128953,11 @@ ${body}`;
               }
             };
             if (!deferPublish) {
-              if (this.instances.has(id4)) {
-                LOG.warn("InstanceMgr", `[InstanceManager] Instance ${id4} already exists, disposing old one`);
-                this.instances.get(id4).dispose();
+              if (this.instances.has(id5)) {
+                LOG.warn("InstanceMgr", `[InstanceManager] Instance ${id5} already exists, disposing old one`);
+                this.instances.get(id5).dispose();
               }
-              this.instances.set(id4, instance);
+              this.instances.set(id5, instance);
             }
             const resolveLifecyclePort = () => this.sessionEventPort ?? context2.lifecycle ?? null;
             const resolveTurnEvidencePort = () => this.turnEvidencePort ?? context2.turnEvidence ?? null;
@@ -129006,7 +129013,7 @@ ${body}`;
                 ...turnEvidencePort ? { turnEvidence: turnEvidencePort } : {},
                 emitProviderEvent: (event) => {
                   if (!isLive()) return;
-                  this.emitProviderEvent(instance.type, id4, event);
+                  this.emitProviderEvent(instance.type, id5, event);
                 }
               });
               if (deferPublish && (aborted || abortSignal?.aborted)) {
@@ -129030,28 +129037,28 @@ ${body}`;
               throw error;
             }
             if (deferPublish) {
-              if (this.instances.has(id4)) {
-                LOG.warn("InstanceMgr", `[InstanceManager] Instance ${id4} already exists, disposing old one`);
-                this.instances.get(id4).dispose();
+              if (this.instances.has(id5)) {
+                LOG.warn("InstanceMgr", `[InstanceManager] Instance ${id5} already exists, disposing old one`);
+                this.instances.get(id5).dispose();
               }
-              this.instances.set(id4, instance);
+              this.instances.set(id5, instance);
               published = true;
             }
           }
           /**
           * Instance remove
           */
-          removeInstance(id4) {
-            const instance = this.instances.get(id4);
+          removeInstance(id5) {
+            const instance = this.instances.get(id5);
             if (instance) {
               instance.dispose();
-              this.instances.delete(id4);
+              this.instances.delete(id5);
             }
           }
           removeByCategory(category, options = {}) {
             const dispose2 = options.dispose !== false;
             let removed = 0;
-            for (const [id4, instance] of this.instances) {
+            for (const [id5, instance] of this.instances) {
               if (instance.category !== category) continue;
               if (dispose2) {
                 try {
@@ -129059,7 +129066,7 @@ ${body}`;
                 } catch {
                 }
               }
-              this.instances.delete(id4);
+              this.instances.delete(id5);
               removed += 1;
             }
             return removed;
@@ -129067,8 +129074,8 @@ ${body}`;
           /**
           * Import by Instance ID
           */
-          getInstance(id4) {
-            return this.instances.get(id4);
+          getInstance(id5) {
+            return this.instances.get(id5);
           }
           /**
           * Per-category Instance list
@@ -129096,7 +129103,7 @@ ${body}`;
           */
           collectAllStates() {
             const states = [];
-            for (const [id4, instance] of this.instances) {
+            for (const [id5, instance] of this.instances) {
               try {
                 const state2 = instance.getState();
                 if (state2.category === "cli") {
@@ -129105,14 +129112,14 @@ ${body}`;
                 }
                 states.push(state2);
               } catch (e) {
-                LOG.warn("InstanceMgr", `[InstanceManager] Failed to collect state from ${id4}: ${e.message}`);
+                LOG.warn("InstanceMgr", `[InstanceManager] Failed to collect state from ${id5}: ${e.message}`);
               }
             }
             return states;
           }
           collectHotChatSessionStates() {
             const sessions = [];
-            for (const [id4, instance] of this.instances) {
+            for (const [id5, instance] of this.instances) {
               try {
                 const projected = instance.getHotChatSessionState?.();
                 if (Array.isArray(projected)) {
@@ -129126,7 +129133,7 @@ ${body}`;
                 const state2 = instance.getState();
                 sessions.push(...projectHotChatSessionStatesFromProviderState(state2));
               } catch (e) {
-                LOG.warn("InstanceMgr", `[InstanceManager] Failed to collect hot chat metadata from ${id4}: ${e.message}`);
+                LOG.warn("InstanceMgr", `[InstanceManager] Failed to collect hot chat metadata from ${id5}: ${e.message}`);
               }
             }
             return sessions;
@@ -129150,26 +129157,26 @@ ${body}`;
             this.tickInterval = intervalMs || this.tickInterval;
             this.tickTimer = setInterval(async () => {
               const now = Date.now();
-              for (const [id4, instance] of this.instances) {
+              for (const [id5, instance] of this.instances) {
                 try {
                   instance.checkMeshWorkerStall?.(now);
                 } catch (e) {
-                  LOG.warn("InstanceMgr", `[InstanceManager] Mesh stall check failed for ${id4}: ${e.message}`);
+                  LOG.warn("InstanceMgr", `[InstanceManager] Mesh stall check failed for ${id5}: ${e.message}`);
                 }
                 try {
                   const verdict = instance.checkSilentTurn?.(now);
                   if (verdict && this.silentTurnHandler) {
                     void this.silentTurnHandler(instance, verdict).catch((e) => {
-                      LOG.warn("InstanceMgr", `[InstanceManager] Silent-turn recovery failed for ${id4}: ${e?.message ?? e}`);
+                      LOG.warn("InstanceMgr", `[InstanceManager] Silent-turn recovery failed for ${id5}: ${e?.message ?? e}`);
                     });
                   }
                 } catch (e) {
-                  LOG.warn("InstanceMgr", `[InstanceManager] Silent-turn check failed for ${id4}: ${e.message}`);
+                  LOG.warn("InstanceMgr", `[InstanceManager] Silent-turn check failed for ${id5}: ${e.message}`);
                 }
                 try {
                   await instance.onTick();
                 } catch (e) {
-                  LOG.warn("InstanceMgr", `[InstanceManager] Tick failed for ${id4}: ${e.message}`);
+                  LOG.warn("InstanceMgr", `[InstanceManager] Tick failed for ${id5}: ${e.message}`);
                 }
               }
             }, this.tickInterval);
@@ -129197,11 +129204,11 @@ ${body}`;
            */
           setSessionEventPort(port2) {
             this.sessionEventPort = port2;
-            for (const [id4, instance] of this.instances) {
+            for (const [id5, instance] of this.instances) {
               try {
                 instance.setSessionEventPort?.(port2);
               } catch (e) {
-                LOG.warn("InstanceMgr", `[InstanceManager] setSessionEventPort failed for ${id4}: ${e?.message ?? e}`);
+                LOG.warn("InstanceMgr", `[InstanceManager] setSessionEventPort failed for ${id5}: ${e?.message ?? e}`);
               }
             }
           }
@@ -129212,11 +129219,11 @@ ${body}`;
            */
           setTurnEvidencePort(port2) {
             this.turnEvidencePort = port2;
-            for (const [id4, instance] of this.instances) {
+            for (const [id5, instance] of this.instances) {
               try {
                 instance.setTurnEvidencePort?.(port2);
               } catch (e) {
-                LOG.warn("InstanceMgr", `[InstanceManager] setTurnEvidencePort failed for ${id4}: ${e?.message ?? e}`);
+                LOG.warn("InstanceMgr", `[InstanceManager] setTurnEvidencePort failed for ${id5}: ${e?.message ?? e}`);
               }
             }
           }
@@ -129243,8 +129250,8 @@ ${body}`;
           /**
           * Forward event to specific Instance
           */
-          sendEvent(id4, event, data) {
-            this.instances.get(id4)?.onEvent(event, data);
+          sendEvent(id5, event, data) {
+            this.instances.get(id5)?.onEvent(event, data);
           }
           /**
           * Broadcast event to all Instances
@@ -129319,8 +129326,8 @@ ${body}`;
            * session stays idempotent. O(n) over instances — the count is small.
            */
           findLiveWorkingTaskHolder(meshId2, taskId, excludeInstanceId) {
-            for (const [id4, inst] of this.instances) {
-              if (id4 === excludeInstanceId) continue;
+            for (const [id5, inst] of this.instances) {
+              if (id5 === excludeInstanceId) continue;
               let state2;
               try {
                 state2 = inst.getState();
@@ -129330,7 +129337,7 @@ ${body}`;
               const settings2 = state2.settings || {};
               if (settings2.meshNodeFor !== meshId2) continue;
               if (settings2.meshActiveTaskId !== taskId) continue;
-              if (liveWorkingStatus(state2)) return id4;
+              if (liveWorkingStatus(state2)) return id5;
             }
             return null;
           }
@@ -129587,7 +129594,7 @@ ${body}`;
       if (input.artifactIds !== void 0) {
         const raw2 = input.artifactIds;
         const ids = Array.isArray(raw2) ? raw2.map((v) => typeof v === "string" ? v.trim() : "") : null;
-        if (!ids || ids.some((id4) => !id4 || id4.length > 200)) errors.push({ field: "artifactIds", message: "artifactIds must be an array of artifact id strings (art_*, \u2264200 chars each)" });
+        if (!ids || ids.some((id5) => !id5 || id5.length > 200)) errors.push({ field: "artifactIds", message: "artifactIds must be an array of artifact id strings (art_*, \u2264200 chars each)" });
         else if (ids.length > WORKER_ARTIFACT_IDS_MAX) errors.push({ field: "artifactIds", message: `artifactIds has ${ids.length} entries, over the ${WORKER_ARTIFACT_IDS_MAX} limit` });
         else if (ids.length) artifactIds = [...new Set(ids)];
       }
@@ -130974,7 +130981,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       const rawLimit = options?.limit;
       const limit = typeof rawLimit === "number" && Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(Math.trunc(rawLimit), MAX_ARTIFACTS_PER_MISSION) : MAX_ARTIFACTS_PER_MISSION;
       if (options?.artifactIds !== void 0) {
-        const ids = options.artifactIds.filter((id4) => typeof id4 === "string" && id4.trim().length > 0);
+        const ids = options.artifactIds.filter((id5) => typeof id5 === "string" && id5.trim().length > 0);
         if (ids.length === 0) return [];
         const placeholders = ids.map(() => "?").join(", ");
         const rows2 = db3.prepare(
@@ -132859,8 +132866,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         SMALLEST_INTEGER = `A${ZERO3.repeat(26)}`;
       }
     });
-    function nativeAddressOfId(id4) {
-      const m = typeof id4 === "string" ? NATIVE_ID_RE.exec(id4) : null;
+    function nativeAddressOfId(id5) {
+      const m = typeof id5 === "string" ? NATIVE_ID_RE.exec(id5) : null;
       return m ? { cls: "n", L: m[1], addr: m[2] } : void 0;
     }
     function newEpochToken() {
@@ -133203,16 +133210,16 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             for (let i = 0; i < count3; i += 1) {
               const key7 = srcKeys[i];
               if (!key7) continue;
-              const id4 = this.bySrc.get(key7);
-              if (!id4 || claimed.has(id4)) continue;
-              if (this.entries.has(id4)) {
-                ids[i] = id4;
-                claimed.add(id4);
-              } else if (this.pool.has(id4)) {
-                this.revive(id4);
-                revived.add(id4);
-                ids[i] = id4;
-                claimed.add(id4);
+              const id5 = this.bySrc.get(key7);
+              if (!id5 || claimed.has(id5)) continue;
+              if (this.entries.has(id5)) {
+                ids[i] = id5;
+                claimed.add(id5);
+              } else if (this.pool.has(id5)) {
+                this.revive(id5);
+                revived.add(id5);
+                ids[i] = id5;
+                claimed.add(id5);
               }
             }
             const frameLineages = /* @__PURE__ */ new Set();
@@ -133246,15 +133253,15 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 }
               }
               const natural = src ? naturalMessageId(src) : null;
-              let id4;
+              let id5;
               if (natural && !claimed.has(natural) && !this.entries.has(natural)) {
                 this.dropFromPool(natural);
-                id4 = natural;
+                id5 = natural;
               } else {
-                id4 = this.mint(claimed);
+                id5 = this.mint(claimed);
               }
               const entry = {
-                id: id4,
+                id: id5,
                 ord: "",
                 rev: 1,
                 role: input.role,
@@ -133269,42 +133276,42 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 retained: false,
                 locator: void 0
               };
-              this.entries.set(id4, entry);
-              if (src) this.bind(entry, src, srcKeys[i], natural === id4 ? null : aliases);
-              created.add(id4);
-              ids[i] = id4;
-              claimed.add(id4);
+              this.entries.set(id5, entry);
+              if (src) this.bind(entry, src, srcKeys[i], natural === id5 ? null : aliases);
+              created.add(id5);
+              ids[i] = id5;
+              claimed.add(id5);
             }
             let minSurvivingOrd = null;
-            for (const id4 of claimed) {
-              if (!previouslyLive.has(id4)) continue;
-              const ord = this.entries.get(id4).ord;
+            for (const id5 of claimed) {
+              if (!previouslyLive.has(id5)) continue;
+              const ord = this.entries.get(id5).ord;
               if (minSurvivingOrd === null || ord < minSurvivingOrd) minSurvivingOrd = ord;
             }
             const deletes = [];
-            for (const id4 of previouslyLive) {
-              if (claimed.has(id4)) continue;
-              const entry = this.entries.get(id4);
+            for (const id5 of previouslyLive) {
+              if (claimed.has(id5)) continue;
+              const entry = this.entries.get(id5);
               if (coverage === "window" && (minSurvivingOrd === null || entry.ord < minSurvivingOrd)) {
                 entry.retained = true;
                 continue;
               }
               this.tombstone(entry);
-              deletes.push(id4);
+              deletes.push(id5);
             }
             const list6 = ids;
             const ordChanged = this.assignOrds(list6, previouslyLive, claimed);
             const upserts = [];
             const assignments = new Array(count3);
             for (let i = 0; i < count3; i += 1) {
-              const id4 = list6[i];
-              const entry = this.entries.get(id4);
+              const id5 = list6[i];
+              const entry = this.entries.get(id5);
               const input = inputs[i];
-              if (created.has(id4)) {
-                upserts.push(id4);
-              } else if (revived.has(id4) || entry.revisionKey !== input.revisionKey || ordChanged.has(id4)) {
+              if (created.has(id5)) {
+                upserts.push(id5);
+              } else if (revived.has(id5) || entry.revisionKey !== input.revisionKey || ordChanged.has(id5)) {
                 entry.rev += 1;
-                upserts.push(id4);
+                upserts.push(id5);
               }
               entry.role = input.role;
               entry.kind = input.kind;
@@ -133312,7 +133319,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               entry.revisionKey = input.revisionKey;
               entry.retained = false;
               entry.locator = input.locator;
-              assignments[i] = { messageId: id4, ord: entry.ord, rev: entry.rev, srcId: entry.srcId };
+              assignments[i] = { messageId: id5, ord: entry.ord, rev: entry.rev, srcId: entry.srcId };
             }
             deletes.push(...this.enforceLiveCap());
             let retainedCount = 0;
@@ -133332,8 +133339,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           mint(claimed) {
             for (; ; ) {
               this.counter += 1;
-              const id4 = `d.${this.epochToken}.${this.counter}`;
-              if (!claimed.has(id4) && !this.entries.has(id4) && !this.pool.has(id4)) return id4;
+              const id5 = `d.${this.epochToken}.${this.counter}`;
+              if (!claimed.has(id5) && !this.entries.has(id5) && !this.pool.has(id5)) return id5;
             }
           }
           bind(entry, src, key7, aliases) {
@@ -133358,19 +133365,19 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               this.dropFromPool(oldest);
             }
           }
-          dropFromPool(id4) {
-            const entry = this.pool.get(id4);
+          dropFromPool(id5) {
+            const entry = this.pool.get(id5);
             if (!entry) return;
-            this.pool.delete(id4);
+            this.pool.delete(id5);
             for (const key7 of entry.boundKeys) {
-              if (this.bySrc.get(key7) === id4) this.bySrc.delete(key7);
+              if (this.bySrc.get(key7) === id5) this.bySrc.delete(key7);
             }
           }
-          revive(id4) {
-            const entry = this.pool.get(id4);
+          revive(id5) {
+            const entry = this.pool.get(id5);
             if (!entry) return;
-            this.pool.delete(id4);
-            this.entries.set(id4, entry);
+            this.pool.delete(id5);
+            this.entries.set(id5, entry);
           }
           /** Newest exact tombstone for an unaddressed bubble (e.g. a filter toggled back). */
           findRevivable(input, claimed) {
@@ -133414,10 +133421,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               let lower = i > 0 ? this.entries.get(list6[i - 1]).ord : maxRetainedOrd;
               const upper = j < list6.length ? this.entries.get(list6[j]).ord : null;
               if (lower !== null && upper !== null && lower >= upper) lower = null;
-              const keys2 = generateNKeysBetween(lower || null, upper, j - i);
+              const keys3 = generateNKeysBetween(lower || null, upper, j - i);
               for (let k = i; k < j; k += 1) {
                 const entry = this.entries.get(list6[k]);
-                const nextOrd = keys2[k - i];
+                const nextOrd = keys3[k - i];
                 if (entry.ord !== nextOrd) {
                   if (entry.ord) changed.add(entry.id);
                   entry.ord = nextOrd;
@@ -133444,8 +133451,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         seedProvider = null;
       }
     });
-    function redactSessionId(id4) {
-      return id4.length <= 8 ? id4 : `${id4.slice(0, 8)}\u2026(${id4.length})`;
+    function redactSessionId(id5) {
+      return id5.length <= 8 ? id5 : `${id5.slice(0, 8)}\u2026(${id5.length})`;
     }
     function chatMessageKey(messageId) {
       return `m:${messageId}`;
@@ -133577,11 +133584,11 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       if (outgoingReceipt) head.outgoingReceipt = outgoingReceipt;
       return head;
     }
-    function encodeChatPart(id4, k, rev, epoch, frame2, text14) {
-      return { v: 2, id: id4, k, rev, epoch, frame: frame2, text: text14 };
+    function encodeChatPart(id5, k, rev, epoch, frame2, text14) {
+      return { v: 2, id: id5, k, rev, epoch, frame: frame2, text: text14 };
     }
-    function encodeChatDel(id4, k, rev, epoch, frame2) {
-      return { v: 2, id: id4, k, rev, epoch, frame: frame2 };
+    function encodeChatDel(id5, k, rev, epoch, frame2) {
+      return { v: 2, id: id5, k, rev, epoch, frame: frame2 };
     }
     function encodeModal(value) {
       const raw = recordField(value);
@@ -133672,7 +133679,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       };
     }
     function computeChatCommitDigest(live, metaRev) {
-      const pairs2 = Array.from(live, ([id4, rev]) => [id4, rev]);
+      const pairs2 = Array.from(live, ([id5, rev]) => [id5, rev]);
       pairs2.sort((a, b) => a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0);
       return sha256HexUtf8(jcs({ live: pairs2, metaRev }));
     }
@@ -134051,17 +134058,17 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             if (this.otherWriterRows) this.pendingBase = "writer_change";
             this.restoredNonEmpty = this.bubbles.size > 0;
           }
-          markTorn(id4, rev, partIndexes) {
-            this.tornIds.set(id4, Math.max(this.tornIds.get(id4) ?? 0, rev));
+          markTorn(id5, rev, partIndexes) {
+            this.tornIds.set(id5, Math.max(this.tornIds.get(id5) ?? 0, rev));
             if (partIndexes.length > 0) {
-              let set22 = this.tornParts.get(id4);
-              if (!set22) this.tornParts.set(id4, set22 = /* @__PURE__ */ new Set());
+              let set22 = this.tornParts.get(id5);
+              if (!set22) this.tornParts.set(id5, set22 = /* @__PURE__ */ new Set());
               for (const k of partIndexes) set22.add(k);
             }
           }
-          rememberDeleted(id4, rev) {
-            this.deletedRevs.delete(id4);
-            this.deletedRevs.set(id4, rev);
+          rememberDeleted(id5, rev) {
+            this.deletedRevs.delete(id5);
+            this.deletedRevs.set(id5, rev);
             while (this.deletedRevs.size > DELETED_REV_MEMORY) {
               this.deletedRevs.delete(this.deletedRevs.keys().next().value);
             }
@@ -134097,36 +134104,36 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const observed2 = [];
             const seen2 = /* @__PURE__ */ new Set();
             for (const message of observation.messages) {
-              const id4 = typeof message.messageId === "string" ? message.messageId : "";
-              const isArtifact = id4.startsWith("artifact:");
-              const priorOrd = isArtifact ? this.bubbles.get(id4)?.ord : void 0;
+              const id5 = typeof message.messageId === "string" ? message.messageId : "";
+              const isArtifact = id5.startsWith("artifact:");
+              const priorOrd = isArtifact ? this.bubbles.get(id5)?.ord : void 0;
               const ord = priorOrd || (typeof message.ord === "string" && message.ord ? message.ord : isArtifact ? this.nextArtifactOrd(observed2.map((b) => b.ord)) : "");
-              if (!id4 || !ord) return { status: "unidentified" };
-              if (seen2.has(id4)) continue;
-              seen2.add(id4);
+              if (!id5 || !ord) return { status: "unidentified" };
+              if (seen2.has(id5)) continue;
+              seen2.add(id5);
               const text14 = typeof message.content === "string" ? message.content : "";
-              observed2.push({ message, id: id4, ord, text: text14, bytes: utf8Bytes(text14) + HEAD_OVERHEAD_BYTES });
+              observed2.push({ message, id: id5, ord, text: text14, bytes: utf8Bytes(text14) + HEAD_OVERHEAD_BYTES });
             }
             const retained = /* @__PURE__ */ new Set();
             const windowRetained = /* @__PURE__ */ new Set();
-            if (ctx.retainMessages) for (const id4 of this.bubbles.keys()) retained.add(id4);
-            for (const id4 of observation.coverage.retainedMessageIds ?? []) {
-              if (!seen2.has(id4) && this.bubbles.has(id4)) {
-                retained.add(id4);
-                windowRetained.add(id4);
+            if (ctx.retainMessages) for (const id5 of this.bubbles.keys()) retained.add(id5);
+            for (const id5 of observation.coverage.retainedMessageIds ?? []) {
+              if (!seen2.has(id5) && this.bubbles.has(id5)) {
+                retained.add(id5);
+                windowRetained.add(id5);
               }
             }
             if (!ctx.verifiedClear && !this.isLineageSwitch(observation)) {
-              for (const id4 of this.bubbles.keys()) {
-                if (!id4.startsWith("artifact:") || seen2.has(id4)) continue;
-                if (forceAll && this.artifactMessages.has(id4)) {
-                  const artifactMsg = this.artifactMessages.get(id4);
-                  const ord = this.bubbles.get(id4).ord;
+              for (const id5 of this.bubbles.keys()) {
+                if (!id5.startsWith("artifact:") || seen2.has(id5)) continue;
+                if (forceAll && this.artifactMessages.has(id5)) {
+                  const artifactMsg = this.artifactMessages.get(id5);
+                  const ord = this.bubbles.get(id5).ord;
                   const text14 = typeof artifactMsg.content === "string" ? artifactMsg.content : "";
-                  seen2.add(id4);
-                  observed2.push({ message: artifactMsg, id: id4, ord, text: text14, bytes: utf8Bytes(text14) + HEAD_OVERHEAD_BYTES });
+                  seen2.add(id5);
+                  observed2.push({ message: artifactMsg, id: id5, ord, text: text14, bytes: utf8Bytes(text14) + HEAD_OVERHEAD_BYTES });
                 } else {
-                  retained.add(id4);
+                  retained.add(id5);
                 }
               }
             }
@@ -134136,9 +134143,9 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             }
             const byOrd = [
               ...observed2.map((b) => ({ id: b.id, ord: b.ord, bytes: b.bytes })),
-              ...Array.from(retained, (id4) => {
-                const b = this.bubbles.get(id4);
-                return { id: id4, ord: b.ord, bytes: b.bytes };
+              ...Array.from(retained, (id5) => {
+                const b = this.bubbles.get(id5);
+                return { id: id5, ord: b.ord, bytes: b.bytes };
               })
             ];
             let total = byOrd.reduce((sum, b) => sum + b.bytes, 0);
@@ -134162,7 +134169,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             let supersededBytes = 0;
             let rewritten = 0;
             let finalized2 = false;
-            const nextRev = (id4, prior) => Math.max(prior?.rev ?? 0, this.tornIds.get(id4) ?? 0, this.deletedRevs.get(id4) ?? 0) + 1;
+            const nextRev = (id5, prior) => Math.max(prior?.rev ?? 0, this.tornIds.get(id5) ?? 0, this.deletedRevs.get(id5) ?? 0) + 1;
             for (const bubble of observed2) {
               if (capped.has(bubble.id)) continue;
               if (bubble.id.startsWith("artifact:")) {
@@ -134244,36 +134251,36 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 final
               });
             }
-            const tombstone = (id4, prior) => {
-              const rev = nextRev(id4, prior);
+            const tombstone = (id5, prior) => {
+              const rev = nextRev(id5, prior);
               const partCount = Math.max(prior?.partHashes.length ?? 0, 0);
               const parts = /* @__PURE__ */ new Set();
               for (let k = 0; k < partCount; k += 1) parts.add(k);
-              for (const k of this.tornParts.get(id4) ?? []) parts.add(k);
+              for (const k of this.tornParts.get(id5) ?? []) parts.add(k);
               for (const k of parts) {
                 headRows.push({
-                  key: chatPartKey(id4, k),
+                  key: chatPartKey(id5, k),
                   kind: CHAT_DEL_KIND,
-                  payload: encodeChatDel(id4, k, rev, epoch, frameNo)
+                  payload: encodeChatDel(id5, k, rev, epoch, frameNo)
                 });
                 supersededRows += 1;
               }
               headRows.push({
-                key: chatMessageKey(id4),
+                key: chatMessageKey(id5),
                 kind: CHAT_DEL_KIND,
-                payload: encodeChatDel(id4, null, rev, epoch, frameNo)
+                payload: encodeChatDel(id5, null, rev, epoch, frameNo)
               });
               supersededRows += 1;
               supersededBytes += prior?.bytes ?? 0;
-              deleted.set(id4, rev);
+              deleted.set(id5, rev);
             };
-            for (const [id4, prior] of this.bubbles) {
-              if (seen2.has(id4) && !capped.has(id4) || retained.has(id4) && !capped.has(id4)) continue;
-              tombstone(id4, prior);
+            for (const [id5, prior] of this.bubbles) {
+              if (seen2.has(id5) && !capped.has(id5) || retained.has(id5) && !capped.has(id5)) continue;
+              tombstone(id5, prior);
             }
-            for (const id4 of this.tornIds.keys()) {
-              if (staged2.has(id4) || deleted.has(id4) || this.bubbles.has(id4) || seen2.has(id4) && !capped.has(id4)) continue;
-              tombstone(id4, void 0);
+            for (const id5 of this.tornIds.keys()) {
+              if (staged2.has(id5) || deleted.has(id5) || this.bubbles.has(id5) || seen2.has(id5) && !capped.has(id5)) continue;
+              tombstone(id5, void 0);
             }
             const coverageMode = ctx.retainMessages && this.coverage ? this.coverage.mode : chatCoverageModeField(observation.coverage.mode);
             const metaProbe = encodeChatMeta(ctx.retainMessages ? { ...observation, historySessionId: nextHistory || this.historySessionId } : observation, {
@@ -134297,9 +134304,9 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               return { status: "unchanged" };
             }
             const live = /* @__PURE__ */ new Map();
-            for (const [id4, b] of this.bubbles) live.set(id4, b.rev);
-            for (const [id4, b] of staged2) live.set(id4, b.rev);
-            for (const id4 of deleted.keys()) live.delete(id4);
+            for (const [id5, b] of this.bubbles) live.set(id5, b.rev);
+            for (const [id5, b] of staged2) live.set(id5, b.rev);
+            for (const id5 of deleted.keys()) live.delete(id5);
             const priorLive = this.bubbles.size;
             if (!baseReason && this.firstFrame && this.restoredNonEmpty && priorLive > 0 && rewritten > priorLive * TRIPWIRE_REWRITE_SHARE) {
               baseReason = "epoch_start";
@@ -134374,12 +134381,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           buildArtifactFrame(input, ctx) {
             const attachment = readChatAttachment(input.attachment);
             if (!attachment) return { status: "unidentified" };
-            const id4 = `artifact:${attachment.artifactId}`;
-            const prior = this.bubbles.get(id4);
+            const id5 = `artifact:${attachment.artifactId}`;
+            const prior = this.bubbles.get(id5);
             const ord = prior?.ord ?? this.nextArtifactOrd();
             const text14 = attachment.title;
             const message = {
-              messageId: id4,
+              messageId: id5,
               ord,
               srcId: null,
               role: "system",
@@ -134391,7 +134398,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               attachment
             };
             const probe = encodeChatMessageHead(message, {
-              id: id4,
+              id: id5,
               ord,
               rev: 0,
               epoch: "",
@@ -134400,16 +134407,16 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               body: { text: "" }
             });
             const hash5 = headChangeKey(probe, text14);
-            const torn = this.tornIds.has(id4);
+            const torn = this.tornIds.has(id5);
             const needsMeta = this.metaHash === null || this.tornMetaRev !== null;
             if (prior && prior.hash === hash5 && !torn && input.forceUpsert !== true && !needsMeta) {
               return { status: "unchanged" };
             }
             const epoch = this.epoch;
             const frameNo = this.frameNo + 1;
-            const rev = Math.max(prior?.rev ?? 0, this.tornIds.get(id4) ?? 0, this.deletedRevs.get(id4) ?? 0) + 1;
+            const rev = Math.max(prior?.rev ?? 0, this.tornIds.get(id5) ?? 0, this.deletedRevs.get(id5) ?? 0) + 1;
             const head = encodeChatMessageHead(message, {
-              id: id4,
+              id: id5,
               ord,
               rev,
               epoch,
@@ -134418,7 +134425,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               body: { text: text14 }
             });
             const headRows = [
-              { key: chatMessageKey(id4), kind: CHAT_MSG_KIND, payload: head }
+              { key: chatMessageKey(id5), kind: CHAT_MSG_KIND, payload: head }
             ];
             const bubbleBytes = utf8Bytes(text14) + HEAD_OVERHEAD_BYTES;
             let supersededRows = prior ? 1 : 0;
@@ -134459,7 +134466,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             }
             const staged2 = /* @__PURE__ */ new Map([
               [
-                id4,
+                id5,
                 {
                   rev,
                   hash: hash5,
@@ -134471,10 +134478,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
                 }
               ]
             ]);
-            const stagedArtifacts = /* @__PURE__ */ new Map([[id4, message]]);
+            const stagedArtifacts = /* @__PURE__ */ new Map([[id5, message]]);
             const live = /* @__PURE__ */ new Map();
             for (const [k, b] of this.bubbles) live.set(k, b.rev);
-            live.set(id4, rev);
+            live.set(id5, rev);
             const priorLive = this.bubbles.size;
             const commit2 = {
               v: 2,
@@ -134532,17 +134539,17 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           commit(frame2, nowMs2) {
             const staging = frame2[STAGED];
             if (!staging || frame2.frame !== this.frameNo + 1) return;
-            for (const [id4, bubble] of staging.staged) {
-              this.bubbles.set(id4, bubble);
-              this.deletedRevs.delete(id4);
+            for (const [id5, bubble] of staging.staged) {
+              this.bubbles.set(id5, bubble);
+              this.deletedRevs.delete(id5);
             }
-            for (const [id4, msg] of staging.stagedArtifacts) {
-              this.artifactMessages.set(id4, msg);
+            for (const [id5, msg] of staging.stagedArtifacts) {
+              this.artifactMessages.set(id5, msg);
             }
-            for (const [id4, rev] of staging.deleted) {
-              this.bubbles.delete(id4);
-              this.artifactMessages.delete(id4);
-              this.rememberDeleted(id4, rev);
+            for (const [id5, rev] of staging.deleted) {
+              this.bubbles.delete(id5);
+              this.artifactMessages.delete(id5);
+              this.rememberDeleted(id5, rev);
             }
             this.metaRev = staging.metaRev;
             this.metaHash = staging.metaHash;
@@ -136211,7 +136218,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         const queuePayload = queueEntry.payload ?? {};
         const rawInputIds = Array.isArray(queueEntry.inputArtifactIds) ? queueEntry.inputArtifactIds : Array.isArray(queuePayload.inputArtifactIds) ? queuePayload.inputArtifactIds : [];
         const allowedSet = new Set(
-          rawInputIds.map((id4) => trimStr2(id4)).filter((id4) => id4.length > 0)
+          rawInputIds.map((id5) => trimStr2(id5)).filter((id5) => id5.length > 0)
         );
         const sameBoundMesh = trimStr2(record8.meshId).length > 0 && trimStr2(record8.meshId) === meshIdToVerify;
         if (!sameBoundMesh || !allowedSet.has(record8.artifactId)) {
@@ -136705,7 +136712,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           };
         }
         const missionId = trimString3(scopeAns.missionId) || null;
-        const inputArtifactIds = Array.isArray(scopeAns.inputArtifactIds) ? scopeAns.inputArtifactIds.map((id4) => trimString3(id4)).filter((id4) => id4.length > 0) : [];
+        const inputArtifactIds = Array.isArray(scopeAns.inputArtifactIds) ? scopeAns.inputArtifactIds.map((id5) => trimString3(id5)).filter((id5) => id5.length > 0) : [];
         const inputArtifacts = Array.isArray(scopeAns.inputArtifacts) ? scopeAns.inputArtifacts.filter((a) => a && typeof a === "object") : [];
         const requestedArtifact = scopeAns.requestedArtifact && typeof scopeAns.requestedArtifact === "object" ? scopeAns.requestedArtifact : null;
         const originFetchGrant = scopeAns.originFetchGrant && typeof scopeAns.originFetchGrant === "object" ? scopeAns.originFetchGrant : null;
@@ -136740,7 +136747,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
         const taskEntry = authority.meshId && authority.taskId ? meshStore.findQueueEntryById(authority.meshId, authority.taskId) : null;
         const taskPayload = taskEntry?.payload ?? {};
         const rawInputIds = Array.isArray(taskEntry?.inputArtifactIds) ? taskEntry.inputArtifactIds : Array.isArray(taskPayload.inputArtifactIds) ? taskPayload.inputArtifactIds : authority.remoteInputArtifactIds ?? [];
-        const allowedIds = new Set(rawInputIds.map((id4) => trimString3(id4)).filter((id4) => id4.length > 0));
+        const allowedIds = new Set(rawInputIds.map((id5) => trimString3(id5)).filter((id5) => id5.length > 0));
         const sameMesh = isSameBoundMesh2(record8.meshId, authority.meshId);
         if (!sameMesh || !allowedIds.has(artifactId2)) {
           return {
@@ -136813,13 +136820,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       const seen2 = new Set(own2.map((rec8) => rec8.artifactId));
       const merged = [...own2];
       for (const rawId of rawInputIds) {
-        const id4 = trimString3(rawId);
-        if (!id4 || seen2.has(id4)) continue;
-        const record8 = store5.get(id4) ?? remoteArtifactById.get(id4);
+        const id5 = trimString3(rawId);
+        if (!id5 || seen2.has(id5)) continue;
+        const record8 = store5.get(id5) ?? remoteArtifactById.get(id5);
         if (!record8) continue;
         const sameMesh = isSameBoundMesh2(record8.meshId, authority.meshId);
         if (sameMesh) {
-          seen2.add(id4);
+          seen2.add(id5);
           merged.push(record8);
         }
       }
@@ -137090,7 +137097,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const store5 = getArtifactStore(ctx);
             if (resolveScopeOnly) {
               const rawInputIds = Array.isArray(queueEntry.inputArtifactIds) ? queueEntry.inputArtifactIds : Array.isArray(queuePayload.inputArtifactIds) ? queuePayload.inputArtifactIds : [];
-              const inputArtifactIds = rawInputIds.map((id4) => trimString3(id4)).filter((id4) => id4.length > 0);
+              const inputArtifactIds = rawInputIds.map((id5) => trimString3(id5)).filter((id5) => id5.length > 0);
               const resolveRecMission = (rec8) => {
                 const direct = trimString3(rec8.missionId);
                 if (direct) return direct;
@@ -137104,8 +137111,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               };
               const inputArtifacts = [];
               const allowedSet = new Set(inputArtifactIds);
-              for (const id4 of inputArtifactIds) {
-                const rec8 = store5.get(id4);
+              for (const id5 of inputArtifactIds) {
+                const rec8 = store5.get(id5);
                 if (!rec8) continue;
                 const recMissionId = resolveRecMission(rec8);
                 const sameMesh = isSameBoundMesh2(rec8.meshId, meshId2);
@@ -139235,8 +139242,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             if (doc?.version !== 1 || !isObj(doc.grants)) throw new Error("Invalid driver grant store");
             for (const [type2, byId] of Object.entries(doc.grants)) {
               if (!TYPE.test(type2) || !isObj(byId)) throw new Error("Invalid driver grant store");
-              for (const [id4, rec8] of Object.entries(byId)) {
-                if (!ID3.test(id4) || !isObj(rec8) || typeof rec8.granted !== "boolean" || !Number.isFinite(Date.parse(String(rec8.updatedAt)))) {
+              for (const [id5, rec8] of Object.entries(byId)) {
+                if (!ID3.test(id5) || !isObj(rec8) || typeof rec8.granted !== "boolean" || !Number.isFinite(Date.parse(String(rec8.updatedAt)))) {
                   throw new Error("Invalid driver grant store");
                 }
               }
@@ -139267,16 +139274,16 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             } catch {
               byId = void 0;
             }
-            return Object.fromEntries(grantIds.map((id4) => [id4, byId?.[id4]?.granted === true]));
+            return Object.fromEntries(grantIds.map((id5) => [id5, byId?.[id5]?.granted === true]));
           }
           /** Throws on a corrupt store instead of overwriting it. */
           set(type2, changes) {
             if (!TYPE.test(type2)) throw new Error("Invalid driver type");
-            for (const id4 of Object.keys(changes)) if (!ID3.test(id4)) throw new Error("Invalid grant id");
+            for (const id5 of Object.keys(changes)) if (!ID3.test(id5)) throw new Error("Invalid grant id");
             const doc = this.load();
             const updatedAt = this.now().toISOString();
             const byId = { ...doc.grants[type2] ?? {} };
-            for (const [id4, granted] of Object.entries(changes)) byId[id4] = { granted, updatedAt };
+            for (const [id5, granted] of Object.entries(changes)) byId[id5] = { granted, updatedAt };
             writeFileAtomic600(this.path, JSON.stringify({ version: 1, grants: { ...doc.grants, [type2]: byId } }, null, 2));
           }
         };
@@ -139328,10 +139335,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           return tools;
         },
         callTool(name, args, signal) {
-          const id4 = `driver-call-${++sequence}`;
+          const id5 = `driver-call-${++sequence}`;
           const controller = new AbortController();
           const abort = () => controller.abort(new DriverMcpError("cancelled", "Driver call cancelled"));
-          calls.set(id4, controller);
+          calls.set(id5, controller);
           signal?.addEventListener("abort", abort, { once: true });
           if (signal?.aborted) abort();
           const promise = sdk.callTool(
@@ -139341,13 +139348,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           ).catch((error) => {
             throw controller.signal.aborted ? controller.signal.reason : normalize9(error);
           }).finally(() => {
-            calls.delete(id4);
+            calls.delete(id5);
             signal?.removeEventListener("abort", abort);
           });
-          return Object.assign(promise, { id: id4 });
+          return Object.assign(promise, { id: id5 });
         },
-        cancel(id4) {
-          calls.get(id4)?.abort(new DriverMcpError("cancelled", "Driver call cancelled"));
+        cancel(id5) {
+          calls.get(id5)?.abort(new DriverMcpError("cancelled", "Driver call cancelled"));
         },
         async close() {
           closing = true;
@@ -139590,8 +139597,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             });
             return Object.assign(promise, { id: call2.id });
           }
-          cancel(id4) {
-            this.sdkClient?.cancel(id4);
+          cancel(id5) {
+            this.sdkClient?.cancel(id5);
           }
           async close() {
             this.clearIdle();
@@ -140078,7 +140085,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const declared = new Set((installed2.module.grants ?? []).map((g3) => g3.id));
             if (!declared.size || !this.ports.grants || !changes || typeof changes !== "object" || Array.isArray(changes)) return refused2("invalid_arguments");
             const entries3 = Object.entries(changes);
-            if (!entries3.length || entries3.some(([id4, v]) => !declared.has(id4) || typeof v !== "boolean")) return refused2("invalid_arguments");
+            if (!entries3.length || entries3.some(([id5, v]) => !declared.has(id5) || typeof v !== "boolean")) return refused2("invalid_arguments");
             try {
               this.ports.grants.set(type2, Object.fromEntries(entries3));
             } catch {
@@ -140142,13 +140149,13 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const resources = installed2.module.resources ?? [];
             if (input.resourceKey !== void 0 && !resources.some((r) => r.key === input.resourceKey)) return refused2("invalid_arguments");
             const resourceKeys = action2.lease === false ? [] : resources.filter((r) => input.resourceKey === void 0 || r.key === input.resourceKey).map((r) => r.key);
-            const keys2 = resourceKeys.map((key7) => JSON.stringify([input.type, key7]));
-            for (const key7 of keys2) {
+            const keys3 = resourceKeys.map((key7) => JSON.stringify([input.type, key7]));
+            for (const key7 of keys3) {
               const lease = this.leases.get(key7);
               if (lease && lease.expiresAt > this.now() && lease.sessionId !== identity5.sessionId) return refused2("lease_held");
             }
             const added = [];
-            for (const key7 of keys2) {
+            for (const key7 of keys3) {
               if (this.leases.get(key7)?.sessionId !== identity5.sessionId) added.push(key7);
               this.leases.set(key7, { sessionId: identity5.sessionId, expiresAt: this.now() + LEASE_MS });
             }
@@ -140178,7 +140185,7 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               releaseNew();
               return deniedLate;
             }
-            if (keys2.some((key7) => this.leases.get(key7)?.sessionId !== identity5.sessionId)) {
+            if (keys3.some((key7) => this.leases.get(key7)?.sessionId !== identity5.sessionId)) {
               releaseNew();
               return refused2("lease_held");
             }
@@ -140254,12 +140261,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               LOG.info("Driver", `[driver] invoke type=${input.type} action=${input.action} risk=${action2.risk} caller=${approval ? "owner" : "worker"} status=${record8.status} artifacts=${record8.artifacts?.length ?? 0} ms=${record8.completedAt - record8.startedAt}`);
             }
           }
-          async resolveAction(id4, decision, source2) {
+          async resolveAction(id5, decision, source2) {
             if (!["p2p", "ws", "standalone"].includes(source2)) return refused2("COMMAND_SOURCE_REJECTED");
-            const pending = this.ports.actions.read(id4);
-            const claim = this.ports.actions.claim(id4, pending ? this.read(pending.type)?.treeDigest : void 0, decision);
+            const pending = this.ports.actions.read(id5);
+            const claim = this.ports.actions.claim(id5, pending ? this.read(pending.type)?.treeDigest : void 0, decision);
             if ("code" in claim) {
-              const result2 = { success: claim.code === "discarded", code: claim.code, result: claim.code, stagedId: id4 };
+              const result2 = { success: claim.code === "discarded", code: claim.code, result: claim.code, stagedId: id5 };
               if (pending?.status === "pending" && ["expired", "stale", "discarded"].includes(claim.code)) {
                 return { ...result2, delivery: this.relay(pending.requester, result2) };
               }
@@ -140268,12 +140275,12 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             const r = claim.record;
             let result;
             try {
-              result = await this.execute(r.requester, r, { source: source2, id: id4, digest: r.activationDigest, expiresAt: r.expiresAt });
+              result = await this.execute(r.requester, r, { source: source2, id: id5, digest: r.activationDigest, expiresAt: r.expiresAt });
             } catch {
               result = refused2("driver_execution_failed");
             }
-            const delivery = this.relay(r.requester, { ...result, stagedId: id4 });
-            return { ...result, stagedId: id4, delivery };
+            const delivery = this.relay(r.requester, { ...result, stagedId: id5 });
+            return { ...result, stagedId: id5, delivery };
           }
           relay(identity5, result) {
             try {
@@ -140335,11 +140342,11 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             this.save(record8);
             return record8;
           }
-          read(id4) {
-            if (!ID4.test(id4)) return null;
+          read(id5) {
+            if (!ID4.test(id5)) return null;
             try {
-              const r = JSON.parse((0, import_node_fs39.readFileSync)((0, import_node_path36.join)(this.dir, `${id4}.json`), "utf8"));
-              return r.kind === "driver_action_request" && r.id === id4 && typeof r.type === "string" && typeof r.action === "string" && r.args && typeof r.args === "object" && !Array.isArray(r.args) && /^sha256:[a-f0-9]{64}$/.test(r.activationDigest) && !!r.requester?.sessionId && !!r.requester.meshId && r.requester.taskId === r.requesterTaskId && Number.isFinite(r.expiresAt) && r.expiresAt === r.createdAt + DRIVER_ACTION_TTL_MS ? r : null;
+              const r = JSON.parse((0, import_node_fs39.readFileSync)((0, import_node_path36.join)(this.dir, `${id5}.json`), "utf8"));
+              return r.kind === "driver_action_request" && r.id === id5 && typeof r.type === "string" && typeof r.action === "string" && r.args && typeof r.args === "object" && !Array.isArray(r.args) && /^sha256:[a-f0-9]{64}$/.test(r.activationDigest) && !!r.requester?.sessionId && !!r.requester.meshId && r.requester.taskId === r.requesterTaskId && Number.isFinite(r.expiresAt) && r.expiresAt === r.createdAt + DRIVER_ACTION_TTL_MS ? r : null;
             } catch {
               return null;
             }
@@ -140360,8 +140367,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             this.save({ ...record8, status });
           }
           /** No await between pending check and durable consume: concurrent resolves cannot replay. */
-          claim(id4, digest9, decision) {
-            const r = this.read(id4);
+          claim(id5, digest9, decision) {
+            const r = this.read(id5);
             if (!r) return { code: "staged_not_found" };
             if (r.status !== "pending") return { code: r.status === "expired" || r.status === "stale" ? r.status : "already_resolved" };
             if (decision === "discard") {
@@ -141239,8 +141246,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             }
           }
           records = /* @__PURE__ */ new Map();
-          filename(id4) {
-            return import_node_path39.default.join(this.directory, (0, import_node_crypto47.createHash)("sha256").update(id4).digest("hex") + ".json");
+          filename(id5) {
+            return import_node_path39.default.join(this.directory, (0, import_node_crypto47.createHash)("sha256").update(id5).digest("hex") + ".json");
           }
           syncDirectory() {
             if (!this.directory || process.platform === "win32") return;
@@ -141251,10 +141258,10 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
               import_node_fs42.default.closeSync(fd);
             }
           }
-          locked(id4, operation) {
+          locked(id5, operation) {
             if (!this.directory) return operation();
             import_node_fs42.default.mkdirSync(this.directory, { recursive: true });
-            const lock = this.filename(id4) + ".lock";
+            const lock = this.filename(id5) + ".lock";
             const deadline = performance.now() + 10;
             let waitBudget = 10;
             for (; ; ) {
@@ -141387,8 +141394,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             });
           }
           list(sessionId, ids) {
-            return ids.slice(0, 32).flatMap((id4) => {
-              const r = this.get(id4);
+            return ids.slice(0, 32).flatMap((id5) => {
+              const r = this.get(id5);
               return r?.sessionId === sessionId ? [{ ...r }] : [];
             });
           }
@@ -141595,8 +141602,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       return out;
     }
     function loadStagedUploads(store5, artifactIds, input) {
-      const ids = [...new Set(artifactIds.map((id4) => typeof id4 === "string" ? id4.trim() : ""))];
-      if (ids.length === 0 || ids.some((id4) => !id4)) return { ok: false, code: "invalid_args", error: "attachments must be non-empty artifact ids" };
+      const ids = [...new Set(artifactIds.map((id5) => typeof id5 === "string" ? id5.trim() : ""))];
+      if (ids.length === 0 || ids.some((id5) => !id5)) return { ok: false, code: "invalid_args", error: "attachments must be non-empty artifact ids" };
       if (ids.length > OWNER_UPLOAD_MAX_FILES) return { ok: false, code: "invalid_args", error: `at most ${OWNER_UPLOAD_MAX_FILES} attachments` };
       const now = input.now ?? Date.now();
       const ownedPrefix = `${OWNER_UPLOAD_SESSION_PREFIX}${input.assistantSessionId}:`;
@@ -141652,8 +141659,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
       for (let index = 0; index < raw.length; index++) {
         const item = raw[index];
         if (!item || typeof item !== "object" || Array.isArray(item)) return { ok: false, code: "invalid_args", error: "attachment must be an object", index };
-        const keys2 = Object.keys(item).sort().join(",");
-        if (keys2 !== "dataBase64,mimeType,sha256") return { ok: false, code: "invalid_args", error: "attachment keys must be exactly mimeType, sha256, dataBase64", index };
+        const keys3 = Object.keys(item).sort().join(",");
+        if (keys3 !== "dataBase64,mimeType,sha256") return { ok: false, code: "invalid_args", error: "attachment keys must be exactly mimeType, sha256, dataBase64", index };
         const image = validateOwnerUploadImage({ mimeType: typeof item.mimeType === "string" ? item.mimeType : void 0, data: item.dataBase64 });
         if (!image.ok) return { ok: false, code: image.code, error: image.error, index };
         if (image.sha256 !== item.sha256) return { ok: false, code: "upload_hash_mismatch", error: "attachment bytes do not match the declared sha256", index };
@@ -141933,8 +141940,8 @@ ${goal}`;
     }
     function isCompactExitTombstone(entry) {
       if (entry.kind === "tombstone") return true;
-      const keys2 = Object.keys(entry.record);
-      return keys2.length > 0 && keys2.every((k) => k === "sessionId" || k === "termination" || k === "updatedAt") && Boolean(entry.record.termination);
+      const keys3 = Object.keys(entry.record);
+      return keys3.length > 0 && keys3.every((k) => k === "sessionId" || k === "termination" || k === "updatedAt") && Boolean(entry.record.termination);
     }
     function resolveTrustedBootstrapReplayTarget(evidence) {
       const configDir = evidence.configDir || resolveConfigDir();
@@ -142214,8 +142221,8 @@ ${goal}`;
     function initialState(spec) {
       return spec.states.find((s2) => s2.initial) ?? spec.states[0];
     }
-    function stateById(spec, id4) {
-      return spec.states.find((s2) => s2.id === id4);
+    function stateById(spec, id5) {
+      return spec.states.find((s2) => s2.id === id5);
     }
     function outgoingTransitions(spec, stateId) {
       const matches = spec.transitions.filter((t) => {
@@ -142558,7 +142565,7 @@ ${goal}`;
       const total = lines.length;
       const anchored = /* @__PURE__ */ new Map();
       const sectionEntries = Object.entries(sectionsObj);
-      for (const [id4, sec] of sectionEntries) {
+      for (const [id5, sec] of sectionEntries) {
         let from = 0;
         let to = total;
         if (sec.anchor !== void 0) {
@@ -142622,11 +142629,11 @@ ${goal}`;
           from = Math.max(viewportStartRow, total - sz);
           to = total;
         }
-        anchored.set(id4, { fromLine: from, toLine: to });
+        anchored.set(id5, { fromLine: from, toLine: to });
       }
       const resolved = [];
-      for (const [id4, sec] of sectionEntries) {
-        let { fromLine, toLine } = anchored.get(id4);
+      for (const [id5, sec] of sectionEntries) {
+        let { fromLine, toLine } = anchored.get(id5);
         if (sec.until !== void 0) {
           if (sec.until.startsWith("^")) {
             try {
@@ -142642,7 +142649,7 @@ ${goal}`;
         }
         if (toLine < fromLine) toLine = fromLine;
         const text14 = lines.slice(fromLine, toLine).join("\n");
-        resolved.push({ id: id4, fromLine, toLine, text: text14 });
+        resolved.push({ id: id5, fromLine, toLine, text: text14 });
       }
       return resolved;
     }
@@ -144359,8 +144366,8 @@ ${detail.join("\n")}` : stripped;
               submitKey: () => host2.spec.send_message?.submit_key ?? "\r",
               adapter: host2.adapter,
               drawnComposer: () => host2.spec.send_message?.drawn_cursor_composer,
-              writeOwnKeysGuarded: (keys2) => {
-                const written = this.host.adapter.writeIfInputUnchanged(keys2);
+              writeOwnKeysGuarded: (keys3) => {
+                const written = this.host.adapter.writeIfInputUnchanged(keys3);
                 this.verdicts.noteOwnWrite();
                 return written;
               },
@@ -144627,8 +144634,8 @@ ${detail.join("\n")}` : stripped;
           handleSendMessage(text14, bracketedPaste, messageId) {
             const ready2 = this.canSendNow();
             if (ready2 && this.beginSend(text14, bracketedPaste, messageId)) return { status: "delivered" };
-            const id4 = messageId || `anon:${++this.anonymousSendCounter}`;
-            this.pendingSends.push({ messageId: id4, text: text14, bracketedPaste });
+            const id5 = messageId || `anon:${++this.anonymousSendCounter}`;
+            this.pendingSends.push({ messageId: id5, text: text14, bracketedPaste });
             const reason = ready2 ? "write-start observer unavailable" : this.sendBlockedReason();
             if (ready2) this.drainPendingSends();
             LOG.info(
@@ -145709,7 +145716,7 @@ ${detail.join("\n")}` : stripped;
       const viewportSections = viewportLines ? resolveSections(spec.sections ?? {}, viewportLines) : null;
       const viewportCursor = viewportLines && cursor ? { row: Math.max(0, cursor.row - viewportStartRow), col: cursor.col } : cursor;
       const liveModal = resolveLiveModalSlice(lines, cursor, viewportStartRow ?? 0);
-      const modalSections = liveModal.hasLiveModal ? resolveSections(spec.sections ?? {}, liveModal.lines) : Object.keys(spec.sections ?? {}).map((id4) => ({ id: id4, fromLine: 0, toLine: 0, text: "" }));
+      const modalSections = liveModal.hasLiveModal ? resolveSections(spec.sections ?? {}, liveModal.lines) : Object.keys(spec.sections ?? {}).map((id5) => ({ id: id5, fromLine: 0, toLine: 0, text: "" }));
       const modalCursor = liveModal.hasLiveModal && cursor ? { row: Math.max(0, cursor.row - liveModal.startRow), col: cursor.col } : cursor;
       const sections = resolveSections(spec.sections ?? {}, lines, viewportStartRow ?? 0);
       const outgoing = outgoingTransitions(spec, currentStateId);
@@ -146092,11 +146099,11 @@ ${detail.join("\n")}` : stripped;
           const terminate = async () => {
             try {
               if (process.platform === "win32" && child.pid) {
-                await new Promise((done, fail24) => {
-                  const deadline = setTimeout(() => fail24(new Error("Tree termination unconfirmed")), 5e3);
+                await new Promise((done, fail25) => {
+                  const deadline = setTimeout(() => fail25(new Error("Tree termination unconfirmed")), 5e3);
                   (0, import_node_child_process29.execFile)("taskkill", ["/PID", String(child.pid), "/T", "/F"], { shell: false, windowsHide: true, timeout: 5e3 }, (err2) => {
                     clearTimeout(deadline);
-                    if (err2) fail24(err2);
+                    if (err2) fail25(err2);
                     else done();
                   });
                 });
@@ -146702,19 +146709,19 @@ ${detail.join("\n")}` : stripped;
           next.ownershipScope = attestLocalOwnership2({ ...host2, nodeId: host2.nodeId, workspace: host2.workspace, phase: next.phase, paths: next.ownedPaths });
         }
         if (patch.dependsOn !== void 0) {
-          if (!Array.isArray(patch.dependsOn) || patch.dependsOn.some((id4) => typeof id4 !== "string" || !id4.trim())) throw new Error("invalid_revision_dependencies");
-          next.dependsOn = [...new Set(patch.dependsOn.map((id4) => id4.trim()))];
+          if (!Array.isArray(patch.dependsOn) || patch.dependsOn.some((id5) => typeof id5 !== "string" || !id5.trim())) throw new Error("invalid_revision_dependencies");
+          next.dependsOn = [...new Set(patch.dependsOn.map((id5) => id5.trim()))];
           const queue = store5.getQueueEntries(meshId2);
           const adjacency = new Map(queue.map((t) => [t.id, t.dependsOn ?? []]));
-          if (next.dependsOn.some((id4) => !adjacency.has(id4))) throw new Error("unknown_dependency");
+          if (next.dependsOn.some((id5) => !adjacency.has(id5))) throw new Error("unknown_dependency");
           adjacency.set(taskId, next.dependsOn);
           const stack = [...next.dependsOn], seen2 = /* @__PURE__ */ new Set();
           while (stack.length) {
-            const id4 = stack.pop();
-            if (id4 === taskId) throw new Error("dependency_cycle_detected");
-            if (seen2.has(id4)) continue;
-            seen2.add(id4);
-            stack.push(...adjacency.get(id4) ?? []);
+            const id5 = stack.pop();
+            if (id5 === taskId) throw new Error("dependency_cycle_detected");
+            if (seen2.has(id5)) continue;
+            seen2.add(id5);
+            stack.push(...adjacency.get(id5) ?? []);
           }
         }
         assertSourceDependencyGraph(store5.getQueueEntries(meshId2).map((t) => t.id === taskId ? next : t));
@@ -148951,7 +148958,7 @@ ${excerpt}` : "\n--- git output ---\n(none captured)");
       try {
         const mesh = getMesh(meshId2);
         if (!mesh) return;
-        const states = missionIds.map((id4) => readMissionGitState(meshId2, id4)).filter((s2) => s2.stale);
+        const states = missionIds.map((id5) => readMissionGitState(meshId2, id5)).filter((s2) => s2.stale);
         scheduleStaleMissionGitEvals(meshId2, states, () => buildMissionRefEvalEnv({ meshId: meshId2, mesh, selfDaemonId: ports.selfDaemonId, dispatch: ports.dispatch }));
       } catch {
       }
@@ -149537,9 +149544,9 @@ ${hintLines.join("\n")}` : "",
       if (!hostDaemonId2) return true;
       return daemonIdListIncludes(daemonIds, hostDaemonId2);
     }
-    function daemonIdListIncludes(ids, id4) {
-      if (!id4) return false;
-      return ids.some((candidate) => candidate === id4 || daemonIdsEquivalent5(candidate, id4));
+    function daemonIdListIncludes(ids, id5) {
+      if (!id5) return false;
+      return ids.some((candidate) => candidate === id5 || daemonIdsEquivalent5(candidate, id5));
     }
     function resolveCoordinatorSelfIds(mesh, drainDaemonIds) {
       const ids = new Set(drainDaemonIds);
@@ -150780,7 +150787,7 @@ ${tail}` : ""
               return fail7("apply_mode_requires_interactive_caller", 'a mesh coordinator does not edit its checkout; use mode "refine" (the interactive MCP session applies its own results)');
             }
             const store5 = MeshRuntimeStore.getInstance();
-            const v = validateLightLandRequest(store5.db, { taskIds, acceptPathsOutsideOwned: args?.acceptPathsOutsideOwned === true }, (id4) => store5.findQueueEntryById(meshId2, id4));
+            const v = validateLightLandRequest(store5.db, { taskIds, acceptPathsOutsideOwned: args?.acceptPathsOutsideOwned === true }, (id5) => store5.findQueueEntryById(meshId2, id5));
             if (!v.ok) return fail7(v.refusal.code, `${v.refusal.code}: task ${v.refusal.taskId}${v.refusal.detail ? ` \u2014 ${v.refusal.detail}` : ""}`, { taskId: v.refusal.taskId });
             const admission = admitLightBaseNode(host2.mesh, host2.self, v.candidates[0].task.lightBaseNodeId);
             const dbh = store5.db;
@@ -150848,8 +150855,8 @@ ${tail}` : ""
             if ("error" in host2 && host2.error) return host2.error;
             const store5 = MeshRuntimeStore.getInstance();
             const discarded = [];
-            for (const id4 of taskIds) {
-              const task = store5.findQueueEntryById(meshId2, id4);
+            for (const id5 of taskIds) {
+              const task = store5.findQueueEntryById(meshId2, id5);
               const ws = task?.lightWorkspaceId ? getLightWorkspace(store5.db, task.lightWorkspaceId) : void 0;
               if (!task?.light || !ws) continue;
               if (task.lightResult?.landing === "landed") continue;
@@ -150859,7 +150866,7 @@ ${tail}` : ""
                 task.lightResult = { ...task.lightResult, landing: "discarded" };
                 persistRow(task);
               }
-              discarded.push(id4);
+              discarded.push(id5);
             }
             return { success: true, discarded };
           } catch (e) {
@@ -151294,11 +151301,11 @@ ${tail}` : ""
     }
     function toLedgerQueryEntry(entry) {
       if (!isEvidenceIdentifier2(entry.id) || !isEvidenceIdentifier2(entry.meshId)) return null;
-      const id4 = (value) => isEvidenceIdentifier2(value) ? value : void 0;
-      const nodeId = id4(entry.nodeId);
-      const sessionId = id4(entry.sessionId);
-      const providerType = id4(entry.providerType);
-      const taskId = id4(entry.taskId);
+      const id5 = (value) => isEvidenceIdentifier2(value) ? value : void 0;
+      const nodeId = id5(entry.nodeId);
+      const sessionId = id5(entry.sessionId);
+      const providerType = id5(entry.providerType);
+      const taskId = id5(entry.taskId);
       return {
         id: entry.id,
         meshId: entry.meshId,
@@ -151533,7 +151540,7 @@ ${tail}` : ""
             if (req.taskId) entries3 = entries3.filter((e) => e.id === req.taskId);
             const holdStore = MeshRuntimeStore.getInstance();
             const blockerIds = [...new Set(entries3.flatMap((entry) => entry.hold?.blockingTaskIds || []))];
-            const holdQueue = blockerIds.map((id4) => holdStore.findQueueEntryById(req.meshId, id4)).filter((entry) => entry !== null);
+            const holdQueue = blockerIds.map((id5) => holdStore.findQueueEntryById(req.meshId, id5)).filter((entry) => entry !== null);
             const wire = req.view ? entries3.map((e) => ({ ...summarizeQueueEntryInputForView2(e), ...e.hold ? { hold: queueTaskHoldView(e, holdQueue) } : {} })) : entries3;
             const response = { entries: wire };
             const store5 = req.withCounts || req.withDependencyHeads ? MeshRuntimeStore.getInstance() : null;
@@ -153090,25 +153097,25 @@ ${tail}` : ""
             );
           }
           incomingHas(table, column, value) {
-            const id4 = `${table}.${column}`;
-            let values = this.incoming.get(id4);
+            const id5 = `${table}.${column}`;
+            let values = this.incoming.get(id5);
             if (!values) {
               const t = this.c.payload.tables[table];
               const at = t?.columns.indexOf(column) ?? -1;
               values = new Set(t && at >= 0 ? t.rows.map((r) => r[at]) : []);
-              this.incoming.set(id4, values);
+              this.incoming.set(id5, values);
             }
             return values.has(value);
           }
           // ── turn_attempts ────────────────────────────────────────────────────────
           attempt(v) {
-            const id4 = v("attempt_id");
+            const id5 = v("attempt_id");
             if (v("task_id") !== null) {
-              const local = this.one("SELECT * FROM turn_attempts WHERE mesh_id=? AND task_id=? AND attempt_no=? AND attempt_id!=?", this.c.meshId, v("task_id"), v("attempt_no"), id4);
-              if (local) this.absorbAttempt(local, id4, v("terminal_outcome") !== null);
+              const local = this.one("SELECT * FROM turn_attempts WHERE mesh_id=? AND task_id=? AND attempt_no=? AND attempt_id!=?", this.c.meshId, v("task_id"), v("attempt_no"), id5);
+              if (local) this.absorbAttempt(local, id5, v("terminal_outcome") !== null);
             }
             if (v("terminal_outcome") === null) {
-              const open = this.one("SELECT * FROM turn_attempts WHERE session_id=? AND terminal_outcome IS NULL AND attempt_id!=?", v("session_id"), id4);
+              const open = this.one("SELECT * FROM turn_attempts WHERE session_id=? AND terminal_outcome IS NULL AND attempt_id!=?", v("session_id"), id5);
               if (open) {
                 if (open.mesh_id !== this.c.meshId) throw snapshotConflict("turn_attempts", [v("session_id")], `session is running attempt ${String(open.attempt_id)} of another project`);
                 this.run(
@@ -153117,7 +153124,7 @@ ${tail}` : ""
                   this.now(),
                   open.attempt_id
                 );
-                this.resolutions.push({ table: "turn_attempts", index: "ux_turn_attempts_open_session", key: [v("session_id")], winner: "source", local: open, incomingKey: id4 });
+                this.resolutions.push({ table: "turn_attempts", index: "ux_turn_attempts_open_session", key: [v("session_id")], winner: "source", local: open, incomingKey: id5 });
               }
             }
             return "apply";
@@ -153800,7 +153807,7 @@ ${tail}` : ""
       const meshId2 = String(mesh?.id || mesh?.name || "");
       const nodeId = entry.nodeId;
       const node = (Array.isArray(mesh?.nodes) ? mesh.nodes : []).find((n) => meshNodeIdMatches7(n, nodeId));
-      const fail24 = (code, error) => {
+      const fail25 = (code, error) => {
         entry.execution = { attempted: true, success: false, code, error };
         metrics.removalFailures++;
       };
@@ -153826,7 +153833,7 @@ ${tail}` : ""
         const precheck = await deps.precheckLocalWorktreeRemovable({ mesh, node, nodeId });
         if (precheck.ok === false) {
           entry.reasonCode = "execution_precheck_refused";
-          fail24(precheck.code, precheck.error);
+          fail25(precheck.code, precheck.error);
           return;
         }
         if (deps.cleanupMeshSessions) {
@@ -153838,7 +153845,7 @@ ${tail}` : ""
         const cleanup = await deps.cleanupLocalWorktreeNode({ mesh, node, nodeId });
         if (cleanup.success === false) {
           entry.reasonCode = "execution_cleanup_failed";
-          fail24(cleanup.code, cleanup.error);
+          fail25(cleanup.code, cleanup.error);
           return;
         }
         if (cleanup.skipped !== true) {
@@ -153866,7 +153873,7 @@ ${tail}` : ""
         try {
           removed = removeNodeFromMesh(meshId2, nodeId) === true;
         } catch (e) {
-          fail24("execution_membership_not_removed", `Membership removal threw: ${e?.message || e}`);
+          fail25("execution_membership_not_removed", `Membership removal threw: ${e?.message || e}`);
           return;
         }
         try {
@@ -153878,7 +153885,7 @@ ${tail}` : ""
         }
         if (!removed) {
           entry.reasonCode = "execution_membership_not_removed";
-          fail24("execution_membership_not_removed", "Node was not present in the file registry or inline cache; nothing was removed. The next pass retries (partial-failure recoverable).");
+          fail25("execution_membership_not_removed", "Node was not present in the file registry or inline cache; nothing was removed. The next pass retries (partial-failure recoverable).");
           return;
         }
         try {
@@ -154646,12 +154653,12 @@ ${plan.stack === "node-cli" ? "Run `node app.mjs`." : "Serve this folder with a 
           }
           dir;
           configDir;
-          read(id4) {
-            if (!ID5.test(id4)) return;
-            const path151 = (0, import_node_path49.join)(this.dir, `${id4}.json`);
+          read(id5) {
+            if (!ID5.test(id5)) return;
+            const path151 = (0, import_node_path49.join)(this.dir, `${id5}.json`);
             if (!stat2(path151)?.isFile()) return;
             const record8 = JSON.parse((0, import_node_fs59.readFileSync)(path151, "utf8"));
-            if (record8.id !== id4 || !record8.plan || !Number.isFinite(record8.expiresAt)) fail10("project_receipt_invalid", "The project approval record could not be read.");
+            if (record8.id !== id5 || !record8.plan || !Number.isFinite(record8.expiresAt)) fail10("project_receipt_invalid", "The project approval record could not be read.");
             return record8;
           }
           save(record8) {
@@ -154691,8 +154698,8 @@ ${plan.stack === "node-cli" ? "Run `node app.mjs`." : "Serve this folder with a 
               const requestId = text7(args.requestId);
               if (!/^[a-zA-Z0-9_-]{8,100}$/.test(requestId)) fail10("invalid_request_id", "Use a stable request ID for this project.");
               const daemonId = ports.selfDaemonId();
-              const id4 = `new-${hash4(JSON.stringify([sessionId, requestId]))}`;
-              const prior = this.read(id4);
+              const id5 = `new-${hash4(JSON.stringify([sessionId, requestId]))}`;
+              const prior = this.read(id5);
               if (args.action === "status") return prior ? this.status(prior) : { success: false, code: "project_plan_not_found" };
               if (args.action !== "propose" || args.startRequested !== true) fail10("start_confirmation_required", "Wait for the user to ask to start before proposing a project.");
               const name = text7(args.name);
@@ -154713,7 +154720,7 @@ ${plan.stack === "node-cli" ? "Run `node app.mjs`." : "Serve this folder with a 
               const parent = directoryKey((0, import_node_path49.dirname)(path151));
               if (stat2(path151)) fail10("project_path_exists", "That folder already exists. Choose a new folder or add the existing project.");
               const createdAt = this.now();
-              const record8 = { id: id4, plan, createdAt, expiresAt: createdAt + HOUR2, state: "pending", parent };
+              const record8 = { id: id5, plan, createdAt, expiresAt: createdAt + HOUR2, state: "pending", parent };
               this.save(record8);
               return this.status(record8);
             } catch (error) {
@@ -154728,9 +154735,9 @@ ${plan.stack === "node-cli" ? "Run `node app.mjs`." : "Serve this folder with a 
               if (item.state === "approved" && !item.result) await this.resolve(ports, execution, item.id, "resume");
             }
           }
-          resolve(ports, execution, id4, decision) {
+          resolve(ports, execution, id5, decision) {
             return withMeshLock("assistant-project-bootstrap", async () => {
-              const record8 = this.read(id4);
+              const record8 = this.read(id5);
               if (!record8) return { success: false, code: "project_plan_not_found" };
               if (record8.state === "complete" || record8.state === "discarded" || record8.state === "closed") return this.status(record8);
               if (record8.state === "pending" && this.now() >= record8.expiresAt) return this.status(record8);
@@ -154923,8 +154930,8 @@ ${plan.stack === "node-cli" ? "Run `node app.mjs`." : "Serve this folder with a 
                   hostDaemonId: plan.daemonId,
                   bootstrapId: expectedMeshId
                 });
-                const id4 = text7(readOptionalRecord2(created.mesh)?.id);
-                if (!created.success || id4 !== expectedMeshId) fail10("project_registration_failed", "Could not register the project.");
+                const id5 = text7(readOptionalRecord2(created.mesh)?.id);
+                if (!created.success || id5 !== expectedMeshId) fail10("project_registration_failed", "Could not register the project.");
                 mesh = findMesh();
               }
               if (!mesh) fail10("project_registration_failed", "Could not verify project registration.");
@@ -154969,8 +154976,8 @@ ${plan.stack === "node-cli" ? "Run `node app.mjs`." : "Serve this folder with a 
     function str12(v) {
       return typeof v === "string" ? v.trim() : "";
     }
-    function shortId(id4) {
-      return id4.length > 16 ? `${id4.slice(0, 16)}\u2026` : id4;
+    function shortId(id5) {
+      return id5.length > 16 ? `${id5.slice(0, 16)}\u2026` : id5;
     }
     function resolveHostMeshId(mesh, hostDaemonId2, peerHostMeshIds) {
       const persisted = str12(mesh.meshHost?.hostMeshId);
@@ -155983,7 +155990,7 @@ ${e?.message || ""}`;
       try {
         activeWorkSessionIds = collectSessionIdsWithActiveWork(args.meshId, records);
         for (const meshId2 of new Set(records.map((r) => readStringValue2(r.meta?.meshNodeFor)).filter(Boolean))) {
-          if (meshId2 !== args.meshId) for (const id4 of collectSessionIdsWithActiveWork(meshId2, records)) activeWorkSessionIds.add(id4);
+          if (meshId2 !== args.meshId) for (const id5 of collectSessionIdsWithActiveWork(meshId2, records)) activeWorkSessionIds.add(id5);
         }
         if (stopAccepted) acceptedSessionIds = deps.acceptedSessionIds?.(args.meshId) ?? acceptedCompletionSessionIds(args.meshId, records);
       } catch (e) {
@@ -156017,7 +156024,7 @@ ${e?.message || ""}`;
             sessionIds: [target2.sessionId],
             source: "mesh_cleanup_sessions"
           });
-          if (!result.success || !Array.isArray(result.stoppedSessionIds) || !result.stoppedSessionIds.some((id4) => sessionIdsEquivalent(id4, target2.sessionId))) {
+          if (!result.success || !Array.isArray(result.stoppedSessionIds) || !result.stoppedSessionIds.some((id5) => sessionIdsEquivalent(id5, target2.sessionId))) {
             throw new Error(String(result.error || "stop_not_confirmed"));
           }
           clearSessionStopRetry(retryKey);
@@ -156169,8 +156176,8 @@ ${e?.message || ""}`;
             return { success: false, error: "session_lifetime_safety_changed" };
           }
           if (!router) return { success: false, error: "router_unavailable" };
-          const route = [...routes.entries()].find(([id4]) => sessionIdsEquivalent(id4, sessionId))?.[1];
-          const record8 = [...localRecords.entries()].find(([id4]) => sessionIdsEquivalent(id4, sessionId))?.[1];
+          const route = [...routes.entries()].find(([id5]) => sessionIdsEquivalent(id5, sessionId))?.[1];
+          const record8 = [...localRecords.entries()].find(([id5]) => sessionIdsEquivalent(id5, sessionId))?.[1];
           const source2 = route?.record ?? record8;
           const expected = source2 ? captureCleanupExpected({
             sessionId: source2.sessionId,
@@ -156203,7 +156210,7 @@ ${e?.message || ""}`;
             if (changed) return { success: false, error: changed, retained: true };
             const lifetime = { lastActivityAt: source2.lastActivityAt, stopId, claimFence: source2.claimFence, expected };
             const acknowledged = (result) => {
-              if (result.success && Array.isArray(result.stoppedSessionIds) && result.stoppedSessionIds.some((id4) => sessionIdsEquivalent(id4, sessionId))) {
+              if (result.success && Array.isArray(result.stoppedSessionIds) && result.stoppedSessionIds.some((id5) => sessionIdsEquivalent(id5, sessionId))) {
                 confirmSessionStop(db3, sessionId, stopId);
               } else if (!result.success && typeof result.error === "string" && (CLEANUP_HOST_REFUSAL_CODES.has(result.error) || result.error === "lifetime_expected_stop_unsupported" || result.error === "lifetime_safety_changed" || result.error === "lifetime_assignment_changed" || result.error === "lifetime_expected_assignment_required" || result.error === "cleanup_host_boot_mismatch")) {
                 abortSessionStopAfterHostRefusal(db3, sessionId, stopId);
@@ -156314,7 +156321,7 @@ ${e?.message || ""}`;
         LOG.warn("MeshQueue", `Stale-blocked sweep failed for mesh ${meshId2}: ${e?.message || e}`);
       }
       if (cancelled.length > 0) {
-        const shown = cancelled.slice(0, 5).map((id4) => id4.slice(0, 8)).join(", ");
+        const shown = cancelled.slice(0, 5).map((id5) => id5.slice(0, 8)).join(", ");
         const coordinatorMessage = `[System] Retired ${cancelled.length} task${cancelled.length === 1 ? "" : "s"} that stayed blocked for over 3 days: ${shown}${cancelled.length > 5 ? "\u2026" : ""}`;
         try {
           const target2 = readText(getMachineId());
@@ -156370,9 +156377,9 @@ ${e?.message || ""}`;
       if (!itemId || !question) return null;
       const options = (Array.isArray(r.options) ? r.options : []).slice(0, 5).flatMap((o) => {
         const x = rec3(o);
-        const id4 = text8(x?.id, 8);
+        const id5 = text8(x?.id, 8);
         const label2 = text8(x?.label, 60);
-        return id4 && label2 ? [{ id: id4, label: label2, ...x?.recommended === true ? { recommended: true } : {} }] : [];
+        return id5 && label2 ? [{ id: id5, label: label2, ...x?.recommended === true ? { recommended: true } : {} }] : [];
       });
       const recommended = text8(r.recommended, 8);
       const dueAt = text8(r.dueAt, 40);
@@ -156554,9 +156561,9 @@ ${e?.message || ""}`;
       const out = [];
       for (const item of raw.releases.slice(0, RELEASES_MAX)) {
         const r = item && typeof item === "object" ? item : null;
-        const id4 = text9(r?.id, 40);
+        const id5 = text9(r?.id, 40);
         const name = text9(r?.name, 80);
-        if (!r || !id4 || !name || !isMeshReleaseChannel(r.channel) || !isReleaseStatus(r.status)) continue;
+        if (!r || !id5 || !name || !isMeshReleaseChannel(r.channel) || !isReleaseStatus(r.status)) continue;
         const missions = [];
         for (const m of (Array.isArray(r.missions) ? r.missions : []).slice(0, MISSIONS_MAX)) {
           const mr = m && typeof m === "object" ? m : null;
@@ -156571,7 +156578,7 @@ ${e?.message || ""}`;
           });
         }
         out.push({
-          id: id4,
+          id: id5,
           name,
           channel: r.channel,
           status: r.status,
@@ -156693,7 +156700,7 @@ ${e?.message || ""}`;
         const node = nodes.find((n) => (text10(n.nodeId) || text10(n.id)) === nodeId) ?? {};
         const route = rec4(rec4(view2.routes)[nodeId]);
         const owner = text10(route.ownerDaemonId) || text10(node.daemonId) || text10(member.daemonId) || (route.route === "local" ? opts.selfDaemonId : "");
-        const ownershipConsistent = [node.daemonId, member.daemonId, route.ownerDaemonId].map(text10).filter(Boolean).every((id4) => daemonIdsEquivalent5(id4, owner));
+        const ownershipConsistent = [node.daemonId, member.daemonId, route.ownerDaemonId].map(text10).filter(Boolean).every((id5) => daemonIdsEquivalent5(id5, owner));
         const local = ownershipConsistent && !!owner && daemonIdsEquivalent5(owner, opts.selfDaemonId);
         const held = rec4(node.heldRuntime);
         const ownerMatches = ownershipConsistent && !!owner && !!text10(held.daemonId) && daemonIdsEquivalent5(owner, text10(held.daemonId));
@@ -156737,7 +156744,7 @@ ${e?.message || ""}`;
             rec4(remoteState?.settings).meshActiveAttemptId,
             rec4(localState?.settings).meshActiveAttemptId
           ].map(text10).filter(Boolean);
-          const attemptMatches = !!attemptId && stateAttempts.length > 0 && stateAttempts.every((id4) => id4 === attemptId);
+          const attemptMatches = !!attemptId && stateAttempts.length > 0 && stateAttempts.every((id5) => id5 === attemptId);
           const effectiveFreshness = !attemptMatches ? "unknown" : freshness2;
           const activityValue = local ? state2?.lastActivityAt ?? state2?.lastMessageAt : remoteState?.lastMessageAt ?? state2?.lastActivityAt;
           const lastActivityAt = state2 && attemptMatches ? activity(activityValue) : null;
@@ -156783,7 +156790,7 @@ ${e?.message || ""}`;
       for (const raw of opts.localStates ?? []) {
         const state2 = rec4(raw), settings2 = rec4(state2.settings);
         const sid = text10(state2.instanceId);
-        if (settings2.meshCoordinatorFor !== opts.meshId || settings2.assistant === true || !opts.coordinatorSessionIds?.some((id4) => sessionIdsEquivalent(id4, sid))) continue;
+        if (settings2.meshCoordinatorFor !== opts.meshId || settings2.assistant === true || !opts.coordinatorSessionIds?.some((id5) => sessionIdsEquivalent(id5, sid))) continue;
         const observedStatus = sessionStatus(state2.status);
         const coordMcp = opts.mcpOutdatedFor?.(sid);
         sessions.push({
@@ -156877,9 +156884,9 @@ ${e?.message || ""}`;
     function originIdentityOf(remoteUrl) {
       const raw = text11(remoteUrl);
       if (!raw) return "none";
-      const id4 = sanitizeRemoteRepoIdentity(raw);
-      if (!id4) return "non_github";
-      return /^github\.com\/[^/]+\/[^/]+$/i.test(id4) ? id4 : "non_github";
+      const id5 = sanitizeRemoteRepoIdentity(raw);
+      if (!id5) return "non_github";
+      return /^github\.com\/[^/]+\/[^/]+$/i.test(id5) ? id5 : "non_github";
     }
     var WORKSPACE_ISSUE_CODES;
     var CODE_SET;
@@ -156924,16 +156931,16 @@ ${e?.message || ""}`;
       sessionRows: () => sessionRows
     });
     function isUnmanagedRepoIdentity(repoIdentity) {
-      const id4 = String(repoIdentity ?? "").trim();
-      if (!id4) return true;
-      if (/^test-repo$/i.test(id4) || /^scratch\//i.test(id4) || /^local:/i.test(id4)) return true;
-      return /^(?:\/private)?\/tmp\//.test(id4) || /^\/var\/folders\//.test(id4) || /^[A-Za-z]:[\\/].*[\\/](?:Temp|tmp)[\\/]/i.test(id4);
+      const id5 = String(repoIdentity ?? "").trim();
+      if (!id5) return true;
+      if (/^test-repo$/i.test(id5) || /^scratch\//i.test(id5) || /^local:/i.test(id5)) return true;
+      return /^(?:\/private)?\/tmp\//.test(id5) || /^\/var\/folders\//.test(id5) || /^[A-Za-z]:[\\/].*[\\/](?:Temp|tmp)[\\/]/i.test(id5);
     }
     function readText3(v) {
       return typeof v === "string" ? v.trim() : "";
     }
-    function shortId2(id4) {
-      return id4.length > 16 ? `${id4.slice(0, 16)}\u2026` : id4;
+    function shortId2(id5) {
+      return id5.length > 16 ? `${id5.slice(0, 16)}\u2026` : id5;
     }
     function meshHostLabel(mesh, selfDaemonId) {
       const host2 = resolveMeshHostStatus(mesh, { localDaemonId: selfDaemonId });
@@ -157038,14 +157045,14 @@ ${e?.message || ""}`;
     function nodePlatform(sources) {
       return firstText(sources, (x) => [x?.reportedPlatform, rec5(x?.nodeFacts)?.platform]) || firstText(sources, (x) => [osTag(x)]);
     }
-    function nodeWorkspaceIssue(n, id4) {
+    function nodeWorkspaceIssue(n, id5) {
       const expectedBranch = readText3(n?.worktreeBranch);
       const git16 = rec5(n?.git);
       const code = classifyWorkspaceGit(git16, expectedBranch);
       if (!code) return null;
       const branch = readText3(git16?.branch);
       return {
-        node: id4,
+        node: id5,
         code,
         workspace: clipWorkspacePath(readText3(n?.workspace) || readText3(git16?.workspace)),
         ...branch && (code === "unexpected_branch" || code === "merge_conflicts") ? { branch } : {},
@@ -157059,8 +157066,8 @@ ${e?.message || ""}`;
       const nodes = statusNodes.length > 0 ? statusNodes : memberNodes;
       const memberById = /* @__PURE__ */ new Map();
       for (const m of memberNodes) {
-        const id4 = readText3(m?.id) || readText3(m?.nodeId);
-        if (id4 && !memberById.has(id4)) memberById.set(id4, m);
+        const id5 = readText3(m?.id) || readText3(m?.nodeId);
+        if (id5 && !memberById.has(id5)) memberById.set(id5, m);
       }
       const daemonBuilds = rec5(rec5(view2.status)?.daemonBuilds) ?? rec5(view2.daemonBuilds) ?? {};
       const daemonBuildOf = (daemonId) => {
@@ -157069,12 +157076,12 @@ ${e?.message || ""}`;
         return key7 ? readText3(rec5(daemonBuilds[key7])?.version) : "";
       };
       const nodeRows = nodes.map((n) => {
-        const id4 = readText3(n?.id) || readText3(n?.nodeId);
-        const local = rec5(routes[id4])?.route === "local";
-        const sources = [n, memberById.get(id4)].filter(Boolean);
+        const id5 = readText3(n?.id) || readText3(n?.nodeId);
+        const local = rec5(routes[id5])?.route === "local";
+        const sources = [n, memberById.get(id5)].filter(Boolean);
         const daemonId = firstText(sources, (x) => [x?.daemonId, rec5(x?.machine)?.daemonId]);
         return {
-          node: id4,
+          node: id5,
           daemonId,
           label: nodeMachineLabel(sources) || null,
           os: nodePlatform(sources) || null,
@@ -157083,7 +157090,7 @@ ${e?.message || ""}`;
           build: daemonBuildOf(daemonId) || firstText(sources, (x) => [x?.reportedDaemonBuildVersion, x?.daemonBuildVersion, rec5(rec5(x?.nodeFacts)?.daemonBuild)?.version]) || null,
           online: local || readText3(n?.machineStatus) === "online",
           branch: readText3(n?.worktreeBranch),
-          issue: nodeWorkspaceIssue(n, id4)
+          issue: nodeWorkspaceIssue(n, id5)
         };
       });
       const groups = /* @__PURE__ */ new Map();
@@ -157399,20 +157406,20 @@ ${e?.message || ""}`;
       }
       const activeMissions = (Array.isArray(raw.activeMissions) ? raw.activeMissions : []).map((item) => {
         const m = rec5(item);
-        const id4 = readText3(m?.id);
-        if (!id4) return null;
+        const id5 = readText3(m?.id);
+        if (!id5) return null;
         return {
-          id: id4,
+          id: id5,
           title: readText3(m?.title),
           status: readText3(m?.status)
         };
       }).filter((m) => m !== null);
       const staleMissions = (Array.isArray(raw.staleMissions) ? raw.staleMissions : []).map((item) => {
         const m = rec5(item);
-        const id4 = readText3(m?.id);
-        if (!id4) return null;
+        const id5 = readText3(m?.id);
+        if (!id5) return null;
         return {
-          id: id4,
+          id: id5,
           title: readText3(m?.title),
           idleDays: typeof m?.idleDays === "number" && Number.isFinite(m.idleDays) ? m.idleDays : 0
         };
@@ -157673,15 +157680,15 @@ ${e?.message || ""}`;
       }
     });
     function located(ctx, role, out, daemonId) {
-      const id4 = daemonId || str13(ctx.deps.statusInstanceId);
-      const machineName = (role === "source" ? loadConfig().machineNickname?.trim() : "") || id4;
-      return { ...out, role: out.role ?? role, daemonId: id4, machineName };
+      const id5 = daemonId || str13(ctx.deps.statusInstanceId);
+      const machineName = (role === "source" ? loadConfig().machineNickname?.trim() : "") || id5;
+      return { ...out, role: out.role ?? role, daemonId: id5, machineName };
     }
     function formatProjectAttachDisabledHint(info) {
       const roleLabel = info.role === "source" ? "source" : info.role === "target" ? "target" : "selected";
       const name = str13(info.machineName).trim();
-      const id4 = str13(info.daemonId).trim();
-      const machineDesc = name && id4 && name !== id4 ? `${name} (${id4})` : name || id4 || "this machine";
+      const id5 = str13(info.daemonId).trim();
+      const machineDesc = name && id5 && name !== id5 ? `${name} (${id5})` : name || id5 || "this machine";
       const stagePart = str13(info.stage).trim() ? ` at stage "${str13(info.stage).trim()}"` : "";
       return `Remote project attachment is disabled on the ${roleLabel} machine ${machineDesc}${stagePart} (\`allowRemoteProjectAttach\` is off). Turn on "Remote project attach" for ${machineDesc} in Dashboard \u2192 Settings, or set \`"allowRemoteProjectAttach": true\` in its daemon \`config.json\` (no restart required). Both source and target machines must have \`allowRemoteProjectAttach\` enabled.`;
     }
@@ -158112,8 +158119,8 @@ ${grant.exp}`).digest("hex");
           constructor(db3) {
             this.db = db3;
           }
-          get(id4, role) {
-            const r = this.db.prepare("SELECT * FROM mesh_host_handoff WHERE handoff_id = ? AND role = ?").get(id4, role);
+          get(id5, role) {
+            const r = this.db.prepare("SELECT * FROM mesh_host_handoff WHERE handoff_id = ? AND role = ?").get(id5, role);
             return r ? fromRow2(r) : null;
           }
           findActive(meshId2, role) {
@@ -158147,9 +158154,9 @@ ${grant.exp}`).digest("hex");
               extOf(r)
             );
           }
-          update(id4, role, patch) {
-            const cur = this.get(id4, role);
-            if (!cur) throw new Error(`handoff ${id4} (${role}) not journalled`);
+          update(id5, role, patch) {
+            const cur = this.get(id5, role);
+            if (!cur) throw new Error(`handoff ${id5} (${role}) not journalled`);
             const next = { ...cur, ...patch };
             this.put(next);
             return next;
@@ -158158,29 +158165,29 @@ ${grant.exp}`).digest("hex");
             const rows = meshId2 ? this.db.prepare("SELECT * FROM mesh_host_handoff WHERE mesh_id = ? ORDER BY created_at").all(meshId2) : this.db.prepare("SELECT * FROM mesh_host_handoff ORDER BY created_at").all();
             return rows.map(fromRow2);
           }
-          putManifest(id4, m) {
-            this.db.prepare("INSERT INTO mesh_host_handoff_manifest (handoff_id, manifest_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET manifest_json = excluded.manifest_json").run(id4, JSON.stringify(m));
+          putManifest(id5, m) {
+            this.db.prepare("INSERT INTO mesh_host_handoff_manifest (handoff_id, manifest_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET manifest_json = excluded.manifest_json").run(id5, JSON.stringify(m));
           }
-          getManifest(id4) {
-            const r = this.db.prepare("SELECT manifest_json FROM mesh_host_handoff_manifest WHERE handoff_id = ?").get(id4);
+          getManifest(id5) {
+            const r = this.db.prepare("SELECT manifest_json FROM mesh_host_handoff_manifest WHERE handoff_id = ?").get(id5);
             return r ? JSON.parse(r.manifest_json) : null;
           }
-          putCertificate(id4, certificate) {
-            this.db.prepare("INSERT INTO mesh_host_handoff_certificate (handoff_id, certificate_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET certificate_json = excluded.certificate_json").run(id4, JSON.stringify(certificate));
+          putCertificate(id5, certificate) {
+            this.db.prepare("INSERT INTO mesh_host_handoff_certificate (handoff_id, certificate_json) VALUES (?, ?) ON CONFLICT(handoff_id) DO UPDATE SET certificate_json = excluded.certificate_json").run(id5, JSON.stringify(certificate));
           }
-          getCertificate(id4) {
-            const r = this.db.prepare("SELECT certificate_json FROM mesh_host_handoff_certificate WHERE handoff_id = ?").get(id4);
+          getCertificate(id5) {
+            const r = this.db.prepare("SELECT certificate_json FROM mesh_host_handoff_certificate WHERE handoff_id = ?").get(id5);
             return r ? JSON.parse(r.certificate_json) : null;
           }
-          putChunk(id4, seq2, sha2564, data) {
-            this.db.prepare("INSERT INTO mesh_host_handoff_stage (handoff_id, seq, sha256, data) VALUES (?,?,?,?) ON CONFLICT(handoff_id, seq) DO UPDATE SET sha256 = excluded.sha256, data = excluded.data").run(id4, seq2, sha2564, data);
+          putChunk(id5, seq2, sha2564, data) {
+            this.db.prepare("INSERT INTO mesh_host_handoff_stage (handoff_id, seq, sha256, data) VALUES (?,?,?,?) ON CONFLICT(handoff_id, seq) DO UPDATE SET sha256 = excluded.sha256, data = excluded.data").run(id5, seq2, sha2564, data);
           }
-          getChunks(id4) {
-            return this.db.prepare("SELECT seq, sha256, data FROM mesh_host_handoff_stage WHERE handoff_id = ? ORDER BY seq").all(id4);
+          getChunks(id5) {
+            return this.db.prepare("SELECT seq, sha256, data FROM mesh_host_handoff_stage WHERE handoff_id = ? ORDER BY seq").all(id5);
           }
-          clearStage(id4) {
-            this.db.prepare("DELETE FROM mesh_host_handoff_stage WHERE handoff_id = ?").run(id4);
-            this.db.prepare("DELETE FROM mesh_host_handoff_manifest WHERE handoff_id = ?").run(id4);
+          clearStage(id5) {
+            this.db.prepare("DELETE FROM mesh_host_handoff_stage WHERE handoff_id = ?").run(id5);
+            this.db.prepare("DELETE FROM mesh_host_handoff_manifest WHERE handoff_id = ?").run(id5);
           }
         };
       }
@@ -158226,18 +158233,18 @@ ${grant.exp}`).digest("hex");
           projectReference(record8) {
             return record8.kind === "session_control" && record8.role === "assistant" ? void 0 : record8.meshId;
           }
-          path(id4) {
-            return (0, import_node_path51.join)(this.dir, `${id4}.json`);
+          path(id5) {
+            return (0, import_node_path51.join)(this.dir, `${id5}.json`);
           }
           write(proposal) {
             return withProjectApprovalWrite(this.configDir, this.projectReference(proposal), () => this.writeUnlocked(proposal));
           }
           writeUnlocked(proposal) {
             const at = this.now();
-            const id4 = `ctl-${(0, import_node_crypto70.randomBytes)(12).toString("hex")}`;
-            const record8 = { version: 1, id: id4, createdAt: at, expiresAt: at + STAGED_CONTROL_TTL_MS, ...proposal };
+            const id5 = `ctl-${(0, import_node_crypto70.randomBytes)(12).toString("hex")}`;
+            const record8 = { version: 1, id: id5, createdAt: at, expiresAt: at + STAGED_CONTROL_TTL_MS, ...proposal };
             (0, import_node_fs61.mkdirSync)(this.dir, { recursive: true, mode: 448 });
-            const tmp = `${this.path(id4)}.tmp-${(0, import_node_crypto70.randomBytes)(6).toString("hex")}`;
+            const tmp = `${this.path(id5)}.tmp-${(0, import_node_crypto70.randomBytes)(6).toString("hex")}`;
             const fd = (0, import_node_fs61.openSync)(tmp, "wx", 384);
             try {
               (0, import_node_fs61.writeFileSync)(fd, JSON.stringify(record8, null, 2));
@@ -158245,16 +158252,16 @@ ${grant.exp}`).digest("hex");
             } finally {
               (0, import_node_fs61.closeSync)(fd);
             }
-            (0, import_node_fs61.renameSync)(tmp, this.path(id4));
+            (0, import_node_fs61.renameSync)(tmp, this.path(id5));
             syncDir2(this.dir);
             return record8;
           }
           /** `null` when absent or unreadable; an expired record is returned with `expired: true`. */
-          read(id4) {
-            if (!ID_RE5.test(id4)) return null;
+          read(id5) {
+            if (!ID_RE5.test(id5)) return null;
             try {
-              const value = JSON.parse((0, import_node_fs61.readFileSync)(this.path(id4), "utf8"));
-              if (!value || value.version !== 1 || value.id !== id4 || value.kind !== "session_control" && value.kind !== "host_handoff") return null;
+              const value = JSON.parse((0, import_node_fs61.readFileSync)(this.path(id5), "utf8"));
+              if (!value || value.version !== 1 || value.id !== id5 || value.kind !== "session_control" && value.kind !== "host_handoff") return null;
               return { record: value, expired: this.now() >= value.expiresAt };
             } catch {
               return null;
@@ -158266,12 +158273,12 @@ ${grant.exp}`).digest("hex");
             const out = [];
             for (const name of (0, import_node_fs61.readdirSync)(this.dir)) {
               if (!name.startsWith("ctl-") || !name.endsWith(".json")) continue;
-              const id4 = name.slice(0, -5);
-              const read3 = this.read(id4);
+              const id5 = name.slice(0, -5);
+              const read3 = this.read(id5);
               if (!read3) continue;
               if (read3.expired) {
                 try {
-                  this.remove(id4);
+                  this.remove(id5);
                 } catch {
                 }
                 continue;
@@ -158280,14 +158287,14 @@ ${grant.exp}`).digest("hex");
             }
             return out.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
           }
-          remove(id4) {
-            const value = this.read(id4);
+          remove(id5) {
+            const value = this.read(id5);
             if (!value) return;
-            withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.removeUnlocked(id4));
+            withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.removeUnlocked(id5));
           }
-          removeUnlocked(id4) {
+          removeUnlocked(id5) {
             try {
-              (0, import_node_fs61.unlinkSync)(this.path(id4));
+              (0, import_node_fs61.unlinkSync)(this.path(id5));
             } catch {
             }
           }
@@ -158295,17 +158302,17 @@ ${grant.exp}`).digest("hex");
           findOpen(match) {
             return this.list().find(match);
           }
-          async resolve(id4, decision, apply) {
-            const value = this.read(id4);
+          async resolve(id5, decision, apply) {
+            const value = this.read(id5);
             if (!value) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
             if (value.record.kind === "host_handoff" && decision === "apply") {
               let accepted;
               try {
                 const early = withProjectApprovalWrite(this.configDir, value.record.meshId, () => {
-                  const current5 = this.read(id4);
+                  const current5 = this.read(id5);
                   if (!current5) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
                   if (current5.expired) return { success: false, code: "staged_expired", error: "Control proposal expired (1 hour); ask again." };
-                  (0, import_node_fs61.renameSync)(this.path(id4), `${this.path(id4)}.consumed`);
+                  (0, import_node_fs61.renameSync)(this.path(id5), `${this.path(id5)}.consumed`);
                   syncDir2(this.dir);
                   accepted = current5.record;
                   return void 0;
@@ -158319,24 +158326,24 @@ ${grant.exp}`).digest("hex");
               }
             }
             try {
-              return await withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.resolveUnlocked(id4, decision, apply));
+              return await withProjectApprovalWrite(this.configDir, this.projectReference(value.record), () => this.resolveUnlocked(id5, decision, apply));
             } catch (e) {
               return { success: false, code: "staged_apply_failed", error: e.message };
             }
           }
-          async resolveUnlocked(id4, decision, apply) {
+          async resolveUnlocked(id5, decision, apply) {
             if (decision !== "apply" && decision !== "discard") return { success: false, code: "invalid_args", error: "decision must be apply or discard" };
-            const read3 = this.read(id4);
+            const read3 = this.read(id5);
             if (!read3) return { success: false, code: "staged_not_found", error: "Control proposal not found." };
             if (read3.expired) {
-              this.removeUnlocked(id4);
+              this.removeUnlocked(id5);
               return { success: false, code: "staged_expired", error: "Control proposal expired (1 hour); ask again." };
             }
             if (decision === "discard") {
-              this.removeUnlocked(id4);
+              this.removeUnlocked(id5);
               return { success: true, result: "discarded" };
             }
-            this.removeUnlocked(id4);
+            this.removeUnlocked(id5);
             let applied;
             try {
               applied = await apply(read3.record);
@@ -158511,8 +158518,8 @@ ${grant.exp}`).digest("hex");
       }
     });
     function copyRenderedCoverage(value) {
-      const id4 = (v) => typeof v === "string" && v.length > 0 && v.length <= 512;
-      if (!value || !id4(value.attemptId) || !id4(value.coordinatorSessionId) || !Array.isArray(value.replies) || value.replies.length > 600) return null;
+      const id5 = (v) => typeof v === "string" && v.length > 0 && v.length <= 512;
+      if (!value || !id5(value.attemptId) || !id5(value.coordinatorSessionId) || !Array.isArray(value.replies) || value.replies.length > 600) return null;
       if (!value.replies.every((r) => r && Number.isSafeInteger(r.messageAt) && Number.isFinite(new Date(r.messageAt).getTime()) && typeof r.contentHash === "string" && /^[a-f0-9]{64}$/.test(r.contentHash))) return null;
       return {
         attemptId: value.attemptId,
@@ -158630,13 +158637,13 @@ ${grant.exp}`).digest("hex");
           markDelivered(attemptIds, at, rendered, coverage = []) {
             const sent = new Set(rendered ?? attemptIds);
             const fresh = /* @__PURE__ */ new Set();
-            for (const id4 of attemptIds) {
-              const r = this.relays.get(id4);
+            for (const id5 of attemptIds) {
+              const r = this.relays.get(id5);
               if (!r || r.deliveredAt !== null) continue;
               r.deliveredAt = at;
-              if (sent.has(id4)) {
+              if (sent.has(id5)) {
                 r.relayedAt = at;
-                fresh.add(id4);
+                fresh.add(id5);
               }
             }
             for (const value of coverage) {
@@ -158717,19 +158724,19 @@ ${grant.exp}`).digest("hex");
           }
           pruneBodies(now) {
             let total = 0, count3 = 0;
-            for (const [id4, b] of [...this.bodies].sort((a, b2) => b2[1].at - a[1].at || b2[0].localeCompare(a[0]))) {
-              if (now - b.at > ATTEMPT_BODY_TTL_MS || ++count3 > ATTEMPT_BODY_MAX_ROWS || total + Buffer.byteLength(b.body, "utf8") > ATTEMPT_BODY_TOTAL_BYTES) this.bodies.delete(id4);
+            for (const [id5, b] of [...this.bodies].sort((a, b2) => b2[1].at - a[1].at || b2[0].localeCompare(a[0]))) {
+              if (now - b.at > ATTEMPT_BODY_TTL_MS || ++count3 > ATTEMPT_BODY_MAX_ROWS || total + Buffer.byteLength(b.body, "utf8") > ATTEMPT_BODY_TOTAL_BYTES) this.bodies.delete(id5);
               else total += Buffer.byteLength(b.body, "utf8");
             }
           }
           prune(now) {
             this.pruneCoverage(now);
             this.pruneBodies(now);
-            for (const [id4, r] of this.relays) {
-              if (r.deliveredAt !== null && now - r.deliveredAt > RELAY_DELIVERED_RETENTION_MS) this.relays.delete(id4);
+            for (const [id5, r] of this.relays) {
+              if (r.deliveredAt !== null && now - r.deliveredAt > RELAY_DELIVERED_RETENTION_MS) this.relays.delete(id5);
             }
-            for (const [id4, t] of this.threads) {
-              if (t.closedAt !== null && now - t.closedAt > THREAD_CLOSED_RETENTION_MS) this.threads.delete(id4);
+            for (const [id5, t] of this.threads) {
+              if (t.closedAt !== null && now - t.closedAt > THREAD_CLOSED_RETENTION_MS) this.threads.delete(id5);
             }
           }
         };
@@ -158862,8 +158869,8 @@ ${grant.exp}`).digest("hex");
             WHERE attempt_id=? AND coordinator_session_id=? AND delivered_at=? AND relayed_at=?`);
             this.db.transaction((ids) => {
               const fresh = /* @__PURE__ */ new Set();
-              for (const id4 of ids) {
-                if (stmt.run(at, sent.has(id4) ? at : null, id4).changes && sent.has(id4)) fresh.add(id4);
+              for (const id5 of ids) {
+                if (stmt.run(at, sent.has(id5) ? at : null, id5).changes && sent.has(id5)) fresh.add(id5);
               }
               for (const value of coverage) {
                 const c = copyRenderedCoverage(value);
@@ -159628,7 +159635,7 @@ ${b.text}`).join("\n\n");
           }
           let launchedReceipt;
           const coordinator = await ensureCoordinator(meshId2, {
-            coordinators: (id4) => ports.coordinators(id4),
+            coordinators: (id5) => ports.coordinators(id5),
             hide: async (sessionId) => {
               await ports.execute("set_conversation_prefs", { sessionId, hidden: true });
             },
@@ -159792,10 +159799,10 @@ ${b.text}`).join("\n\n");
         })) });
       }
       if (local) {
-        const id4 = canonicalDaemonId2(local.daemonId) ?? local.daemonId;
-        const row2 = machines.get(id4) ?? { daemonId: id4, facts: void 0, nodes: [] };
+        const id5 = canonicalDaemonId2(local.daemonId) ?? local.daemonId;
+        const row2 = machines.get(id5) ?? { daemonId: id5, facts: void 0, nodes: [] };
         row2.facts = local.facts;
-        if (machines.has(id4) || machines.size < INVENTORY_MAX_MACHINES) machines.set(id4, row2);
+        if (machines.has(id5) || machines.size < INVENTORY_MAX_MACHINES) machines.set(id5, row2);
       }
       return { observedAt: now, source: "authorized_roster_cache", omittedNodes, machines: [...machines.values()].map((row2) => {
         const f = row2.facts;
@@ -160753,10 +160760,10 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
       return { ok: true, interpretedFrom: quote.quote, messageId: authority.messageId, turnId: authority.turnId, openedAt: authority.openedAt };
     }
     function namesTarget(ownerText, target2) {
-      const id4 = target2.trim().toLowerCase();
-      if (id4.length < 6) return false;
+      const id5 = target2.trim().toLowerCase();
+      if (id5.length < 6) return false;
       const text14 = ownerText.toLowerCase();
-      return text14.includes(id4) || text14.includes(id4.slice(0, 8));
+      return text14.includes(id5) || text14.includes(id5.slice(0, 8));
     }
     function bindOwnerTurnQuote(scope2, target2) {
       const key7 = `${scope2.sessionId}\0${scope2.turnId}\0${scope2.kind}`;
@@ -160906,8 +160913,8 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
       if (!isPlainObject5(raw)) {
         return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation must be a plain object" };
       }
-      const keys2 = Object.keys(raw);
-      if (keys2.length !== PROOF_KEYS.size || keys2.some((k) => !PROOF_KEYS.has(k))) {
+      const keys3 = Object.keys(raw);
+      if (keys3.length !== PROOF_KEYS.size || keys3.some((k) => !PROOF_KEYS.has(k))) {
         return { ok: false, code: "invalid_owner_confirmation", error: "ownerConfirmation has missing or unexpected fields" };
       }
       const userId = typeof raw.userId === "string" ? raw.userId.trim() : "";
@@ -161835,10 +161842,10 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
             targets.set(canonicalDaemonId2(remote.hostDaemonId) ?? mesh.id, { mesh, remote });
           }
           for (const mesh of meshes) for (const node of mesh.nodes ?? []) {
-            const id4 = canonicalDaemonId2(node.daemonId);
-            if (!id4 || daemonIdsEquivalent5(id4, ports.selfDaemonId()) || targets.has(id4)) continue;
+            const id5 = canonicalDaemonId2(node.daemonId);
+            if (!id5 || daemonIdsEquivalent5(id5, ports.selfDaemonId()) || targets.has(id5)) continue;
             const hostMeshId = ports.isHostedHere(mesh) ? mesh.id : ports.remoteHost(mesh).hostMeshId;
-            targets.set(id4, { mesh, remote: { hostDaemonId: id4, hostMeshId, label: id4, reachable: true } });
+            targets.set(id5, { mesh, remote: { hostDaemonId: id5, hostMeshId, label: id5, reachable: true } });
           }
           const errors = [];
           const probes = [...targets.values()].slice(0, 8);
@@ -161905,7 +161912,7 @@ ${renderAttachmentBlock(committed.refs)}`, attachmentsImported: committed.refs.l
               threadOpen: ports.relay.isThreadOpen ? ports.relay.isThreadOpen(entry.meshId) : null
             });
           }
-          return { success: true, projects: managed, unmanaged, machines: machinesSummary(meshes, ports.selfDaemonId(), void 0, remoteHosts, ports.daemonOnline ? (id4) => ports.daemonOnline(id4) : void 0) };
+          return { success: true, projects: managed, unmanaged, machines: machinesSummary(meshes, ports.selfDaemonId(), void 0, remoteHosts, ports.daemonOnline ? (id5) => ports.daemonOnline(id5) : void 0) };
         });
         projectStatus = assistantVerb(ASSISTANT_VERB2.projectStatus, async (ports, args) => {
           const p = await resolveProject2(ports, args.project);
@@ -162891,8 +162898,8 @@ ${committed.block}`;
       const entries3 = [];
       const sorted = inputs.activeWork.filter((record8) => typeof record8?.taskId === "string" && record8.taskId.trim()).slice().sort((a, b) => (STATUS_ACTIONABILITY_RANK[a.status] ?? 99) - (STATUS_ACTIONABILITY_RANK[b.status] ?? 99));
       for (const record8 of sorted) {
-        const id4 = record8.taskId.trim().slice(0, TASK_ID_PREFIX_CHARS);
-        entries3.push(`${id4} ${record8.status}`);
+        const id5 = record8.taskId.trim().slice(0, TASK_ID_PREFIX_CHARS);
+        entries3.push(`${id5} ${record8.status}`);
       }
       if (entries3.length === 0) return clampToBound(head);
       let line = head;
@@ -163015,15 +163022,15 @@ ${committed.block}`;
           const terminalIds = /* @__PURE__ */ new Set();
           for (const inst of cliInstances(ctx)) {
             const state2 = inst.getState?.();
-            const id4 = readText4(state2?.instanceId);
-            if (!id4) continue;
+            const id5 = readText4(state2?.instanceId);
+            if (!id5) continue;
             if (isConfirmedTerminalCoordinator(inst, components.sessionRegistry)) {
-              terminalIds.add(id4);
+              terminalIds.add(id5);
               continue;
             }
-            if (state2?.settings && typeof state2.settings === "object") settingsOf.set(id4, state2.settings);
+            if (state2?.settings && typeof state2.settings === "object") settingsOf.set(id5, state2.settings);
             const dir = readText4(state2?.workspace ?? state2?.dir ?? state2?.cwd);
-            if (dir) workspaceOf.set(id4, dir);
+            if (dir) workspaceOf.set(id5, dir);
           }
           return lazy.listLocalCoordinatorSessions(components, meshId2).filter((v) => !terminalIds.has(v.sessionId)).map((v) => {
             const reg = regEntries.get(v.sessionId);
@@ -163044,8 +163051,8 @@ ${committed.block}`;
           });
         },
         isCoordinatorLive: async (sessionId) => {
-          const id4 = readText4(sessionId);
-          if (!id4) return "dead";
+          const id5 = readText4(sessionId);
+          if (!id5) return "dead";
           let components;
           try {
             components = ctx.components();
@@ -163053,10 +163060,10 @@ ${committed.block}`;
             return "live";
           }
           if (!components) return "live";
-          if (components.sessionRegistry?.wasInstanceTerminated?.(id4)) return "dead";
+          if (components.sessionRegistry?.wasInstanceTerminated?.(id5)) return "dead";
           const byCat = typeof components.instanceManager?.getByCategory === "function" ? components.instanceManager.getByCategory("cli") : [];
           const allInstances = Array.isArray(byCat) ? byCat : [];
-          const inst = components.instanceManager?.getInstance?.(id4) ?? allInstances.find((i) => readText4(i?.getState?.()?.instanceId) === id4);
+          const inst = components.instanceManager?.getInstance?.(id5) ?? allInstances.find((i) => readText4(i?.getState?.()?.instanceId) === id5);
           if (inst) {
             if (isConfirmedTerminalCoordinator(inst, components.sessionRegistry)) return "dead";
             const state2 = inst.getState?.();
@@ -163080,7 +163087,7 @@ ${committed.block}`;
               ]);
               if (records === timedOut) return "unknown";
               if (Array.isArray(records)) {
-                const record8 = records.find((r) => readText4(r?.sessionId ?? r?.runtimeId) === id4);
+                const record8 = records.find((r) => readText4(r?.sessionId ?? r?.runtimeId) === id5);
                 if (!record8 || !isLiveSessionHostRuntimeMetadata(record8)) return "dead";
                 return "live";
               }
@@ -164179,7 +164186,7 @@ ${committed.block}`;
     async function switchCoordinator(input, ports) {
       const handoffId = input.handoffId ?? (0, import_node_crypto72.randomUUID)();
       const { meshId: meshId2, oldSessionId, selection } = input;
-      const fail24 = (code, error) => ({ success: false, code, error, handoffId });
+      const fail25 = (code, error) => ({ success: false, code, error, handoffId });
       ports.setDraining(oldSessionId, true);
       let newSessionId = "";
       try {
@@ -164188,7 +164195,7 @@ ${committed.block}`;
         if (!launched.success || !newSessionId) {
           ports.setDraining(oldSessionId, false);
           ports.log?.(`[session-control] coordinator switch launch failed code=${launched.code ?? "launch_failed"}`);
-          return fail24(launched.code ?? "coordinator_launch_failed", launched.error ?? "replacement coordinator did not start");
+          return fail25(launched.code ?? "coordinator_launch_failed", launched.error ?? "replacement coordinator did not start");
         }
         ports.markSuccessor(newSessionId, oldSessionId);
         const ready2 = await ports.waitReady(newSessionId, input.readyTimeoutMs ?? COORDINATOR_READY_TIMEOUT_MS);
@@ -164209,7 +164216,7 @@ ${committed.block}`;
           }
         }
         ports.log?.(`[session-control] coordinator switch rolled back code=${code}`);
-        return fail24(code, e?.message ?? String(e));
+        return fail25(code, e?.message ?? String(e));
       }
       const stopped = await ports.stop(oldSessionId);
       if (!stopped.success) {
@@ -164925,9 +164932,9 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         if (local && local.mesh_id !== meshId2) found.push({ table: "mesh_mission_items", key: [mission, dedupe2], reason: `item ${String(local.id)} belongs to another project` });
       }
       const memory = db3.prepare("SELECT scope, project_ref FROM assistant_memory_entry WHERE id=?");
-      for (const id4 of probe.memory ?? []) {
-        const local = memory.all(id4)[0];
-        if (local && (local.scope !== "project" || local.project_ref !== meshId2)) found.push({ table: "assistant_memory_entry", key: [id4], reason: "id is held by a global entry or another project" });
+      for (const id5 of probe.memory ?? []) {
+        const local = memory.all(id5)[0];
+        if (local && (local.scope !== "project" || local.project_ref !== meshId2)) found.push({ table: "assistant_memory_entry", key: [id5], reason: "id is held by a global entry or another project" });
       }
       return found;
     }
@@ -164986,24 +164993,24 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           log(line) {
             this.d.log?.(`[host-handoff] ${line}`);
           }
-          move(id4, to, patch = {}) {
-            const cur = this.d.journal.get(id4, "source");
-            const next = this.d.journal.update(id4, "source", { phase: to, updatedAt: this.d.clock.now(), ...patch });
-            this.log(`source ${id4} ${cur.phase} -> ${to}${patch.abortReason ? ` (${patch.abortReason})` : ""}`);
-            this.d.metrics?.phase(id4, cur.phase, to, this.d.clock.now() - cur.updatedAt);
+          move(id5, to, patch = {}) {
+            const cur = this.d.journal.get(id5, "source");
+            const next = this.d.journal.update(id5, "source", { phase: to, updatedAt: this.d.clock.now(), ...patch });
+            this.log(`source ${id5} ${cur.phase} -> ${to}${patch.abortReason ? ` (${patch.abortReason})` : ""}`);
+            this.d.metrics?.phase(id5, cur.phase, to, this.d.clock.now() - cur.updatedAt);
             return next;
           }
           // ── preflight ────────────────────────────────────────────────────────────
           async preflight(input, opts = {}) {
             const checks = [];
-            const add = (id4, ok, code, detail) => {
-              checks.push({ id: id4, ok, ...code && !ok ? { code } : {}, ...detail ? { detail } : {} });
+            const add = (id5, ok, code, detail) => {
+              checks.push({ id: id5, ok, ...code && !ok ? { code } : {}, ...detail ? { detail } : {} });
               return ok;
             };
             const view2 = this.d.mesh.read(input.meshId);
             add("is_host", !!view2 && view2.role === "host" && !view2.handedOff && (!view2.hostDaemonId || daemonIdsEquivalent5(view2.hostDaemonId, this.d.selfDaemonId)), "not_host");
             add("target_not_self", !daemonIdsEquivalent5(input.targetDaemonId, this.d.selfDaemonId), "target_is_self");
-            add("target_is_member", !!view2?.memberDaemonIds.some((id4) => daemonIdsEquivalent5(id4, input.targetDaemonId)), "target_not_member");
+            add("target_is_member", !!view2?.memberDaemonIds.some((id5) => daemonIdsEquivalent5(id5, input.targetDaemonId)), "target_not_member");
             const active = this.d.journal.findActive(input.meshId, "source");
             add("no_other_handoff", !active || active.handoffId === opts.allowOwnActive, "handoff_in_progress", active?.handoffId);
             add("target_online", this.d.peerOnline(input.targetDaemonId), "target_offline");
@@ -165066,25 +165073,25 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           }
           /** Every online roster member must speak this protocol, or it could never adopt the new host. */
           async checkFleetMembers(input, members, checks) {
-            const others = [...new Set(members)].filter((id4) => !daemonIdsEquivalent5(id4, this.d.selfDaemonId) && !daemonIdsEquivalent5(id4, input.targetDaemonId));
+            const others = [...new Set(members)].filter((id5) => !daemonIdsEquivalent5(id5, this.d.selfDaemonId) && !daemonIdsEquivalent5(id5, input.targetDaemonId));
             const stale = [], offline = [];
-            await Promise.all(others.map(async (id4) => {
-              if (!this.d.peerOnline(id4)) {
-                offline.push(id4);
+            await Promise.all(others.map(async (id5) => {
+              if (!this.d.peerOnline(id5)) {
+                offline.push(id5);
                 return;
               }
-              const probe = this.d.peer(id4).memberProbe;
+              const probe = this.d.peer(id5).memberProbe;
               let answer2;
               try {
                 answer2 = await probe?.({ meshId: input.meshId });
               } catch (e) {
                 const failure9 = e;
                 if (MEMBER_UNREACHABLE.test(`${String(failure9.code ?? "")} ${String(failure9.message ?? "")}`)) {
-                  offline.push(id4);
+                  offline.push(id5);
                   return;
                 }
               }
-              if (answer2?.success !== true || answer2.protocol !== HOST_HANDOFF_PROTOCOL) stale.push(id4);
+              if (answer2?.success !== true || answer2.protocol !== HOST_HANDOFF_PROTOCOL) stale.push(id5);
             }));
             const detail = [stale.length ? `not on protocol ${HOST_HANDOFF_PROTOCOL}: ${stale.join(", ")}` : "", offline.length ? `offline, adopts on reconnect: ${offline.join(", ")}` : ""].filter(Boolean).join("; ");
             checks.push({ id: "fleet_members", ok: stale.length === 0, ...stale.length ? { code: "member_protocol_unsupported" } : {}, ...detail ? { detail } : {} });
@@ -165424,14 +165431,14 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
             const now = this.d.clock.now();
             if (!force && rec8.lastAdvertiseAt !== void 0 && now - rec8.lastAdvertiseAt < HOST_HANDOFF_ADVERTISE_INTERVAL_MS) return;
             const acks = new Set(rec8.memberAcks ?? []);
-            const members = [...new Set(this.d.mesh.read(rec8.meshId)?.memberDaemonIds ?? [])].filter((id4) => !daemonIdsEquivalent5(id4, this.d.selfDaemonId) && !daemonIdsEquivalent5(id4, rec8.peerDaemonId) && ![...acks].some((a) => daemonIdsEquivalent5(a, id4)));
+            const members = [...new Set(this.d.mesh.read(rec8.meshId)?.memberDaemonIds ?? [])].filter((id5) => !daemonIdsEquivalent5(id5, this.d.selfDaemonId) && !daemonIdsEquivalent5(id5, rec8.peerDaemonId) && ![...acks].some((a) => daemonIdsEquivalent5(a, id5)));
             if (!members.length) return;
             this.advertising.add(handoffId);
             try {
-              for (const id4 of members) {
-                if (!this.d.peerOnline(id4)) continue;
+              for (const id5 of members) {
+                if (!this.d.peerOnline(id5)) continue;
                 try {
-                  if (await deliver(id4, rec8.meshId, cert)) acks.add(id4);
+                  if (await deliver(id5, rec8.meshId, cert)) acks.add(id5);
                 } catch {
                 }
               }
@@ -165629,10 +165636,10 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           log(line) {
             this.d.log?.(`[host-handoff] ${line}`);
           }
-          move(id4, to, patch = {}) {
-            const cur = this.d.journal.get(id4, "target");
-            this.log(`target ${id4} ${cur.phase} -> ${to}`);
-            return this.d.journal.update(id4, "target", { phase: to, updatedAt: this.d.clock.now(), ...patch });
+          move(id5, to, patch = {}) {
+            const cur = this.d.journal.get(id5, "target");
+            this.log(`target ${id5} ${cur.phase} -> ${to}`);
+            return this.d.journal.update(id5, "target", { phase: to, updatedAt: this.d.clock.now(), ...patch });
           }
           requireSource(rec8, sender) {
             return daemonIdsEquivalent5(rec8.peerDaemonId, sender) ? null : fail15("wrong_peer");
@@ -166148,12 +166155,12 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
     function findHandoffMesh(meshes, protocolMeshId, selfDaemonId) {
       const exact = meshes.find((m) => m.id === protocolMeshId);
       if (exact) return exact;
-      const id4 = protocolMeshId.trim();
-      if (!id4 || !selfDaemonId.trim()) return void 0;
+      const id5 = protocolMeshId.trim();
+      if (!id5 || !selfDaemonId.trim()) return void 0;
       const hits = meshes.filter((m) => {
         const host2 = m.meshHost;
         if (!host2 || host2.role !== "member") return false;
-        if (typeof host2.hostMeshId !== "string" || host2.hostMeshId.trim() !== id4) return false;
+        if (typeof host2.hostMeshId !== "string" || host2.hostMeshId.trim() !== id5) return false;
         if (typeof host2.hostDaemonId !== "string" || !host2.hostDaemonId.trim()) return false;
         if (daemonIdsEquivalent5(host2.hostDaemonId, selfDaemonId)) return false;
         return true;
@@ -166592,11 +166599,11 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         if (registeredType && row2.providerType && registeredType !== row2.providerType) throw new Error("source coordinator provider identity conflict");
       }
       for (const row2 of initial) if (row2.meta?.meshCoordinatorFor === meshId2) sessions.set(row2.sessionId, row2.providerType ?? sessions.get(row2.sessionId) ?? "");
-      for (const [id4, type2] of sessions) {
-        const row2 = initial.find((r) => r.sessionId === id4);
+      for (const [id5, type2] of sessions) {
+        const row2 = initial.find((r) => r.sessionId === id5);
         if (!row2 || terminal(row2)) continue;
         if (!type2) throw new Error("source coordinator provider identity unavailable");
-        if ((await bounded2(() => ports.stop(id4, type2), "coordinator stop")).success !== true) throw new Error("source coordinator stop refused");
+        if ((await bounded2(() => ports.stop(id5, type2), "coordinator stop")).success !== true) throw new Error("source coordinator stop refused");
       }
       for (; ; ) {
         const rows = await census2();
@@ -166790,7 +166797,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
     });
     async function inspectTargetReadiness(p) {
       const checks = [];
-      const add = (id4, ok, detail) => checks.push({ id: id4, ok, ...detail ? { detail } : {} });
+      const add = (id5, ok, detail) => checks.push({ id: id5, ok, ...detail ? { detail } : {} });
       const plan = p.plan;
       add("launch_selection", !!plan && p.validateSelection(plan));
       const nodes = (p.mesh.nodes ?? []).filter((n) => n.daemonId && daemonIdsEquivalent5(n.daemonId, p.selfDaemonId));
@@ -167213,8 +167220,8 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         },
         reanchorSessions: (meshId2, from, to) => {
           const instances2 = ctx.deps.instanceManager;
-          for (const id4 of instances2?.listInstanceIds?.() ?? []) {
-            const instance = instances2.getInstance?.(id4);
+          for (const id5 of instances2?.listInstanceIds?.() ?? []) {
+            const instance = instances2.getInstance?.(id5);
             const settings2 = instance?.getState?.()?.settings;
             if (settings2?.meshNodeFor !== meshId2 || !daemonIdsEquivalent5(str19(settings2.meshCoordinatorDaemonId), from)) continue;
             instance?.updateSettings?.({ meshCoordinatorDaemonId: to, meshCoordinatorSessionId: void 0 });
@@ -167612,9 +167619,9 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       } catch {
       }
     }
-    async function resolveStagedControl(ctx, id4, decision) {
+    async function resolveStagedControl(ctx, id5, decision) {
       const store5 = getStagedControlStore();
-      const out = await store5.resolve(id4, decision, async (record8) => {
+      const out = await store5.resolve(id5, decision, async (record8) => {
         if (record8.kind === "host_handoff") {
           const { startHostHandoff: startHostHandoff2 } = await Promise.resolve().then(() => (init_mesh_host_handoff(), mesh_host_handoff_exports));
           if (!record8.targetDaemonId) return { success: false, code: "invalid_args", error: "card has no target daemon" };
@@ -168016,10 +168023,10 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       if (action2 === "archive") return { action: action2, name };
       return "action must be create, patch or archive";
     }
-    async function resolveStagedOne(ctx, svc, id4, decision) {
-      if (id4.startsWith("ldf-")) {
+    async function resolveStagedOne(ctx, svc, id5, decision) {
+      if (id5.startsWith("ldf-")) {
         if (!svc.launchDefaults) return { success: false, code: "staging_unavailable" };
-        return svc.launchDefaults.resolve(id4, decision, async (proposal, documentRevision) => {
+        return svc.launchDefaults.resolve(id5, decision, async (proposal, documentRevision) => {
           const ports = getLaunchDefaultsCommandPorts(ctx);
           if (proposal.project) {
             const stored = ports.store.read();
@@ -168045,28 +168052,28 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           });
         });
       }
-      if (id4.startsWith("driver-activation-")) {
+      if (id5.startsWith("driver-activation-")) {
         if (!svc.driverStaging || !svc.driverActivations) return { success: false, code: "staging_unavailable" };
         return svc.driverStaging.resolve(
-          id4,
+          id5,
           decision,
           svc.driverActivations,
           (type2) => readInstalledDriver(ctx.deps.providerLoader, type2)
         );
       }
-      if (id4.startsWith("mem-")) {
-        const reviewTurnId = decision === "apply" ? svc.memory.listStaged().find((r) => r.id === id4)?.reviewTurnId : void 0;
-        const out = svc.memory.resolveStaged(id4, decision);
+      if (id5.startsWith("mem-")) {
+        const reviewTurnId = decision === "apply" ? svc.memory.listStaged().find((r) => r.id === id5)?.reviewTurnId : void 0;
+        const out = svc.memory.resolveStaged(id5, decision);
         creditReview(svc, reviewTurnId, out.result, "approved");
         return respond(out);
       }
-      if (id4.startsWith("skl-")) {
-        const reviewTurnId = decision === "apply" ? svc.skills.listStaged().find((r) => r.id === id4)?.reviewTurnId : void 0;
-        const out = svc.skills.resolveStaged(id4, decision);
+      if (id5.startsWith("skl-")) {
+        const reviewTurnId = decision === "apply" ? svc.skills.listStaged().find((r) => r.id === id5)?.reviewTurnId : void 0;
+        const out = svc.skills.resolveStaged(id5, decision);
         creditReview(svc, reviewTurnId, out.result, "approved");
         return respond(out);
       }
-      if (id4.startsWith("note-")) return resolveStagedNote(ctx, svc, id4, decision);
+      if (id5.startsWith("note-")) return resolveStagedNote(ctx, svc, id5, decision);
       return respond({ result: "staged_not_found" });
     }
     async function resolveReviewBatch(ctx, svc, reviewTurnId, decision) {
@@ -168077,9 +168084,9 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       ].sort((a, b) => a.createdAt.localeCompare(b.createdAt)).map((r) => r.id);
       if (!ids.length) return respond({ result: "staged_not_found" }, { reviewTurnId });
       const results = [];
-      for (const id4 of ids) {
-        const r = await resolveStagedOne(ctx, svc, id4, decision);
-        results.push({ id: id4, ...r });
+      for (const id5 of ids) {
+        const r = await resolveStagedOne(ctx, svc, id5, decision);
+        results.push({ id: id5, ...r });
       }
       const failed = results.filter((r) => r.success !== true).length;
       return {
@@ -168092,8 +168099,8 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
         results
       };
     }
-    async function resolveStagedNote(ctx, svc, id4, decision) {
-      const result = await svc.notes.withResolution(id4, async (rec8, remove) => {
+    async function resolveStagedNote(ctx, svc, id5, decision) {
+      const result = await svc.notes.withResolution(id5, async (rec8, remove) => {
         if (decision === "discard") {
           remove();
           return respond({ result: "discarded" });
@@ -168333,12 +168340,12 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
               };
             }
             if (action2 !== "resolve") return invalidArgs("action must be list or resolve");
-            const id4 = str21(args?.id);
+            const id5 = str21(args?.id);
             const reviewTurnId = str21(args?.reviewTurnId);
             const decision = str21(args?.decision);
-            if (!id4 && !reviewTurnId) return invalidArgs("id or reviewTurnId required");
-            if (id4 && reviewTurnId) return invalidArgs("pass id or reviewTurnId, not both");
-            if (id4.startsWith("new-")) {
+            if (!id5 && !reviewTurnId) return invalidArgs("id or reviewTurnId required");
+            if (id5 && reviewTurnId) return invalidArgs("pass id or reviewTurnId, not both");
+            if (id5.startsWith("new-")) {
               if (!owner) return { success: false, code: "COMMAND_SOURCE_REJECTED" };
               if (Object.keys(args ?? {}).some((key7) => !["action", "id", "decision", "_interactionId", "_meshSenderDaemonId", "_commandSource"].includes(key7))) {
                 return invalidArgs("Project approval accepts only the plan ID and decision.");
@@ -168346,31 +168353,31 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
               if (decision !== "apply" && decision !== "discard" && decision !== "reject" && decision !== "retry") return invalidArgs("Choose approve, reject, or retry.");
               const { bootstrapProjectPorts: bootstrapProjectPorts2 } = await Promise.resolve().then(() => (init_assistant(), assistant_exports));
               const ports = await projectPortsFor(ctx);
-              return bootstrap.resolve(ports, bootstrapProjectPorts2(ports), id4, decision === "reject" ? "discard" : decision);
+              return bootstrap.resolve(ports, bootstrapProjectPorts2(ports), id5, decision === "reject" ? "discard" : decision);
             }
-            if (id4.startsWith("ctl-")) {
+            if (id5.startsWith("ctl-")) {
               if (Object.keys(args ?? {}).some((key7) => !["action", "id", "decision", "_interactionId", "_meshSenderDaemonId", "_commandSource"].includes(key7))) {
                 return invalidArgs("Control-card resolution accepts only id and decision.");
               }
               if (decision !== "apply" && decision !== "discard" && decision !== "reject") return invalidArgs("decision must be apply, discard or reject");
               const { resolveStagedControl: resolveStagedControl2 } = await Promise.resolve().then(() => (init_assistant_session_control(), assistant_session_control_exports));
-              return resolveStagedControl2(ctx, id4, decision === "reject" ? "discard" : decision);
+              return resolveStagedControl2(ctx, id5, decision === "reject" ? "discard" : decision);
             }
-            if (id4.startsWith("ldf-")) {
+            if (id5.startsWith("ldf-")) {
               if (Object.keys(args ?? {}).some((key7) => !["action", "id", "decision", "_interactionId", "_meshSenderDaemonId", "_commandSource"].includes(key7))) {
                 return invalidArgs("Launch-default resolution accepts only id and decision.");
               }
               if (decision !== "apply" && decision !== "discard" && decision !== "reject") return invalidArgs("decision must be apply, discard or reject");
-              return resolveStagedOne(ctx, svc, id4, decision === "reject" ? "discard" : decision);
+              return resolveStagedOne(ctx, svc, id5, decision === "reject" ? "discard" : decision);
             }
             if (decision !== "apply" && decision !== "discard") return invalidArgs("decision must be apply or discard");
-            if (id4.startsWith("driver-action-")) {
+            if (id5.startsWith("driver-action-")) {
               const source2 = readCommandSource(args);
               if (source2 !== "p2p" && source2 !== "ws" && source2 !== "standalone") return { success: false, code: "COMMAND_SOURCE_REJECTED" };
-              return getDriverService(ctx).resolveAction(id4, decision, source2);
+              return getDriverService(ctx).resolveAction(id5, decision, source2);
             }
             if (reviewTurnId) return resolveReviewBatch(ctx, svc, reviewTurnId, decision);
-            return resolveStagedOne(ctx, svc, id4, decision);
+            return resolveStagedOne(ctx, svc, id5, decision);
           },
           // Memory digest + undo (design 2026-11-01 §3.2). Owner only: the assistant cannot undo what a person added.
           [ASSISTANT_VERB2.memoryDigest]: async (_ctx, args) => {
@@ -168383,11 +168390,11 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           },
           [ASSISTANT_VERB2.memoryUndo]: async (_ctx, args) => {
             const svc = getAssistantServices();
-            const id4 = str21(args?.id);
+            const id5 = str21(args?.id);
             const ts2 = str21(args?.ts);
             const batchId = str21(args?.batchId);
-            if ([id4, ts2, batchId].filter(Boolean).length !== 1) return invalidArgs("pass exactly one of id, ts or batchId");
-            const out = svc.memory.undo(id4 ? { id: id4 } : ts2 ? { ts: ts2 } : { batchId });
+            if ([id5, ts2, batchId].filter(Boolean).length !== 1) return invalidArgs("pass exactly one of id, ts or batchId");
+            const out = svc.memory.undo(id5 ? { id: id5 } : ts2 ? { ts: ts2 } : { batchId });
             return respond(out);
           },
           [ASSISTANT_VERB2.storeAdmin]: async (_ctx, args) => {
@@ -168795,13 +168802,13 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
               return [];
             }
           }
-          get(id4) {
-            return this.list().find((j) => j.id === id4) ?? null;
+          get(id5) {
+            return this.list().find((j) => j.id === id5) ?? null;
           }
           upsert(raw, createdBy, now = Date.now()) {
             const jobs = this.list();
-            const id4 = raw && typeof raw === "object" && typeof raw.id === "string" ? raw.id.trim() : "";
-            const existing = id4 ? jobs.find((j) => j.id === id4) : void 0;
+            const id5 = raw && typeof raw === "object" && typeof raw.id === "string" ? raw.id.trim() : "";
+            const existing = id5 ? jobs.find((j) => j.id === id5) : void 0;
             if (!existing && jobs.length >= SCHEDULE_LIMITS.maxJobs) {
               return { ok: false, code: "schedule_limit", error: `at most ${SCHEDULE_LIMITS.maxJobs} scheduled jobs` };
             }
@@ -168811,11 +168818,11 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
             this.write(next);
             return { ok: true, job: res.value, created: !existing };
           }
-          delete(id4) {
+          delete(id5) {
             const jobs = this.list();
-            const hit = jobs.find((j) => j.id === id4);
-            if (!hit) return { ok: false, code: "schedule_not_found", error: `no scheduled job "${id4}"` };
-            this.write(jobs.filter((j) => j.id !== id4));
+            const hit = jobs.find((j) => j.id === id5);
+            if (!hit) return { ok: false, code: "schedule_not_found", error: `no scheduled job "${id5}"` };
+            this.write(jobs.filter((j) => j.id !== id5));
             return { ok: true, deleted: hit };
           }
           /** Re-add the default jobs that are missing (existing ones, even edited, are left alone). */
@@ -168828,9 +168835,9 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
             return { restored: add };
           }
           /** Record that `slot` of job `id` served its nominal occurrence. */
-          recordRun(id4, slot, nominalAt) {
+          recordRun(id5, slot, nominalAt) {
             const jobs = this.list();
-            const hit = jobs.find((j) => j.id === id4);
+            const hit = jobs.find((j) => j.id === id5);
             if (!hit) return;
             hit.lastRunAt = { ...hit.lastRunAt, [slot]: new Date(nominalAt).toISOString() };
             this.write(jobs);
@@ -168987,7 +168994,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
       const recorded = new Set(store5.receipts(watch6.watch_id));
       for (const event of events) {
         if (recorded.has(event.eventId)) continue;
-        const id4 = `assistant-terminal:${watch6.watch_id}:${event.eventId}`;
+        const id5 = `assistant-terminal:${watch6.watch_id}:${event.eventId}`;
         const existing = store5.intent(watch6.watch_id, event.eventId);
         if (existing) {
           if (!await opts.confirm?.(existing)) {
@@ -168996,7 +169003,7 @@ You are replacing the previous coordinator${opts.fromProvider ? ` (${opts.fromPr
           }
         } else {
           const intent = store5.beginDelivery(watch6.watch_id, event.eventId, opts.recipient ?? watch6.recipient);
-          if (!await submit(id4, `[ADHDev task/mission terminal] ${JSON.stringify({ watchId: watch6.watch_id, ...event, deliveryToken: intent.token })}`)) break;
+          if (!await submit(id5, `[ADHDev task/mission terminal] ${JSON.stringify({ watchId: watch6.watch_id, ...event, deliveryToken: intent.token })}`)) break;
         }
         store5.acknowledge(watch6.watch_id, event.eventId);
         recorded.add(event.eventId);
@@ -169037,33 +169044,33 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             this.db.prepare("INSERT INTO assistant_terminal_watches VALUES (?,?,?,?,?,?,?)").run(watchId, meshId2, kind, entityId, recipient, now, now + TERMINAL_WATCH_TTL_MS);
             return { success: true, watchId, expiresAt: now + TERMINAL_WATCH_TTL_MS, duplicate: false };
           }
-          get(id4) {
-            return this.db.prepare("SELECT * FROM assistant_terminal_watches WHERE watch_id=?").get(id4);
+          get(id5) {
+            return this.db.prepare("SELECT * FROM assistant_terminal_watches WHERE watch_id=?").get(id5);
           }
           list(recipient, now = Date.now()) {
             return this.db.prepare("SELECT * FROM assistant_terminal_watches WHERE recipient=? AND expires_at>? ORDER BY created_at,watch_id LIMIT 32").all(recipient, now);
           }
-          receipts(id4) {
-            return this.db.prepare("SELECT event_id FROM assistant_terminal_receipts WHERE watch_id=? ORDER BY delivered_at,event_id LIMIT 256").all(id4).map((r) => r.event_id);
+          receipts(id5) {
+            return this.db.prepare("SELECT event_id FROM assistant_terminal_receipts WHERE watch_id=? ORDER BY delivered_at,event_id LIMIT 256").all(id5).map((r) => r.event_id);
           }
-          intent(id4, eventId) {
-            return this.db.prepare("SELECT * FROM assistant_terminal_inflight WHERE watch_id=? AND event_id=?").get(id4, eventId);
+          intent(id5, eventId) {
+            return this.db.prepare("SELECT * FROM assistant_terminal_inflight WHERE watch_id=? AND event_id=?").get(id5, eventId);
           }
-          beginDelivery(id4, eventId, sid) {
-            this.db.prepare("INSERT OR IGNORE INTO assistant_terminal_inflight VALUES (?,?,?,?,?)").run(id4, eventId, sid, (0, import_crypto47.randomBytes)(24).toString("hex"), Date.now());
-            return this.intent(id4, eventId);
+          beginDelivery(id5, eventId, sid) {
+            this.db.prepare("INSERT OR IGNORE INTO assistant_terminal_inflight VALUES (?,?,?,?,?)").run(id5, eventId, sid, (0, import_crypto47.randomBytes)(24).toString("hex"), Date.now());
+            return this.intent(id5, eventId);
           }
-          retryDelivery(id4, eventId) {
-            this.db.prepare("DELETE FROM assistant_terminal_inflight WHERE watch_id=? AND event_id=?").run(id4, eventId);
+          retryDelivery(id5, eventId) {
+            this.db.prepare("DELETE FROM assistant_terminal_inflight WHERE watch_id=? AND event_id=?").run(id5, eventId);
           }
-          acknowledge(id4, eventId, now = Date.now()) {
+          acknowledge(id5, eventId, now = Date.now()) {
             this.db.transaction(() => {
-              this.db.prepare("INSERT OR IGNORE INTO assistant_terminal_receipts VALUES (?,?,?)").run(id4, eventId, now);
-              this.retryDelivery(id4, eventId);
+              this.db.prepare("INSERT OR IGNORE INTO assistant_terminal_receipts VALUES (?,?,?)").run(id5, eventId, now);
+              this.retryDelivery(id5, eventId);
             })();
           }
-          unsubscribe(id4) {
-            this.db.prepare("UPDATE assistant_terminal_watches SET expires_at=0 WHERE watch_id=?").run(id4);
+          unsubscribe(id5) {
+            this.db.prepare("UPDATE assistant_terminal_watches SET expires_at=0 WHERE watch_id=?").run(id5);
           }
           prune(now) {
             this.db.transaction(() => {
@@ -169089,21 +169096,21 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
       if (!Array.isArray(result?.events)) throw new Error("terminal_watch_invalid_remote_events");
       const normalized = result.events.slice(0, 16).map((raw) => {
         const r = raw;
-        const id4 = (v) => typeof v === "string" && v.length <= 200 ? v : null;
-        if (!id4(r.eventId) || r.meshId !== remote.hostMeshId || !Number.isFinite(r.at) || !["task_completed", "task_failed", "task_cancelled", "mission_status_changed", "mission_created"].includes(r.kind) || (watch6.kind === "task" ? r.taskId !== watch6.entity_id || !["task_completed", "task_failed", "task_cancelled"].includes(r.kind) : r.missionId !== watch6.entity_id || !["mission_status_changed", "mission_created"].includes(r.kind) || !["completed", "abandoned"].includes(r.outcome ?? ""))) throw new Error("terminal_watch_invalid_remote_identity");
+        const id5 = (v) => typeof v === "string" && v.length <= 200 ? v : null;
+        if (!id5(r.eventId) || r.meshId !== remote.hostMeshId || !Number.isFinite(r.at) || !["task_completed", "task_failed", "task_cancelled", "mission_status_changed", "mission_created"].includes(r.kind) || (watch6.kind === "task" ? r.taskId !== watch6.entity_id || !["task_completed", "task_failed", "task_cancelled"].includes(r.kind) : r.missionId !== watch6.entity_id || !["mission_status_changed", "mission_created"].includes(r.kind) || !["completed", "abandoned"].includes(r.outcome ?? ""))) throw new Error("terminal_watch_invalid_remote_identity");
         return {
           eventId: r.eventId,
           meshId: mesh.id,
-          taskId: id4(r.taskId),
-          missionId: id4(r.missionId),
-          sessionId: id4(r.sessionId),
-          nodeId: id4(r.nodeId),
+          taskId: id5(r.taskId),
+          missionId: id5(r.missionId),
+          sessionId: id5(r.sessionId),
+          nodeId: id5(r.nodeId),
           kind: r.kind,
           at: r.at,
           sourceMeshId: remote.hostMeshId,
           sourceDaemonId: remote.hostDaemonId,
           outcome: watch6.kind === "task" ? r.kind.slice(5) : r.outcome,
-          ...id4(r.attemptId) ? { attemptId: r.attemptId } : {},
+          ...id5(r.attemptId) ? { attemptId: r.attemptId } : {},
           ...["genuine", "weak", "tool_report", "operator", "unknown"].includes(r.strength ?? "") ? { strength: r.strength } : {},
           evidenceLevel: r.evidenceLevel === "strong" && ["genuine", "tool_report", "operator"].includes(r.strength ?? "") ? "strong" : "weak"
         };
@@ -169157,9 +169164,9 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 } catch {
                   continue;
                 }
-                await deliverTerminalEvents(events, watch6, async (id4, text14) => {
+                await deliverTerminalEvents(events, watch6, async (id5, text14) => {
                   if (!this.ready(sid) || this.recipient() !== sid) return false;
-                  return this.submit(sid, id4, text14);
+                  return this.submit(sid, id5, text14);
                 }, this.store, { recipient: sid, confirm: (intent) => confirmTerminalDelivery(ports, intent), uncertain: async (intent) => {
                   const key7 = JSON.stringify([intent.watch_id, intent.event_id, sid, intent.token]);
                   for (const [stamp2, at] of this.uncertaintyNotices) if (Date.now() - at >= 24 * 60 * 6e4) this.uncertaintyNotices.delete(stamp2);
@@ -169495,9 +169502,9 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             for (const page of pages) {
               if (page.role !== void 0 && page.role !== "assistant" && page.role !== "agent") continue;
               if (page.kind !== void 0 && page.kind !== "standard") continue;
-              const id4 = page.attemptId ?? page.messageId;
-              if (typeof id4 !== "string" || typeof page.text !== "string" || !Number.isSafeInteger(page.totalChars) || page.totalChars < 0 || page.sourceComplete === false) continue;
-              const key7 = page.attemptId ? receiptKey("read", recipient, session, id4, page.reportId) : receiptKey("read", recipient, session, id4);
+              const id5 = page.attemptId ?? page.messageId;
+              if (typeof id5 !== "string" || typeof page.text !== "string" || !Number.isSafeInteger(page.totalChars) || page.totalChars < 0 || page.sourceComplete === false) continue;
+              const key7 = page.attemptId ? receiptKey("read", recipient, session, id5, page.reportId) : receiptKey("read", recipient, session, id5);
               const previous = this.store.readReceipt(key7, this.now());
               if (previous === "full") continue;
               let old = { end: 0 };
@@ -169505,7 +169512,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 if (previous) old = JSON.parse(previous);
               } catch {
               }
-              const identity5 = page.reportId ?? id4;
+              const identity5 = page.reportId ?? id5;
               if (old.reportId !== identity5) old = { end: 0, reportId: identity5 };
               const offset = page.offset ?? 0;
               if (!Number.isSafeInteger(offset) || offset < 0 || offset > old.end) continue;
@@ -169517,18 +169524,18 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
         };
       }
     });
-    function readLateCaptureState(store5, id4, now) {
+    function readLateCaptureState(store5, id5, now) {
       try {
-        const state2 = JSON.parse(store5.readReceipt(receiptKey("late-capture", id4), now) ?? "null");
+        const state2 = JSON.parse(store5.readReceipt(receiptKey("late-capture", id5), now) ?? "null");
         return state2 && Number.isFinite(state2.deadline) && Number.isFinite(state2.nextAt) && Number.isSafeInteger(state2.probes) && typeof state2.sourceComplete === "boolean" && (!state2.sourceComplete || /^[a-f0-9]{64}$/.test(state2.reportId)) ? state2 : null;
       } catch {
         return null;
       }
     }
-    function settleLateCapture(store5, id4, at, info) {
-      const state2 = readLateCaptureState(store5, id4, at);
+    function settleLateCapture(store5, id5, at, info) {
+      const state2 = readLateCaptureState(store5, id5, at);
       if (info.surfacedMissing && info.committedAt !== void 0 && !state2) {
-        store5.writeReceipt(receiptKey("late-capture", id4), JSON.stringify({
+        store5.writeReceipt(receiptKey("late-capture", id5), JSON.stringify({
           deadline: info.committedAt + ATTEMPT_BODY_TTL_MS,
           nextAt: at + 6e4,
           probes: 0,
@@ -169536,7 +169543,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
           reportId: null,
           done: permanentCaptureFailure(info.reason)
         }), at, "capture");
-      } else if (info.rendered && state2) store5.writeReceipt(receiptKey("late-capture", id4), JSON.stringify({ ...state2, done: true }), at, "capture");
+      } else if (info.rendered && state2) store5.writeReceipt(receiptKey("late-capture", id5), JSON.stringify({ ...state2, done: true }), at, "capture");
     }
     async function repairLateCaptures(ports) {
       const { store: store5, now } = ports;
@@ -169632,22 +169639,22 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
           expired(committedAt) {
             return this.now() >= committedAt + RELAY_NATIVE_WAIT_MS + RELAY_NATIVE_GRACE_MS;
           }
-          retry(id4) {
+          retry(id5) {
             try {
-              return JSON.parse(this.store.readReceipt(receiptKey("capture", id4), this.now()) ?? "null") ?? { failures: 0, nextAt: 0 };
+              return JSON.parse(this.store.readReceipt(receiptKey("capture", id5), this.now()) ?? "null") ?? { failures: 0, nextAt: 0 };
             } catch {
               return { failures: 0, nextAt: 0 };
             }
           }
-          due(id4) {
-            return this.now() >= this.retry(id4).nextAt;
+          due(id5) {
+            return this.now() >= this.retry(id5).nextAt;
           }
-          initial(id4) {
-            return this.retry(id4).failures === 0;
+          initial(id5) {
+            return this.retry(id5).failures === 0;
           }
-          failed(id4) {
-            const failures = this.retry(id4).failures + 1;
-            this.store.writeReceipt(receiptKey("capture", id4), JSON.stringify({ failures, nextAt: this.now() + this.backoff(failures) }), this.now(), "capture");
+          failed(id5) {
+            const failures = this.retry(id5).failures + 1;
+            this.store.writeReceipt(receiptKey("capture", id5), JSON.stringify({ failures, nextAt: this.now() + this.backoff(failures) }), this.now(), "capture");
           }
           backoff(failures) {
             return Math.min(RELAY_CAPTURE_BACKOFF_MAX_MS, RELAY_CAPTURE_BACKOFF_MS * 2 ** Math.min(20, failures - 1));
@@ -170155,10 +170162,10 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 if (this.lateCaptureScan === scan2) this.lateCaptureScan = null;
               });
             }
-            for (const item of this.queue) if (item.kind === "relay") for (const id4 of item.attemptIds) {
-              if (!this.hasCapturedBody(id4) && !this.attemptBodyCapture.has(id4)) {
-                const ref2 = this.restoredAttempts.get(id4);
-                this.captureAttemptBody(id4, ref2?.meshId ?? item.meshId, ref2?.sessionId ?? item.coordinatorSessionId);
+            for (const item of this.queue) if (item.kind === "relay") for (const id5 of item.attemptIds) {
+              if (!this.hasCapturedBody(id5) && !this.attemptBodyCapture.has(id5)) {
+                const ref2 = this.restoredAttempts.get(id5);
+                this.captureAttemptBody(id5, ref2?.meshId ?? item.meshId, ref2?.sessionId ?? item.coordinatorSessionId);
               }
             }
             this.kick();
@@ -170420,19 +170427,19 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             this.attemptBodyAt.set(attemptId, this.clock.now());
             this.pruneBodyCache(this.clock.now());
           }
-          rememberCapture(id4, report) {
-            const repair = this.lateCaptureState(id4);
+          rememberCapture(id5, report) {
+            const repair = this.lateCaptureState(id5);
             if (repair?.sourceComplete && report.body && reportBodyId(report.body) !== repair.reportId) {
               report = { body: null, completeness: "envelope_unverified", reason: "remote_provenance_unverified" };
             }
-            this.rememberReport(id4, report);
-            if (!this.hasCapturedBody(id4)) {
-              this.deliveryPolicy.failed(id4);
-              LOG.warn("Assistant", `native relay capture unavailable attempt=${id4} reason=${captureFailureReason(report.reason)}; retry scheduled with backoff`);
+            this.rememberReport(id5, report);
+            if (!this.hasCapturedBody(id5)) {
+              this.deliveryPolicy.failed(id5);
+              LOG.warn("Assistant", `native relay capture unavailable attempt=${id5} reason=${captureFailureReason(report.reason)}; retry scheduled with backoff`);
             }
           }
-          lateCaptureState(id4) {
-            return readLateCaptureState(this.ports.store, id4, this.clock.now());
+          lateCaptureState(id5) {
+            return readLateCaptureState(this.ports.store, id5, this.clock.now());
           }
           repairLateCaptures(now) {
             const lifecycle = this.lifecycle;
@@ -170460,13 +170467,13 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
           pruneBodyCache(now) {
             let bytes = 0;
             let count3 = 0;
-            for (const [id4, at] of [...this.attemptBodyAt].reverse()) {
-              bytes += Buffer.byteLength(this.attemptBodies.get(id4) ?? "", "utf8");
+            for (const [id5, at] of [...this.attemptBodyAt].reverse()) {
+              bytes += Buffer.byteLength(this.attemptBodies.get(id5) ?? "", "utf8");
               count3 += 1;
               if (now - at < COVERAGE_TTL_MS && count3 <= ATTEMPT_BODY_MAX_ROWS && bytes <= ATTEMPT_BODY_TOTAL_BYTES) continue;
-              this.attemptBodies.delete(id4);
-              this.attemptMeta.delete(id4);
-              this.attemptBodyAt.delete(id4);
+              this.attemptBodies.delete(id5);
+              this.attemptMeta.delete(id5);
+              this.attemptBodyAt.delete(id5);
             }
           }
           /** project_read acknowledges only the exact content actually returned. */
@@ -170750,12 +170757,12 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
               }
               if (item.kind === "relay") {
                 await this.bodiesFor(item);
-                const pending = item.attemptIds.filter((id4) => !this.hasCapturedBody(id4));
-                const ready2 = item.attemptIds.filter((id4) => this.hasCapturedBody(id4));
-                const expired = pending.filter((id4) => this.deliveryPolicy.expired(this.restoredAttempts.get(id4)?.committedAt ?? item.committedAt));
+                const pending = item.attemptIds.filter((id5) => !this.hasCapturedBody(id5));
+                const ready2 = item.attemptIds.filter((id5) => this.hasCapturedBody(id5));
+                const expired = pending.filter((id5) => this.deliveryPolicy.expired(this.restoredAttempts.get(id5)?.committedAt ?? item.committedAt));
                 const selected2 = ready2.length ? ready2 : expired;
                 if (!selected2.length) continue;
-                const held = item.attemptIds.filter((id4) => !selected2.includes(id4));
+                const held = item.attemptIds.filter((id5) => !selected2.includes(id5));
                 if (held.length) this.queue.push({ ...item, attemptIds: held });
                 item.attemptIds = selected2;
               }
@@ -170785,7 +170792,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
                 messageId: suffix ? `${item.messageId}:${receiptKey(gap.replies.map((r) => r.messageId)).slice(0, 16)}` : item.messageId,
                 ...item.meshId ? { meshId: item.meshId } : {},
                 ...gap ? { gap } : {}
-              } : item.attemptIds.some((id4) => !this.hasCapturedBody(id4)) ? await this.renderUnavailable(item) : await this.renderRelay(item);
+              } : item.attemptIds.some((id5) => !this.hasCapturedBody(id5)) ? await this.renderUnavailable(item) : await this.renderRelay(item);
               const cost = codePoints(part.text) + 2;
               if (parts.length && size + cost > RELAY_DELIVERY_MAX_CHARS) break;
               parts.push(part);
@@ -170822,47 +170829,47 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             }
             const relayItems = taken.filter((i) => i.kind === "relay");
             const sentReports = new Map(parts.flatMap((p) => (p.reports ?? []).map((r) => [r.attemptId, r])));
-            const rendered = relayItems.flatMap((i) => i.attemptIds.filter((id4) => {
-              const report = sentReports.get(id4);
+            const rendered = relayItems.flatMap((i) => i.attemptIds.filter((id5) => {
+              const report = sentReports.get(id5);
               return report && !report.autoStopped && report.offset + RELAY_BODY_MAX_CHARS >= report.totalPoints;
             }));
-            const coverage = rendered.flatMap((id4) => sentReports.get(id4)?.coverage ?? []);
-            const settled = relayItems.flatMap((i) => i.attemptIds.filter((id4) => !sentReports.has(id4) || sentReports.get(id4)?.autoStopped || rendered.includes(id4)));
+            const coverage = rendered.flatMap((id5) => sentReports.get(id5)?.coverage ?? []);
+            const settled = relayItems.flatMap((i) => i.attemptIds.filter((id5) => !sentReports.has(id5) || sentReports.get(id5)?.autoStopped || rendered.includes(id5)));
             for (const item of relayItems) {
-              const remaining2 = item.attemptIds.filter((id4) => sentReports.has(id4) && !sentReports.get(id4)?.autoStopped && !rendered.includes(id4));
-              for (const id4 of remaining2) {
-                const report = sentReports.get(id4);
-                this.ports.store.writeReceipt(receiptKey("relay-page", id4, report.reportId), String(report.offset + RELAY_BODY_MAX_CHARS), at, "page");
+              const remaining2 = item.attemptIds.filter((id5) => sentReports.has(id5) && !sentReports.get(id5)?.autoStopped && !rendered.includes(id5));
+              for (const id5 of remaining2) {
+                const report = sentReports.get(id5);
+                this.ports.store.writeReceipt(receiptKey("relay-page", id5, report.reportId), String(report.offset + RELAY_BODY_MAX_CHARS), at, "page");
               }
               if (remaining2.length) {
                 this.queue.push({ ...item, attemptIds: remaining2 });
                 this.dirty = true;
               }
             }
-            for (const item of relayItems) for (const id4 of item.attemptIds) if (settled.includes(id4) && !rendered.includes(id4)) {
+            for (const item of relayItems) for (const id5 of item.attemptIds) if (settled.includes(id5) && !rendered.includes(id5)) {
               this.gaps.markNotified({
-                sessionId: this.restoredAttempts.get(id4)?.sessionId ?? item.coordinatorSessionId,
-                attemptId: id4,
+                sessionId: this.restoredAttempts.get(id5)?.sessionId ?? item.coordinatorSessionId,
+                attemptId: id5,
                 messageAt: item.committedAt,
                 text: "",
                 chars: 0
               }, sid);
             }
             const surfaced = /* @__PURE__ */ new Set([...parts.flatMap((p) => p.surfaced ?? []), ...[...sentReports.values()].filter((r) => r.autoStopped).map((r) => r.attemptId)]);
-            for (const id4 of settled) settleLateCapture(this.ports.store, id4, at, {
-              surfacedMissing: surfaced.has(id4) && !this.hasCapturedBody(id4),
-              committedAt: this.restoredAttempts.get(id4)?.committedAt,
-              rendered: rendered.includes(id4),
-              reason: this.attemptMeta.get(id4)?.reason
+            for (const id5 of settled) settleLateCapture(this.ports.store, id5, at, {
+              surfacedMissing: surfaced.has(id5) && !this.hasCapturedBody(id5),
+              committedAt: this.restoredAttempts.get(id5)?.committedAt,
+              rendered: rendered.includes(id5),
+              reason: this.attemptMeta.get(id5)?.reason
             });
-            this.ports.store.markDelivered(settled, at, silent ? [...rendered] : [...rendered, ...settled.filter((id4) => surfaced.has(id4))], coverage);
+            this.ports.store.markDelivered(settled, at, silent ? [...rendered] : [...rendered, ...settled.filter((id5) => surfaced.has(id5))], coverage);
             if (relayItems.length) this.loadDeliveredCoverage(at);
-            for (const id4 of settled) {
-              this.attemptBodyCapture.delete(id4);
-              this.attemptBodies.delete(id4);
-              this.attemptMeta.delete(id4);
-              this.attemptBodyAt.delete(id4);
-              this.restoredAttempts.delete(id4);
+            for (const id5 of settled) {
+              this.attemptBodyCapture.delete(id5);
+              this.attemptBodies.delete(id5);
+              this.attemptMeta.delete(id5);
+              this.attemptBodyAt.delete(id5);
+              this.restoredAttempts.delete(id5);
             }
             const meshes = [...new Set(relayItems.map((i) => i.meshId))];
             for (const m of meshes) {
@@ -170911,7 +170918,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
             const sentReports = new Set(parts.flatMap((p) => [...p.reports?.map((r) => r.attemptId) ?? [], ...p.surfaced ?? []]));
             for (const item of taken) {
               if (item.kind !== "relay") continue;
-              const missed = item.attemptIds.filter((id4) => !sentReports.has(id4)).length;
+              const missed = item.attemptIds.filter((id5) => !sentReports.has(id5)).length;
               if (missed > 0) counts2.set(item.meshId, (counts2.get(item.meshId) ?? 0) + missed);
             }
             return this.slugCounts(counts2);
@@ -170931,20 +170938,20 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
            * get a content-free notice after the grace, never a partial body.
            */
           async bodiesFor(item) {
-            for (const id4 of item.attemptIds) {
-              if (this.hasCapturedBody(id4) || this.attemptBodyCapture.has(id4)) continue;
-              const ref2 = this.restoredAttempts.get(id4);
-              this.captureAttemptBody(id4, ref2?.meshId ?? item.meshId, ref2?.sessionId ?? item.coordinatorSessionId, false, true);
+            for (const id5 of item.attemptIds) {
+              if (this.hasCapturedBody(id5) || this.attemptBodyCapture.has(id5)) continue;
+              const ref2 = this.restoredAttempts.get(id5);
+              this.captureAttemptBody(id5, ref2?.meshId ?? item.meshId, ref2?.sessionId ?? item.coordinatorSessionId, false, true);
             }
-            await Promise.all(item.attemptIds.map((id4) => this.attemptBodyCapture.get(id4)));
-            return item.attemptIds.map((id4) => this.attemptBodies.get(id4) ?? null);
+            await Promise.all(item.attemptIds.map((id5) => this.attemptBodyCapture.get(id5)));
+            return item.attemptIds.map((id5) => this.attemptBodies.get(id5) ?? null);
           }
-          pageOffset(id4, body) {
-            return Number(this.ports.store.readReceipt(receiptKey("relay-page", id4, reportBodyId(body)), this.clock.now()) ?? 0);
+          pageOffset(id5, body) {
+            return Number(this.ports.store.readReceipt(receiptKey("relay-page", id5, reportBodyId(body)), this.clock.now()) ?? 0);
           }
           relayPartId(item, bodies) {
             const base = relayMessageId(item.meshId, item.attemptIds.at(-1));
-            const offsets = item.attemptIds.map((id4, index) => this.pageOffset(id4, bodies[index] ?? ""));
+            const offsets = item.attemptIds.map((id5, index) => this.pageOffset(id5, bodies[index] ?? ""));
             const paged = offsets.some((n) => n > 0) || bodies.some((body) => codePoints(body ?? "") > RELAY_BODY_MAX_CHARS);
             return paged ? `${base}:page:${receiptKey(bodies.map((body, index) => [reportBodyId(body ?? ""), offsets[index]]))}` : base;
           }
@@ -170963,7 +170970,7 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
               messageId: `gap:unavailable:${receiptKey(item.meshId, item.attemptIds)}`,
               surfaced: [...item.attemptIds],
               quiet: true,
-              text: `[ADHDev capture status] ${JSON.stringify(item.attemptIds.map((id4) => ({ attemptId: id4, sourceComplete: false, reason: captureFailureReason(this.attemptMeta.get(id4)?.reason) })))}
+              text: `[ADHDev capture status] ${JSON.stringify(item.attemptIds.map((id5) => ({ attemptId: id5, sourceComplete: false, reason: captureFailureReason(this.attemptMeta.get(id5)?.reason) })))}
 ` + unavailableReportNotice(item.attemptIds.length, this.ports.projectSlug(item.meshId) ?? item.meshId, cursor, { attemptId, coordinatorSessionId: session })
             };
           }
@@ -171021,14 +171028,14 @@ CREATE TABLE IF NOT EXISTS assistant_terminal_inflight (
               idle: item.idle
             });
             const headerEnd = envelope.indexOf("\n") + 1;
-            const reports = item.attemptIds.map((id4, index) => {
+            const reports = item.attemptIds.map((id5, index) => {
               const body = bodies[index];
-              const offset = this.pageOffset(id4, body);
+              const offset = this.pageOffset(id5, body);
               const totalPoints = codePoints(body);
-              const meta2 = this.attemptMeta.get(id4) ?? { body, completeness: "final_native" };
+              const meta2 = this.attemptMeta.get(id5) ?? { body, completeness: "final_native" };
               const autoStopped = offset + RELAY_BODY_MAX_CHARS < totalPoints && offset / RELAY_BODY_MAX_CHARS + 1 >= RELAY_MAX_AUTO_PAGES;
-              const coverage = offset + RELAY_BODY_MAX_CHARS >= totalPoints ? this.renderedParts(id4, this.restoredAttempts.get(id4)?.sessionId ?? item.coordinatorSessionId, body, meta2, Infinity) : null;
-              return { attemptId: id4, reportId: reportBodyId(body), offset, totalPoints, autoStopped, ...coverage ? { coverage } : {} };
+              const coverage = offset + RELAY_BODY_MAX_CHARS >= totalPoints ? this.renderedParts(id5, this.restoredAttempts.get(id5)?.sessionId ?? item.coordinatorSessionId, body, meta2, Infinity) : null;
+              return { attemptId: id5, reportId: reportBodyId(body), offset, totalPoints, autoStopped, ...coverage ? { coverage } : {} };
             });
             const continuations = reports.filter((r) => r.autoStopped).map((r) => {
               const body = bodies[item.attemptIds.indexOf(r.attemptId)];
@@ -171333,9 +171340,9 @@ ${section3}` : base, messageId, forSessionId: sid });
           lastAt = 0;
           evaluate(now) {
             const open = this.watch.snapshot().open;
-            const keys2 = new Set(open.map(decisionKey));
-            for (const k of [...this.announced]) if (!keys2.has(k)) this.announced.delete(k);
-            if (![...keys2].some((k) => !this.announced.has(k))) return { fired: false, reason: "nothing_new" };
+            const keys3 = new Set(open.map(decisionKey));
+            for (const k of [...this.announced]) if (!keys3.has(k)) this.announced.delete(k);
+            if (![...keys3].some((k) => !this.announced.has(k))) return { fired: false, reason: "nothing_new" };
             if (now - this.lastAt < DECISION_NUDGE_MIN_GAP_MS) return { fired: false, reason: "too_soon" };
             const sid = this.ports.liveSessionId();
             if (!sid) return { fired: false, reason: "no_session" };
@@ -171344,7 +171351,7 @@ ${section3}` : base, messageId, forSessionId: sid });
             const text14 = buildDecisionNudge(open, now);
             const messageId = `decisions:${now}`;
             this.lastAt = now;
-            for (const k of keys2) this.announced.add(k);
+            for (const k of keys3) this.announced.add(k);
             this.ports.enqueue({ source: "digest", text: text14, messageId, forSessionId: sid });
             return { fired: true, messageId, text: text14 };
           }
@@ -171583,9 +171590,9 @@ ${section3}` : base, messageId, forSessionId: sid });
                 }
                 const covered = matchSkills(`${cluster.rep.excerpt} ${cluster.rep.keywords.join(" ")}`, skills)[0]?.score ?? 0;
                 const state2 = terminal ? row2.state : st.attached || covered >= SKILL_COVERED_THRESHOLD ? "covered" : "open";
-                const id4 = row2?.clusterId ?? clusterIdOf(cluster.rep);
+                const id5 = row2?.clusterId ?? clusterIdOf(cluster.rep);
                 upsert3.run(
-                  id4,
+                  id5,
                   st.firstAt,
                   st.lastAt,
                   st.count,
@@ -171625,11 +171632,11 @@ ${section3}` : base, messageId, forSessionId: sid });
           }
           evidenceFor(stagedIds) {
             const out = [];
-            for (const id4 of stagedIds) {
-              const r = this.db.prepare("SELECT * FROM assistant_procedure_candidates WHERE staged_id = ? AND state = 'proposed'").get(id4);
+            for (const id5 of stagedIds) {
+              const r = this.db.prepare("SELECT * FROM assistant_procedure_candidates WHERE staged_id = ? AND state = 'proposed'").get(id5);
               if (!r) continue;
               out.push({
-                stagedId: id4,
+                stagedId: id5,
                 candidateId: r.cluster_id,
                 signalCount: r.signal_count,
                 distinctDays: r.distinct_days,
@@ -172406,10 +172413,10 @@ Stop and tell the user if any step fails; do not skip ahead.
         for (const [key7, existingMap] of followerWakeRecords) {
           if (rebuilt.has(key7)) continue;
           const pruned = /* @__PURE__ */ new Map();
-          for (const [id4, rawT] of existingMap) {
+          for (const [id5, rawT] of existingMap) {
             const t = Math.min(rawT, now);
             if (t > cutoff) {
-              pruned.set(id4, t);
+              pruned.set(id5, t);
             }
           }
           if (pruned.size > 0) {
@@ -172423,19 +172430,19 @@ Stop and tell the user if any step fails; do not skip ahead.
           const nonCollapsible = nonCollapsibleWakeIdsByKey.get(key7);
           const existingMap = followerWakeRecords.get(key7);
           if (existingMap) {
-            for (const [id4, rawT] of existingMap) {
-              if (nonCollapsible?.has(id4)) continue;
+            for (const [id5, rawT] of existingMap) {
+              if (nonCollapsible?.has(id5)) continue;
               const t = Math.min(rawT, now);
               if (t > cutoff) {
-                merged.set(id4, t);
+                merged.set(id5, t);
               }
             }
           }
-          for (const [id4, entry] of storeMap) {
+          for (const [id5, entry] of storeMap) {
             const t = Math.min(entry.atMs, now);
             if (t > cutoff) {
-              const prev = merged.get(id4);
-              merged.set(id4, prev !== void 0 ? Math.max(prev, t) : t);
+              const prev = merged.get(id5);
+              merged.set(id5, prev !== void 0 ? Math.max(prev, t) : t);
             }
           }
           if (merged.size > 0) {
@@ -172476,10 +172483,10 @@ Stop and tell the user if any step fails; do not skip ahead.
       const cutoff = now - FOLLOWER_WAKE_WINDOW_MS;
       const recentMap = /* @__PURE__ */ new Map();
       const recent = [];
-      for (const [id4, rawT] of followerWakeRecords.get(key7) ?? []) {
+      for (const [id5, rawT] of followerWakeRecords.get(key7) ?? []) {
         const t = Math.min(rawT, now);
         if (t > cutoff) {
-          recentMap.set(id4, t);
+          recentMap.set(id5, t);
           recent.push(t);
         }
       }
@@ -172517,10 +172524,10 @@ Stop and tell the user if any step fails; do not skip ahead.
       const wakeId = `wake:${key7}:${now}:${followerWakePersistSeq}:${(0, import_crypto48.randomUUID)()}`;
       const receiptKey2 = `${FOLLOWER_WAKE_QUOTA_RECEIPT_KIND}:${wakeId}`;
       const recentMap = /* @__PURE__ */ new Map();
-      for (const [id4, rawT] of followerWakeRecords.get(key7) ?? []) {
+      for (const [id5, rawT] of followerWakeRecords.get(key7) ?? []) {
         const t = Math.min(rawT, now);
         if (t > cutoff) {
-          recentMap.set(id4, t);
+          recentMap.set(id5, t);
         }
       }
       recentMap.set(wakeId, now);
@@ -172596,10 +172603,10 @@ Stop and tell the user if any step fails; do not skip ahead.
       }
       const cutoff = settledAtMs - FOLLOWER_WAKE_WINDOW_MS;
       const updatedMap = /* @__PURE__ */ new Map();
-      for (const [id4, rawT] of currentMap ?? []) {
+      for (const [id5, rawT] of currentMap ?? []) {
         const t = Math.min(rawT, settledAtMs);
         if (t > cutoff) {
-          updatedMap.set(id4, t);
+          updatedMap.set(id5, t);
         }
       }
       updatedMap.set(reservation.wakeId, settledAtMs);
@@ -173135,7 +173142,7 @@ ${defangRelayBody(text14)}`;
         let coord;
         try {
           coord = await ensureCoordinator(meshId2, {
-            coordinators: (id4) => ports.coordinators(id4).filter((c) => !deadSessionIds.has(c.sessionId)),
+            coordinators: (id5) => ports.coordinators(id5).filter((c) => !deadSessionIds.has(c.sessionId)),
             beforeLaunch: async () => withMeshRemoteAccessMutex(meshId2, () => {
               const checkNow = Date.now();
               const meshRead = readHostMeshStrict(ports, meshId2);
@@ -173442,7 +173449,7 @@ ${defangRelayBody(text14)}`;
           return { success: true, result: await checkMeshWorkspaces(workspaceCheckDeps(ports), mesh, { machine: str25(args.machine) }) };
         case "terminal": {
           if (isFollower) return fail18("remote_op_forbidden", "terminal is not permitted for remote followers");
-          if (!["task", "mission"].includes(String(args.kind)) || typeof args.entityId !== "string" || !args.entityId || args.entityId.length > 200 || !Array.isArray(args.receipts) || args.receipts.length > 256 || args.receipts.some((id4) => typeof id4 !== "string" || id4.length > 200)) return fail18("invalid_args");
+          if (!["task", "mission"].includes(String(args.kind)) || typeof args.entityId !== "string" || !args.entityId || args.entityId.length > 200 || !Array.isArray(args.receipts) || args.receipts.length > 256 || args.receipts.some((id5) => typeof id5 !== "string" || id5.length > 200)) return fail18("invalid_args");
           return { success: true, result: { events: readTerminalEvents(MeshRuntimeStore.getInstance().db, meshId2, args.kind, args.entityId, 0, args.receipts) } };
         }
         case "poll":
@@ -173906,8 +173913,8 @@ ${defangRelayBody(text14)}`;
         sawCaller: () => sawCaller,
         onReviewDelivered: (sid, messageId, at) => review?.onDelivered(sid, messageId, at),
         onInputsSubmitted: (sid, ids, at) => {
-          for (const id4 of ids) {
-            const match = /^assistant-terminal:([a-f0-9]{64}):(.+)$/.exec(id4);
+          for (const id5 of ids) {
+            const match = /^assistant-terminal:([a-f0-9]{64}):(.+)$/.exec(id5);
             if (!match) continue;
             const intent = terminalWatchStore?.intent(match[1], match[2]);
             if (intent?.recipient_session_id === sid) terminalWatchStore?.acknowledge(match[1], match[2], at);
@@ -174261,7 +174268,7 @@ ${defangRelayBody(text14)}`;
           }
         }));
       }
-      services2.reviewMetrics = metrics2 ? { creditReviewWrite: (id4, kind, at) => metrics2.creditReviewWrite(id4, kind, at) } : null;
+      services2.reviewMetrics = metrics2 ? { creditReviewWrite: (id5, kind, at) => metrics2.creditReviewWrite(id5, kind, at) } : null;
       services2.skillMetrics = metrics2 ? { bump: (col, meshId2, at, n) => metrics2.bump(col, meshId2, at, n), rows: (since2) => metrics2.rows(since2) } : null;
       services2.procedureSignals = signals;
       services2.skills.onStagedSettled = (rec8, how) => settleProposal(services2, rec8.id, how);
@@ -177078,8 +177085,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     }
     async function handleCliRaw(ctx, req, res) {
       const body = await ctx.readBody(req);
-      const { type: type2, keys: keys2, instanceId } = body;
-      if (!keys2) {
+      const { type: type2, keys: keys3, instanceId } = body;
+      if (!keys3) {
         ctx.json(res, 400, { error: "keys required (raw string to send to PTY)" });
         return;
       }
@@ -177104,8 +177111,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
       try {
         if (typeof adapter.writeRaw === "function") {
-          await adapter.writeRaw(keys2);
-          ctx.json(res, 200, { sent: true, type: target2.type, instanceId: target2.instanceId, keysLength: keys2.length });
+          await adapter.writeRaw(keys3);
+          ctx.json(res, 200, { sent: true, type: target2.type, instanceId: target2.instanceId, keysLength: keys3.length });
         } else {
           ctx.json(res, 400, { error: "writeRaw not available on this adapter" });
         }
@@ -178562,23 +178569,23 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           return fallback;
         }
       };
-      const get4 = (d, id4) => d.prepare("SELECT * FROM input_consume_ack WHERE message_id=?").get(id4);
-      const set22 = (d, id4, state2, evidence) => {
-        d.prepare("UPDATE input_consume_ack SET state=?,evidence=COALESCE(?,evidence),pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=?").run(state2, evidence, pid, opts.bootNonce, now(), id4);
+      const get4 = (d, id5) => d.prepare("SELECT * FROM input_consume_ack WHERE message_id=?").get(id5);
+      const set22 = (d, id5, state2, evidence) => {
+        d.prepare("UPDATE input_consume_ack SET state=?,evidence=COALESCE(?,evidence),pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=?").run(state2, evidence, pid, opts.bootNonce, now(), id5);
       };
-      const advanceOpen = (id4, next, sessionId) => guarded(void 0, (d) => {
-        const row2 = get4(d, id4);
+      const advanceOpen = (id5, next, sessionId) => guarded(void 0, (d) => {
+        const row2 = get4(d, id5);
         if (!row2 || sessionId !== void 0 && row2.session_id !== sessionId || row2.state === "consumed" || row2.state === "not_consumed") return;
         if (next === "unknown") {
-          if (row2.state !== "submitted") set22(d, id4, "unknown", null);
+          if (row2.state !== "submitted") set22(d, id5, "unknown", null);
           return;
         }
         const cur = OPEN_RANK[row2.state];
         if (cur === void 0) {
-          set22(d, id4, next, null);
+          set22(d, id5, next, null);
           return;
         }
-        if (OPEN_RANK[next] > cur) set22(d, id4, next, null);
+        if (OPEN_RANK[next] > cur) set22(d, id5, next, null);
       });
       const api = {
         begin: (messageId, sessionId, notice) => guarded(void 0, (d) => {
@@ -178587,24 +178594,24 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 WHERE message_id=? AND (state='queued' OR (state='written' AND retries>0))`).run(sessionId, pid, opts.bootNonce, now(), messageId);
           d.prepare("INSERT OR IGNORE INTO input_consume_ack(message_id,session_id,state,evidence,retries,pid,boot_nonce,revision,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?)").run(messageId, sessionId, "queued", null, 0, pid, opts.bootNonce, 1, now(), now());
         }),
-        observeWrite: (id4, s2, sessionId) => advanceOpen(id4, s2 === "started" ? "written" : s2 === "submitted" ? "submitted" : "unknown", sessionId),
-        noteQueued: (id4) => advanceOpen(id4, "queued"),
-        recordConsumed: (id4, evidence) => guarded(void 0, (d) => {
+        observeWrite: (id5, s2, sessionId) => advanceOpen(id5, s2 === "started" ? "written" : s2 === "submitted" ? "submitted" : "unknown", sessionId),
+        noteQueued: (id5) => advanceOpen(id5, "queued"),
+        recordConsumed: (id5, evidence) => guarded(void 0, (d) => {
           if (!CONSUMED_EVIDENCE.includes(evidence)) return;
-          const row2 = get4(d, id4);
+          const row2 = get4(d, id5);
           const upgrade = row2?.state === "consumed" && !EXACT_CONSUMED_EVIDENCE.includes(row2.evidence ?? "") && EXACT_CONSUMED_EVIDENCE.includes(evidence);
-          if (row2 && (row2.state !== "consumed" || upgrade)) set22(d, id4, "consumed", evidence);
+          if (row2 && (row2.state !== "consumed" || upgrade)) set22(d, id5, "consumed", evidence);
         }),
-        recordNotConsumed: (id4, evidence) => guarded(void 0, (d) => {
+        recordNotConsumed: (id5, evidence) => guarded(void 0, (d) => {
           if (!NOT_CONSUMED_EVIDENCE.includes(evidence)) return;
-          const row2 = get4(d, id4);
-          if (row2 && row2.state !== "consumed" && row2.state !== "not_consumed") set22(d, id4, "not_consumed", evidence);
+          const row2 = get4(d, id5);
+          if (row2 && row2.state !== "consumed" && row2.state !== "not_consumed") set22(d, id5, "not_consumed", evidence);
         }),
-        noteEngineState: (id4, state2) => {
-          if (state2 === "confirmed") api.recordConsumed(id4, "engine_accepted_for_message");
+        noteEngineState: (id5, state2) => {
+          if (state2 === "confirmed") api.recordConsumed(id5, "engine_accepted_for_message");
         },
-        read: (id4) => guarded(void 0, (d) => {
-          const row2 = get4(d, id4);
+        read: (id5) => guarded(void 0, (d) => {
+          const row2 = get4(d, id5);
           if (!row2) return void 0;
           const terminal = row2.state === "consumed" || row2.state === "not_consumed";
           const restored = !terminal && (row2.pid !== pid || row2.boot_nonce !== opts.bootNonce);
@@ -178619,9 +178626,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             updatedAt: row2.updated_at
           };
         }),
-        claimRetry: (id4, expected) => guarded(false, (d) => d.prepare(
+        claimRetry: (id5, expected) => guarded(false, (d) => d.prepare(
           "UPDATE input_consume_ack SET state='written',evidence=NULL,retries=retries+1,pid=?,boot_nonce=?,revision=revision+1,updated_at=? WHERE message_id=? AND state='not_consumed' AND retries<? AND session_id=COALESCE(?,session_id) AND revision=COALESCE(?,revision)"
-        ).run(pid, opts.bootNonce, now(), id4, MAX_PROVEN_RESENDS, expected?.sessionId ?? null, expected?.revision ?? null).changes === 1)
+        ).run(pid, opts.bootNonce, now(), id5, MAX_PROVEN_RESENDS, expected?.sessionId ?? null, expected?.revision ?? null).changes === 1)
       };
       return api;
     }
@@ -179435,8 +179442,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             }
             if (blocked.has(target2.meshId)) continue;
             try {
-              const id4 = await publisher.publish(target2.meshId, target2.entry, target2.ref ? { ref: target2.ref } : void 0);
-              store5.markPublished(row2.eventId, id4.writer, id4.seq);
+              const id5 = await publisher.publish(target2.meshId, target2.entry, target2.ref ? { ref: target2.ref } : void 0);
+              store5.markPublished(row2.eventId, id5.writer, id5.seq);
               report.published++;
               counters4.published++;
               progressed++;
@@ -180162,7 +180169,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         bind(scheduler) {
           target2 = scheduler;
           if (!scheduler) return;
-          for (const id4 of early) scheduler.requestProbe(id4);
+          for (const id5 of early) scheduler.requestProbe(id5);
           early.clear();
         }
       };
@@ -180541,15 +180548,15 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         timer.unref?.();
       }
       function restore2(since2, identify2) {
-        for (const [id4, at] of lastChecked) {
-          if (at < since2) lastChecked.delete(id4);
+        for (const [id5, at] of lastChecked) {
+          if (at < since2) lastChecked.delete(id5);
         }
-        for (const id4 of deps.inventory.recoverable(since2)) {
-          const item = deps.inventory.pending(id4);
+        for (const id5 of deps.inventory.recoverable(since2)) {
+          const item = deps.inventory.pending(id5);
           if (!item) continue;
           const { row: row2 } = item;
           const notify2 = identify2(row2.mesh_id, row2.writer, row2.seq);
-          if (notify2) watch6(id4, notify2);
+          if (notify2) watch6(id5, notify2);
         }
       }
       return { restore: restore2, watch: watch6 };
@@ -180598,12 +180605,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 JOIN turn_notice_submit_metadata op ON op.operation_id=c.operation_id WHERE c.message_id=?)
         AND m.daemon_id=? AND m.outcome IS NOT 'duplicate'
         AND NOT (m.state='intent' AND m.outcome IS 'refused') ORDER BY m.rowid DESC LIMIT 1`);
-      const latestFor = (id4) => latest.get(id4, id4, selfDaemonId);
+      const latestFor = (id5) => latest.get(id5, id5, selfDaemonId);
       const restored = (row2) => row2.pid !== pid || row2.boot_nonce !== bootNonce;
       function canSubmit(entry, companion = false) {
-        const id4 = messageIdFor(entry);
-        if (consume?.read(id4)?.state === "consumed") return false;
-        const row2 = latestFor(id4);
+        const id5 = messageIdFor(entry);
+        if (consume?.read(id5)?.state === "consumed") return false;
+        const row2 = latestFor(id5);
         return !row2 || !companion && row2.recovery !== null;
       }
       const insertOperation = db3.transaction((operationId, entry, sessionId, companions) => {
@@ -180694,12 +180701,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           return latestFor(messageIdFor(entry)) !== void 0;
         },
         async handling(run4) {
-          const id4 = (0, import_node_crypto92.randomUUID)();
-          active.add(id4);
+          const id5 = (0, import_node_crypto92.randomUUID)();
+          active.add(id5);
           try {
             return await run4();
           } finally {
-            active.delete(id4);
+            active.delete(id5);
           }
         },
         inventory() {
@@ -182197,7 +182204,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           if (released) scheduleBacklog();
           return released;
         },
-        isSelfDaemon: (daemonId) => selfDaemonIds().some((id4) => daemonIdsEquivalent5(id4, daemonId)),
+        isSelfDaemon: (daemonId) => selfDaemonIds().some((id5) => daemonIdsEquivalent5(id5, daemonId)),
         replicationPending: (meshId2) => {
           if (!rt) return false;
           try {
@@ -182495,8 +182502,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
     }
     function releaseLocalAttemptRef(components, attemptId) {
-      for (const id4 of components.instanceManager.listInstanceIds()) {
-        const instance = components.instanceManager.getInstance(id4);
+      for (const id5 of components.instanceManager.listInstanceIds()) {
+        const instance = components.instanceManager.getInstance(id5);
         if (typeof instance?.releaseAttemptRef === "function") {
           try {
             instance.releaseAttemptRef(attemptId);
@@ -183954,9 +183961,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         const getDiffSummary = input.getDiffSummary ?? this.getDiffSummaryProvider;
         const diffSummary = getDiffSummary ? await getDiffSummary(input.workspace, status) : createEmptyDiffSummary(status);
         const createdAt = this.now();
-        const id4 = `${this.idPrefix}-${createdAt}-${++this.counter}`;
+        const id5 = `${this.idPrefix}-${createdAt}-${++this.counter}`;
         const snapshot = {
-          id: id4,
+          id: id5,
           workspace: input.workspace,
           repoRoot: status.repoRoot ?? input.workspace,
           sessionId: input.sessionId,
@@ -183966,13 +183973,13 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           diffSummary,
           createdAt
         };
-        this.snapshots.set(id4, snapshot);
-        this.order.push(id4);
+        this.snapshots.set(id5, snapshot);
+        this.order.push(id5);
         this.enforceCapacity();
         return snapshot;
       }
-      get(id4) {
-        return this.snapshots.get(id4);
+      get(id5) {
+        return this.snapshots.get(id5);
       }
       compare(beforeSnapshotId, afterSnapshotId) {
         const before = this.snapshots.get(beforeSnapshotId);
@@ -183983,7 +183990,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
       list(query = {}) {
         const limit = Math.max(1, Math.floor(query.limit ?? this.capacity));
-        return this.order.map((id4) => this.snapshots.get(id4)).filter((snapshot) => Boolean(snapshot)).filter((snapshot) => !query.workspace || snapshot.workspace === query.workspace).filter((snapshot) => !query.sessionId || snapshot.sessionId === query.sessionId).slice(-limit);
+        return this.order.map((id5) => this.snapshots.get(id5)).filter((snapshot) => Boolean(snapshot)).filter((snapshot) => !query.workspace || snapshot.workspace === query.workspace).filter((snapshot) => !query.sessionId || snapshot.sessionId === query.sessionId).slice(-limit);
       }
       clear() {
         this.snapshots.clear();
@@ -184777,10 +184784,10 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     function upsertSavedProviderSession(state2, entry) {
       const providerSessionId = typeof entry.providerSessionId === "string" ? entry.providerSessionId.trim() : "";
       if (!providerSessionId) return state2;
-      const id4 = buildSavedProviderSessionKey(providerSessionId);
-      const existing = (state2.savedProviderSessions || []).find((item) => item.id === id4);
+      const id5 = buildSavedProviderSessionKey(providerSessionId);
+      const existing = (state2.savedProviderSessions || []).find((item) => item.id === id5);
       const nextEntry = {
-        id: id4,
+        id: id5,
         kind: entry.kind,
         providerType: entry.providerType,
         providerName: entry.providerName,
@@ -184793,7 +184800,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         createdAt: existing?.createdAt || entry.createdAt || Date.now(),
         lastUsedAt: entry.lastUsedAt || Date.now()
       };
-      const filtered = (state2.savedProviderSessions || []).filter((item) => item.id !== id4);
+      const filtered = (state2.savedProviderSessions || []).filter((item) => item.id !== id5);
       return {
         ...state2,
         savedProviderSessions: [nextEntry, ...filtered].slice(0, MAX_SAVED_SESSIONS)
@@ -185138,12 +185145,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
       const ids = Object.keys(file.sessions);
       if (ids.length > MAX_SESSIONS_PER_MESH) {
-        const ordered = ids.map((id4) => ({ id: id4, at: file.sessions[id4].lastUsageAt || file.sessions[id4].updatedAt || 0 })).sort((a, b) => a.at - b.at);
+        const ordered = ids.map((id5) => ({ id: id5, at: file.sessions[id5].lastUsageAt || file.sessions[id5].updatedAt || 0 })).sort((a, b) => a.at - b.at);
         const dropCount = ids.length - MAX_SESSIONS_PER_MESH;
         for (let i = 0; i < dropCount; i += 1) {
-          const { id: id4 } = ordered[i];
-          foldIntoRollup(rollup, file.sessions[id4]);
-          delete file.sessions[id4];
+          const { id: id5 } = ordered[i];
+          foldIntoRollup(rollup, file.sessions[id5]);
+          delete file.sessions[id5];
           changed = true;
         }
       }
@@ -186001,9 +186008,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     var ESC = "\x1B";
     var STOP_CONTROL_ID = "stop";
     var LIVE_VERIFIED_PROVIDERS = /* @__PURE__ */ new Set(["claude-cli"]);
-    function nameForKeys(keys2) {
-      if (keys2 === CTRL_C) return "Ctrl-C";
-      if (keys2 === ESC) return "ESC";
+    function nameForKeys(keys3) {
+      if (keys3 === CTRL_C) return "Ctrl-C";
+      if (keys3 === ESC) return "ESC";
       return "custom";
     }
     function resolveInterruptCapability(providerType, controlBar) {
@@ -186022,8 +186029,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           message: `Provider '${providerType}' declares a '${STOP_CONTROL_ID}' control of type '${stop.action?.type}', not a key write, so it cannot be used to abort a turn. Dispatch with delivery mode when_idle instead.`
         };
       }
-      const keys2 = stop.action.keys;
-      if (typeof keys2 !== "string" || keys2.length === 0) {
+      const keys3 = stop.action.keys;
+      if (typeof keys3 !== "string" || keys3.length === 0) {
         return {
           supported: false,
           reason: "stop_keys_empty",
@@ -186032,8 +186039,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       }
       return {
         supported: true,
-        keys: keys2,
-        keyName: nameForKeys(keys2),
+        keys: keys3,
+        keyName: nameForKeys(keys3),
         confidence: LIVE_VERIFIED_PROVIDERS.has(providerType) ? "proven" : "declared",
         ...stop.visible_when_state ? { visibleWhenState: stop.visible_when_state } : {}
       };
@@ -186556,9 +186563,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           message: err2?.message || String(err2)
         }));
       }
-      writeAck(peer, id4) {
+      writeAck(peer, id5) {
         if (!peer.dc?.isOpen?.()) return;
-        const envelope = { v: PROTOCOL_VERSION, kind: "rpc_ack", id: id4 };
+        const envelope = { v: PROTOCOL_VERSION, kind: "rpc_ack", id: id5 };
         try {
           peer.dc.sendMessage(JSON.stringify(envelope));
         } catch (err2) {
@@ -186568,9 +186575,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       /** Echo a probe_ack the instant a health probe lands — pure transport round trip,
        *  no handler work. Best-effort: a failed send just means the prober's deadline
        *  fires and the relay is (correctly) judged stalled. */
-      writeProbeAck(peer, id4) {
+      writeProbeAck(peer, id5) {
         if (!peer.dc?.isOpen?.()) return;
-        const envelope = { v: PROTOCOL_VERSION, kind: "rpc_probe_ack", id: id4 };
+        const envelope = { v: PROTOCOL_VERSION, kind: "rpc_probe_ack", id: id5 };
         try {
           peer.dc.sendMessage(JSON.stringify(envelope));
         } catch (err2) {
@@ -186592,18 +186599,18 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         this.emitPeerOpen(peer);
         this.flushConnectQueue(peer);
       }
-      writeResponse(peer, id4, ok, result, command, error) {
+      writeResponse(peer, id5, ok, result, command, error) {
         if (!peer.dc?.isOpen?.()) {
-          this.logEvent("response_send_failed", { requestId: id4, targetDaemonId: peer.daemonId, error: "P2P not open" });
+          this.logEvent("response_send_failed", { requestId: id5, targetDaemonId: peer.daemonId, error: "P2P not open" });
           return;
         }
-        const envelope = { v: PROTOCOL_VERSION, kind: "rpc_res", id: id4, ok, ...ok ? { result } : { error } };
+        const envelope = { v: PROTOCOL_VERSION, kind: "rpc_res", id: id5, ok, ...ok ? { result } : { error } };
         try {
           if (!this.writeEnvelope(peer, envelope, "rpc_res")) {
             const fallback = {
               v: PROTOCOL_VERSION,
               kind: "rpc_res",
-              id: id4,
+              id: id5,
               ok: false,
               error: { code: "PAYLOAD_TOO_LARGE", message: "mesh response payload exceeded the mesh transport limit" }
             };
@@ -186611,11 +186618,11 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
               peer.dc.sendMessage(JSON.stringify(fallback));
             } catch {
             }
-            this.logEvent("response_send_failed", { requestId: id4, targetDaemonId: peer.daemonId, error: "payload_too_large" });
+            this.logEvent("response_send_failed", { requestId: id5, targetDaemonId: peer.daemonId, error: "payload_too_large" });
             return;
           }
           this.logEvent("response_sent", {
-            requestId: id4,
+            requestId: id5,
             command,
             targetDaemonId: peer.daemonId,
             ok,
@@ -186690,14 +186697,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         this.settledIdsRotatedAt = Date.now();
       }
       /** Record a request id as settled so a late duplicate reply is a no-op. */
-      rememberSettled(id4) {
+      rememberSettled(id5) {
         this.rotateSettledIdsIfDue();
-        this.settledIdsCurrent.add(id4);
+        this.settledIdsCurrent.add(id5);
       }
       /** Whether a request id was already settled (checks both live buckets). */
-      wasSettled(id4) {
+      wasSettled(id5) {
         this.rotateSettledIdsIfDue();
-        return this.settledIdsCurrent.has(id4) || this.settledIdsPrevious.has(id4);
+        return this.settledIdsCurrent.has(id5) || this.settledIdsPrevious.has(id5);
       }
       /** The structured [MeshCommand] log line (an instance seam: tests observe it). */
       logEvent(event, fields) {
@@ -186765,8 +186772,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     function isNonEmptyString2(value) {
       return typeof value === "string" && value.trim() !== "";
     }
-    function canon(id4) {
-      return canonicalDaemonId2(id4) ?? id4.trim();
+    function canon(id5) {
+      return canonicalDaemonId2(id5) ?? id5.trim();
     }
     function hasOriginGrantCap(caps) {
       return Array.isArray(caps) && caps.includes(MESH_HANDSHAKE_ORIGIN_GRANT_CAP);
@@ -187031,7 +187038,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       let serverOriginGrantPublicKey;
       let serverKeyRotation;
       let serverKeyRotationChain;
-      const fail24 = (code, notifyPeer) => {
+      const fail25 = (code, notifyPeer) => {
         state2 = "done";
         step = { status: "failed", code };
         if (notifyPeer && code !== "socket_closed") {
@@ -187060,28 +187067,28 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         },
         current: () => step,
         onFrame(raw) {
-          if (state2 === "done") return fail24("bad_frame", false);
+          if (state2 === "done") return fail25("bad_frame", false);
           const parsed = parseHandshakeFrame(raw);
-          if (isParseError(parsed)) return fail24(parsed.error, true);
-          if (parsed.kind === "mesh_error") return fail24(parsed.code, false);
-          if (state2 === "idle") return fail24("bad_frame", true);
+          if (isParseError(parsed)) return fail25(parsed.error, true);
+          if (parsed.kind === "mesh_error") return fail25(parsed.code, false);
+          if (state2 === "idle") return fail25("bad_frame", true);
           if (state2 === "awaiting_challenge") {
-            if (parsed.kind !== "mesh_challenge") return fail24("bad_frame", true);
+            if (parsed.kind !== "mesh_challenge") return fail25("bad_frame", true);
             if (opts.serverDaemonIdExpected && canon(opts.serverDaemonIdExpected) !== canon(parsed.daemonId)) {
-              return fail24("bad_proof", true);
+              return fail25("bad_proof", true);
             }
             const peerHasCap = hasOriginGrantCap(parsed.caps);
             const peerSentKeyMaterial = Boolean(
               parsed.originGrantPublicKey || parsed.keyRotation || parsed.keyRotationChain
             );
             if (peerSentKeyMaterial && !peerHasCap) {
-              return fail24("bad_proof", true);
+              return fail25("bad_proof", true);
             }
             if (localHasOriginGrantCap && peerHasCap && !parsed.originGrantPublicKey) {
-              return fail24("bad_proof", true);
+              return fail25("bad_proof", true);
             }
             if (localHasOriginGrantCap && !peerHasCap && hasCapableNonceSentinel(parsed.nonce, opts.secret, "server", opts.meshId, parsed.daemonId)) {
-              return fail24("bad_proof", true);
+              return fail25("bad_proof", true);
             }
             negotiatedOriginGrant = localHasOriginGrantCap && peerHasCap;
             const inputs = negotiatedOriginGrant ? {
@@ -187107,7 +187114,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
               clientDaemonId: opts.daemonId,
               serverDaemonId: parsed.daemonId
             };
-            if (!proofsEqual(computeServerProof(inputs), parsed.proof)) return fail24("bad_proof", true);
+            if (!proofsEqual(computeServerProof(inputs), parsed.proof)) return fail25("bad_proof", true);
             if (negotiatedOriginGrant && parsed.originGrantPublicKey) {
               if (!canAcceptPeerOriginGrantPublicKey(
                 opts.meshId,
@@ -187118,7 +187125,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                   rotationChain: parsed.keyRotationChain
                 }
               )) {
-                return fail24("bad_proof", true);
+                return fail25("bad_proof", true);
               }
               serverCaps = parsed.caps;
               serverOriginGrantPublicKey = parsed.originGrantPublicKey;
@@ -187140,11 +187147,11 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             });
             return PENDING2;
           }
-          if (parsed.kind !== "mesh_ok") return fail24("bad_frame", true);
-          if (canon(parsed.daemonId) !== canon(serverDaemonId) || !serverNonce) return fail24("bad_frame", true);
+          if (parsed.kind !== "mesh_ok") return fail25("bad_frame", true);
+          if (canon(parsed.daemonId) !== canon(serverDaemonId) || !serverNonce) return fail25("bad_frame", true);
           if (!negotiatedOriginGrant) {
             if (parsed.originGrantPublicKey !== void 0 || parsed.keyRotation !== void 0 || parsed.keyRotationChain !== void 0 || parsed.proof !== void 0 || hasOriginGrantCap(parsed.caps)) {
-              return fail24("bad_proof", true);
+              return fail25("bad_proof", true);
             }
             state2 = "done";
             step = {
@@ -187155,16 +187162,16 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             return step;
           }
           if (!hasOriginGrantCap(parsed.caps) || !capsEquivalent(parsed.caps, serverCaps)) {
-            return fail24("bad_proof", true);
+            return fail25("bad_proof", true);
           }
           if (!originGrantPublicKeysEqual(serverOriginGrantPublicKey, parsed.originGrantPublicKey)) {
-            return fail24("bad_proof", true);
+            return fail25("bad_proof", true);
           }
           if (parsed.keyRotation && !rotationProofsEquivalent(parsed.keyRotation, serverKeyRotation)) {
-            return fail24("bad_proof", true);
+            return fail25("bad_proof", true);
           }
           if (parsed.keyRotationChain && !rotationChainsEquivalent(parsed.keyRotationChain, serverKeyRotationChain)) {
-            return fail24("bad_proof", true);
+            return fail25("bad_proof", true);
           }
           const okInputs = {
             secret: opts.secret,
@@ -187183,7 +187190,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             serverKeyRotationChain: parsed.keyRotationChain ?? serverKeyRotationChain
           };
           if (!proofsEqual(computeOkProof(okInputs), parsed.proof)) {
-            return fail24("bad_proof", true);
+            return fail25("bad_proof", true);
           }
           const peerPubKey = parsed.originGrantPublicKey || serverOriginGrantPublicKey;
           const validPeerPubKey = peerPubKey && isValidOriginGrantPublicKey(peerPubKey) ? peerPubKey : void 0;
@@ -187197,7 +187204,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 rotationChain: parsed.keyRotationChain ?? serverKeyRotationChain
               }
             );
-            if (!recorded) return fail24("bad_proof", true);
+            if (!recorded) return fail25("bad_proof", true);
           }
           state2 = "done";
           step = {
@@ -187227,7 +187234,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       let clientOriginGrantPublicKey;
       let clientKeyRotation;
       let clientKeyRotationChain;
-      const fail24 = (code, notifyPeer) => {
+      const fail25 = (code, notifyPeer) => {
         state2 = "done";
         step = { status: "failed", code };
         if (notifyPeer && code !== "socket_closed") {
@@ -187241,12 +187248,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       return {
         current: () => step,
         onFrame(raw) {
-          if (state2 === "done") return fail24("bad_frame", false);
+          if (state2 === "done") return fail25("bad_frame", false);
           const parsed = parseHandshakeFrame(raw);
-          if (isParseError(parsed)) return fail24(parsed.error, true);
-          if (parsed.kind === "mesh_error") return fail24(parsed.code, false);
+          if (isParseError(parsed)) return fail25(parsed.error, true);
+          if (parsed.kind === "mesh_error") return fail25(parsed.code, false);
           if (state2 === "awaiting_hello") {
-            if (parsed.kind !== "mesh_hello") return fail24("bad_frame", true);
+            if (parsed.kind !== "mesh_hello") return fail25("bad_frame", true);
             const canonicalPeer = canon(parsed.daemonId);
             const secret = opts.resolveSecret(parsed.meshId, canonicalPeer);
             const serverNonce = localHasOriginGrantCap && secret ? mintCapableHandshakeNonce(secret, "server", parsed.meshId, opts.localDaemonId) : mintHandshakeNonce();
@@ -187256,15 +187263,15 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             );
             if (localHasOriginGrantCap) {
               if (clientSentKeyMaterial && !clientHasCap) {
-                if (secret === null || secret === "") return fail24("unknown_peer", true);
-                return fail24("bad_proof", true);
+                if (secret === null || secret === "") return fail25("unknown_peer", true);
+                return fail25("bad_proof", true);
               }
               if (clientHasCap && !parsed.originGrantPublicKey) {
-                if (secret === null || secret === "") return fail24("unknown_peer", true);
-                return fail24("bad_proof", true);
+                if (secret === null || secret === "") return fail25("unknown_peer", true);
+                return fail25("bad_proof", true);
               }
               if (!clientHasCap && secret && hasCapableNonceSentinel(parsed.nonce, secret, "client", parsed.meshId, parsed.daemonId)) {
-                return fail24("bad_proof", true);
+                return fail25("bad_proof", true);
               }
             }
             negotiatedOriginGrant = Boolean(
@@ -187298,7 +187305,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             const okProof = negotiatedOriginGrant ? computeOkProof(inputs) : void 0;
             if (secret === null || secret === "") {
               proofsEqual(serverProof, clientProof);
-              return fail24("unknown_peer", true);
+              return fail25("unknown_peer", true);
             }
             expectedClientProof = clientProof;
             expectedOkProof = okProof;
@@ -187324,8 +187331,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             });
             return PENDING2;
           }
-          if (parsed.kind !== "mesh_proof") return fail24("bad_frame", true);
-          if (!proofsEqual(expectedClientProof, parsed.proof)) return fail24("bad_proof", true);
+          if (parsed.kind !== "mesh_proof") return fail25("bad_frame", true);
+          if (!proofsEqual(expectedClientProof, parsed.proof)) return fail25("bad_proof", true);
           const validClientPubKey = negotiatedOriginGrant && clientOriginGrantPublicKey && isValidOriginGrantPublicKey(clientOriginGrantPublicKey) ? clientOriginGrantPublicKey : void 0;
           if (validClientPubKey) {
             const recorded = recordAuthenticatedPeerOriginGrantPublicKey(
@@ -187337,7 +187344,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
                 rotationChain: clientKeyRotationChain
               }
             );
-            if (!recorded) return fail24("bad_proof", true);
+            if (!recorded) return fail25("bad_proof", true);
           }
           state2 = "done";
           step = {
@@ -187519,8 +187526,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
     function meshWsUrlForHostAddress(hostAddress, path151 = MESH_RPC_WS_PATH) {
       return meshHostWsUrl(hostAddress, path151);
     }
-    function canon2(id4) {
-      return canonicalDaemonId2(id4) ?? id4.trim();
+    function canon2(id5) {
+      return canonicalDaemonId2(id5) ?? id5.trim();
     }
     function rawToMessage(data) {
       if (Buffer.isBuffer(data)) return data;
@@ -187696,9 +187703,9 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         const peer = this.getOrCreatePeer(target2, "initiator", "demand");
         peer.lastCommandAt = (/* @__PURE__ */ new Date()).toISOString();
         return new Promise((resolve85, reject) => {
-          const id4 = `${this.idNonce}:${this.idSeq++}`;
+          const id5 = `${this.idNonce}:${this.idSeq++}`;
           const resultTimeoutMs = typeof timeoutMs === "number" && Number.isFinite(timeoutMs) && timeoutMs > 0 ? timeoutMs : resultTimeoutForCommand(command);
-          const pending = { id: id4, command, args, resolve: resolve85, reject, queuedAt: (/* @__PURE__ */ new Date()).toISOString(), resultTimeoutMs };
+          const pending = { id: id5, command, args, resolve: resolve85, reject, queuedAt: (/* @__PURE__ */ new Date()).toISOString(), resultTimeoutMs };
           if (peer.state === "connected" && peer.dc.isOpen()) {
             this.writeRequest(peer, pending);
             return;
@@ -187713,7 +187720,7 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             return;
           }
           this.logEvent("queued", {
-            requestId: id4,
+            requestId: id5,
             command,
             targetDaemonId: target2,
             queuedAt: pending.queuedAt,
@@ -188683,12 +188690,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       sendBrowser(method, params = {}, timeoutMs = 15e3) {
         return new Promise((resolve85, reject) => {
           if (!this.browserWs || !this._browserConnected) return reject(new Error("Browser WS not connected"));
-          const id4 = this.browserMsgId++;
-          this.browserPending.set(id4, { resolve: resolve85, reject });
-          this.browserWs.send(JSON.stringify({ id: id4, method, params }));
+          const id5 = this.browserMsgId++;
+          this.browserPending.set(id5, { resolve: resolve85, reject });
+          this.browserWs.send(JSON.stringify({ id: id5, method, params }));
           setTimeout(() => {
-            if (this.browserPending.has(id4)) {
-              this.browserPending.delete(id4);
+            if (this.browserPending.has(id5)) {
+              this.browserPending.delete(id5);
               reject(new Error(`Browser CDP timeout: ${method}`));
             }
           }, timeoutMs);
@@ -188727,12 +188734,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         return new Promise((resolve85, reject) => {
           if (!this.ws || !this._connected) return reject(new Error("CDP not connected"));
           if (this.ws.readyState !== import_ws3.default.OPEN) return reject(new Error("WebSocket not open"));
-          const id4 = this.msgId++;
-          this.pending.set(id4, { resolve: resolve85, reject });
-          this.ws.send(JSON.stringify({ id: id4, method, params }));
+          const id5 = this.msgId++;
+          this.pending.set(id5, { resolve: resolve85, reject });
+          this.ws.send(JSON.stringify({ id: id5, method, params }));
           setTimeout(() => {
-            if (this.pending.has(id4)) {
-              this.pending.delete(id4);
+            if (this.pending.has(id5)) {
+              this.pending.delete(id5);
               this.failureCount++;
               if (this.failureCount >= this.MAX_FAILURES) {
                 this.log(`[CDP] Force-disconnecting: ${this.failureCount} timeouts (last: ${method})`);
@@ -189188,8 +189195,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
           throw new Error("CDP not connected");
         }
         return new Promise((resolve85, reject) => {
-          const id4 = getNextId();
-          pendingMap.set(id4, {
+          const id5 = getNextId();
+          pendingMap.set(id5, {
             resolve: (result) => {
               if (result?.result?.subtype === "error") {
                 reject(new Error(result.result.description));
@@ -189200,14 +189207,14 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
             reject
           });
           ws.send(JSON.stringify({
-            id: id4,
+            id: id5,
             sessionId,
             method: "Runtime.evaluate",
             params: { expression, returnByValue: true, awaitPromise: true }
           }));
           setTimeout(() => {
-            if (pendingMap.has(id4)) {
-              pendingMap.delete(id4);
+            if (pendingMap.has(id5)) {
+              pendingMap.delete(id5);
               reject(new Error(`CDP agent timeout: ${sessionId.substring(0, 12)}...`));
             }
           }, timeoutMs);
@@ -189228,12 +189235,12 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         const sendViaSession = (method, params = {}) => {
           return new Promise((resolve85, reject) => {
             const pendingMap = this._browserConnected ? this.browserPending : this.pending;
-            const id4 = this._browserConnected ? this.browserMsgId++ : this.msgId++;
-            pendingMap.set(id4, { resolve: resolve85, reject });
-            ws.send(JSON.stringify({ id: id4, sessionId, method, params }));
+            const id5 = this._browserConnected ? this.browserMsgId++ : this.msgId++;
+            pendingMap.set(id5, { resolve: resolve85, reject });
+            ws.send(JSON.stringify({ id: id5, sessionId, method, params }));
             setTimeout(() => {
-              if (pendingMap.has(id4)) {
-                pendingMap.delete(id4);
+              if (pendingMap.has(id5)) {
+                pendingMap.delete(id5);
                 reject(new Error(`CDP session timeout: ${method}`));
               }
             }, timeoutMs);
@@ -190234,11 +190241,11 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
         this.tickBusy = true;
         try {
           await this.readChat();
-          for (const [id4, ext] of this.extensions) {
+          for (const [id5, ext] of this.extensions) {
             try {
               await ext.onTick();
             } catch (e) {
-              LOG.warn("IdeInstance", `[IdeInstance:${this.type}] Extension ${id4} tick error: ${e?.message}`);
+              LOG.warn("IdeInstance", `[IdeInstance:${this.type}] Extension ${id5} tick error: ${e?.message}`);
             }
           }
           this.tickErrorCount = 0;
@@ -190804,8 +190811,8 @@ ${CUSTOM_PROVIDERS_DOCS_URL}
       for (const def of BUILTIN_IDE_DEFINITIONS) {
         merged.set(def.id, def);
       }
-      for (const [id4, def] of registeredIDEs) {
-        merged.set(id4, def);
+      for (const [id5, def] of registeredIDEs) {
+        merged.set(id5, def);
       }
       return [...merged.values()];
     }
@@ -191541,12 +191548,12 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       let previousStartedAt = 0;
       const seenTurns = /* @__PURE__ */ new Set();
       const observe = (payload, at, marker2) => {
-        const id4 = marker2?.turnId ?? (typeof payload.turn_id === "string" ? payload.turn_id.trim() : "");
+        const id5 = marker2?.turnId ?? (typeof payload.turn_id === "string" ? payload.turn_id.trim() : "");
         if (payload.type === "task_started") {
           if (last) last.supersededAt = at;
-          const knownStart = id4 && !seenTurns.has(id4) && at > 0 && (previousStartedAt === void 0 || at >= previousStartedAt);
-          current5 = { id: id4, startedAt: knownStart ? at : 0, previousStartedAt };
-          if (id4) seenTurns.add(id4);
+          const knownStart = id5 && !seenTurns.has(id5) && at > 0 && (previousStartedAt === void 0 || at >= previousStartedAt);
+          current5 = { id: id5, startedAt: knownStart ? at : 0, previousStartedAt };
+          if (id5) seenTurns.add(id5);
           previousStartedAt = knownStart ? at : void 0;
         }
         if (current5 && current5.inputSource !== "response_item" && (payload.type === "message" && payload.role === "assistant" || payload.type === "agent_message" || payload.type === "function_call" || payload.type === "custom_tool_call")) {
@@ -191578,7 +191585,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           current5.inputSource = "response_item";
           return void 0;
         }
-        if (payload.type === "user_message" && current5 && (!id4 || id4 === current5.id) && typeof payload.message === "string") {
+        if (payload.type === "user_message" && current5 && (!id5 || id5 === current5.id) && typeof payload.message === "string") {
           const digest9 = (0, import_node_crypto322.createHash)("sha256").update(payload.message.trim()).digest("hex");
           if (current5.activityBeforeInput || current5.startedAt <= 0 || at < current5.startedAt) {
             current5.startedAt = 0;
@@ -191590,7 +191597,7 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
             current5.inputSource = "user_message";
           }
         }
-        if (marker2 && current5 && (id4 && current5.id && id4 !== current5.id || !id4 && current5.id)) return { ...marker2, startedAt: 0 };
+        if (marker2 && current5 && (id5 && current5.id && id5 !== current5.id || !id5 && current5.id)) return { ...marker2, startedAt: 0 };
         if (payload.type === "error" && current5 && at < current5.startedAt) {
           if (at <= 0) current5.startedAt = 0;
           else return void 0;
@@ -191599,11 +191606,11 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
         if ((payload.type === "error" || marker2) && error && typeof error === "object") {
           const code = error.codex_error_info ?? error.type;
           const failure9 = code === "usage_limit_exceeded" ? "usage_limit_exceeded" : code === "server_overloaded" ? "server_overloaded" : code === "auth_failed" || code === "authentication_error" || code === "unauthorized" ? "auth_failed" : "provider_error";
-          if (current5 && (!id4 || id4 === current5.id)) {
+          if (current5 && (!id5 || id5 === current5.id)) {
             current5.failure = failure9;
             current5.errorAt = at;
           } else if (!marker2 && !current5) {
-            current5 = { id: id4, startedAt: 0, failure: failure9, errorAt: at };
+            current5 = { id: id5, startedAt: 0, failure: failure9, errorAt: at };
           } else if (marker2) {
             return { ...marker2, outcome: "failed", providerFailure: failure9, errorAt: at };
           }
@@ -192044,8 +192051,8 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       return text14.replace(/\s+/g, " ").trim();
     }
     function hasExclusiveSentInput(instanceId, userMessages, wholeInput = false, acknowledgedInputDigest) {
-      const id4 = instanceId.trim();
-      if (!inputsByInstance.has(id4) && !shortInputsByInstance.has(id4)) return false;
+      const id5 = instanceId.trim();
+      if (!inputsByInstance.has(id5) && !shortInputsByInstance.has(id5)) return false;
       const users = userMessages.filter((user) => !acknowledgedInputDigest || (0, import_node_crypto34.createHash)("sha256").update(user.trim()).digest("hex") === acknowledgedInputDigest).map(normalizeInput);
       let matchedOwner = "";
       for (const [sender, inputs] of inputsByInstance) {
@@ -192067,41 +192074,41 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
           matchedOwner = sender;
         }
       }
-      return matchedOwner === id4;
+      return matchedOwner === id5;
     }
     function promptSnippet(text14) {
       const line = String(text14 || "").split("\n").map((l) => l.replace(/\s+/g, " ").trim()).find(Boolean) || "";
       return line.length >= MIN_SNIPPET_CHARS ? line.slice(0, MAX_SNIPPET_CHARS) : "";
     }
     function recordSentPrompt(instanceId, text14) {
-      const id4 = typeof instanceId === "string" ? instanceId.trim() : "";
+      const id5 = typeof instanceId === "string" ? instanceId.trim() : "";
       const input = normalizeInput(String(text14 || ""));
-      if (id4 && input.length >= MIN_SNIPPET_CHARS) {
-        const inputs = inputsByInstance.get(id4) ?? [];
+      if (id5 && input.length >= MIN_SNIPPET_CHARS) {
+        const inputs = inputsByInstance.get(id5) ?? [];
         if (inputs[inputs.length - 1] !== input) inputs.push(input);
         if (inputs.length > MAX_PROMPTS_PER_SESSION) inputs.splice(0, inputs.length - MAX_PROMPTS_PER_SESSION);
-        inputsByInstance.set(id4, inputs);
-      } else if (id4 && input.length >= MIN_SHORT_INPUT_CHARS) {
-        const shorts = shortInputsByInstance.get(id4) ?? [];
+        inputsByInstance.set(id5, inputs);
+      } else if (id5 && input.length >= MIN_SHORT_INPUT_CHARS) {
+        const shorts = shortInputsByInstance.get(id5) ?? [];
         if (!shorts.includes(input)) shorts.push(input);
         if (shorts.length > MAX_PROMPTS_PER_SESSION) shorts.splice(0, shorts.length - MAX_PROMPTS_PER_SESSION);
-        shortInputsByInstance.set(id4, shorts);
+        shortInputsByInstance.set(id5, shorts);
       }
       const snippet2 = promptSnippet(text14);
-      if (!id4 || !snippet2) return;
-      const list6 = promptsByInstance.get(id4) ?? [];
+      if (!id5 || !snippet2) return;
+      const list6 = promptsByInstance.get(id5) ?? [];
       if (list6[list6.length - 1] !== snippet2) list6.push(snippet2);
       if (list6.length > MAX_PROMPTS_PER_SESSION) list6.splice(0, list6.length - MAX_PROMPTS_PER_SESSION);
-      promptsByInstance.set(id4, list6);
+      promptsByInstance.set(id5, list6);
     }
     function sentPromptSnippets(instanceId) {
-      const id4 = typeof instanceId === "string" ? instanceId.trim() : "";
-      return id4 ? (promptsByInstance.get(id4) ?? []).slice() : [];
+      const id5 = typeof instanceId === "string" ? instanceId.trim() : "";
+      return id5 ? (promptsByInstance.get(id5) ?? []).slice() : [];
     }
     function hasRecordedSentInput(instanceId) {
-      const id4 = typeof instanceId === "string" ? instanceId.trim() : "";
-      if (!id4) return false;
-      return (inputsByInstance.get(id4)?.length ?? 0) > 0 || (shortInputsByInstance.get(id4)?.length ?? 0) > 0 || (promptsByInstance.get(id4)?.length ?? 0) > 0;
+      const id5 = typeof instanceId === "string" ? instanceId.trim() : "";
+      if (!id5) return false;
+      return (inputsByInstance.get(id5)?.length ?? 0) > 0 || (shortInputsByInstance.get(id5)?.length ?? 0) > 0 || (promptsByInstance.get(id5)?.length ?? 0) > 0;
     }
     function containsSentPrompt(haystack, snippets) {
       if (!haystack || snippets.length === 0) return false;
@@ -192109,11 +192116,11 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
       return snippets.some((s2) => flat.includes(s2) || haystack.includes(JSON.stringify(s2).slice(1, -1)));
     }
     function releaseSentPrompts(instanceId) {
-      const id4 = typeof instanceId === "string" ? instanceId.trim() : "";
-      if (id4) {
-        promptsByInstance.delete(id4);
-        inputsByInstance.delete(id4);
-        shortInputsByInstance.delete(id4);
+      const id5 = typeof instanceId === "string" ? instanceId.trim() : "";
+      if (id5) {
+        promptsByInstance.delete(id5);
+        inputsByInstance.delete(id5);
+        shortInputsByInstance.delete(id5);
       }
     }
     var fs47 = __toESM2(require("fs"));
@@ -193427,20 +193434,20 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
             const rows = db3.prepare(src.list_query).all();
             const matches = [];
             for (const r of rows.slice(0, MAX_CANDIDATES * 4)) {
-              const id4 = r?.id != null ? String(r.id) : "";
+              const id5 = r?.id != null ? String(r.id) : "";
               const ws = typeof r?.workspace === "string" ? r.workspace.trim() : "";
-              if (!id4 || !ws || ws !== workspace && realOrRaw(ws) !== wsReal) continue;
+              if (!id5 || !ws || ws !== workspace && realOrRaw(ws) !== wsReal) continue;
               if (num5(r.last_at) < first.at || num5(r.first_at) > first.at + PROMPT_AFTER_INPUT_SLACK_MS) continue;
               let msgs;
               try {
-                msgs = db3.prepare(src.message_query).all(id4);
+                msgs = db3.prepare(src.message_query).all(id5);
               } catch {
                 continue;
               }
               for (let i = 0; i < msgs.length; i += 1) {
                 const projected = projectMessages(msgs[i], src.message_map, i, msgs.length, 0).find((m) => m.role === "user" && m.content);
                 if (!projected) continue;
-                if (normInput(projected.content) === first.text) matches.push({ id: id4, claimKey: `${dbPath}#${id4}` });
+                if (normInput(projected.content) === first.text) matches.push({ id: id5, claimKey: `${dbPath}#${id5}` });
                 break;
               }
             }
@@ -193623,12 +193630,12 @@ ${formatManifestValidationIssues2(validation2.issues)}`);
     function pickSqliteSessionByPromptEvidence(candidates, dbPath, input, messagesFor, map2) {
       const owner = transcriptClaimOwnerToken(input.instanceId);
       if (!owner) return candidates[0] ?? "";
-      const key7 = (id4) => `${dbPath}#${id4}`;
-      const unclaimed = candidates.filter((id4) => !isTranscriptClaimedByOther(key7(id4), owner));
+      const key7 = (id5) => `${dbPath}#${id5}`;
+      const unclaimed = candidates.filter((id5) => !isTranscriptClaimedByOther(key7(id5), owner));
       const snippets = sentPromptSnippets(input.instanceId);
       if (snippets.length === 0) return unclaimed[0] ?? "";
-      const own2 = unclaimed.find((id4) => {
-        const rows = messagesFor(id4) ?? [];
+      const own2 = unclaimed.find((id5) => {
+        const rows = messagesFor(id5) ?? [];
         const userText = rows.flatMap((row2, i) => projectMessages(row2, map2, i, rows.length, 0)).filter((m) => m.role === "user").map((m) => m.content).join("\n");
         return containsSentPrompt(userText, snippets);
       });
@@ -195587,8 +195594,8 @@ ${output}` : "";
           } else if (opt && typeof opt === "object" && !Array.isArray(opt)) {
             const o = opt;
             const text14 = (typeof o.text === "string" ? o.text : typeof o.label === "string" ? o.label : "").trim();
-            const id4 = typeof o.id === "string" && o.id.trim() ? o.id.trim() : `opt_${i + 1}`;
-            if (text14) options.push({ id: id4, text: text14, label: text14 });
+            const id5 = typeof o.id === "string" && o.id.trim() ? o.id.trim() : `opt_${i + 1}`;
+            if (text14) options.push({ id: id5, text: text14, label: text14 });
           }
         }
         if (options.length === 0) return null;
@@ -195628,8 +195635,8 @@ ${output}` : "";
             const field22 = (textField(optBuf, 2) ?? "").trim();
             const text14 = field22 || field1;
             if (!text14) continue;
-            const id4 = (field22 ? field1 : "") || `opt_${i + 1}`;
-            options.push({ id: id4, text: text14, label: text14 });
+            const id5 = (field22 ? field1 : "") || `opt_${i + 1}`;
+            options.push({ id: id5, text: text14, label: text14 });
           }
           if (options.length > 0) {
             questions.push({ questionText, options, multiSelect, isMultiSelect: multiSelect });
@@ -196823,9 +196830,9 @@ ${output}` : "";
         }
       }
     }
-    function conversationFile(convRoot, id4) {
+    function conversationFile(convRoot, id5) {
       for (const ext of ["db", "pb"]) {
-        const p = path69.join(convRoot, `${id4}.${ext}`);
+        const p = path69.join(convRoot, `${id5}.${ext}`);
         if (fs63.existsSync(p)) return p;
       }
       return null;
@@ -196845,30 +196852,30 @@ ${output}` : "";
       const seen2 = /* @__PURE__ */ new Set();
       const results = [];
       for (const row2 of readSummaryRows(summariesPath)) {
-        const id4 = String(row2.conversation_id || "").trim();
-        if (!id4 || seen2.has(id4)) continue;
+        const id5 = String(row2.conversation_id || "").trim();
+        if (!id5 || seen2.has(id5)) continue;
         if (row2.parent_conversation_id) continue;
-        const file = conversationFile(convRoot, id4);
+        const file = conversationFile(convRoot, id5);
         if (!file) continue;
         const sourceMtimeMs = statMtimeMs(file);
         const lastMessageAt = parseTimeMs(row2.last_modified_time) || sourceMtimeMs;
         const preview2 = clip2(row2.preview);
         results.push({
-          historySessionId: id4,
-          sessionId: id4,
+          historySessionId: id5,
+          sessionId: id5,
           sourcePath: file,
           sourceMtimeMs,
           messageCount: Math.max(0, Number(row2.step_count) || 0),
-          firstMessageAt: Math.min(firstPromptAt.get(id4) ?? lastMessageAt, lastMessageAt),
+          firstMessageAt: Math.min(firstPromptAt.get(id5) ?? lastMessageAt, lastMessageAt),
           lastMessageAt,
           sessionTitle: clip2(row2.title) ?? preview2,
           preview: preview2,
-          workspace: workspaceFromUris(row2.workspace_uris) ?? historyWorkspace.get(id4),
+          workspace: workspaceFromUris(row2.workspace_uris) ?? historyWorkspace.get(id5),
           agent: "antigravity-cli",
           source: "provider-native",
           nativeHistoryCoverage: "full"
         });
-        seen2.add(id4);
+        seen2.add(id5);
       }
       results.push(...listHistoryJsonlSessionMetas(historyRows, seen2));
       results.sort((a, b) => (b.lastMessageAt || 0) - (a.lastMessageAt || 0));
@@ -201615,10 +201622,10 @@ ${output}` : "";
     function decideNodeRoutes(roster, described, self, wanted = null) {
       const routes = {};
       for (const node of [...roster, ...described]) {
-        const id4 = readText(node?.id);
-        if (!id4 || routes[id4] || wanted && !wanted.has(id4)) continue;
-        if (!roster.includes(node) && roster.some((n) => meshNodeIdMatches7(n, id4))) continue;
-        routes[id4] = decideDispatchRoute(node, self);
+        const id5 = readText(node?.id);
+        if (!id5 || routes[id5] || wanted && !wanted.has(id5)) continue;
+        if (!roster.includes(node) && roster.some((n) => meshNodeIdMatches7(n, id5))) continue;
+        routes[id5] = decideDispatchRoute(node, self);
       }
       return routes;
     }
@@ -204001,7 +204008,7 @@ ${marker2}`,
         }
         const messageSessionIds = args.nativeMessages.map((message) => typeof message?.historySessionId === "string" ? message.historySessionId.trim() : "").filter(Boolean);
         if (messageSessionIds.length > 0) {
-          return messageSessionIds.some((id4) => id4 === explicitSessionId);
+          return messageSessionIds.some((id5) => id5 === explicitSessionId);
         }
         if (isCoordinatorTranscript && args.ptyMessages && args.ptyMessages.length > 0) {
           const ptyHasCoordinator = args.ptyMessages.some((m) => {
@@ -206883,9 +206890,9 @@ ${marker2}`,
       function remember2(msg, kind) {
         const messageId = msg.messageId;
         const at = now();
-        for (const [id4, entry] of settled) {
+        for (const [id5, entry] of settled) {
           if (at - entry.at <= DEDUPE_WINDOW_MS && settled.size < DEDUPE_MAX_ENTRIES) break;
-          settled.delete(id4);
+          settled.delete(id5);
         }
         settled.delete(messageId);
         settled.set(messageId, { kind, at, sessionId: msg.sessionId, inputDigest: outgoingInputDigest(msg.input) });
@@ -207289,7 +207296,7 @@ ${marker2}`,
         forgetSettled: (messageId) => {
           settled.delete(messageId);
         },
-        getConsumeStates: (ids) => ids.map((id4) => consumeAck?.read(id4)).filter((v) => !!v),
+        getConsumeStates: (ids) => ids.map((id5) => consumeAck?.read(id5)).filter((v) => !!v),
         isReceiptUnverified: (messageId) => unverifiedReceipts.has(messageId) || receiptStore.isUnverified(messageId),
         getReceipts: (sessionId, ids) => receiptStore.list(sessionId, ids).map((receipt) => {
           return receipt.state === "accepted" && !outgoingAttempts.has(receipt.messageId) ? { ...receipt, state: "uncertain", proof: "none", revision: receipt.revision + 1 } : receipt;
@@ -207327,7 +207334,7 @@ ${marker2}`,
           } catch {
             target2 = null;
           }
-          return candidates.find((id4) => target2?.hasQueuedSend?.(id4) === true) ?? candidates[candidates.length - 1];
+          return candidates.find((id5) => target2?.hasQueuedSend?.(id5) === true) ?? candidates[candidates.length - 1];
         },
         async isParked(sessionId, messageId) {
           let target2;
@@ -207499,16 +207506,16 @@ ${marker2}`,
         buildBody: (input) => buildCliInputBody(provider, input),
         sendMessage: (text14, options) => adapter.sendMessage(text14, options)
       };
-      if (typeof adapter.sendMessageDuringGeneration === "function") target2.sendMessageDuringGeneration = (t, b, id4) => adapter.sendMessageDuringGeneration(t, b, id4);
+      if (typeof adapter.sendMessageDuringGeneration === "function") target2.sendMessageDuringGeneration = (t, b, id5) => adapter.sendMessageDuringGeneration(t, b, id5);
       if (typeof adapter.interruptTurn === "function") target2.interruptTurn = () => adapter.interruptTurn();
-      if (typeof adapter.observeSendWrite === "function") target2.observeSendWrite = (id4, observer) => adapter.observeSendWrite(id4, observer);
-      if (typeof adapter.observeSubmitUnconfirmed === "function") target2.observeSubmitUnconfirmed = (id4, observer, confirmConsumption) => adapter.observeSubmitUnconfirmed(id4, observer, confirmConsumption);
-      if (instance && typeof instance.reportSubmitUnconfirmed === "function") target2.reportSubmitUnconfirmed = (id4, firstWrittenAt) => instance.reportSubmitUnconfirmed(id4, firstWrittenAt);
+      if (typeof adapter.observeSendWrite === "function") target2.observeSendWrite = (id5, observer) => adapter.observeSendWrite(id5, observer);
+      if (typeof adapter.observeSubmitUnconfirmed === "function") target2.observeSubmitUnconfirmed = (id5, observer, confirmConsumption) => adapter.observeSubmitUnconfirmed(id5, observer, confirmConsumption);
+      if (instance && typeof instance.reportSubmitUnconfirmed === "function") target2.reportSubmitUnconfirmed = (id5, firstWrittenAt) => instance.reportSubmitUnconfirmed(id5, firstWrittenAt);
       if (instance && typeof instance.confirmSubmitConsumption === "function") target2.confirmSubmitConsumption = (sinceMs, opts) => instance.confirmSubmitConsumption(sinceMs, opts);
-      if (instance && typeof instance.canReportSubmitVerdict === "function") target2.canReportSubmitVerdict = (id4, ref2) => instance.canReportSubmitVerdict(id4, ref2);
-      if (typeof adapter.submitState === "function") target2.submitState = (id4) => adapter.submitState(id4);
-      if (typeof adapter.hasQueuedSend === "function") target2.hasQueuedSend = (id4) => adapter.hasQueuedSend(id4);
-      if (typeof adapter.claimQueuedSend === "function") target2.claimQueuedSend = (id4) => adapter.claimQueuedSend(id4);
+      if (instance && typeof instance.canReportSubmitVerdict === "function") target2.canReportSubmitVerdict = (id5, ref2) => instance.canReportSubmitVerdict(id5, ref2);
+      if (typeof adapter.submitState === "function") target2.submitState = (id5) => adapter.submitState(id5);
+      if (typeof adapter.hasQueuedSend === "function") target2.hasQueuedSend = (id5) => adapter.hasQueuedSend(id5);
+      if (typeof adapter.claimQueuedSend === "function") target2.claimQueuedSend = (id5) => adapter.claimQueuedSend(id5);
       if (typeof adapter.restoreQueuedSend === "function") target2.restoreQueuedSend = (c) => adapter.restoreQueuedSend(c);
       if (typeof adapter.reserveDrain === "function") target2.reserveDrain = (ms3) => adapter.reserveDrain(ms3);
       if (typeof adapter.releaseDrain === "function") target2.releaseDrain = () => adapter.releaseDrain();
@@ -208398,8 +208405,8 @@ ${marker2}`,
         } else if (typeof adapter.resolveModal === "function") {
           adapter.resolveModal(buttonIndex);
         } else {
-          const keys2 = "\x1B[B".repeat(Math.max(0, buttonIndex)) + "\r";
-          adapter.writeRaw?.(keys2);
+          const keys3 = "\x1B[B".repeat(Math.max(0, buttonIndex)) + "\r";
+          adapter.writeRaw?.(keys3);
         }
         LOG.info("Command", `[resolveAction] CLI PTY \u2192 buttonIndex=${buttonIndex} "${buttons[buttonIndex] ?? "?"}"`);
         getTargetInstance(h, args)?.recordApprovalSelection?.(buttons[buttonIndex] ?? button);
@@ -208487,7 +208494,7 @@ ${marker2}`,
     async function handleOutgoingReceipts(h, args) {
       const sessionKey2 = resolveInputSessionKey(h, args, h.getProvider(args?.agentType)?.type);
       if (!sessionKey2) return { success: false, error: "Session not found" };
-      const ids = Array.isArray(args?.messageIds) ? args.messageIds.filter((id4) => typeof id4 === "string" && id4.length <= MAX_OUTGOING_MESSAGE_ID_LENGTH).slice(0, 32) : [];
+      const ids = Array.isArray(args?.messageIds) ? args.messageIds.filter((id5) => typeof id5 === "string" && id5.length <= MAX_OUTGOING_MESSAGE_ID_LENGTH).slice(0, 32) : [];
       return { success: true, receipts: sessionInputFor(h).getReceipts(sessionKey2, ids) };
     }
     var fs95 = __toESM2(require("fs"));
@@ -209491,16 +209498,16 @@ ${marker2}`,
       return { success: true, entry: result.entry, ...state2 };
     }
     function handleWorkspaceRemove(args) {
-      const id4 = (args?.id || "").trim();
-      if (!id4) return { success: false, error: "id required" };
+      const id5 = (args?.id || "").trim();
+      if (!id5) return { success: false, error: "id required" };
       const config = loadWorkspaceConfig();
       if ("error" in config) return { success: false, error: config.error };
-      const result = removeWorkspaceEntry(config, id4);
+      const result = removeWorkspaceEntry(config, id5);
       if ("error" in result) return { success: false, error: result.error };
       const saveResult = persistWorkspaceConfig(result.config);
       if ("error" in saveResult) return { success: false, error: saveResult.error };
       const state2 = getWorkspaceState(result.config);
-      return { success: true, removedId: id4, ...state2 };
+      return { success: true, removedId: id5, ...state2 };
     }
     function handleWorkspaceSetDefault(args) {
       const clear = args?.clear === true || args?.id === null || args?.id === "";
@@ -210948,11 +210955,11 @@ ${marker2}`,
       }
       return out;
     }
-    function resolveRemoteProjectWorkspaceById(id4) {
-      if (!id4.startsWith(REMOTE_PROJECT_WORKSPACE_PREFIX)) return null;
-      if (!REMOTE_PROJECT_KEY_RE.test(id4.slice(REMOTE_PROJECT_WORKSPACE_PREFIX.length))) return null;
+    function resolveRemoteProjectWorkspaceById(id5) {
+      if (!id5.startsWith(REMOTE_PROJECT_WORKSPACE_PREFIX)) return null;
+      if (!REMOTE_PROJECT_KEY_RE.test(id5.slice(REMOTE_PROJECT_WORKSPACE_PREFIX.length))) return null;
       for (const r of listMeshHostRecords()) {
-        const hit = remoteProjectScopeFor(r.meshId, null).find((w) => w.id === id4);
+        const hit = remoteProjectScopeFor(r.meshId, null).find((w) => w.id === id5);
         if (hit) return hit;
       }
       return null;
@@ -211678,8 +211685,8 @@ ${marker2}`,
       if (value === null || typeof value !== "object") return JSON.stringify(value);
       if (Array.isArray(value)) return `[${value.map(canonicalJson2).join(",")}]`;
       const obj = value;
-      const keys2 = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
-      return `{${keys2.map((k) => `${JSON.stringify(k)}:${canonicalJson2(obj[k])}`).join(",")}}`;
+      const keys3 = Object.keys(obj).filter((k) => obj[k] !== void 0).sort();
+      return `{${keys3.map((k) => `${JSON.stringify(k)}:${canonicalJson2(obj[k])}`).join(",")}}`;
     }
     function sha256Hex3(text14) {
       return (0, import_node_crypto522.createHash)("sha256").update(text14, "utf8").digest("hex");
@@ -211850,9 +211857,9 @@ ${marker2}`,
     var fail4 = (code, error) => ({ ok: false, code, error: error.slice(0, 400) });
     var handoffStagingRoot = (configDir) => path106.join(configDir, "handoff-staging");
     var handoffResultsDir = (configDir) => path106.join(configDir, "handoff-results");
-    function resolveHandoffStageById(id4, configDir) {
-      if (!id4.startsWith(HANDOFF_STAGE_PREFIX)) return null;
-      const hex = id4.slice(HANDOFF_STAGE_PREFIX.length);
+    function resolveHandoffStageById(id5, configDir) {
+      if (!id5.startsWith(HANDOFF_STAGE_PREFIX)) return null;
+      const hex = id5.slice(HANDOFF_STAGE_PREFIX.length);
       if (!STAGE_ID.test(hex)) return null;
       const dir = path106.join(handoffStagingRoot(configDir), hex);
       try {
@@ -211860,7 +211867,7 @@ ${marker2}`,
       } catch {
         return null;
       }
-      return { id: id4, path: dir, label: "branch handoff" };
+      return { id: id5, path: dir, label: "branch handoff" };
     }
     function sweepHandoffStaging(configDir, now = Date.now()) {
       const root = handoffStagingRoot(configDir);
@@ -212230,9 +212237,9 @@ ${marker2}`,
         return false;
       }
     }
-    function resolveMeshNodeWorkspaceById(id4, selfDaemonId) {
-      if (!id4.startsWith(MESH_NODE_WORKSPACE_PREFIX) || !selfDaemonId) return null;
-      const rest = id4.slice(MESH_NODE_WORKSPACE_PREFIX.length);
+    function resolveMeshNodeWorkspaceById(id5, selfDaemonId) {
+      if (!id5.startsWith(MESH_NODE_WORKSPACE_PREFIX) || !selfDaemonId) return null;
+      const rest = id5.slice(MESH_NODE_WORKSPACE_PREFIX.length);
       for (let i = rest.indexOf(":"); i > 0; i = rest.indexOf(":", i + 1)) {
         let mesh;
         try {
@@ -212241,13 +212248,13 @@ ${marker2}`,
           continue;
         }
         if (!mesh) continue;
-        const hit = meshScopeFromEntry(mesh, selfDaemonId)?.workspaces.find((w) => w.id === id4);
+        const hit = meshScopeFromEntry(mesh, selfDaemonId)?.workspaces.find((w) => w.id === id5);
         return hit && isDir(hit.path) ? hit : null;
       }
       return null;
     }
-    function resolveTransferWorkspaceById(id4, selfDaemonId) {
-      const q2 = id4.trim();
+    function resolveTransferWorkspaceById(id5, selfDaemonId) {
+      const q2 = id5.trim();
       if (!q2) return null;
       const stage = resolveHandoffStageById(q2, getConfigDir2());
       if (stage) return stage;
@@ -212378,15 +212385,15 @@ ${marker2}`,
       p(...parts) {
         return path109.join(this.baseDir, ...parts);
       }
-      spoolDir(id4) {
-        return this.p("spool", id4);
+      spoolDir(id5) {
+        return this.p("spool", id5);
       }
       /** Originals replaced by an existing_path transfer (kept like receipts: 7 days). */
-      backupDir(id4) {
-        return this.p("backups", id4);
+      backupDir(id5) {
+        return this.p("backups", id5);
       }
-      removeBackup(id4) {
-        fs103.rmSync(this.backupDir(id4), { recursive: true, force: true });
+      removeBackup(id5) {
+        fs103.rmSync(this.backupDir(id5), { recursive: true, force: true });
       }
       ensure(sub) {
         const dir = this.p(sub);
@@ -212409,9 +212416,9 @@ ${marker2}`,
         this.ensure("records");
         this.atomicWrite(this.p("records", `${rec8.id}.json`), JSON.stringify(rec8));
       }
-      load(id4) {
+      load(id5) {
         try {
-          return JSON.parse(fs103.readFileSync(this.p("records", `${id4}.json`), "utf8"));
+          return JSON.parse(fs103.readFileSync(this.p("records", `${id5}.json`), "utf8"));
         } catch {
           return null;
         }
@@ -212431,20 +212438,20 @@ ${marker2}`,
         }
         return out;
       }
-      remove(id4) {
-        fs103.rmSync(this.p("records", `${id4}.json`), { force: true });
-        this.removeSpool(id4);
-        this.removeBackup(id4);
+      remove(id5) {
+        fs103.rmSync(this.p("records", `${id5}.json`), { force: true });
+        this.removeSpool(id5);
+        this.removeBackup(id5);
       }
-      removeSpool(id4) {
-        fs103.rmSync(this.spoolDir(id4), { recursive: true, force: true });
+      removeSpool(id5) {
+        fs103.rmSync(this.spoolDir(id5), { recursive: true, force: true });
       }
       writeReceipt(r) {
         this.atomicWrite(this.p("receipts", `${r.id}.json`), JSON.stringify(r));
       }
-      readReceipt(id4) {
+      readReceipt(id5) {
         try {
-          return JSON.parse(fs103.readFileSync(this.p("receipts", `${id4}.json`), "utf8"));
+          return JSON.parse(fs103.readFileSync(this.p("receipts", `${id5}.json`), "utf8"));
         } catch {
           return null;
         }
@@ -212636,13 +212643,13 @@ ${marker2}`,
     async function handleOwnerDecisionPeerOp(engine2, sender, args) {
       if (!sender || !engine2.isPeerAllowed(sender)) return fail5("PEER_UNAUTHORIZED");
       if (!engine2.peerOpAllowed(sender)) return fail5("RATE_LIMITED");
-      const id4 = args?.transferId;
-      if (!isTransferId(id4)) return fail5("PROTOCOL_ERROR");
+      const id5 = args?.transferId;
+      if (!isTransferId(id5)) return fail5("PROTOCOL_ERROR");
       const decision = args?.decision;
       if (decision !== "approve" && decision !== "reject") return fail5("PROTOCOL_ERROR");
       const proof = parseProof(args?.proof);
       if (!proof) return fail5("PROTOCOL_ERROR");
-      const rec8 = engine2.get(id4);
+      const rec8 = engine2.get(id5);
       if (!rec8) return fail5("NOT_FOUND");
       const fromOtherEnd = daemonIdsEquivalent5(rec8.peerDaemonId, sender);
       const via = rec8.requestedBy?.viaDaemonId;
@@ -212942,10 +212949,10 @@ ${marker2}`,
           if (isMissing(e)) return null;
           throw new OverwriteError("TARGET_PATH_UNSAFE", "the existing target entry is a symlink or not a plain file");
         }
-        const id4 = getIdentity(fh);
-        if (id4.isDirectory) throw new OverwriteError("TARGET_CONFLICT", "a directory exists where a file would be written");
-        if (id4.isReparsePoint || id4.linkCount > 1) throw new OverwriteError("TARGET_PATH_UNSAFE", "the existing target file is a link");
-        const size = Number(id4.size);
+        const id5 = getIdentity(fh);
+        if (id5.isDirectory) throw new OverwriteError("TARGET_CONFLICT", "a directory exists where a file would be written");
+        if (id5.isReparsePoint || id5.linkCount > 1) throw new OverwriteError("TARGET_PATH_UNSAFE", "the existing target file is a link");
+        const size = Number(id5.size);
         if (size > TRANSFER_LIMITS.maxFileBytes) throw new OverwriteError("TARGET_PATH_UNSAFE", "the existing target file is too large to replace");
         const h = (0, import_node_crypto54.createHash)("sha256");
         const buf = Buffer.allocUnsafe(CHUNK);
@@ -213448,16 +213455,16 @@ ${marker2}`,
           let fh = null;
           try {
             fh = openFileRead(chain2.parentHandle, chain2.leafName);
-            const id4 = getIdentity(fh);
-            if (id4.isDirectory || id4.isReparsePoint) {
+            const id5 = getIdentity(fh);
+            if (id5.isDirectory || id5.isReparsePoint) {
               excluded.push({ path: rel, reason: "link" });
               return;
             }
-            if (id4.linkCount > 1) {
+            if (id5.linkCount > 1) {
               excluded.push({ path: rel, reason: "hardlink" });
               return;
             }
-            const size = Number(id4.size);
+            const size = Number(id5.size);
             if (size > TRANSFER_LIMITS.maxFileBytes) throw new ManifestError("LIMIT_EXCEEDED", "file exceeds per-file limit");
             if (size > 0) {
               const head = Buffer.alloc(Math.min(size, SECRET_SNIFF_BYTES));
@@ -213871,8 +213878,8 @@ ${marker2}`,
           let fh = null;
           try {
             fh = openFileRead(chain2.parentHandle, chain2.leafName);
-            const id4 = getIdentity(fh);
-            if (Number(id4.size) !== f.size) throw new ReceiverError("VERIFY_FAILED", "size mismatch");
+            const id5 = getIdentity(fh);
+            if (Number(id5.size) !== f.size) throw new ReceiverError("VERIFY_FAILED", "size mismatch");
             const h = (0, import_node_crypto57.createHash)("sha256");
             const buf = Buffer.allocUnsafe(TRANSFER_LIMITS.blockBytes);
             for (let o = 0; o < f.size; ) {
@@ -214397,8 +214404,8 @@ ${marker2}`,
         return { workspaceId: reply2.workspaceId, ...typeof reply2.label === "string" ? { label: reply2.label.slice(0, 80) } : {} };
       }
       /** Remember which owner decision is waiting on this (agent-requested) transfer. */
-      setDecision(id4, decision) {
-        const rec8 = this.records.get(id4);
+      setDecision(id5, decision) {
+        const rec8 = this.records.get(id5);
         if (!rec8) return;
         rec8.decision = decision;
         this.persist(rec8);
@@ -214455,8 +214462,8 @@ ${marker2}`,
           else if (rec8.localApproval && t - rec8.localApproval.at > TRANSFER_RETENTION_MS.consent && !ACTIVE_STATES.has(rec8.state)) this.terminate(rec8, "expired", "CONSENT_EXPIRED");
         }
         const { staleTempIds } = this.store.gc(t);
-        for (const id4 of staleTempIds) {
-          const rec8 = this.records.get(id4);
+        for (const id5 of staleTempIds) {
+          const rec8 = this.records.get(id5);
           if (rec8) this.terminate(rec8, "expired", "TEMP_DATA_EXPIRED");
         }
       }
@@ -214523,8 +214530,8 @@ ${marker2}`,
         });
         this.notifyTerminal(rec8);
       }
-      teardownRun(id4, cleanStaging) {
-        const run4 = this.runs.get(id4);
+      teardownRun(id5, cleanStaging) {
+        const run4 = this.runs.get(id5);
         if (!run4) return;
         clearInterval(run4.watchdog);
         clearTimeout(run4.retryTimer);
@@ -214543,7 +214550,7 @@ ${marker2}`,
           }
         }
         run4.linkKey?.fill(0);
-        this.runs.delete(id4);
+        this.runs.delete(id5);
       }
       // ── capabilities ─────────────────────────────────────────────────────────────
       capabilities() {
@@ -214578,8 +214585,8 @@ ${marker2}`,
       list() {
         return [...this.records.values()].sort((a, b) => b.createdAt - a.createdAt).slice(0, 100);
       }
-      get(id4) {
-        return this.records.get(id4) ?? null;
+      get(id5) {
+        return this.records.get(id5) ?? null;
       }
       async create(input) {
         const unsupported = this.requireSupport();
@@ -214665,8 +214672,8 @@ ${marker2}`,
         return { ok: true, transferId: rec8.id, record: rec8, peerAllowsAgentAutoApprove: reply2.agentAutoApprove === true };
       }
       /** Owner approval on THIS machine. `digest` must be the selection digest the owner saw. */
-      async approve(id4, digest9, replaceDigest, provenance) {
-        const rec8 = this.records.get(id4);
+      async approve(id5, digest9, replaceDigest, provenance) {
+        const rec8 = this.records.get(id5);
         if (!rec8) return fail6("NOT_FOUND");
         if (TERMINAL_STATES.has(rec8.state)) return fail6("TRANSFER_FINISHED");
         if (digest9 !== rec8.selectionDigest) return fail6("APPROVAL_MISMATCH");
@@ -214691,7 +214698,7 @@ ${marker2}`,
         rec8.state = "awaiting_approval";
         this.persist(rec8, "approved");
         try {
-          await this.ports.dispatchPeer(rec8.peerDaemonId, { op: "approval", transferId: id4, selectionDigest: digest9, approved: true });
+          await this.ports.dispatchPeer(rec8.peerDaemonId, { op: "approval", transferId: id5, selectionDigest: digest9, approved: true });
         } catch {
         }
         void this.maybeStart(rec8);
@@ -214737,8 +214744,8 @@ ${marker2}`,
        * transfer replaces nothing. The target decides with its OWN setting; nothing the requester says
        * about itself is trusted.
        */
-      async tryAgentAutoApprove(id4, peerAllowsAgentAutoApprove) {
-        const rec8 = this.records.get(id4);
+      async tryAgentAutoApprove(id5, peerAllowsAgentAutoApprove) {
+        const rec8 = this.records.get(id5);
         if (!rec8 || rec8.role !== "source" || !rec8.requestedBy) return false;
         if (rec8.selection.kind) return false;
         if (!this.agentAutoApproveAllowed() || !peerAllowsAgentAutoApprove) return false;
@@ -214747,7 +214754,7 @@ ${marker2}`,
         try {
           reply2 = await this.ports.dispatchPeer(rec8.peerDaemonId, {
             op: "agent_approve",
-            transferId: id4,
+            transferId: id5,
             selectionDigest: rec8.selectionDigest,
             ...rec8.overwrite ? { replaceDigest: rec8.overwrite.digest } : {}
           });
@@ -214755,7 +214762,7 @@ ${marker2}`,
           return false;
         }
         if (!reply2?.ok) return false;
-        const mine = await this.approve(id4, rec8.selectionDigest, rec8.overwrite?.digest);
+        const mine = await this.approve(id5, rec8.selectionDigest, rec8.overwrite?.digest);
         return mine.ok;
       }
       /** Target side of {@link tryAgentAutoApprove}: only ever honours this machine's own setting. */
@@ -214768,8 +214775,8 @@ ${marker2}`,
         return r.ok ? { ok: true } : fail6(r.code);
       }
       /** Owner-only: put the backed-up originals of a completed overwrite transfer back. */
-      revert(id4) {
-        const rec8 = this.records.get(id4);
+      revert(id5) {
+        const rec8 = this.records.get(id5);
         if (!rec8) return fail6("NOT_FOUND");
         if (rec8.role !== "target") return fail6("NOT_TARGET");
         if (rec8.state !== "completed" || !rec8.overwrite || rec8.overwrite.replaced.length === 0) return fail6("REVERT_UNAVAILABLE");
@@ -214793,15 +214800,15 @@ ${marker2}`,
         this.persist(rec8, "reverted");
         return { ok: true, result, record: rec8 };
       }
-      async revokeApproval(id4) {
-        const rec8 = this.records.get(id4);
+      async revokeApproval(id5) {
+        const rec8 = this.records.get(id5);
         if (!rec8) return fail6("NOT_FOUND");
         if (!rec8.localApproval) return fail6("NOT_APPROVED");
         this.terminate(rec8, "revoked", "REVOKED", true);
         return { ok: true };
       }
-      async cancel(id4) {
-        const rec8 = this.records.get(id4);
+      async cancel(id5) {
+        const rec8 = this.records.get(id5);
         if (!rec8) return fail6("NOT_FOUND");
         if (TERMINAL_STATES.has(rec8.state)) return fail6("TRANSFER_FINISHED");
         this.terminate(rec8, "cancelled", "CANCELLED", true);
@@ -215012,12 +215019,12 @@ ${marker2}`,
         }
         if (AGENT_PEER_OPS.has(op)) return handleAgentPeerOp(this, sender, op, args);
         if (op === OWNER_DECISION_OP) return handleOwnerDecisionPeerOp(this, sender, args);
-        const id4 = args?.transferId;
-        if (!isTransferId(id4)) return fail6("PROTOCOL_ERROR");
+        const id5 = args?.transferId;
+        if (!isTransferId(id5)) return fail6("PROTOCOL_ERROR");
         if (!sender || !this.ports.isPeerAuthorized(sender)) return fail6("PEER_UNAUTHORIZED");
         try {
-          if (op === "offer") return this.onOffer(sender, id4, args);
-          const rec8 = this.records.get(id4);
+          if (op === "offer") return this.onOffer(sender, id5, args);
+          const rec8 = this.records.get(id5);
           if (!rec8) return fail6("NOT_FOUND");
           if (!daemonIdsEquivalent5(rec8.peerDaemonId, sender)) return fail6("PEER_UNAUTHORIZED");
           switch (op) {
@@ -215042,14 +215049,14 @@ ${marker2}`,
           return fail6("INTERNAL_ERROR");
         }
       }
-      onOffer(sender, id4, args) {
+      onOffer(sender, id5, args) {
         const unsupported = this.requireSupport();
         if (unsupported) return unsupported;
-        if (this.records.has(id4)) return fail6("DUPLICATE");
+        if (this.records.has(id5)) return fail6("DUPLICATE");
         if ([...this.records.values()].filter((r) => !TERMINAL_STATES.has(r.state)).length >= MAX_OPEN_TRANSFERS) return fail6("TOO_MANY_TRANSFERS");
         const selection = validateSelectionManifest(args.selection);
         const self = this.ports.selfDaemonId();
-        if (selection.transferId !== id4 || !daemonIdsEquivalent5(selection.sourceDaemonId, sender) || !daemonIdsEquivalent5(selection.targetDaemonId, self)) return fail6("PEER_UNAUTHORIZED");
+        if (selection.transferId !== id5 || !daemonIdsEquivalent5(selection.sourceDaemonId, sender) || !daemonIdsEquivalent5(selection.targetDaemonId, self)) return fail6("PEER_UNAUTHORIZED");
         if (selectionDigest(selection) !== args.selectionDigest) return fail6("APPROVAL_MISMATCH");
         const ws = this.ports.resolveWorkspace(selection.targetWorkspaceId);
         if (!ws) return fail6("WORKSPACE_NOT_REGISTERED");
@@ -215075,7 +215082,7 @@ ${marker2}`,
         const t = this.now();
         this.persist({
           v: 1,
-          id: id4,
+          id: id5,
           role: "target",
           peerDaemonId: sender,
           selection,
@@ -215092,7 +215099,7 @@ ${marker2}`,
           ...requestedBy ? { requestedBy } : {},
           ...overwrite ? { overwrite } : {}
         }, "offered");
-        const rec8 = this.records.get(id4);
+        const rec8 = this.records.get(id5);
         return {
           ok: true,
           // The requester learns this machine's OWN setting; it is only ever a hint, the target re-checks on `agent_approve`.
@@ -215253,7 +215260,7 @@ ${marker2}`,
       }
       /** Remove everything (tests / shutdown). */
       shutdown() {
-        for (const id4 of [...this.runs.keys()]) this.teardownRun(id4, false);
+        for (const id5 of [...this.runs.keys()]) this.teardownRun(id5, false);
       }
     };
     function normalizeRequester(v) {
@@ -215290,7 +215297,7 @@ ${marker2}`,
       }
       ensureBaseDir(ports.baseDir);
       engine = new ProjectTransferEngine(ports);
-      installHandoffImporter(engine, (id4) => ports.resolveWorkspace(id4));
+      installHandoffImporter(engine, (id5) => ports.resolveWorkspace(id5));
       installHandoffStageCleanup(engine);
       sweepTimer = setInterval(() => engine?.sweep(), 6e4);
       sweepTimer.unref?.();
@@ -215314,7 +215321,7 @@ ${marker2}`,
       return out;
     }
     var forwarded = /* @__PURE__ */ new Map();
-    var fwdKey = (c, id4) => `${c.role}:${c.sessionId}:${id4}`;
+    var fwdKey = (c, id5) => `${c.role}:${c.sessionId}:${id5}`;
     function forwardedSourceOf(transferId) {
       for (const [k, peer] of forwarded) if (k.endsWith(`:${transferId}`)) return peer;
       return null;
@@ -215350,11 +215357,11 @@ ${marker2}`,
       if (!engine2) return bad3("TRANSFER_UNAVAILABLE", "This daemon cannot transfer project files");
       const action2 = str10(args.action);
       if (action2 === "handoff_result") {
-        const id4 = str10(args.transferId);
+        const id5 = str10(args.transferId);
         let peer2 = str10(args.toDaemonId);
         if (peer2 && daemonIdsEquivalent5(peer2, engine2.selfId())) peer2 = "";
-        if (!peer2) return handoffResultLocal(id4);
-        const reply3 = await engine2.forwardAgentOp(peer2, "agent_handoff_result", { role: caller.role, sessionId: caller.sessionId, meshId: caller.meshId }, { transferId: id4 });
+        if (!peer2) return handoffResultLocal(id5);
+        const reply3 = await engine2.forwardAgentOp(peer2, "agent_handoff_result", { role: caller.role, sessionId: caller.sessionId, meshId: caller.meshId }, { transferId: id5 });
         if (!reply3.ok) return bad3(String(reply3.code ?? "PEER_REFUSED"), String(reply3.error ?? reply3.code ?? "PEER_REFUSED"));
         const { ok: _ok, ...rest } = reply3;
         return { success: true, ...handoffResultLocalShape(rest), machine: peer2 };
@@ -215391,8 +215398,8 @@ ${marker2}`,
       const action2 = str10(args.action) || "status";
       if (action2 === "handoff" || action2 === "handoff_result") return runAgentHandoff(caller, args, scope2);
       if (action2 !== "request" && action2 !== "status" && action2 !== "cancel") return bad3("INVALID_ARGS", "action must be 'request', 'status' or 'cancel'");
-      const id4 = str10(args.transferId);
-      let peer = str10(args.fromDaemonId) || (id4 ? forwarded.get(fwdKey(caller, id4)) ?? "" : "");
+      const id5 = str10(args.transferId);
+      let peer = str10(args.fromDaemonId) || (id5 ? forwarded.get(fwdKey(caller, id5)) ?? "" : "");
       if (peer && daemonIdsEquivalent5(peer, engine2.selfId())) peer = "";
       if (peer) {
         if (action2 === "request") {
@@ -215400,12 +215407,12 @@ ${marker2}`,
           for (const k of REQUEST_FIELDS2) if (args[k] !== void 0) request2[k] = args[k];
           return viaPeer(engine2, peer, "agent_request", caller, { request: request2 });
         }
-        if (action2 === "cancel" && !id4) return bad3("NOT_FOUND", "no such request of yours");
-        return viaPeer(engine2, peer, action2 === "status" ? "agent_status" : "agent_cancel", caller, { transferId: id4 });
+        if (action2 === "cancel" && !id5) return bad3("NOT_FOUND", "no such request of yours");
+        return viaPeer(engine2, peer, action2 === "status" ? "agent_status" : "agent_cancel", caller, { transferId: id5 });
       }
       if (action2 === "request") return requestLocal(engine2, caller, args, scope2.sourceWorkspaceIds);
-      if (action2 === "status") return statusLocal(engine2, caller, id4);
-      return cancelLocal(engine2, caller, id4);
+      if (action2 === "status") return statusLocal(engine2, caller, id5);
+      return cancelLocal(engine2, caller, id5);
     }
     var str11 = (v) => typeof v === "string" ? v : "";
     function ownerOnly(args) {
@@ -216261,9 +216268,9 @@ ${marker2}`,
       const byId = new Map(profile.nodes.map((n) => [n.id, n]));
       const parent = /* @__PURE__ */ new Map();
       for (const n of profile.nodes) for (const child of n.children ?? []) parent.set(child, n.id);
-      const stackOf = (id4) => {
+      const stackOf = (id5) => {
         const frames = [];
-        for (let at = id4; at !== void 0; at = parent.get(at)) {
+        for (let at = id5; at !== void 0; at = parent.get(at)) {
           const n = byId.get(at);
           if (n && n.callFrame.functionName !== "(root)") frames.push(frameLabel(n));
         }
@@ -216277,9 +216284,9 @@ ${marker2}`,
         if (run4 && run4.ms >= STALL_MS) stalls.push(run4);
         run4 = null;
       };
-      profile.samples.forEach((id4, i) => {
+      profile.samples.forEach((id5, i) => {
         const ms3 = (profile.timeDeltas[i] ?? 0) / 1e3;
-        const name = byId.get(id4)?.callFrame.functionName ?? "";
+        const name = byId.get(id5)?.callFrame.functionName ?? "";
         if (name === "(idle)") {
           idleMs += ms3;
           closeRun();
@@ -216293,7 +216300,7 @@ ${marker2}`,
         }
         if (name === "(program)") return;
         busyMs += ms3;
-        const stack = stackOf(id4);
+        const stack = stackOf(id5);
         self.set(stack[0], (self.get(stack[0]) ?? 0) + ms3);
         for (const frame2 of new Set(stack)) inclusive.set(frame2, (inclusive.get(frame2) ?? 0) + ms3);
         const key7 = stack.slice(0, STACK_DEPTH).join("\n");
@@ -217123,7 +217130,7 @@ ${marker2}`,
         const claims = sql("SELECT event_id,mesh_id,src_writer,src_seq,session_id,json_extract(payload_json,'$.outcome') AS outcome FROM turn_events WHERE kind='delivered' ORDER BY event_id");
         const missing = claims.filter((r) => ["delivered", "queued", "duplicate"].includes(r.outcome) || !r.outcome).filter((r) => !native.rows.some((n) => n.mesh_id === r.mesh_id && n.writer === r.src_writer && n.seq === r.src_seq && n.session_id === r.session_id && n.daemon_id === state2.daemonId && n.state === "submitted"));
         const previous = channels.pendingNotifications;
-        set22("pendingNotifications", "turn.deliver durable intent + actual SessionInputService/native write ACK", { native, claims }, [...previous.pending, ...native.active.map((id4) => ({ handling: id4 })), ...native.pending, ...missing.map((r) => ({ ...r, reason: "native_ACK_or_external_old_entry_evidence_required" }))], missing.length ? "native_notice_ACK_unconfirmed" : void 0);
+        set22("pendingNotifications", "turn.deliver durable intent + actual SessionInputService/native write ACK", { native, claims }, [...previous.pending, ...native.active.map((id5) => ({ handling: id5 })), ...native.pending, ...missing.map((r) => ({ ...r, reason: "native_ACK_or_external_old_entry_evidence_required" }))], missing.length ? "native_notice_ACK_unconfirmed" : void 0);
         channels.pendingNotifications.evidence = { native, claims };
       });
       read3(["launches"], "mesh-queue-trigger + mesh-queue-autolaunch", () => {
@@ -218458,7 +218465,7 @@ ${marker2}`,
           requireProof(!router.runningRefineBatchJobs.has(meshId2) && ![...router.runningRefineJobs.keys()].some((k) => k.startsWith(`${meshId2}:`)) && router.refineBaseLeases.size === 0, "source_parent_refinery_active");
           const rows = store5.assignedRowsMeshWide(meshId2).map((row2) => JSON.parse(row2.payload));
           rows.push(...store5.getQueueEntries(meshId2, ["pending"]).filter((t) => pendingLaunchReservation(t)));
-          requireProof(!rows.some((t) => [t.assignedNodeId, t.targetNodeId, t.ownershipScope?.nodeId, t.reviewInputScope?.nodeId, t.autoLaunch?.nodeId].some((id4) => id4 && [node, parent].some((n) => n.id === id4))), "source_parent_active_lease");
+          requireProof(!rows.some((t) => [t.assignedNodeId, t.targetNodeId, t.ownershipScope?.nodeId, t.reviewInputScope?.nodeId, t.autoLaunch?.nodeId].some((id5) => id5 && [node, parent].some((n) => n.id === id5))), "source_parent_active_lease");
           if (alreadyAttached) return { success: true, changed: false, nodeId: node.id, parentNodeId: parent.id };
           if (args.write !== true) return { success: true, dryRun: true, changed: false, nodeId: node.id, expectedOldParentId: current5, parentNodeId: parent.id };
           ctx.invalidateAggregateMeshStatus(meshId2);
@@ -218711,7 +218718,7 @@ ${marker2}`,
       const branchRefWarning = typeof worktreeCleanup?.branchRefWarning === "string" ? worktreeCleanup.branchRefWarning : void 0;
       const skippedLiveSessionIds = Array.isArray(sessionCleanup?.skippedLiveSessionIds) ? sessionCleanup.skippedLiveSessionIds.filter((v) => typeof v === "string") : [];
       const orphanedSessionsRemaining = skippedLiveSessionIds.length > 0;
-      const orphanNextAction = orphanedSessionsRemaining ? `Live session(s) [${skippedLiveSessionIds.join(", ")}] were skipped and still survive this node removal. Run mesh_cleanup_sessions with mode:'stop_and_delete' and sessionIds:[${skippedLiveSessionIds.map((id4) => `'${id4}'`).join(", ")}] to release them.` : void 0;
+      const orphanNextAction = orphanedSessionsRemaining ? `Live session(s) [${skippedLiveSessionIds.join(", ")}] were skipped and still survive this node removal. Run mesh_cleanup_sessions with mode:'stop_and_delete' and sessionIds:[${skippedLiveSessionIds.map((id5) => `'${id5}'`).join(", ")}] to release them.` : void 0;
       return {
         // Remote-forwarded removal: start from the owning daemon's own response so its
         // detail fields survive, then overlay this coordinator's membership bookkeeping.
@@ -218989,7 +218996,7 @@ ${marker2}`,
           const node = mesh?.nodes?.find((n) => meshNodeIdMatches7(n, nodeId));
           if (!node) return { success: false, error: `Node '${nodeId}' not found in mesh` };
           const mode = ctx.normalizeMeshSessionCleanupMode(args?.mode ?? resolveMeshPolicy3(mesh?.policy).sessionCleanupOnNodeRemove);
-          const sessionIds = Array.isArray(args?.sessionIds) ? args.sessionIds.map((id4) => typeof id4 === "string" ? id4.trim() : "").filter(Boolean) : void 0;
+          const sessionIds = Array.isArray(args?.sessionIds) ? args.sessionIds.map((id5) => typeof id5 === "string" ? id5.trim() : "").filter(Boolean) : void 0;
           const reclaimOrphans = args?.reclaimOrphans === true;
           const liveMeshNodeIds = Array.isArray(mesh?.nodes) ? mesh.nodes.map((n) => normalizeMeshNodeId(n)).filter(Boolean) : [];
           const result = await ctx.cleanupMeshSessions({
@@ -220104,8 +220111,8 @@ ${marker2}`,
             for (const [providerType, modeId] of Object.entries(inputModes)) {
               const type2 = typeof providerType === "string" ? providerType.trim() : "";
               if (!type2) continue;
-              const id4 = typeof modeId === "string" ? modeId.trim() : "";
-              if (id4) nextModes[type2] = id4;
+              const id5 = typeof modeId === "string" ? modeId.trim() : "";
+              if (id5) nextModes[type2] = id5;
               else delete nextModes[type2];
             }
           }
@@ -221284,10 +221291,10 @@ ${marker2}`,
     }
     async function createVerifiedWorktreeArchive(input) {
       const runGit5 = input.runGit ?? defaultGitRunner;
-      const fail24 = (error) => ({ ok: false, code: "discard_archive_failed", error });
+      const fail25 = (error) => ({ ok: false, code: "discard_archive_failed", error });
       try {
         const defaultRef = await resolveDefaultRef(runGit5, input.repoRoot);
-        if (!defaultRef) return fail24("no default ref (origin/main, origin/master, main, master) is available to archive against");
+        if (!defaultRef) return fail25("no default ref (origin/main, origin/master, main, master) is available to archive against");
         const workspaceExists = !!input.workspace && fs121.existsSync(input.workspace);
         const branch = typeof input.branch === "string" ? input.branch.trim() : "";
         let headSha = "";
@@ -221303,7 +221310,7 @@ ${marker2}`,
         let commitsAhead = 0;
         if (headSha) {
           commitsAhead = Number((await runGit5(["rev-list", "--count", `${defaultRef}..${headSha}`], input.repoRoot)).trim());
-          if (!Number.isFinite(commitsAhead)) return fail24("could not count commits ahead of the default ref");
+          if (!Number.isFinite(commitsAhead)) return fail25("could not count commits ahead of the default ref");
         }
         const dir = input.archiveDir ?? getDiscardedWorktreeArchiveDir(input.meshId);
         fs121.mkdirSync(dir, { recursive: true, mode: 448 });
@@ -221322,7 +221329,7 @@ ${marker2}`,
             }
           }
           if (!(branch && branchTip && branchTip === headSha)) {
-            if (!workspaceExists) return fail24("branch tip is not resolvable in the source repo and the worktree directory is missing");
+            if (!workspaceExists) return fail25("branch tip is not resolvable in the source repo and the worktree directory is missing");
             cwd = input.workspace;
             range = `${defaultRef}..HEAD`;
           }
@@ -221337,7 +221344,7 @@ ${marker2}`,
             if (!trimmed3) continue;
             if (trimmed3.startsWith("-")) continue;
             const match = /^[ +U]?[0-9a-f]{7,64}\s+(\S.*?)(?:\s+\(.*\))?$/.exec(trimmed3);
-            if (!match) return fail24(`unparseable submodule status line: ${trimmed3}`);
+            if (!match) return fail25(`unparseable submodule status line: ${trimmed3}`);
             const subPath = match[1];
             const subDir = (0, import_path40.join)(input.workspace, subPath);
             if (!fs121.existsSync(subDir)) continue;
@@ -221383,7 +221390,7 @@ ${marker2}`,
         }, null, 2), { mode: 384 });
         return { ok: true, dir, manifest, bundles, commitsAhead, ...headSha ? { headSha } : {}, defaultRef };
       } catch (e) {
-        return fail24(`archive failed: ${e?.message || e}`);
+        return fail25(`archive failed: ${e?.message || e}`);
       }
     }
     var UNPUSHED_COMMITS_CODE = "mesh_worktree_cleanup_unpushed_commits";
@@ -222282,7 +222289,7 @@ ${marker2}`,
           if (missionIds.length === 0) return { success: false, error: "missionId or missionIds is required" };
           const states = readMissionGitStates(meshId2, missionIds);
           if (!cachedOnly) scheduleStaleMissionGitEvals(meshId2, states.values(), () => envFor(false));
-          return { success: true, meshId: meshId2, gitStates: Object.fromEntries([...states].map(([id4, s2]) => [id4, missionGitStateToWire(s2, verbose)])) };
+          return { success: true, meshId: meshId2, gitStates: Object.fromEntries([...states].map(([id5, s2]) => [id5, missionGitStateToWire(s2, verbose)])) };
         } catch (e) {
           return { success: false, error: `mission git evaluation failed: ${e?.message || e}` };
         }
@@ -222665,21 +222672,21 @@ ${marker2}`,
       try {
         const { buildCoordinatorSystemPrompt: buildCoordinatorSystemPrompt2 } = await Promise.resolve().then(() => (init_coordinator_prompt(), coordinator_prompt_exports));
         const { buildMissionPromptSection: buildMissionPromptSection2 } = await Promise.resolve().then(() => (init_mesh_mission_prompt(), mesh_mission_prompt_exports));
-        const buildMissionSectionBestEffort = (id4) => {
+        const buildMissionSectionBestEffort = (id5) => {
           try {
-            return buildMissionPromptSection2(id4);
+            return buildMissionPromptSection2(id5);
           } catch {
             return "";
           }
         };
-        const buildRecentActivityBestEffort = async (id4) => {
+        const buildRecentActivityBestEffort = async (id5) => {
           try {
             const { getLocalRecordSummary: getLocalRecordSummary2, readLocalRecords: readLocalRecords2, isRefineJobRecord: isRefineJobRecord2 } = await Promise.resolve().then(() => (init_mesh_local_records(), mesh_local_records_exports));
             const { isIntentionalCleanupStopEntry: isIntentionalCleanupStopEntry2 } = await Promise.resolve().then(() => (init_mesh_ledger(), mesh_ledger_exports));
             const { getMeshQueueStats: getMeshQueueStats2 } = await Promise.resolve().then(() => (init_mesh_work_queue(), mesh_work_queue_exports));
-            const summary = getLocalRecordSummary2(id4);
-            const queue = getMeshQueueStats2(id4);
-            const failureEntries = readLocalRecords2(id4, { kind: ["task_failed"], tail: 20 }).filter((e) => !isIntentionalCleanupStopEntry2(e) && !isRefineJobRecord2(e)).slice(-5);
+            const summary = getLocalRecordSummary2(id5);
+            const queue = getMeshQueueStats2(id5);
+            const failureEntries = readLocalRecords2(id5, { kind: ["task_failed"], tail: 20 }).filter((e) => !isIntentionalCleanupStopEntry2(e) && !isRefineJobRecord2(e)).slice(-5);
             const recentFailures = failureEntries.map((e) => {
               const p = e.payload || {};
               const raw = typeof p.taskSummary === "string" ? p.taskSummary : typeof p.message === "string" ? p.message : typeof p.error === "string" ? p.error : "";
@@ -222702,10 +222709,10 @@ ${marker2}`,
             return void 0;
           }
         };
-        const buildOperatingNotesBestEffort = async (id4) => {
+        const buildOperatingNotesBestEffort = async (id5) => {
           try {
             const { readOperatingNotes: readOperatingNotes2 } = await Promise.resolve().then(() => (init_mesh_operating_notes(), mesh_operating_notes_exports));
-            const noteEntries = readOperatingNotes2(id4, { tail: 100 });
+            const noteEntries = readOperatingNotes2(id5, { tail: 100 });
             const notes = noteEntries.map((e) => {
               const p = e.payload || {};
               const text14 = typeof p.text === "string" ? p.text.trim() : "";
@@ -222802,7 +222809,7 @@ ${marker2}`,
           LOG.warn("MeshCoordinator", `Ignoring invalid ${repoMeshConfigLoad.source} (${repoMeshConfigLoad.path || "?"}): ${repoMeshConfigLoad.error}`);
         }
         const effectiveMesh = applyRepoMeshConfig2(mesh, repoMeshConfigLoad.config);
-        const buildEffectiveOperatingNotes = async (id4) => mergeEffectiveOperatingNotes2(repoMeshConfigLoad.config?.operatingNotes, await buildOperatingNotesBestEffort(id4));
+        const buildEffectiveOperatingNotes = async (id5) => mergeEffectiveOperatingNotes2(repoMeshConfigLoad.config?.operatingNotes, await buildOperatingNotesBestEffort(id5));
         const resolved = resolveRoleLaunch(ctx, "coordinator", {
           ...args?.cliType !== void 0 ? { provider: args.cliType } : {},
           ...args?.initialModel !== void 0 && args.initialModel !== null ? { model: args.initialModel } : {},
@@ -225144,10 +225151,10 @@ ${lines.join("\n")}
         message: `${res.created ? "Scheduled" : "Updated"} "${res.job.name}".${when}`
       };
     }
-    function deleteImpl(id4) {
-      if (typeof id4 !== "string" || !id4.trim()) return fail19("invalid_args", "id is required");
+    function deleteImpl(id5) {
+      if (typeof id5 !== "string" || !id5.trim()) return fail19("invalid_args", "id is required");
       ensureSeeded();
-      const res = getScheduleStore().delete(id4.trim());
+      const res = getScheduleStore().delete(id5.trim());
       if (!res.ok) return fail19(res.code, res.error);
       return { success: true, deleted: res.deleted.id, message: `Deleted "${res.deleted.name}".` };
     }
@@ -225736,7 +225743,7 @@ ${lines.join("\n")}
       }
       const control = ctx.deps.sessionHostControl;
       const result = await switchQuotaExhaustedSession({
-        hostHasSession: control ? async (id4) => (await control.listSessions()).some((r) => r?.sessionId === id4) : void 0,
+        hostHasSession: control ? async (id5) => (await control.listSessions()).some((r) => r?.sessionId === id5) : void 0,
         cleanupMeshSessions: (args) => ctx.execute("cleanup_mesh_sessions", { meshId: args.meshId, nodeId: args.nodeId, mode: args.mode, sessionIds: args.sessionIds }, "internal", { inProcess: true })
       }, { meshId: req.meshId, nodeId: task.assignedNodeId, node, taskId, sessionId, fromProvider, toProvider, approvedBy: "owner" });
       if (!result.ok) return reopen({ ok: false, code: result.code, error: result.error, ...result.recovery ? { recovery: result.recovery } : {} });
@@ -225853,12 +225860,12 @@ ${lines.join("\n")}
       } catch {
         meshIds = wanted ? [wanted] : [];
       }
-      const decisions = meshIds.flatMap((id4) => buildOwnerDecisions(id4));
-      const recentlyAnswered = args.includeAnswered === true ? meshIds.flatMap((id4) => listRecentlyAnswered(id4, Date.now() - RECENT_ANSWER_WINDOW_MS)) : void 0;
-      const liveChecks = args.includeLiveChecks === true ? meshIds.flatMap((id4) => buildOpenLiveChecks(id4)) : void 0;
-      const missions = args.includeMissions === true ? meshIds.flatMap((id4) => buildMissionStructure(id4)) : void 0;
+      const decisions = meshIds.flatMap((id5) => buildOwnerDecisions(id5));
+      const recentlyAnswered = args.includeAnswered === true ? meshIds.flatMap((id5) => listRecentlyAnswered(id5, Date.now() - RECENT_ANSWER_WINDOW_MS)) : void 0;
+      const liveChecks = args.includeLiveChecks === true ? meshIds.flatMap((id5) => buildOpenLiveChecks(id5)) : void 0;
+      const missions = args.includeMissions === true ? meshIds.flatMap((id5) => buildMissionStructure(id5)) : void 0;
       const metricsDays = Math.max(1, Math.min(Number(args.metricsDays) || 7, 90));
-      const metrics2 = args.includeMetrics === true ? meshIds.map((id4) => computeDecisionMetrics(id4, metricsDays * 864e5)) : void 0;
+      const metrics2 = args.includeMetrics === true ? meshIds.map((id5) => computeDecisionMetrics(id5, metricsDays * 864e5)) : void 0;
       return {
         success: true,
         ownerDecisions: decisions,
@@ -225874,6 +225881,96 @@ ${lines.join("\n")}
     }, {
       [MISSION_DECISION_ANSWER]: { sources: [...MISSION_DECISION_ANSWER_SOURCES] },
       [MISSION_DECISIONS_LIST]: { sources: [...MISSION_DECISIONS_LIST_SOURCES] }
+    });
+    init_dist();
+    init_command_registry();
+    init_command_args();
+    init_router_internal_args();
+    init_mesh_config();
+    init_mesh_host_ownership();
+    init_mesh_runtime_store();
+    init_mesh_mission_decisions();
+    init_mesh_queue_attempt_guard();
+    init_mesh_task_inflight();
+    var id4 = (v) => typeof v === "string" && /^[A-Za-z0-9_.:-]{1,128}$/.test(v);
+    var fail20 = (code) => ({ success: false, code });
+    var keys2 = /* @__PURE__ */ new Set(["operation", "meshId", "deviceId", "requestId", "expiresAt", "itemId", "expectedRevision", "expectedMissionVersion", "optionId", "text", "taskId"]);
+    var watchCompanion = async (ctx, raw) => {
+      if (raw?.[COMMAND_SOURCE_ARG] !== "watch_companion") return fail20("watch_auth_required");
+      const args = stripRouterInternalArgs(raw);
+      if (Object.keys(args).some((k) => !keys2.has(k) && !k.startsWith("_")) || ![args.meshId, args.deviceId, args.requestId].every(id4) || typeof args.expiresAt !== "number" || !Number.isFinite(args.expiresAt) || args.expiresAt <= Date.now() || args.expiresAt > Date.now() + 31e3) return fail20("invalid_or_expired_request");
+      const meshId2 = args.meshId;
+      const mesh = getMesh(meshId2);
+      const host2 = resolveMeshHostStatus(mesh, { localDaemonId: ctx.deps.statusInstanceId });
+      if (!mesh || host2.role !== "host" || !host2.hostDaemonId || !daemonIdsEquivalent5(host2.hostDaemonId, ctx.deps.statusInstanceId)) return fail20("mesh_host_required");
+      const s2 = MeshRuntimeStore.getInstance();
+      if (args.operation === "status") {
+        const queue = s2.getQueueEntries(meshId2, ["pending", "assigned"]);
+        const decisions = buildOwnerDecisions(meshId2).map((d) => ({
+          itemId: d.itemId,
+          meshId: d.meshId,
+          missionId: d.missionId,
+          question: d.question.slice(0, 160),
+          options: d.options.map((o) => ({ id: o.id, label: o.label.slice(0, 24) })),
+          allowFreeText: d.allowFreeText,
+          revision: d.revision,
+          missionVersion: s2.getMission(meshId2, d.missionId)?.version,
+          dueAt: d.dueAt,
+          dashboardOnly: !!d.transferId || d.question.length > 160 || d.options.some((o) => o.label.length > 24)
+        }));
+        return {
+          success: true,
+          meshId: meshId2,
+          updatedAt: (/* @__PURE__ */ new Date()).toISOString(),
+          connected: true,
+          running: queue.filter((t) => t.status === "assigned").length,
+          waiting: decisions.length,
+          decisions,
+          tasks: queue.filter((t) => t.status === "pending").map((t) => ({
+            id: t.id,
+            revision: t.revision ?? 0,
+            title: t.message.split("\n")[0].slice(0, 60),
+            notBefore: t.notBefore
+          }))
+        };
+      }
+      if (args.operation === "answer") {
+        if (!id4(args.itemId) || !Number.isInteger(args.expectedRevision) || !Number.isInteger(args.expectedMissionVersion) || args.optionId !== void 0 && !id4(args.optionId) || args.text !== void 0 && (typeof args.text !== "string" || !args.text.trim() || args.text.length > 500) || !args.optionId && !args.text || args.optionId && args.text) return fail20("invalid_args");
+        const visible = buildOwnerDecisions(meshId2).find((d) => d.itemId === args.itemId);
+        if (visible && (visible.question.length > 160 || visible.options.some((o) => o.label.length > 24))) return fail20("phone_required");
+        return answerAndDeliver(ctx, {
+          meshId: meshId2,
+          itemId: args.itemId,
+          expectedRevision: args.expectedRevision,
+          expectedMissionVersion: args.expectedMissionVersion,
+          ...args.optionId ? { optionId: args.optionId } : { text: args.text }
+        }, { by: "owner", via: "watch", ingress: `watch_companion:${args.deviceId}:${args.requestId}` });
+      }
+      if (args.operation === "hold") {
+        if (!id4(args.taskId) || !Number.isInteger(args.expectedRevision)) return fail20("invalid_args");
+        return s2.transaction(() => {
+          const task = s2.findQueueEntryById(meshId2, args.taskId);
+          if (!task || task.status !== "pending" || task.stageState || task.stagePlan) return fail20("pending_task_required");
+          if ((task.revision ?? 0) !== args.expectedRevision) return fail20("stale_revision");
+          if (isTaskDispatchInFlight(meshId2, task.id) || findOpenQueueAttempt(s2.turnStore(), meshId2, task.id)) return fail20("open_attempt");
+          const until = new Date(Date.now() + 15 * 6e4).toISOString();
+          if (!task.notBefore || Date.parse(String(task.notBefore)) < Date.parse(until)) task.notBefore = until;
+          s2.updateQueueEntry(task);
+          const missionId = task.missionId;
+          if (missionId) s2.missionItems().appendEvent(meshId2, missionId, "status_changed", "owner", {
+            taskId: task.id,
+            action: "watch_hold",
+            until: task.notBefore,
+            deviceId: args.deviceId,
+            requestId: args.requestId
+          });
+          return { success: true, taskId: task.id, revision: task.revision, notBefore: task.notBefore };
+        });
+      }
+      return fail20("invalid_operation");
+    };
+    var watchCompanionSpecs = defineCommandSpecs("high", { watch_companion: watchCompanion }, {
+      watch_companion: { sources: ["watch_companion"] }
     });
     init_command_registry();
     init_router_internal_args();
@@ -225999,7 +226096,7 @@ ${lines.join("\n")}
       if (source2 === "p2p" || source2 === "standalone" || source2 === "ext") return { ok: true, actor: "owner" };
       return refuse10(`source '${source2 || "unknown"}' cannot use release commands`);
     }
-    function fail20(code, error) {
+    function fail21(code, error) {
       return { success: false, code, error };
     }
     function releaseWire(r, include) {
@@ -226027,10 +226124,10 @@ ${lines.join("\n")}
     var upsert2 = async (_ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       const caller = classifyReleaseCaller(raw, RELEASE_UPSERT);
-      if (!caller.ok) return fail20(caller.code, caller.error);
+      if (!caller.ok) return fail21(caller.code, caller.error);
       const args = stripRouterInternalArgs(raw);
       const meshId2 = readMeshId(raw);
-      if (!meshId2) return fail20("invalid_args", "meshId is required");
+      if (!meshId2) return fail21("invalid_args", "meshId is required");
       const res = upsertRelease(meshId2, {
         ...str29(args.releaseId) ? { releaseId: str29(args.releaseId) } : {},
         ...typeof args.name === "string" ? { name: args.name } : {},
@@ -226039,17 +226136,17 @@ ${lines.join("\n")}
         ...typeof args.version === "string" ? { version: args.version } : {},
         ...typeof args.note === "string" ? { note: args.note } : {}
       }, caller.actor);
-      if (!res.ok) return fail20(res.code, res.error);
+      if (!res.ok) return fail21(res.code, res.error);
       return { success: true, meshId: meshId2, created: res.created, release: releaseWire(res.release, /* @__PURE__ */ new Set()) };
     };
     var scope = async (_ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       const caller = classifyReleaseCaller(raw, RELEASE_SCOPE);
-      if (!caller.ok) return fail20(caller.code, caller.error);
+      if (!caller.ok) return fail21(caller.code, caller.error);
       const args = stripRouterInternalArgs(raw);
       const meshId2 = readMeshId(raw);
       const releaseId = str29(args.releaseId);
-      if (!meshId2 || !releaseId) return fail20("invalid_args", "meshId and releaseId are required");
+      if (!meshId2 || !releaseId) return fail21("invalid_args", "meshId and releaseId are required");
       const moves = Array.isArray(args.move) ? args.move.map((m) => ({ missionId: str29(m?.missionId ?? m?.mission_id), toReleaseId: str29(m?.toReleaseId ?? m?.to_release_id) })) : void 0;
       const res = scopeRelease(meshId2, releaseId, {
         ...Array.isArray(args.add) ? { add: args.add } : {},
@@ -226057,7 +226154,7 @@ ${lines.join("\n")}
         ...Array.isArray(args.remove) ? { remove: args.remove } : {},
         ...typeof args.note === "string" ? { note: args.note } : {}
       }, caller.actor);
-      if (!res.ok) return fail20(res.code, res.error);
+      if (!res.ok) return fail21(res.code, res.error);
       return {
         success: true,
         meshId: meshId2,
@@ -226070,16 +226167,16 @@ ${lines.join("\n")}
     var list5 = async (_ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       const caller = classifyReleaseCaller(raw, RELEASE_LIST);
-      if (!caller.ok) return fail20(caller.code, caller.error);
+      if (!caller.ok) return fail21(caller.code, caller.error);
       const args = stripRouterInternalArgs(raw);
       const meshId2 = readMeshId(raw);
-      if (!meshId2) return fail20("invalid_args", "meshId is required");
+      if (!meshId2) return fail21("invalid_args", "meshId is required");
       const include = new Set(Array.isArray(args.include) ? args.include.filter((v) => typeof v === "string") : []);
       const store5 = meshReleases();
       const releaseId = str29(args.releaseId);
       if (releaseId) {
         const release2 = store5.get(meshId2, releaseId);
-        if (!release2) return fail20("release_not_found", `release '${releaseId}' does not exist on this mesh`);
+        if (!release2) return fail21("release_not_found", `release '${releaseId}' does not exist on this mesh`);
         const missions = describeReleaseMissions(meshId2, release2, { git: include.has("git"), includeEnded: include.has("events") });
         return {
           success: true,
@@ -226109,10 +226206,10 @@ ${lines.join("\n")}
     var recordDeploy = async (_ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       const caller = classifyReleaseCaller(raw, RELEASE_RECORD_DEPLOY);
-      if (!caller.ok) return fail20(caller.code, caller.error);
+      if (!caller.ok) return fail21(caller.code, caller.error);
       const args = stripRouterInternalArgs(raw);
       const meshId2 = readMeshId(raw);
-      if (!meshId2) return fail20("invalid_args", "meshId is required");
+      if (!meshId2) return fail21("invalid_args", "meshId is required");
       const res = recordReleaseDeploy(meshId2, {
         ...str29(args.releaseId) ? { releaseId: str29(args.releaseId) } : {},
         channel: str29(args.channel),
@@ -226122,19 +226219,19 @@ ${lines.join("\n")}
         ...args.targets !== void 0 ? { targets: args.targets } : {},
         ...typeof args.name === "string" ? { name: args.name } : {}
       }, caller.actor);
-      if (!res.ok) return fail20(res.code, res.error);
+      if (!res.ok) return fail21(res.code, res.error);
       return { success: true, meshId: meshId2, created: res.created, release: releaseWire(res.release, /* @__PURE__ */ new Set()), warnings: res.warnings, needsNote: res.needsNote };
     };
     var changelogDraft = async (_ctx, rawArgs) => {
       const raw = rawArgs ?? {};
       const caller = classifyReleaseCaller(raw, RELEASE_CHANGELOG_DRAFT);
-      if (!caller.ok) return fail20(caller.code, caller.error);
+      if (!caller.ok) return fail21(caller.code, caller.error);
       const args = stripRouterInternalArgs(raw);
       const meshId2 = readMeshId(raw);
       const releaseId = str29(args.releaseId);
-      if (!meshId2 || !releaseId) return fail20("invalid_args", "meshId and releaseId are required");
+      if (!meshId2 || !releaseId) return fail21("invalid_args", "meshId and releaseId are required");
       const res = draftReleaseChangelog(meshId2, releaseId, caller.actor, { markApplied: args.markApplied === true });
-      if ("error" in res) return fail20(res.code, res.error);
+      if ("error" in res) return fail21(res.code, res.error);
       return { success: true, meshId: meshId2, release: releaseWire(res.release, /* @__PURE__ */ new Set()), draft: res.draft };
     };
     var meshReleaseHandlers = {
@@ -226289,7 +226386,7 @@ ${lines.join("\n")}
     }
     async function verifiedHostAssistants(configDir, namespace, ipcKey, candidates) {
       const endpoint = (0, import_session_host_core16.getDefaultSessionHostEndpoint)(namespace, { ipcKey });
-      if (candidates.size > 128 || [...candidates].some((id4) => id4.length > 256)) return void 0;
+      if (candidates.size > 128 || [...candidates].some((id5) => id5.length > 256)) return void 0;
       const budgetMs = 2e3;
       const client = new import_session_host_core16.SessionHostClient({ endpoint, requestTimeoutMs: budgetMs, registerAsShared: false });
       let timer;
@@ -226301,7 +226398,7 @@ ${lines.join("\n")}
           })
         ]);
         const host2 = response.result;
-        if (!response.success || !host2 || host2.endpoint !== endpoint.path || !(host2.hostStartedAt > 0) || typeof host2.hostEntryPath !== "string" || !isManagedSessionHostCommandLine(`node "${host2.hostEntryPath.replace(/\\/g, "/")}"`) || host2.hasOtherAssistantCandidates !== false || !Array.isArray(host2.liveSessionIds) || host2.liveSessionIds.length > candidates.size || host2.liveSessionIds.some((id4) => typeof id4 !== "string" || !candidates.has(id4))) return void 0;
+        if (!response.success || !host2 || host2.endpoint !== endpoint.path || !(host2.hostStartedAt > 0) || typeof host2.hostEntryPath !== "string" || !isManagedSessionHostCommandLine(`node "${host2.hostEntryPath.replace(/\\/g, "/")}"`) || host2.hasOtherAssistantCandidates !== false || !Array.isArray(host2.liveSessionIds) || host2.liveSessionIds.length > candidates.size || host2.liveSessionIds.some((id5) => typeof id5 !== "string" || !candidates.has(id5))) return void 0;
         return new Set(host2.liveSessionIds);
       } catch (error) {
         if (["ENOENT", "ECONNREFUSED"].includes(error.code ?? "")) {
@@ -226364,14 +226461,14 @@ ${lines.join("\n")}
         }
         if (!candidates.size) continue;
         const verified = await verifiedHostAssistants(configDir, namespace, options.ipcKey, candidates);
-        if (verified) for (const id4 of verified) {
-          ids.add(id4);
-          options.onConflictEvidence?.({ namespace, sessionId: id4, reason: "host census reports a live assistant" });
+        if (verified) for (const id5 of verified) {
+          ids.add(id5);
+          options.onConflictEvidence?.({ namespace, sessionId: id5, reason: "host census reports a live assistant" });
         }
         else {
-          for (const id4 of candidates) {
-            ids.add(id4);
-            options.onConflictEvidence?.({ namespace, sessionId: id4, reason: "host endpoint or identity unverifiable; cannot prove the writer dead" });
+          for (const id5 of candidates) {
+            ids.add(id5);
+            options.onConflictEvidence?.({ namespace, sessionId: id5, reason: "host endpoint or identity unverifiable; cannot prove the writer dead" });
           }
           options.onUnverified?.(namespace);
         }
@@ -226408,10 +226505,10 @@ ${lines.join("\n")}
         const records = await manager.deps.listHostedCliRuntimes();
         if (isAborted?.()) return refused3("assistant_launch_timeout");
         if (manager.hostedRestoreState !== "ready") return refused3("assistant_restore_pending");
-        for (const id4 of ctx.deps.instanceManager.listInstanceIds?.() ?? []) {
-          const instance = ctx.deps.instanceManager.getInstance(id4);
-          if (instance?.getState().settings.assistant === true && !records.some((r) => r.runtimeId === id4)) {
-            return refused3("assistant_restore_pending", `Attached assistant ${id4} is not yet in the hosted inventory`);
+        for (const id5 of ctx.deps.instanceManager.listInstanceIds?.() ?? []) {
+          const instance = ctx.deps.instanceManager.getInstance(id5);
+          if (instance?.getState().settings.assistant === true && !records.some((r) => r.runtimeId === id5)) {
+            return refused3("assistant_restore_pending", `Attached assistant ${id5} is not yet in the hosted inventory`);
           }
         }
         const liveIds = new Set(records.map((r) => r.runtimeId));
@@ -226432,7 +226529,7 @@ ${lines.join("\n")}
         });
         if (isAborted?.()) return refused3("assistant_launch_timeout");
         if (forceRequested && !isTrustedOwnerIngress(args)) return refused3("assistant_owner_required");
-        if ([...persisted].some((id4) => id4 !== candidate?.runtimeId)) return refused3(
+        if ([...persisted].some((id5) => id5 !== candidate?.runtimeId)) return refused3(
           "assistant_identity_conflict",
           conflicts.join("; ") || `Conflicting persisted assistant records: ${[...persisted].join(", ")}; namespace ${owner.namespace}`
         );
@@ -227060,7 +227157,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     function str30(v) {
       return typeof v === "string" ? v.trim() : "";
     }
-    function fail21(code, error = code, extra = {}) {
+    function fail22(code, error = code, extra = {}) {
       LOG.warn("Assistant", `${code}: ${error}`);
       return { success: false, code, error, ...extra };
     }
@@ -227111,7 +227208,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     var launchAssistantOnce = async (ctx, args, fence) => {
       const registry = getAssistantRegistry();
       const admission = await admitAssistantLaunch(ctx, args, () => fence.aborted);
-      if (fence.aborted) return fail21("assistant_launch_timeout");
+      if (fence.aborted) return fail22("assistant_launch_timeout");
       if (admission) {
         if (admission.success) {
           const { getAssistantRuntime: getAssistantRuntime3 } = await Promise.resolve().then(() => (init_assistant_runtime(), assistant_runtime_exports));
@@ -227152,7 +227249,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       });
       const failPreSpawn = (...failArgs) => {
         revokeMcpSessionCredential2(assistantSessionKey);
-        return fail21(...failArgs);
+        return fail22(...failArgs);
       };
       if (!mcp.ok) return failPreSpawn(mcp.code, mcp.error, { cliType });
       const approval = resolveAssistantApprovalSettings(provider, args?.autoApproveMode);
@@ -227295,13 +227392,13 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
             failures.set(sessionId, { fence, cleanup });
           }
         }
-        if (bindingConflict && !fence.aborted) return fail21("assistant_identity_conflict", `Cannot bind ${sessionId}: conflicting registry record ${registry.reload()?.sessionId ?? "empty"}, namespace ${ctx.deps.cliManager.deps.getHostedBindingOwner?.()?.namespace ?? "unknown"}, current generation ${isCurrent()}`, { cleanupPending: fence.cleanupPending });
-        return fail21(fence.cleanupPending ? "assistant_launch_cleanup_pending" : "assistant_launch_timeout");
+        if (bindingConflict && !fence.aborted) return fail22("assistant_identity_conflict", `Cannot bind ${sessionId}: conflicting registry record ${registry.reload()?.sessionId ?? "empty"}, namespace ${ctx.deps.cliManager.deps.getHostedBindingOwner?.()?.namespace ?? "unknown"}, current generation ${isCurrent()}`, { cleanupPending: fence.cleanupPending });
+        return fail22(fence.cleanupPending ? "assistant_launch_cleanup_pending" : "assistant_launch_timeout");
       }
       if (!launched?.success || !sessionId) {
-        return fail21(str30(launched?.code) || "assistant_launch_failed", str30(launched?.error) || "Failed to launch the assistant session", { cliType, workspace });
+        return fail22(str30(launched?.code) || "assistant_launch_failed", str30(launched?.error) || "Failed to launch the assistant session", { cliType, workspace });
       }
-      if (!mayBind()) return fail21("assistant_identity_conflict", `Cannot bind launched assistant ${sessionId}: registry session ${registry.reload()?.sessionId ?? "empty"}, namespace ${ctx.deps.cliManager.deps.getHostedBindingOwner?.()?.namespace ?? "unknown"}, current generation ${isCurrent()}`);
+      if (!mayBind()) return fail22("assistant_identity_conflict", `Cannot bind launched assistant ${sessionId}: registry session ${registry.reload()?.sessionId ?? "empty"}, namespace ${ctx.deps.cliManager.deps.getHostedBindingOwner?.()?.namespace ?? "unknown"}, current generation ${isCurrent()}`);
       const instance = ctx.components().instanceManager?.getInstance?.(sessionId);
       const adapter = ctx.components().cliManager?.adapters?.get(sessionId);
       assistantExecution.attest(sessionId, instance ?? null, adapter ?? null, cliType, cliArgs, mcp.toolRestriction);
@@ -227322,7 +227419,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         } catch (stopError) {
           LOG.warn("Assistant", `Unbound assistant ${sessionId} could not be stopped after a bind failure: ${String(stopError)}`);
         }
-        return fail21("assistant_bind_failed", `Launched assistant ${sessionId} could not be bound and was stopped: ${error?.message ?? error}`, { cliType, workspace });
+        return fail22("assistant_bind_failed", `Launched assistant ${sessionId} could not be bound and was stopped: ${error?.message ?? error}`, { cliType, workspace });
       }
       svc.inputLog.begin(sessionId);
       runtime2?.activate("launch");
@@ -227342,18 +227439,18 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const forced = (args?.force === true || args?.replace === true) && isTrustedOwnerIngress(args);
       const failures = assistantCleanupFailures.get(registry);
       if (failures?.size) {
-        if (!forced) return fail21("assistant_launch_cleanup_pending");
-        for (const [id4, failure9] of failures) {
-          if (!await failure9.cleanup()) return fail21("assistant_launch_cleanup_pending");
+        if (!forced) return fail22("assistant_launch_cleanup_pending");
+        for (const [id5, failure9] of failures) {
+          if (!await failure9.cleanup()) return fail22("assistant_launch_cleanup_pending");
           failure9.fence.cleanupPending = false;
           failure9.fence.onCleanupAcknowledged?.();
-          failures.delete(id4);
+          failures.delete(id5);
         }
       }
       let pending = assistantStarts.get(registry);
       const meta2 = assistantStartMeta.get(registry);
       if (pending && meta2 && forced && Date.now() - meta2.startedAt >= ASSISTANT_LAUNCH_LOCK_HARD_CEILING_MS) {
-        if (!meta2.fence.cancelBeforeSpawn()) return fail21("assistant_launch_cancellation_pending");
+        if (!meta2.fence.cancelBeforeSpawn()) return fail22("assistant_launch_cancellation_pending");
         LOG.warn("Assistant", "owner_force cancelled a launch before spawning after the hard ceiling");
         assistantGenerations.delete(registry);
         meta2.clear();
@@ -227367,7 +227464,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       }
       const lockPath = (0, import_path54.join)(lockDir, ".assistant-launch.lock");
       const lock = acquireOwnedLock(lockPath, { probePeerIdentity: true });
-      if (!lock.ok) return fail21(forced && lock.busy ? "assistant_launch_cancellation_pending" : "assistant_launch_pending", lock.reason);
+      if (!lock.ok) return fail22(forced && lock.busy ? "assistant_launch_cancellation_pending" : "assistant_launch_pending", lock.reason);
       const fence = new AssistantLaunchFence();
       assistantGenerations.set(registry, fence);
       let timer;
@@ -227388,7 +227485,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         timer = setTimeout(() => {
           fence.aborted = true;
           if (!fence.dispatched) clear();
-          resolve85(fail21("assistant_launch_timeout"));
+          resolve85(fail22("assistant_launch_timeout"));
         }, ASSISTANT_LAUNCH_TIMEOUT_MS);
         timer.unref?.();
       });
@@ -227411,7 +227508,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const caller = readAssistantSessionId(args);
       const live = runtime2.liveSessionId();
       if (live && caller !== live) {
-        return fail21("assistant_session_mismatch", "a live assistant session owns its relays; only its own MCP server may pull them");
+        return fail22("assistant_session_mismatch", "a live assistant session owns its relays; only its own MCP server may pull them");
       }
       return { success: true, assistantEvents: await runtime2.pull(caller || null) };
     };
@@ -227432,7 +227529,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     init_owner_turn_gate();
     init_policy_store();
     init_push();
-    function fail22(code, error = code, extra = {}) {
+    function fail23(code, error = code, extra = {}) {
       return { success: false, code, error, ...extra };
     }
     function str31(v) {
@@ -227460,7 +227557,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       };
     }
     function resultOf(applied, meshId2) {
-      if (!applied.ok) return fail22(applied.code, applied.error);
+      if (!applied.ok) return fail23(applied.code, applied.error);
       return { ...viewOf2(meshId2), changed: applied.changes.map((c) => ({ class: c.cls, from: c.from, to: c.to, ...c.meshId ? { meshId: c.meshId } : {} })) };
     }
     var get3 = async (_ctx, args) => viewOf2(str31(args?.meshId) || void 0);
@@ -227478,16 +227575,16 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       if (denied) return denied;
       const action2 = str31(raw.action);
       if (action2 === "get") return viewOf2(str31(raw.meshId) || void 0);
-      if (action2 !== "set") return fail22("invalid_args", "action must be 'get' or 'set'");
+      if (action2 !== "set") return fail23("invalid_args", "action must be 'get' or 'set'");
       const change = readChange(raw);
       const resolved = resolveRequestedClasses(change);
-      if (!resolved.ok) return fail22(resolved.code, resolved.error);
+      if (!resolved.ok) return fail23(resolved.code, resolved.error);
       const widening = wideningOf(change);
       if (widening.length > 0) {
         if (raw.authorization === void 0) {
           const risky = widening.filter(isApprovalClassRisky);
           if (risky.length > 0) {
-            return fail22(
+            return fail23(
               "risky_class_owner_chat_not_allowed",
               "These classes are not turned on by chat words: " + risky.join(", ") + '. Tell the owner they can turn them on in the dashboard approval settings, or by typing `/approval-policy {"classes":{"<class>":true}}` themselves.',
               { wouldEnable: widening, risky }
@@ -227497,10 +227594,10 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           if (!gate.ok) return { ...gate.result, wouldEnable: widening };
         } else {
           const state2 = assistantExecutionState(ctx.components());
-          if (readAssistantSessionId(raw) !== state2.sessionId) return fail22("assistant_session_required");
+          if (readAssistantSessionId(raw) !== state2.sessionId) return fail23("assistant_session_required");
           const consent = assistantExecution.consumePolicy(raw.authorization, state2, approvalPolicyChangeKey(change));
           if (!consent.success) {
-            return fail22(
+            return fail23(
               "owner_authorization_required",
               "That authorization is not valid for this change (reason: " + consent.code + '). Use the owner\'s own words in this turn instead: pass `interpretedFrom` and no authorization (risky classes still need the owner to type `/approval-policy {"classes":{"<class>":true}}` themselves).',
               { reason: consent.code, wouldEnable: widening }
@@ -227650,8 +227747,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       return { success: true, tools: toolsAllowedFor(scopes2, getAssistantRegistry().remoteOwnerTools()) };
     };
     function targetSessionIdOf(tool, args) {
-      const id4 = tool === "assistant_action" ? args.targetSessionId : void 0;
-      return typeof id4 === "string" && ID_RE9.test(id4) ? id4 : void 0;
+      const id5 = tool === "assistant_action" ? args.targetSessionId : void 0;
+      return typeof id5 === "string" && ID_RE9.test(id5) ? id5 : void 0;
     }
     var remoteCall = async (ctx, rawArgs) => {
       const raw = rawArgs ?? {};
@@ -227796,7 +227893,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     init_assistant_store();
     init_assistant_decisions();
     init_owner_turn_gate();
-    function fail23(code, error = code, extra = {}) {
+    function fail24(code, error = code, extra = {}) {
       return { success: false, code, error, ...extra };
     }
     function asRecord6(args) {
@@ -227806,7 +227903,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       return typeof v === "string" ? v.trim() : "";
     }
     function assistantCallerOnly(raw) {
-      if (isExternalAgentIngress(raw)) return fail23("tool_not_remote", "this tool is not available to a remote assistant");
+      if (isExternalAgentIngress(raw)) return fail24("tool_not_remote", "this tool is not available to a remote assistant");
       return authorizeAssistantDecisionCaller(raw, { requireOwnerUtterance: false });
     }
     var STAGED_ID_RE = /^(mem|skl|note)-[A-Za-z0-9-]+$/;
@@ -227837,23 +227934,23 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         ].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
         return { success: true, count: rows.length, staged: rows };
       }
-      if (action2 !== "resolve") return fail23("invalid_args", "action must be 'list' or 'resolve'");
+      if (action2 !== "resolve") return fail24("invalid_args", "action must be 'list' or 'resolve'");
       const idsRaw = raw.ids;
       if (!Array.isArray(idsRaw) || idsRaw.length === 0 || idsRaw.length > MAX_STAGED_IDS || !idsRaw.every((i) => typeof i === "string")) {
-        return fail23("invalid_args", `ids must be 1-${MAX_STAGED_IDS} staged ids`);
+        return fail24("invalid_args", `ids must be 1-${MAX_STAGED_IDS} staged ids`);
       }
       const ids = [...new Set(idsRaw.map((i) => i.trim()))];
       const bad4 = ids.find((i) => !STAGED_ID_RE.test(i));
-      if (bad4) return fail23("staged_kind_owner_only", "only staged memory (mem-), skill (skl-) and note (note-) writes can be resolved from chat; other cards stay with the owner", { id: bad4.slice(0, 60) });
+      if (bad4) return fail24("staged_kind_owner_only", "only staged memory (mem-), skill (skl-) and note (note-) writes can be resolved from chat; other cards stay with the owner", { id: bad4.slice(0, 60) });
       const decision = str322(raw.decision);
-      if (decision !== "approve" && decision !== "reject") return fail23("invalid_args", "decision must be 'approve' or 'reject'");
+      if (decision !== "approve" && decision !== "reject") return fail24("invalid_args", "decision must be 'approve' or 'reject'");
       const allowed = gateOwnerTurn(raw, { action: `staged.${decision}`, targets: ids });
       if (!allowed.ok) return allowed.result;
       const svc = getAssistantServices();
       const results = [];
-      for (const id4 of ids) {
-        const r = await resolveStagedOne(ctx, svc, id4, decision === "approve" ? "apply" : "discard");
-        results.push({ id: id4, success: r.success === true, ...r.result !== void 0 ? { result: r.result } : {}, ...r.success === true ? {} : { code: r.code } });
+      for (const id5 of ids) {
+        const r = await resolveStagedOne(ctx, svc, id5, decision === "approve" ? "apply" : "discard");
+        results.push({ id: id5, success: r.success === true, ...r.result !== void 0 ? { result: r.result } : {}, ...r.success === true ? {} : { code: r.code } });
       }
       const failed = results.filter((r) => r.success !== true).length;
       return {
@@ -227892,9 +227989,9 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         return { success: true, ownerTools: applied.ownerTools, enabled: applied.enabled, disabled: applied.before.filter((t) => !applied.ownerTools.includes(t)), available: remoteOwnerToolsView().available };
       }
       if (action2 === "set_server_access") {
-        if (typeof raw.enabled !== "boolean") return fail23("invalid_args", "enabled must be true or false");
+        if (typeof raw.enabled !== "boolean") return fail24("invalid_args", "enabled must be true or false");
         const port2 = getRemoteAssistantServerPort();
-        if (!port2) return fail23("not_available_on_this_daemon", "this daemon has no server connection: the remote assistant setting is changed in the dashboard on the cloud account");
+        if (!port2) return fail24("not_available_on_this_daemon", "this daemon has no server connection: the remote assistant setting is changed in the dashboard on the cloud account");
         if (raw.enabled) {
           const allowed = gateOwnerTurn(raw, { action: "remote_assistant.enable_server_access" });
           if (!allowed.ok) return allowed.result;
@@ -227906,13 +228003,13 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         try {
           out = await port2({ enabled: raw.enabled });
         } catch (e) {
-          return fail23("server_unreachable", e?.message || "the server did not answer");
+          return fail24("server_unreachable", e?.message || "the server did not answer");
         }
-        if (!out.ok) return fail23(out.code || "server_refused", out.error || out.code || "the server refused the change");
+        if (!out.ok) return fail24(out.code || "server_refused", out.error || out.code || "the server refused the change");
         if (raw.enabled) notifyRemoteOwnerAction({ tool: "remote_assistant", ok: true });
         return { success: true, enabled: raw.enabled, ...out.mcpUrl ? { mcpUrl: out.mcpUrl } : {} };
       }
-      return fail23("invalid_args", "action must be 'get', 'set_owner_tools' or 'set_server_access'");
+      return fail24("invalid_args", "action must be 'get', 'set_owner_tools' or 'set_server_access'");
     };
     var assistantOwnerWordsHandlers = {
       [ASSISTANT_VERB2.staged]: staged,
@@ -227989,6 +228086,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         ...assistantThreadSpecs,
         ...assistantWatchSpecs,
         ...missionDecisionSpecs,
+        ...watchCompanionSpecs,
         ...missionLiveCheckSpecs,
         ...meshReleaseSpecs,
         ...missionDecisionPushRelaySpecs,
@@ -228232,8 +228330,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       }
       const byId = /* @__PURE__ */ new Map();
       for (const mesh of meshes) {
-        const id4 = readText(mesh?.id);
-        if (id4 && !byId.has(id4)) byId.set(id4, mesh);
+        const id5 = readText(mesh?.id);
+        if (id5 && !byId.has(id5)) byId.set(id5, mesh);
       }
       let hostRecords = [];
       try {
@@ -228928,7 +229026,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const meshRecord2 = await self.getMeshForCommand(meshId2, args?.inlineMesh, { preferInline: true });
       const mesh = meshRecord2?.mesh;
       const allNodes = Array.isArray(mesh?.nodes) ? mesh.nodes : [];
-      const orderedNodes = nodeIds.map((id4) => allNodes.find((n) => meshNodeIdMatches7(n, id4))).filter((n) => !!n);
+      const orderedNodes = nodeIds.map((id5) => allNodes.find((n) => meshNodeIdMatches7(n, id5))).filter((n) => !!n);
       if (nodeIds.length === 0 || orderedNodes.length === 0) {
         const completedAt = (/* @__PURE__ */ new Date()).toISOString();
         const terminalHandle = buildRefineBatchJobHandle(self, {
@@ -228991,7 +229089,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     async function resolveBatchBaseRepoRoot(self, meshId2, requestedNodeIds, args) {
       const mesh = (await self.getMeshForCommand(meshId2, args?.inlineMesh, { preferInline: true }))?.mesh;
       const allNodes = Array.isArray(mesh?.nodes) ? mesh.nodes : [];
-      const candidates = Array.isArray(requestedNodeIds) && requestedNodeIds.length > 0 ? requestedNodeIds.map((id4) => allNodes.find((n) => meshNodeIdMatches7(n, id4))).filter(Boolean) : allNodes.filter((n) => n?.isLocalWorktree && typeof n.workspace === "string" && n.workspace);
+      const candidates = Array.isArray(requestedNodeIds) && requestedNodeIds.length > 0 ? requestedNodeIds.map((id5) => allNodes.find((n) => meshNodeIdMatches7(n, id5))).filter(Boolean) : allNodes.filter((n) => n?.isLocalWorktree && typeof n.workspace === "string" && n.workspace);
       for (const node of candidates) {
         const repoRoot = resolveRefineBaseRepoRoot({ node, nodes: allNodes, nodeIdMatches: meshNodeIdMatches7 });
         if (repoRoot) return repoRoot;
@@ -229983,9 +230081,9 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         return { success: true, mode: "preserve", matchedCount: 0, stoppedSessionIds: [], deletedSessionIds: [], skippedSessionIds: [] };
       }
       if (!self.deps.sessionHostControl) return { success: false, error: "Session host control unavailable" };
-      const requestedSessionIds = Array.isArray(args.sessionIds) ? new Set(args.sessionIds.map((id4) => typeof id4 === "string" ? id4.trim() : "").filter(Boolean)) : void 0;
+      const requestedSessionIds = Array.isArray(args.sessionIds) ? new Set(args.sessionIds.map((id5) => typeof id5 === "string" ? id5.trim() : "").filter(Boolean)) : void 0;
       const reclaimOrphans = args.reclaimOrphans === true;
-      const liveMeshNodeIds = Array.isArray(args.liveMeshNodeIds) ? args.liveMeshNodeIds.map((id4) => typeof id4 === "string" ? id4.trim() : "").filter(Boolean) : [];
+      const liveMeshNodeIds = Array.isArray(args.liveMeshNodeIds) ? args.liveMeshNodeIds.map((id5) => typeof id5 === "string" ? id5.trim() : "").filter(Boolean) : [];
       const isNodeStillLive = (candidateNodeId) => {
         if (!candidateNodeId) return false;
         return liveMeshNodeIds.some((liveId) => liveId === candidateNodeId || meshNodeIdMatches7({ id: liveId }, candidateNodeId) || daemonIdsEquivalent5(liveId, candidateNodeId));
@@ -230132,22 +230230,22 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const sessionStates = [];
       if (requestedSessionIds?.size) {
         const matchedIds = new Set(matched.map((r) => String(r.sessionId)));
-        const unmatchedRequested = [...requestedSessionIds].filter((id4) => !matchedIds.has(id4));
+        const unmatchedRequested = [...requestedSessionIds].filter((id5) => !matchedIds.has(id5));
         const endedEvidence = findEndedSessionEvidence(args.meshId, unmatchedRequested);
-        for (const id4 of requestedSessionIds) {
-          const matchedRecord = matched.find((r) => String(r.sessionId) === id4);
+        for (const id5 of requestedSessionIds) {
+          const matchedRecord = matched.find((r) => String(r.sessionId) === id5);
           if (matchedRecord) {
             if (self.isCompletedHostedSession(matchedRecord)) {
-              sessionStates.push({ sessionId: id4, state: "already_ended", source: "host_record" });
+              sessionStates.push({ sessionId: id5, state: "already_ended", source: "host_record" });
             }
             continue;
           }
-          if (sessions.some((r) => sessionIdsEquivalent(String(r?.sessionId ?? ""), id4))) continue;
-          const evidence = endedEvidence.get(id4);
+          if (sessions.some((r) => sessionIdsEquivalent(String(r?.sessionId ?? ""), id5))) continue;
+          const evidence = endedEvidence.get(id5);
           if (evidence) {
-            sessionStates.push({ sessionId: id4, state: "already_ended", endedAt: evidence.endedAt, ...evidence.reason ? { reason: evidence.reason } : {}, source: evidence.source });
+            sessionStates.push({ sessionId: id5, state: "already_ended", endedAt: evidence.endedAt, ...evidence.reason ? { reason: evidence.reason } : {}, source: evidence.source });
           } else {
-            sessionStates.push({ sessionId: id4, state: "unknown", detail: "no live host record and no recorded end for this session id" });
+            sessionStates.push({ sessionId: id5, state: "unknown", detail: "no live host record and no recorded end for this session id" });
           }
         }
       }
@@ -230898,7 +230996,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
     function isFromCurrentMeshHost(meshHost, sender) {
       if (!sender) return false;
       const declared = [meshHost.hostDaemonId, meshHost.handedOffTo?.daemonId];
-      return declared.some((id4) => typeof id4 === "string" && id4.length > 0 && daemonIdsEquivalent5(id4, sender));
+      return declared.some((id5) => typeof id5 === "string" && id5.length > 0 && daemonIdsEquivalent5(id5, sender));
     }
     var DaemonCommandRouter = class {
       /** Public (not private) so the extracted ./router-refine.ts orchestration can reach it via `self`. */
@@ -231344,7 +231442,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
           const meshRefusal = spec && meshRelayed && (!spec.sources || spec.sources.includes(logSource)) ? await this.gateMeshSender(cmd, spec, normalizedArgs) : null;
           if (!spec) {
             result = await this.deps.commandHandler.rejectUnknown(cmd, normalizedArgs);
-          } else if (spec.sources && !spec.sources.includes(logSource) || logSource === "external_agent" && !spec.sources?.includes("external_agent")) {
+          } else if (spec.sources && !spec.sources.includes(logSource) || logSource === "external_agent" && !spec.sources?.includes("external_agent") || logSource === "watch_companion" && (cmd !== "watch_companion" || !spec.sources?.includes("watch_companion"))) {
             result = {
               success: false,
               error: `Command '${cmd}' is not accepted from source '${logSource}'`,
@@ -232172,7 +232270,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         } catch (e) {
           return { success: false, code: "mesh_host_peer_secret_store_failed", meshId: meshId2, transport, error: `Host accepted the code but the credential could not be stored: ${e?.message || String(e)}` };
         }
-        const recorded = [meshId2, ...secretMeshId !== meshId2 ? [secretMeshId] : []].map((id4) => writeMeshHostRecord(id4, answeredHost, "pairing", offeredKey, { pairingVerified: true })).every(Boolean);
+        const recorded = [meshId2, ...secretMeshId !== meshId2 ? [secretMeshId] : []].map((id5) => writeMeshHostRecord(id5, answeredHost, "pairing", offeredKey, { pairingVerified: true })).every(Boolean);
         if (!recorded) {
           return { success: false, code: "mesh_host_record_write_failed", meshId: meshId2, transport, error: "Host accepted the code but this machine could not save the pin; restore writable daemon configuration and retry with a new code." };
         }
@@ -232596,15 +232694,15 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         }
       }
     };
-    function maskDaemonId2(id4) {
-      if (!id4) return "(empty)";
+    function maskDaemonId2(id5) {
+      if (!id5) return "(empty)";
       for (const prefix of ["standalone_mach_", "daemon_mach_", "mach_"]) {
-        if (id4.startsWith(prefix)) {
-          const rest = id4.slice(prefix.length);
-          return rest.length <= 8 ? id4 : `${prefix}${rest.slice(0, 8)}\u2026`;
+        if (id5.startsWith(prefix)) {
+          const rest = id5.slice(prefix.length);
+          return rest.length <= 8 ? id5 : `${prefix}${rest.slice(0, 8)}\u2026`;
         }
       }
-      return id4.length <= 8 ? id4 : `${id4.slice(0, 8)}\u2026`;
+      return id5.length <= 8 ? id5 : `${id5.slice(0, 8)}\u2026`;
     }
     function errorMessage2(error) {
       return error instanceof Error ? error.message : String(error);
@@ -235858,8 +235956,8 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
       const stripped = String(raw).replace(/[\x00-\x1f\x7f]/g, " ").trim().replace(/\s{2,}/g, " ");
       return stripped.length > MAX_SIGNAL_PARAM_LENGTH ? stripped.slice(0, MAX_SIGNAL_PARAM_LENGTH) : stripped;
     }
-    function isValidRuleId(id4) {
-      return typeof id4 === "string" && /^[a-z0-9][a-z0-9_]{0,63}$/.test(id4);
+    function isValidRuleId(id5) {
+      return typeof id5 === "string" && /^[a-z0-9][a-z0-9_]{0,63}$/.test(id5);
     }
     function compileSignalRules(raw, specTag) {
       if (!Array.isArray(raw) || raw.length === 0) return [];
@@ -236231,7 +236329,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         }
       }
       const inScope = [...launches.entries()].filter(([, v]) => v.launchIdx > lastUserIdx);
-      const unresolved = inScope.filter(([, v]) => v.resolvedIdx < 0).map(([id4]) => id4);
+      const unresolved = inScope.filter(([, v]) => v.resolvedIdx < 0).map(([id5]) => id5);
       if (unresolved.length === 0) return { ...EMPTY, support: "tracked" };
       LOG.debug("BackgroundTask", `antigravity-cli unresolved background task: count=${unresolved.length} ids=${unresolved.join(",")}`);
       return { active: true, count: unresolved.length, ids: unresolved, support: "tracked" };
@@ -236255,21 +236353,21 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
             if (name !== "Bash") continue;
             const inputObj = b.input && typeof b.input === "object" ? b.input : null;
             if (!inputObj || inputObj.run_in_background !== true) continue;
-            const id4 = String(b.id ?? "").trim();
-            if (!id4) continue;
-            if (!launched.has(id4)) launched.set(id4, false);
+            const id5 = String(b.id ?? "").trim();
+            if (!id5) continue;
+            if (!launched.has(id5)) launched.set(id5, false);
           }
         } else if (type2 === "user") {
           for (const block3 of content) {
             if (!block3 || typeof block3 !== "object") continue;
             const b = block3;
             if (String(b.type ?? "") !== "tool_result") continue;
-            const id4 = String(b.tool_use_id ?? "").trim();
-            if (id4 && launched.has(id4)) launched.set(id4, true);
+            const id5 = String(b.tool_use_id ?? "").trim();
+            if (id5 && launched.has(id5)) launched.set(id5, true);
           }
         }
       }
-      const unresolved = [...launched.entries()].filter(([, resolved]) => !resolved).map(([id4]) => id4);
+      const unresolved = [...launched.entries()].filter(([, resolved]) => !resolved).map(([id5]) => id5);
       if (unresolved.length === 0) return { ...EMPTY, support: "tracked" };
       LOG.debug("BackgroundTask", `claude-cli unresolved background bash: count=${unresolved.length} ids=${unresolved.join(",")}`);
       return { active: true, count: unresolved.length, ids: unresolved, support: "tracked" };
@@ -236346,7 +236444,7 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         launches.set(`call:${callId}`, { callIdx, resolvedIdx: -1 });
       }
       const inScope = [...launches.entries()].filter(([, v]) => v.callIdx > lastPromptIdx);
-      const unresolved = inScope.filter(([, v]) => v.resolvedIdx < 0).map(([id4]) => id4);
+      const unresolved = inScope.filter(([, v]) => v.resolvedIdx < 0).map(([id5]) => id5);
       const hasStepProtocol = stepFinishReason.size > 0;
       let lastAssistantTextIdx = -1;
       for (const part of textParts) {
@@ -237450,8 +237548,8 @@ trust_level = "trusted"
         return;
       }
     }
-    function sliceSectionLines(lines, sections, id4) {
-      const sec = sections.find((s2) => s2.id === id4);
+    function sliceSectionLines(lines, sections, id5) {
+      const sec = sections.find((s2) => s2.id === id5);
       if (!sec) return [];
       return lines.slice(sec.fromLine, sec.toLine);
     }
@@ -238397,8 +238495,8 @@ trust_level = "trusted"
         this.stableVerdictCache.clear();
         this.pushHistory(fired.to, stateById(this.spec, fired.to)?.label ?? fired.to, { reason: "transition", via: `${from}\u2192${fired.to}`, matchedRules: ev ? summarizeTransition(fired) : [fired.label] });
         LOG.info("FsmDriver", `[${this.specTag()}] ${from} \u2192 ${fired.to} (${fired.label})`);
-        const statusOf = (id4) => {
-          const st = stateById(this.spec, id4);
+        const statusOf = (id5) => {
+          const st = stateById(this.spec, id5);
           return st ? statusForState(st) : "idle";
         };
         this.redrawNudge.onTransition(statusOf(from), statusOf(fired.to), fired.label);
@@ -238430,7 +238528,7 @@ trust_level = "trusted"
         const modalSections = guard2 ? resolveSections(this.spec.sections ?? {}, modalLines) : sections;
         const modalScreen = guard2 ? guard2.screen : screen;
         const viewportStartRow = guard2 ? guard2.lines.length - lines.length : 0;
-        const modal = deriveModal(state2, modalSections, modalScreen, (id4, reason) => this.warnModalParseMiss(id4, reason), guard2 ? guard2.cursor : cursor, viewportStartRow, (liveLines) => resolveSections(this.spec.sections ?? {}, liveLines));
+        const modal = deriveModal(state2, modalSections, modalScreen, (id5, reason) => this.warnModalParseMiss(id5, reason), guard2 ? guard2.cursor : cursor, viewportStartRow, (liveLines) => resolveSections(this.spec.sections ?? {}, liveLines));
         const controls = this.deriveControls(state2.id);
         const title = modal?.title ?? deriveTitle(state2, sections, screen);
         const next = {
@@ -238572,7 +238670,7 @@ trust_level = "trusted"
           const detections = evaluateSignalRules(
             this.signalRules,
             fullScreen,
-            (id4) => sectionText(sections, id4, fullScreen) || null,
+            (id5) => sectionText(sections, id5, fullScreen) || null,
             this.signalGate,
             Date.now()
           );
@@ -238659,7 +238757,7 @@ trust_level = "trusted"
         const ctl = (this.spec.control_bar ?? []).find((c) => c.id === controlId);
         if (!ctl) return;
         if (ctl.visible_when_state && !ctl.visible_when_state.includes(this.currentStateId)) return;
-        if (runControlAction(ctl, payload, (keys2) => this.adapter.send_keys(keys2))) {
+        if (runControlAction(ctl, payload, (keys3) => this.adapter.send_keys(keys3))) {
           this.pickerInProgress = { control_id: ctl.id, spec: ctl };
         }
       }
@@ -238685,8 +238783,8 @@ trust_level = "trusted"
           spec: this.spec,
           readViewport: () => this.adapter.snapshot(),
           readScrollbackLines: () => this.scrollbackLines(),
-          sendKeys: (keys2) => this.adapter.send_keys(keys2),
-          submitConfirm: (keys2) => this.submitModalConfirm(keys2)
+          sendKeys: (keys3) => this.adapter.send_keys(keys3),
+          submitConfirm: (keys3) => this.submitModalConfirm(keys3)
         }, index);
       }
       /**
@@ -238701,13 +238799,13 @@ trust_level = "trusted"
        * leaves 'approval'). Non-win32 keeps the single direct write — its CR submits
        * on the first try.
        */
-      submitModalConfirm(keys2) {
+      submitModalConfirm(keys3) {
         if (process.platform !== "win32") {
-          this.adapter.send_keys(keys2);
+          this.adapter.send_keys(keys3);
           return;
         }
-        const m = /^([\s\S]*?)([\r\n]+)$/.exec(keys2);
-        const prefix = m ? m[1] : keys2;
+        const m = /^([\s\S]*?)([\r\n]+)$/.exec(keys3);
+        const prefix = m ? m[1] : keys3;
         const cr = m ? m[2] : "";
         if (prefix) this.adapter.send_keys(prefix);
         if (!cr) return;
@@ -238741,7 +238839,7 @@ trust_level = "trusted"
         fire(0);
       }
       handleAttachImage(blob, mime) {
-        attachImageToTmpAndSend(this.spec, blob, mime, (keys2) => this.adapter.send_keys(keys2));
+        attachImageToTmpAndSend(this.spec, blob, mime, (keys3) => this.adapter.send_keys(keys3));
       }
       tryAdvancePicker(screen) {
         const picker = this.pickerInProgress;
@@ -238849,8 +238947,8 @@ trust_level = "trusted"
         if (nav) driver.dispatch({ kind: "pty_write", data: nav });
         driver.dispatch({ kind: "pty_write", data: confirm });
       } else {
-        const keys2 = (action2.submit_key || "{index}\r").replace(/\{index\}/g, String(index));
-        driver.dispatch({ kind: "pty_write", data: keys2 });
+        const keys3 = (action2.submit_key || "{index}\r").replace(/\{index\}/g, String(index));
+        driver.dispatch({ kind: "pty_write", data: keys3 });
       }
       const selected2 = options.find((o) => o.index === index);
       return {
@@ -240119,8 +240217,8 @@ ${text14}` : text14;
         if (!block3 || typeof block3 !== "object") continue;
         const candidate = block3;
         if (candidate.type !== "tool_result") continue;
-        const id4 = typeof candidate.tool_use_id === "string" ? candidate.tool_use_id.trim() : "";
-        if (id4) ids.push(id4);
+        const id5 = typeof candidate.tool_use_id === "string" ? candidate.tool_use_id.trim() : "";
+        if (id5) ids.push(id5);
       }
       return ids;
     }
@@ -240187,8 +240285,8 @@ ${text14}` : text14;
         if (!block3 || typeof block3 !== "object") continue;
         const b = block3;
         if (b.type !== "tool_result") continue;
-        const id4 = typeof b.tool_use_id === "string" ? b.tool_use_id.trim() : "";
-        if (id4) ids.push(id4);
+        const id5 = typeof b.tool_use_id === "string" ? b.tool_use_id.trim() : "";
+        if (id5) ids.push(id5);
       }
       return ids;
     }
@@ -240901,12 +240999,12 @@ ${text14}` : text14;
               qNum
             );
           }
-          const keys2 = buildAntigravityQuestionKeystrokes(
+          const keys3 = buildAntigravityQuestionKeystrokes(
             question,
             answer2,
             extractScreenKeystrokeOptions(activeScreen)
           );
-          host2.driver.dispatch({ kind: "pty_write", data: keys2 });
+          host2.driver.dispatch({ kind: "pty_write", data: keys3 });
         }
       } finally {
         host2.antigravityAnswerInFlight = false;
@@ -242540,19 +242638,19 @@ ${text14}` : text14;
         this.child.stdin.write(JSON.stringify(message) + "\n");
       }
       request(method, params) {
-        const id4 = `adhdev:${this.generation}:${(0, import_node_crypto86.randomUUID)()}`;
+        const id5 = `adhdev:${this.generation}:${(0, import_node_crypto86.randomUUID)()}`;
         return new Promise((resolve85, reject) => {
           const timer = setTimeout(() => {
-            this.pending.delete(id4);
+            this.pending.delete(id5);
             reject(new Error(`Codex ${method} timed out`));
             if (["initialize", "thread/start", "turn/start", "turn/steer", "turn/interrupt"].includes(method)) this.stop("timeout");
           }, 15e3);
-          this.pending.set(id4, { resolve: resolve85, reject, timer });
+          this.pending.set(id5, { resolve: resolve85, reject, timer });
           try {
-            this.write({ id: id4, method, params });
+            this.write({ id: id5, method, params });
           } catch (error) {
             clearTimeout(timer);
-            this.pending.delete(id4);
+            this.pending.delete(id5);
             reject(error);
           }
         });
@@ -242583,7 +242681,7 @@ ${text14}` : text14;
       return value && typeof value === "object" && !Array.isArray(value) ? value : null;
     }
     var text13 = (value) => typeof value === "string" && !!value.trim() && value.length <= 64e3;
-    var rpcKey = (id4) => `${typeof id4}:${id4}`;
+    var rpcKey = (id5) => `${typeof id5}:${id5}`;
     function parseAsyncQuestionReply(input) {
       if (!Array.isArray(input)) return null;
       const content = input.filter((value) => !["skill", "mention"].includes(String(record7(value)?.type)));
@@ -242746,7 +242844,7 @@ ${text14}` : text14;
           throw new Error("Stale or foreign Codex question episode");
         }
         if (response.action === "dismiss" && binding.transport !== "codex_async") throw new Error("Native RPC dismissal is unsupported");
-        if (Object.keys(response.answers).some((id4) => !prompt.questions.some((q2) => q2.questionId === id4))) throw new Error("Unknown question id");
+        if (Object.keys(response.answers).some((id5) => !prompt.questions.some((q2) => q2.questionId === id5))) throw new Error("Unknown question id");
         const answers = /* @__PURE__ */ Object.create(null);
         for (const q2 of prompt.questions) {
           const answer2 = response.answers[q2.questionId];
@@ -242775,8 +242873,8 @@ ${text14}` : text14;
       asyncKeys() {
         return [...this.entries.keys()].filter((key7) => key7.startsWith("async:"));
       }
-      clearAsync(keys2) {
-        for (const key7 of keys2) this.entries.delete(key7);
+      clearAsync(keys3) {
+        for (const key7 of keys3) this.entries.delete(key7);
       }
     };
     var CodexItemHistory = class {
@@ -249645,8 +249743,8 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
     }
     function isCompactExitTombstone2(entry) {
       if (entry.kind === "tombstone") return true;
-      const keys2 = Object.keys(entry.record);
-      return keys2.length > 0 && keys2.every((k) => k === "sessionId" || k === "termination" || k === "updatedAt") && Boolean(entry.record.termination);
+      const keys3 = Object.keys(entry.record);
+      return keys3.length > 0 && keys3.every((k) => k === "sessionId" || k === "termination" || k === "updatedAt") && Boolean(entry.record.termination);
     }
     function selectExactLiveRuntimeEvidence(evidence, owner) {
       if (!owner?.namespace) return null;
@@ -250263,7 +250361,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       const meshId2 = readMeshContext(args)?.meshId;
       if (!control || !meshId2 || !args.targetSessionId) return { success: false, error: "lifetime_host_unavailable" };
       const records = await control.listSessions();
-      const stateFor = (id4) => host2.deps.getInstanceManager()?.getByCategory("cli").find((inst) => sessionIdsEquivalent(inst.getState().instanceId, id4))?.getState();
+      const stateFor = (id5) => host2.deps.getInstanceManager()?.getByCategory("cli").find((inst) => sessionIdsEquivalent(inst.getState().instanceId, id5))?.getState();
       if (args.action === "mesh_idle_session_inventory") {
         const hostBootId2 = await resolveLifetimeHostBootId(control);
         if (!hostBootId2) return { success: false, error: "lifetime_host_boot_unknown" };
@@ -251095,13 +251193,13 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         const records = liveRecords ?? await this.deps.listHostedCliRuntimes?.();
         if (!records) return { readopted: 0, terminated: [] };
         const liveIds = new Set(
-          records.map((r) => r.runtimeId).filter((id4) => typeof id4 === "string" && Boolean(id4.trim()))
+          records.map((r) => r.runtimeId).filter((id5) => typeof id5 === "string" && Boolean(id5.trim()))
         );
         const instanceManager = this.deps.getInstanceManager();
         const sessionRegistry = this.deps.getSessionRegistry?.() ?? null;
         const trackedKeys = /* @__PURE__ */ new Set([
           ...this.adapters.keys(),
-          ...(instanceManager?.getByCategory("cli") ?? []).map((inst) => inst.instanceId ?? inst.getState?.()?.instanceId).filter((id4) => typeof id4 === "string" && Boolean(id4))
+          ...(instanceManager?.getByCategory("cli") ?? []).map((inst) => inst.instanceId ?? inst.getState?.()?.instanceId).filter((id5) => typeof id5 === "string" && Boolean(id5))
         ]);
         const { pruneDeadMeshCoordinators: pruneDeadMeshCoordinators2, unregisterMeshCoordinator: unregisterMeshCoordinator2 } = await Promise.resolve().then(() => (init_coordinator_registry(), coordinator_registry_exports));
         const terminated = [];
@@ -252637,17 +252735,17 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         return !!this.get(sessionId);
       }
       list() {
-        return [...this.bySessionId.keys()].map((id4) => this.get(id4)).filter((s2) => !!s2);
+        return [...this.bySessionId.keys()].map((id5) => this.get(id5)).filter((s2) => !!s2);
       }
       /**
        * Resolve a daemon session id OR a provider-native conversation id to the
        * daemon session id. Returns null when neither is known.
        */
       resolveAlias(idOrProviderSessionId) {
-        const id4 = typeof idOrProviderSessionId === "string" ? idOrProviderSessionId.trim() : "";
-        if (!id4) return null;
-        if (this.has(id4)) return id4;
-        const sessionId = this.byProviderSessionId.get(id4);
+        const id5 = typeof idOrProviderSessionId === "string" ? idOrProviderSessionId.trim() : "";
+        if (!id5) return null;
+        if (this.has(id5)) return id5;
+        const sessionId = this.byProviderSessionId.get(id5);
         return sessionId && this.has(sessionId) ? sessionId : null;
       }
       /**
@@ -252787,7 +252885,7 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       listChildren(parentSessionId) {
         const ids = this.byParentSessionId.get(parentSessionId);
         if (!ids) return [];
-        return [...ids].map((id4) => this.bySessionId.get(id4)).filter(Boolean);
+        return [...ids].map((id5) => this.bySessionId.get(id5)).filter(Boolean);
       }
       /** Drop a session from every index without emitting. Returns the removed entry. */
       detach(sessionId, releaseClaim = true) {
@@ -253854,9 +253952,9 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
       if (normalized.startsWith("shift+")) return encodeShiftedKey(normalized.slice(6));
       throw new Error(`Unsupported named key: ${key7}`);
     }
-    function namedKeysToAnsi(keys2) {
-      if (!Array.isArray(keys2)) throw new Error("keys must be an array");
-      return keys2.map(namedKeyToAnsi).join("");
+    function namedKeysToAnsi(keys3) {
+      if (!Array.isArray(keys3)) throw new Error("keys must be an array");
+      return keys3.map(namedKeyToAnsi).join("");
     }
     var RawTerminalAttachment = class _RawTerminalAttachment {
       constructor(sessionId, clientId, mode, client) {
@@ -253937,8 +254035,8 @@ Run '${IDENTITY2.binaryName} doctor' for detailed diagnostics.`
         });
         if (!response.success) throw new Error(response.error || `Failed to write terminal input to ${this.sessionId}`);
       }
-      async writeKeys(keys2) {
-        await this.writeInput(namedKeysToAnsi(keys2));
+      async writeKeys(keys3) {
+        await this.writeInput(namedKeysToAnsi(keys3));
       }
       async close() {
         if (this.closed) return;
@@ -257617,9 +257715,9 @@ ${notice.notice}${supersededHint}`;
     init_provider_instance_manager();
     init_submit_policy();
     var SESSION_ID_LEN = 8;
-    function short(id4) {
-      if (!id4) return "-";
-      return id4.length > SESSION_ID_LEN + 2 ? `${id4.slice(0, SESSION_ID_LEN)}\u2026` : id4;
+    function short(id5) {
+      if (!id5) return "-";
+      return id5.length > SESSION_ID_LEN + 2 ? `${id5.slice(0, SESSION_ID_LEN)}\u2026` : id5;
     }
     function formatLifecycleTraceLine(event) {
       switch (event.kind) {
@@ -258212,10 +258310,10 @@ ${notice.notice}${supersededHint}`;
         this.counters.commitsApplied++;
         const upserts = [];
         const deletes = [];
-        for (const id4 of touched) {
-          const message = this.materializeMessage(id4);
+        for (const id5 of touched) {
+          const message = this.materializeMessage(id5);
           if (message) upserts.push(message);
-          else deletes.push(id4);
+          else deletes.push(id5);
         }
         upserts.sort(compareChatOrd);
         const view2 = first ? this.view() : null;
@@ -258295,15 +258393,15 @@ ${notice.notice}${supersededHint}`;
         return null;
       }
       /** Drop part slots `k >= from` of a bubble (fewer parts, inline body, or deletion). */
-      dropParts(state2, id4, from, undo) {
-        const map2 = state2.parts.get(id4);
+      dropParts(state2, id5, from, undo) {
+        const map2 = state2.parts.get(id5);
         if (!map2) return;
         for (const k of Array.from(map2.keys())) {
           if (k < from) continue;
-          undo?.push({ t: "part", id: id4, k, prev: map2.get(k) });
+          undo?.push({ t: "part", id: id5, k, prev: map2.get(k) });
           map2.delete(k);
         }
-        if (map2.size === 0) state2.parts.delete(id4);
+        if (map2.size === 0) state2.parts.delete(id5);
       }
       rollback(undo) {
         for (let i = undo.length - 1; i >= 0; i -= 1) {
@@ -258359,8 +258457,8 @@ ${notice.notice}${supersededHint}`;
         for (let k = 0; k < head.body.parts; k += 1) text14 += map2?.get(k)?.text ?? "";
         return text14;
       }
-      materializeMessage(id4) {
-        const head = this.state.heads.get(id4);
+      materializeMessage(id5) {
+        const head = this.state.heads.get(id5);
         return head ? chatMessageFromWire(head, this.bodyOf(head)) : null;
       }
       materialize() {

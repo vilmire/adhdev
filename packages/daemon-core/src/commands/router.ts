@@ -823,7 +823,8 @@ export class DaemonCommandRouter {
                 result = await this.deps.commandHandler.rejectUnknown(cmd, normalizedArgs);
             } else if ((spec.sources && !spec.sources.includes(logSource as CommandSource))
                 // `external_agent` is never accepted by omission: a spec must name it.
-                || (logSource === 'external_agent' && !spec.sources?.includes('external_agent'))) {
+                || (logSource === 'external_agent' && !spec.sources?.includes('external_agent'))
+                || (logSource === 'watch_companion' && (cmd !== 'watch_companion' || !spec.sources?.includes('watch_companion')))) {
                 result = {
                     success: false,
                     error: `Command '${cmd}' is not accepted from source '${logSource}'`,

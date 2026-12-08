@@ -66,6 +66,7 @@ import { assistantActionSpecs } from './high-family/assistant-action.js';
 import { assistantThreadSpecs } from './high-family/assistant-threads.js';
 import { assistantWatchSpecs } from './high-family/assistant-watch.js';
 import { missionDecisionSpecs } from './high-family/mission-decisions.js';
+import { watchCompanionSpecs } from './high-family/watch-companion.js';
 import { missionLiveCheckSpecs } from './high-family/mission-live-check.js';
 import { meshReleaseSpecs } from './high-family/mesh-release-commands.js';
 import { missionDecisionPushRelaySpecs } from './high-family/mission-decision-push-relay.js';
@@ -153,6 +154,7 @@ function buildBaseCommandSpecs(): CommandSpec[] {
         ...assistantThreadSpecs,
         ...assistantWatchSpecs,
         ...missionDecisionSpecs,
+        ...watchCompanionSpecs,
         ...missionLiveCheckSpecs,
         ...meshReleaseSpecs,
         ...missionDecisionPushRelaySpecs,

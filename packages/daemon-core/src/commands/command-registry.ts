@@ -33,10 +33,12 @@ import type { MeshSenderClass } from './mesh-sender.js';
  * the two commands `assistant_remote_tools` / `assistant_remote_call` and, in-process only, by the tiered
  * assistant verbs those call (see `withExternalAgentSources`); the cloud transport maps it to `ws` for any
  * other command. A spec accepts it only when it names it explicitly — an omitted `sources` list does not.
+ * `watch_companion`: the owner-approved, proof-of-possession watch channel. Only
+ * the dedicated watch_companion command accepts it, even for specs without sources.
  */
-export type CommandSource = 'ws' | 'p2p' | 'ext' | 'api' | 'project_attach' | 'standalone' | 'ipc' | 'mesh' | 'internal' | 'push_relay' | 'external_agent';
+export type CommandSource = 'ws' | 'p2p' | 'ext' | 'api' | 'project_attach' | 'standalone' | 'ipc' | 'mesh' | 'internal' | 'push_relay' | 'external_agent' | 'watch_companion';
 
-export const COMMAND_SOURCES: readonly CommandSource[] = ['ws', 'p2p', 'ext', 'api', 'project_attach', 'standalone', 'ipc', 'mesh', 'internal', 'push_relay', 'external_agent'];
+export const COMMAND_SOURCES: readonly CommandSource[] = ['ws', 'p2p', 'ext', 'api', 'project_attach', 'standalone', 'ipc', 'mesh', 'internal', 'push_relay', 'external_agent', 'watch_companion'];
 
 export function isCommandSource(source: unknown): source is CommandSource {
     return typeof source === 'string' && (COMMAND_SOURCES as readonly string[]).includes(source);

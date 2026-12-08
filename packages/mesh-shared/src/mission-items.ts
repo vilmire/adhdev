@@ -86,7 +86,7 @@ export interface MissionDecisionAnswer {
     text?: string
     /** `standing_policy` = answered at creation by the owner's standing approval policy (approval-policy.ts). */
     by: 'owner' | 'auto_recommended' | 'standing_policy'
-    via: 'dashboard' | 'assistant' | 'push' | 'cli' | 'auto'
+    via: 'dashboard' | 'assistant' | 'push' | 'cli' | 'auto' | 'watch'
     interpretedFrom?: string
     at: string
     ingress?: string

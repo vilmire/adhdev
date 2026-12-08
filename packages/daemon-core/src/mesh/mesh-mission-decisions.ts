@@ -36,8 +36,8 @@ import { applyQuotaOverrideAnswer, quotaOverrideAnswerGuard } from './mesh-quota
 import { notifyDecisionPush } from './mesh-mission-decision-push-notifier.js';
 import { notifyDecisionAnswered } from './mesh-mission-decision-answer-notifier.js';
 
-export type DecisionAnswerVia = 'dashboard' | 'assistant' | 'push' | 'cli';
-export const DECISION_ANSWER_VIAS: readonly DecisionAnswerVia[] = ['dashboard', 'assistant', 'push', 'cli'];
+export type DecisionAnswerVia = 'dashboard' | 'assistant' | 'push' | 'cli' | 'watch';
+export const DECISION_ANSWER_VIAS: readonly DecisionAnswerVia[] = ['dashboard', 'assistant', 'push', 'cli', 'watch'];
 
 /** Free-text answer clamp (a long answer is truncated, never rejected). */
 export const DECISION_ANSWER_TEXT_MAX = 1000;
@@ -50,6 +50,8 @@ export type DecisionActor =
     | { by: 'standing_policy'; via: 'auto' };
 
 export interface DecisionAnswerRequest {
+    /** Watch snapshots bind edits to the mission version as well as the answer revision. */
+    expectedMissionVersion?: number;
     meshId: string;
     /** Optional cross-check only: an item moved to/from the carry-over mission is still found by id. */
     missionId?: string;
@@ -125,10 +127,20 @@ export function answerMissionDecision(
             return fail('decision_not_found', `no decision item '${req.itemId}' on this mesh`);
         }
         const d = item.decision;
+        if (actor.via === 'watch') {
+            // Inside the same SQLite transaction as the write: a stale tap cannot race a
+            // dashboard answer, a prompt edit, an expiry or a mission/session replacement.
+            const mission = s.getMission(req.meshId, item.missionId);
+            if (!('ingress' in actor) || !actor.ingress?.startsWith('watch_companion:')) return fail('decision_answer_not_allowed', 'watch ingress required');
+            if (item.state !== 'open') return fail('decision_not_open', 'reload the decision');
+            if (!Number.isInteger(req.expectedRevision) || !Number.isInteger(req.expectedMissionVersion)
+                || !mission || mission.version !== req.expectedMissionVersion) return fail('stale_revision', 'reload the decision');
+            if (d.dueAt && (!Number.isFinite(Date.parse(d.dueAt)) || Date.parse(d.dueAt) <= nowMs)) return fail('decision_expired', 'reload the decision');
+        }
         // A transfer-approval decision is answered where the real approvals are sent: the dashboard, or the
         // transfer module after it approved/cancelled on both machines on the owner's chat words (owner-decision.ts).
         // A plain assistant `decision_answer` or the push relay must never stand in for the owner.
-        if (transferIdFromDecisionKey(item.dedupeKey) && (actor.via === 'assistant' || actor.via === 'push')
+        if (transferIdFromDecisionKey(item.dedupeKey) && (actor.via === 'assistant' || actor.via === 'push' || actor.via === 'watch')
             && !(actor.via === 'assistant' && 'ingress' in actor && actor.ingress === TRANSFER_OWNER_RELAY_INGRESS)) {
             return fail('transfer_decision_dashboard_only', 'a file-transfer approval is not answered with decision_answer: approve or reject the transfer itself (file_transfer action approve/reject), or from the dashboard');
         }
