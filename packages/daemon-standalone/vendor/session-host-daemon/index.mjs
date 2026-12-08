@@ -8,14 +8,14 @@ var __require = /* @__PURE__ */ ((x) => typeof require !== "undefined" ? require
 
 // src/index.ts
 import { randomUUID as randomUUID3 } from "crypto";
-import * as fs11 from "fs";
-import * as path9 from "path";
+import * as fs12 from "fs";
+import * as path10 from "path";
 import {
   SessionHostClient,
   formatRuntimeOwner,
   getDefaultSessionHostEndpoint as getDefaultSessionHostEndpoint2,
   resolveAttachableRuntimeRecord,
-  resolveInstanceConfigDir as resolveInstanceConfigDir3,
+  resolveInstanceConfigDir as resolveInstanceConfigDir4,
   resolveRuntimeRecord,
   resolveSessionHostIpcKey
 } from "@adhdev/session-host-core";
@@ -53,15 +53,190 @@ function resolveGuardianArtifact(pins) {
   return { helperFileIdentity: JSON.stringify([helperStat.dev, helperStat.ino, helperStat.uid, helperStat.mode, helperStat.size]), helperPath: path.resolve(root, m.files.helper.path), helperSha256: m.files.helper.sha256, stateDir: pins.stateDir, helperProtocol: m.protocol };
 }
 
+// src/bootstrap-replay-guard.ts
+import * as fs2 from "fs";
+import * as path2 from "path";
+import { resolveInstanceConfigDir } from "@adhdev/session-host-core";
+var BOOTSTRAP_REQUEST_ID_RE = /^new-[a-f0-9]{64}$/;
+var DAEMON_ID_PREFIXES = ["daemon_", "standalone_"];
+function readTrimmed(value) {
+  return typeof value === "string" ? value.trim() : "";
+}
+function normalizeNodeId(node) {
+  if (!node || typeof node !== "object") return "";
+  const raw = node;
+  return readTrimmed(raw.id) || readTrimmed(raw.nodeId) || readTrimmed(raw.node_id);
+}
+function normalizeNodeDaemonId(node) {
+  if (!node || typeof node !== "object") return "";
+  const raw = node;
+  return readTrimmed(raw.daemonId) || readTrimmed(raw.daemon_id);
+}
+function machineCore(id) {
+  const trimmed = readTrimmed(id);
+  if (!trimmed) return void 0;
+  const lower = trimmed.toLowerCase();
+  for (const prefix of DAEMON_ID_PREFIXES) {
+    if (lower.startsWith(prefix)) {
+      const core = trimmed.slice(prefix.length).trim();
+      if (!core) return void 0;
+      return /^mach_/i.test(core) ? `mach_${core.slice(5)}` : core;
+    }
+  }
+  return /^mach_/i.test(trimmed) ? `mach_${trimmed.slice(5)}` : trimmed;
+}
+function daemonIdsEquivalent(a, b) {
+  const coreA = machineCore(a);
+  const coreB = machineCore(b);
+  return Boolean(coreA && coreB && coreA === coreB);
+}
+function hasHostBootstrapMarkers(target) {
+  if (!target) return false;
+  return Boolean(
+    readTrimmed(target.expectedWorkspaceIdentity) || readTrimmed(target.meta?.bootstrapRequestId) || readTrimmed(target.meta?.bootstrapDirectoryKey) || readTrimmed(target.meta?.bootstrapNodeId)
+  );
+}
+function readApprovalJournal(configDir, requestId) {
+  if (!BOOTSTRAP_REQUEST_ID_RE.test(requestId)) {
+    throw new Error("project_coordinator_changed: The approved project bootstrap record identifier is invalid.");
+  }
+  const filePath = path2.join(configDir, "assistant", "project-bootstrap", `${requestId}.json`);
+  const stat2 = fs2.lstatSync(filePath, { throwIfNoEntry: false });
+  if (!stat2?.isFile()) return null;
+  try {
+    const parsed = JSON.parse(fs2.readFileSync(filePath, "utf8"));
+    if (parsed.id !== requestId) {
+      throw new Error("project_coordinator_changed: The approved project bootstrap record does not match.");
+    }
+    return {
+      meshId: readTrimmed(parsed.meshId) || void 0,
+      coordinatorNodeId: readTrimmed(parsed.coordinatorNodeId) || void 0,
+      directory: readTrimmed(parsed.directory) || void 0,
+      workspace: readTrimmed(parsed.plan?.path) || void 0,
+      daemonId: readTrimmed(parsed.plan?.daemonId) || void 0
+    };
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("project_coordinator_changed:")) throw error;
+    throw new Error("project_coordinator_changed: The approved project bootstrap record could not be verified.");
+  }
+}
+function readLocalMachineId(configDir) {
+  const configPath = path2.join(configDir, "config.json");
+  const stat2 = fs2.lstatSync(configPath, { throwIfNoEntry: false });
+  if (!stat2?.isFile()) return void 0;
+  try {
+    const parsed = JSON.parse(fs2.readFileSync(configPath, "utf8"));
+    return readTrimmed(parsed.machineId) || void 0;
+  } catch {
+    return void 0;
+  }
+}
+function assertHostBootstrapBinding(target, explicitConfigDir) {
+  if (!hasHostBootstrapMarkers(target)) return;
+  const configDir = explicitConfigDir || resolveInstanceConfigDir(process.env);
+  const requestId = readTrimmed(target.meta?.bootstrapRequestId) || void 0;
+  const journal = requestId ? readApprovalJournal(configDir, requestId) : null;
+  const recordMeshId = readTrimmed(target.meta?.meshCoordinatorFor);
+  const recordNodeId = readTrimmed(target.meta?.bootstrapNodeId);
+  const recordWorkspace = readTrimmed(target.workspace);
+  const recordDirKey = readTrimmed(target.expectedWorkspaceIdentity) || readTrimmed(target.meta?.bootstrapDirectoryKey);
+  if (journal) {
+    if (journal.meshId && recordMeshId && journal.meshId !== recordMeshId || journal.coordinatorNodeId && recordNodeId && journal.coordinatorNodeId !== recordNodeId || journal.workspace && recordWorkspace && journal.workspace !== recordWorkspace) {
+      throw new Error("project_coordinator_changed: The bootstrap coordinator binding does not match the approved project.");
+    }
+    if (journal.directory && recordDirKey && journal.directory !== recordDirKey) {
+      throw new Error("project_path_exists: The original project folder was replaced.");
+    }
+  }
+  const meshId = journal?.meshId || recordMeshId;
+  const nodeId = journal?.coordinatorNodeId || recordNodeId;
+  const workspace = journal?.workspace || recordWorkspace;
+  const directoryKey = journal?.directory || recordDirKey;
+  if (!meshId || !nodeId || !workspace || !directoryKey) {
+    throw new Error("project_coordinator_changed: The approved bootstrap coordinator binding is incomplete; spawn refused.");
+  }
+  if (recordWorkspace !== workspace) {
+    throw new Error("project_coordinator_changed: The coordinator workspace does not match the approved project folder.");
+  }
+  const explicitDirKey = readTrimmed(target.expectedWorkspaceIdentity);
+  if (explicitDirKey && explicitDirKey !== directoryKey) {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
+  const localMachineId = readLocalMachineId(configDir);
+  if (!localMachineId) {
+    throw new Error("project_coordinator_changed: Local host identity could not be verified; bootstrap spawn refused.");
+  }
+  const meshesPath = path2.join(configDir, "meshes.json");
+  const meshesStat = fs2.lstatSync(meshesPath, { throwIfNoEntry: false });
+  if (!meshesStat?.isFile()) {
+    throw new Error("project_coordinator_changed: Project mesh configuration is unavailable; bootstrap spawn refused.");
+  }
+  let meshes;
+  try {
+    const parsed = JSON.parse(fs2.readFileSync(meshesPath, "utf8"));
+    if (!Array.isArray(parsed?.meshes)) {
+      throw new Error("invalid");
+    }
+    meshes = parsed.meshes;
+  } catch {
+    throw new Error("project_coordinator_changed: Project mesh configuration could not be read; bootstrap spawn refused.");
+  }
+  const liveMesh = meshes.find((m) => readTrimmed(m?.id) === meshId);
+  if (!liveMesh) {
+    throw new Error("project_coordinator_changed: The approved project mesh is missing; spawn refused.");
+  }
+  const rawHost = liveMesh.meshHost && typeof liveMesh.meshHost === "object" ? liveMesh.meshHost : null;
+  const fenced = rawHost?.handoffFence !== void 0;
+  const hostRole = fenced ? "member" : rawHost?.role === "host" || rawHost?.role === "member" ? rawHost.role : "host";
+  if (hostRole !== "host") {
+    throw new Error("project_coordinator_changed: This host no longer owns the approved project coordinator.");
+  }
+  const liveNodes = Array.isArray(liveMesh.nodes) ? liveMesh.nodes : [];
+  const liveNode = liveNodes.find((n) => normalizeNodeId(n) === nodeId);
+  const journalDaemonId = journal?.daemonId;
+  const liveHostDaemonId = readTrimmed(rawHost?.hostDaemonId) || void 0;
+  const declaredHostNode = liveNodes.find((n) => n?.role === "host");
+  const declaredHostNodeDaemonId = declaredHostNode ? normalizeNodeDaemonId(declaredHostNode) || void 0 : void 0;
+  if (journalDaemonId && !daemonIdsEquivalent(localMachineId, journalDaemonId) || liveHostDaemonId && !daemonIdsEquivalent(localMachineId, liveHostDaemonId) || journalDaemonId && liveHostDaemonId && !daemonIdsEquivalent(journalDaemonId, liveHostDaemonId) || declaredHostNodeDaemonId && !daemonIdsEquivalent(localMachineId, declaredHostNodeDaemonId)) {
+    throw new Error("project_coordinator_changed: The approved host daemon identity does not match this host.");
+  }
+  const matchesAllDaemonPins = (candidateDaemonId) => {
+    if (!candidateDaemonId) return true;
+    if (!daemonIdsEquivalent(candidateDaemonId, localMachineId)) return false;
+    if (journalDaemonId && !daemonIdsEquivalent(candidateDaemonId, journalDaemonId)) return false;
+    if (liveHostDaemonId && !daemonIdsEquivalent(candidateDaemonId, liveHostDaemonId)) return false;
+    return true;
+  };
+  if (!liveNode || readTrimmed(liveNode.workspace) !== workspace || liveNodes.some((n) => readTrimmed(n?.workspace) !== workspace) || !matchesAllDaemonPins(normalizeNodeDaemonId(liveNode)) || liveNodes.some((n) => !matchesAllDaemonPins(normalizeNodeDaemonId(n)))) {
+    throw new Error("project_coordinator_changed: The coordinator node does not match the approved project folder.");
+  }
+  const wsEntry = fs2.lstatSync(workspace, { throwIfNoEntry: false });
+  if (!wsEntry?.isDirectory()) {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
+  let realWorkspace;
+  try {
+    realWorkspace = fs2.realpathSync(workspace);
+  } catch {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
+  if (realWorkspace !== workspace || `${wsEntry.dev}:${wsEntry.ino}` !== directoryKey) {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
+}
+function assertHostBootstrapReplayBinding(record, explicitConfigDir) {
+  assertHostBootstrapBinding(record, explicitConfigDir);
+}
+
 // src/server.ts
 import { execFileSync as execFileSync4 } from "child_process";
 import { EventEmitter } from "events";
-import * as fs9 from "fs";
+import * as fs10 from "fs";
 import * as net2 from "net";
-import * as path8 from "path";
+import * as path9 from "path";
 
 // src/socket-probe.ts
-import * as fs2 from "fs";
+import * as fs3 from "fs";
 import * as net from "net";
 import { execFileSync } from "child_process";
 function probeUnixSocket(socketPath, timeoutMs = 1500) {
@@ -83,12 +258,12 @@ function probeUnixSocket(socketPath, timeoutMs = 1500) {
   });
 }
 async function assertOrphanUnixSocket(socketPath) {
-  if (!fs2.lstatSync(socketPath).isSocket() || await probeUnixSocket(socketPath) !== "refused") {
+  if (!fs3.lstatSync(socketPath).isSocket() || await probeUnixSocket(socketPath) !== "refused") {
     throw new Error("session_host_prior_owner_socket_unverified");
   }
 }
 function lsofSocketOwnerPids(socketPath) {
-  if (process.platform === "win32" || !fs2.existsSync(socketPath)) return [];
+  if (process.platform === "win32" || !fs3.existsSync(socketPath)) return [];
   const lsofBin = process.platform === "darwin" ? "/usr/sbin/lsof" : "lsof";
   try {
     const out = String(
@@ -116,14 +291,14 @@ function lsofSocketOwnerPids(socketPath) {
 }
 
 // src/prior-endpoint-recovery.ts
-import * as fs3 from "fs";
-import * as path2 from "path";
+import * as fs4 from "fs";
+import * as path3 from "path";
 async function evictPriorEndpointOwners(context) {
   context.assertNoAutomaticReplacementContext();
   if (context.endpoint.kind !== "unix") return;
   const identity = (file) => {
     try {
-      const stat2 = fs3.lstatSync(file, { bigint: true });
+      const stat2 = fs4.lstatSync(file, { bigint: true });
       return `${stat2.dev}:${stat2.ino}:${stat2.mode}`;
     } catch (error) {
       if (error.code === "ENOENT") return "missing";
@@ -131,12 +306,12 @@ async function evictPriorEndpointOwners(context) {
     }
   };
   const configIdentity = context.instanceConfigDir ? identity(context.instanceConfigDir) : null;
-  const endpointParent = fs3.realpathSync(path2.dirname(context.endpoint.path));
+  const endpointParent = fs4.realpathSync(path3.dirname(context.endpoint.path));
   const initialEndpoint = identity(context.endpoint.path);
   const readPid = () => {
     if (!context.pidFilePath) return "missing";
     try {
-      const raw = fs3.readFileSync(context.pidFilePath, "utf8").trim();
+      const raw = fs4.readFileSync(context.pidFilePath, "utf8").trim();
       if (!/^\d+$/.test(raw) || !Number.isSafeInteger(Number(raw)) || Number(raw) <= 0) {
         return "corrupt";
       }
@@ -165,7 +340,7 @@ async function evictPriorEndpointOwners(context) {
     context.getInstanceLock()?.assertOwned();
     const currentPid = readPid();
     const [birth, alive] = hasPid(initialPid) ? [context.readProcessBirth(Number(initialPid)), context.isPidAlive(Number(initialPid))] : [null, false];
-    if (currentPid !== initialPid || birth !== initialBirth || alive && !assertReclaimedIncarnation() || context.instanceConfigDir && identity(context.instanceConfigDir) !== configIdentity || fs3.realpathSync(path2.dirname(context.endpoint.path)) !== endpointParent || identity(context.endpoint.path) !== expectedEndpoint || readPid() !== initialPid) {
+    if (currentPid !== initialPid || birth !== initialBirth || alive && !assertReclaimedIncarnation() || context.instanceConfigDir && identity(context.instanceConfigDir) !== configIdentity || fs4.realpathSync(path3.dirname(context.endpoint.path)) !== endpointParent || identity(context.endpoint.path) !== expectedEndpoint || readPid() !== initialPid) {
       throw new Error("session_host_endpoint_changed_during_recovery");
     }
     context.assertNoAutomaticReplacementContext();
@@ -185,7 +360,7 @@ async function evictPriorEndpointOwners(context) {
       if (owners.length !== 0) throw new Error("session_host_endpoint_changed_during_recovery");
       assertGeneration(initialEndpoint);
     }
-    fs3.unlinkSync(context.endpoint.path);
+    fs4.unlinkSync(context.endpoint.path);
   }
   context.setStartupFence(() => assertGeneration("missing"));
   context.startupFence();
@@ -203,7 +378,7 @@ import {
 } from "@adhdev/session-host-core";
 
 // src/runtime.ts
-import * as fs4 from "fs";
+import * as fs5 from "fs";
 import * as os from "os";
 import * as pty from "node-pty";
 import {
@@ -224,6 +399,22 @@ function logTerminalMirrorBackend(message, level = "info") {
   const prefix = "[session-host]";
   if (level === "warn") console.warn(`${prefix} ${message}`);
   else console.log(`${prefix} ${message}`);
+}
+function assertExpectedWorkspaceIdentity(workspace, expectedWorkspaceIdentity) {
+  if (!expectedWorkspaceIdentity) return;
+  const entry = fs5.lstatSync(workspace, { throwIfNoEntry: false });
+  if (!entry?.isDirectory()) {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
+  let canonical = "";
+  try {
+    canonical = fs5.realpathSync(workspace);
+  } catch {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
+  if (canonical !== workspace || `${entry.dev}:${entry.ino}` !== expectedWorkspaceIdentity) {
+    throw new Error("project_path_exists: The original project folder was replaced.");
+  }
 }
 var buildRuntimeEnv = sanitizeSpawnEnv;
 function computeTerminalQueryTail(buffer) {
@@ -393,6 +584,7 @@ function getTerminalMirrorFactory() {
 var PtySessionRuntime = class {
   sessionId;
   payload;
+  instanceConfigDir;
   cols;
   rows;
   ptyProcess = null;
@@ -411,6 +603,7 @@ var PtySessionRuntime = class {
   constructor(options) {
     this.sessionId = options.sessionId;
     this.payload = options.payload;
+    this.instanceConfigDir = options.instanceConfigDir;
     this.cols = resolveSessionHostCols(options.payload.cols);
     this.rows = resolveSessionHostRows(options.payload.rows);
     this.scrollRegion = { top: 0, bot: this.rows - 1 };
@@ -422,15 +615,18 @@ var PtySessionRuntime = class {
     const command = this.payload.launchCommand.command;
     const args = this.payload.launchCommand.args || [];
     const env = buildRuntimeEnv(process.env, this.payload.launchCommand.env);
+    assertExpectedWorkspaceIdentity(this.payload.workspace || "", this.payload.expectedWorkspaceIdentity);
     let cwd = this.payload.workspace || process.cwd();
-    if (cwd) {
+    if (cwd && !this.payload.expectedWorkspaceIdentity) {
       try {
-        const stat2 = fs4.statSync(cwd);
+        const stat2 = fs5.statSync(cwd);
         if (!stat2.isDirectory()) cwd = os.homedir();
       } catch {
         cwd = os.homedir();
       }
     }
+    assertExpectedWorkspaceIdentity(cwd, this.payload.expectedWorkspaceIdentity);
+    assertHostBootstrapBinding(this.payload, this.instanceConfigDir);
     const spawnRuntime = (file, argv) => () => pty.spawn(file, argv, {
       name: "xterm-256color",
       cols: this.cols,
@@ -615,8 +811,8 @@ var PtySessionRuntime = class {
 };
 
 // src/upgrade-lease.ts
-import * as fs5 from "fs";
-import * as path3 from "path";
+import * as fs6 from "fs";
+import * as path4 from "path";
 import { createHash as createHash2, randomUUID } from "crypto";
 import { execFileSync as execFileSync2, spawn as spawn2 } from "child_process";
 var digest = (value) => createHash2("sha256").update(value).digest("hex");
@@ -625,7 +821,7 @@ var HostUpgradeLease = class {
     this.binding = binding;
     this.endpoint = endpoint;
     if (process.platform !== "darwin") throw new Error("native_host_upgrade_platform_unproved");
-    this.journal = path3.join(binding.stateDir, "upgrade-lease.json");
+    this.journal = path4.join(binding.stateDir, "upgrade-lease.json");
     this.state = { schema: 1, endpoint, epoch: 0, held: false, owner: null, tokenHash: null };
   }
   bootId = randomUUID();
@@ -636,19 +832,19 @@ var HostUpgradeLease = class {
   journal;
   async start() {
     if (this.child && this.child.exitCode === null && this.child.signalCode === null) throw new Error("native_host_binding_already_started");
-    fs5.mkdirSync(this.binding.stateDir, { recursive: true, mode: 448 });
-    const dir = fs5.lstatSync(this.binding.stateDir);
+    fs6.mkdirSync(this.binding.stateDir, { recursive: true, mode: 448 });
+    const dir = fs6.lstatSync(this.binding.stateDir);
     if (!dir.isDirectory() || dir.isSymbolicLink() || dir.uid !== process.getuid?.() || dir.mode & 63) {
       throw new Error("native_host_state_directory_untrusted");
     }
     if (this.binding.helperFileIdentity && this.fileIdentity() !== this.binding.helperFileIdentity) throw new Error("native_host_helper_file_identity_changed");
-    if (fs5.realpathSync(this.binding.helperPath) !== this.binding.helperPath || digest(fs5.readFileSync(this.binding.helperPath)) !== this.binding.helperSha256) {
+    if (fs6.realpathSync(this.binding.helperPath) !== this.binding.helperPath || digest(fs6.readFileSync(this.binding.helperPath)) !== this.binding.helperSha256) {
       throw new Error("native_host_helper_pin_mismatch");
     }
     if (this.binding.helperProtocol && String(execFileSync2(this.binding.helperPath, ["--attest"], { stdio: "pipe", windowsHide: true })).trim() !== `adhdev-host-guardian/${this.binding.helperProtocol}`) throw new Error("native_host_helper_protocol_mismatch");
     if (this.binding.helperFileIdentity && this.fileIdentity() !== this.binding.helperFileIdentity) throw new Error("native_host_helper_file_identity_changed");
-    const lockPath = path3.join(this.binding.stateDir, "instance.lock");
-    const priorLock = fs5.existsSync(lockPath);
+    const lockPath = path4.join(this.binding.stateDir, "instance.lock");
+    const priorLock = fs6.existsSync(lockPath);
     const child = spawn2(this.binding.helperPath, [lockPath], { stdio: "pipe", windowsHide: true });
     this.child = child;
     child.on("exit", () => {
@@ -682,11 +878,11 @@ var HostUpgradeLease = class {
       });
     });
     try {
-      if (this.binding.helperFileIdentity && (this.fileIdentity() !== this.binding.helperFileIdentity || digest(fs5.readFileSync(this.binding.helperPath)) !== this.binding.helperSha256)) throw new Error("native_host_helper_file_identity_changed");
-      if (fs5.existsSync(this.journal)) {
-        const stat2 = fs5.lstatSync(this.journal);
+      if (this.binding.helperFileIdentity && (this.fileIdentity() !== this.binding.helperFileIdentity || digest(fs6.readFileSync(this.binding.helperPath)) !== this.binding.helperSha256)) throw new Error("native_host_helper_file_identity_changed");
+      if (fs6.existsSync(this.journal)) {
+        const stat2 = fs6.lstatSync(this.journal);
         if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.uid !== process.getuid?.() || stat2.mode & 63) throw new Error("native_host_lease_untrusted");
-        const value = JSON.parse(fs5.readFileSync(this.journal, "utf8"));
+        const value = JSON.parse(fs6.readFileSync(this.journal, "utf8"));
         if (value.schema !== 1 || value.endpoint !== this.endpoint || !Number.isSafeInteger(value.epoch) || value.epoch < 0 || typeof value.held !== "boolean" || (value.held ? typeof value.owner !== "string" || typeof value.tokenHash !== "string" || !/^[a-f0-9]{64}$/.test(value.tokenHash) : value.owner !== null || value.tokenHash !== null)) throw new Error("native_host_lease_corrupt");
         this.state = value;
       } else {
@@ -699,25 +895,25 @@ var HostUpgradeLease = class {
     }
   }
   fileIdentity() {
-    const s = fs5.lstatSync(this.binding.helperPath);
+    const s = fs6.lstatSync(this.binding.helperPath);
     return JSON.stringify([s.dev, s.ino, s.uid, s.mode, s.size]);
   }
   persist(value) {
     const tmp = `${this.journal}.${randomUUID()}.tmp`;
     try {
-      const fd = fs5.openSync(tmp, "wx", 384);
+      const fd = fs6.openSync(tmp, "wx", 384);
       try {
-        fs5.writeFileSync(fd, JSON.stringify(value));
-        fs5.fsyncSync(fd);
+        fs6.writeFileSync(fd, JSON.stringify(value));
+        fs6.fsyncSync(fd);
       } finally {
-        fs5.closeSync(fd);
+        fs6.closeSync(fd);
       }
-      fs5.renameSync(tmp, this.journal);
-      const dir = fs5.openSync(this.binding.stateDir, "r");
+      fs6.renameSync(tmp, this.journal);
+      const dir = fs6.openSync(this.binding.stateDir, "r");
       try {
-        fs5.fsyncSync(dir);
+        fs6.fsyncSync(dir);
       } finally {
-        fs5.closeSync(dir);
+        fs6.closeSync(dir);
       }
       this.state = value;
     } catch (error) {
@@ -738,7 +934,7 @@ var HostUpgradeLease = class {
   recoveryCoverage() {
     this.assertHealthy();
     if (this.binding.helperProtocol !== 2) return { protocol: 1, verdict: "UNKNOWN", reason: "historical_native_attribution_unavailable" };
-    if (digest(fs5.readFileSync(this.binding.helperPath)) !== this.binding.helperSha256) throw new Error("native_host_helper_pin_mismatch");
+    if (digest(fs6.readFileSync(this.binding.helperPath)) !== this.binding.helperSha256) throw new Error("native_host_helper_pin_mismatch");
     const value = JSON.parse(String(execFileSync2(this.binding.helperPath, ["--recovery-native-census-v2"], {
       stdio: "pipe",
       timeout: 1e3,
@@ -793,9 +989,9 @@ var HostUpgradeLease = class {
 };
 
 // src/storage.ts
-import * as fs6 from "fs";
-import * as path4 from "path";
-import { resolveInstanceConfigDir, assertTestStorageIsolated, classifyTermination } from "@adhdev/session-host-core";
+import * as fs7 from "fs";
+import * as path5 from "path";
+import { resolveInstanceConfigDir as resolveInstanceConfigDir2, assertTestStorageIsolated, classifyTermination } from "@adhdev/session-host-core";
 var DEAD_SESSION_SNAPSHOT_MAX_CHARS = 64 * 1024;
 function findSubsequence(haystack, needle) {
   if (needle.length === 0 || needle.length > haystack.length) return -1;
@@ -860,6 +1056,7 @@ function validRuntimeState(v) {
     "providerType",
     "category",
     "workspace",
+    "expectedWorkspaceIdentity",
     "launchCommand",
     "osPid",
     "createdAt",
@@ -874,7 +1071,7 @@ function validRuntimeState(v) {
     "termination",
     "inputSeq",
     "inputEpoch"
-  ]) || !["sessionId", "runtimeKey", "providerType", "workspace"].every((k) => nonempty(r[k])) || !string(r.displayName) || !string(r.workspaceLabel) || r.transport !== "pty" || !["cli", "acp", "shell"].includes(r.category) || !lifecycle(r.lifecycle) || !finite(r.createdAt) || !finite(r.lastActivityAt) || !object(r.meta) || !optional(r, "startedAt", finite) || !optional(r, "osPid", positive) || !optional(r, "surfaceKind", (x) => ["live_runtime", "recovery_snapshot", "inactive_record"].includes(x)) || !optional(r, "inputSeq", count) || !optional(r, "inputEpoch", nonempty) || !optional(r, "termination", validTermination)) return false;
+  ]) || !["sessionId", "runtimeKey", "providerType", "workspace"].every((k) => nonempty(r[k])) || !optional(r, "expectedWorkspaceIdentity", nonempty) || !string(r.displayName) || !string(r.workspaceLabel) || r.transport !== "pty" || !["cli", "acp", "shell"].includes(r.category) || !lifecycle(r.lifecycle) || !finite(r.createdAt) || !finite(r.lastActivityAt) || !object(r.meta) || !optional(r, "startedAt", finite) || !optional(r, "osPid", positive) || !optional(r, "surfaceKind", (x) => ["live_runtime", "recovery_snapshot", "inactive_record"].includes(x)) || !optional(r, "inputSeq", count) || !optional(r, "inputEpoch", nonempty) || !optional(r, "termination", validTermination)) return false;
   const c = r.launchCommand, b = r.buffer, w = r.writeOwner;
   if (!shape(c, ["command", "args", "env", "envMode"]) || !nonempty(c.command) || !Array.isArray(c.args) || !c.args.every(string) || !optional(c, "env", (x) => object(x) && Object.values(x).every(string)) || !optional(c, "envMode", (x) => x === "launch_overrides") || !shape(b, ["scrollbackBytes", "snapshotSeq"]) || !count(b.scrollbackBytes) || !count(b.snapshotSeq)) return false;
   if (w !== null && (!shape(w, ["clientId", "ownerType", "acquiredAt"]) || !nonempty(w.clientId) || !["agent", "user"].includes(w.ownerType) || !finite(w.acquiredAt))) return false;
@@ -887,27 +1084,27 @@ var SessionHostStorage = class {
   tombstonesDir;
   constructor(options = {}) {
     const appName = options.appName || "adhdev";
-    this.rootDir = options.rootDir || path4.join(resolveInstanceConfigDir(process.env), "session-host", appName);
+    this.rootDir = options.rootDir || path5.join(resolveInstanceConfigDir2(process.env), "session-host", appName);
     assertTestStorageIsolated(this.rootDir);
-    this.runtimesDir = path4.join(this.rootDir, "runtimes");
-    this.tombstonesDir = path4.join(this.rootDir, "tombstones");
+    this.runtimesDir = path5.join(this.rootDir, "runtimes");
+    this.tombstonesDir = path5.join(this.rootDir, "tombstones");
   }
   /** Unknown/corrupt recovery files also veto idle admission; reads names only. */
   hasRuntimeEntries() {
-    if (!fs6.existsSync(this.runtimesDir)) return false;
-    const stat2 = fs6.lstatSync(this.runtimesDir);
+    if (!fs7.existsSync(this.runtimesDir)) return false;
+    const stat2 = fs7.lstatSync(this.runtimesDir);
     if (!stat2.isDirectory() || stat2.isSymbolicLink()) throw new Error("native_host_runtime_storage_untrusted");
-    return fs6.readdirSync(this.runtimesDir).length > 0;
+    return fs7.readdirSync(this.runtimesDir).length > 0;
   }
   loadAll() {
-    if (!fs6.existsSync(this.runtimesDir)) return [];
-    const entries = fs6.readdirSync(this.runtimesDir, { withFileTypes: true });
+    if (!fs7.existsSync(this.runtimesDir)) return [];
+    const entries = fs7.readdirSync(this.runtimesDir, { withFileTypes: true });
     const states = [];
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-      const fullPath = path4.join(this.runtimesDir, entry.name);
+      const fullPath = path5.join(this.runtimesDir, entry.name);
       try {
-        const parsed = JSON.parse(fs6.readFileSync(fullPath, "utf8"));
+        const parsed = JSON.parse(fs7.readFileSync(fullPath, "utf8"));
         if (parsed?.record?.sessionId) {
           states.push({ ...parsed, record: expandPersistedRecord(parsed.record) });
         }
@@ -932,51 +1129,51 @@ var SessionHostStorage = class {
   readRecoveryDirectory(dirPath) {
     let dir;
     try {
-      dir = fs6.lstatSync(dirPath);
+      dir = fs7.lstatSync(dirPath);
     } catch (e) {
       if (e.code === "ENOENT") return [];
       throw e;
     }
     if (!dir.isDirectory() || dir.isSymbolicLink()) throw new Error("recovery_directory_untrusted");
     const result = [];
-    const entries = fs6.readdirSync(dirPath, { withFileTypes: true });
+    const entries = fs7.readdirSync(dirPath, { withFileTypes: true });
     for (const entry of entries) {
       if (!entry.isFile() || !/^[a-z0-9_-]+\.json$/.test(entry.name)) throw new Error("recovery_entry_untrusted");
-      const full = path4.join(dirPath, entry.name);
-      const fd = fs6.openSync(full, fs6.constants.O_RDONLY | fs6.constants.O_NOFOLLOW);
+      const full = path5.join(dirPath, entry.name);
+      const fd = fs7.openSync(full, fs7.constants.O_RDONLY | fs7.constants.O_NOFOLLOW);
       try {
-        const before = fs6.fstatSync(fd, { bigint: true });
+        const before = fs7.fstatSync(fd, { bigint: true });
         if (!before.isFile() || before.nlink !== 1n) throw new Error("recovery_inode_untrusted");
-        const parsed = JSON.parse(fs6.readFileSync(fd, "utf8"));
-        const after = fs6.fstatSync(fd, { bigint: true });
-        const current = fs6.lstatSync(full, { bigint: true });
+        const parsed = JSON.parse(fs7.readFileSync(fd, "utf8"));
+        const after = fs7.fstatSync(fd, { bigint: true });
+        const current = fs7.lstatSync(full, { bigint: true });
         const identity = (s) => [s.dev, s.ino, s.ctimeNs, s.mtimeNs, s.size].join(":");
         if (identity(before) !== identity(after) || identity(after) !== identity(current) || current.isSymbolicLink()) throw new Error("recovery_entry_changed");
         const id = dirPath === this.runtimesDir ? parsed?.record?.sessionId : parsed?.sessionId;
         if (typeof id !== "string" || !id || `${id}.json` !== entry.name) throw new Error("recovery_entry_name_mismatch");
         result.push(parsed);
       } finally {
-        fs6.closeSync(fd);
+        fs7.closeSync(fd);
       }
     }
-    const afterDir = fs6.lstatSync(dirPath);
+    const afterDir = fs7.lstatSync(dirPath);
     if (!afterDir.isDirectory() || afterDir.isSymbolicLink() || [dir.dev, dir.ino, dir.ctimeMs, dir.mtimeMs].join(":") !== [afterDir.dev, afterDir.ino, afterDir.ctimeMs, afterDir.mtimeMs].join(":")) throw new Error("recovery_directory_changed");
     return result;
   }
   save(record, snapshot) {
-    fs6.mkdirSync(this.runtimesDir, { recursive: true });
-    const filePath = path4.join(this.runtimesDir, `${record.sessionId}.json`);
+    fs7.mkdirSync(this.runtimesDir, { recursive: true });
+    const filePath = path5.join(this.runtimesDir, `${record.sessionId}.json`);
     const payload = {
       record: compactRecordForPersist(record),
       snapshot: pruneSnapshotForPersist(record, snapshot),
       updatedAt: Date.now()
     };
-    fs6.writeFileSync(filePath, JSON.stringify(payload), "utf8");
+    fs7.writeFileSync(filePath, JSON.stringify(payload), "utf8");
   }
   remove(sessionId) {
-    const filePath = path4.join(this.runtimesDir, `${sessionId}.json`);
+    const filePath = path5.join(this.runtimesDir, `${sessionId}.json`);
     try {
-      fs6.unlinkSync(filePath);
+      fs7.unlinkSync(filePath);
     } catch {
     }
   }
@@ -986,33 +1183,33 @@ var SessionHostStorage = class {
    * remains inspectable for post-mortem diagnostics.
    */
   saveTombstone(sessionId, termination) {
-    fs6.mkdirSync(this.tombstonesDir, { recursive: true });
-    const filePath = path4.join(this.tombstonesDir, `${sessionId}.json`);
+    fs7.mkdirSync(this.tombstonesDir, { recursive: true });
+    const filePath = path5.join(this.tombstonesDir, `${sessionId}.json`);
     const payload = {
       sessionId,
       termination,
       updatedAt: Date.now()
     };
-    fs6.writeFileSync(filePath, JSON.stringify(payload, null, 2), "utf8");
+    fs7.writeFileSync(filePath, JSON.stringify(payload, null, 2), "utf8");
   }
   loadTombstone(sessionId) {
-    const filePath = path4.join(this.tombstonesDir, `${sessionId}.json`);
+    const filePath = path5.join(this.tombstonesDir, `${sessionId}.json`);
     try {
-      const parsed = JSON.parse(fs6.readFileSync(filePath, "utf8"));
+      const parsed = JSON.parse(fs7.readFileSync(filePath, "utf8"));
       return parsed?.sessionId ? parsed : null;
     } catch {
       return null;
     }
   }
   loadAllTombstones() {
-    if (!fs6.existsSync(this.tombstonesDir)) return [];
-    const entries = fs6.readdirSync(this.tombstonesDir, { withFileTypes: true });
+    if (!fs7.existsSync(this.tombstonesDir)) return [];
+    const entries = fs7.readdirSync(this.tombstonesDir, { withFileTypes: true });
     const states = [];
     for (const entry of entries) {
       if (!entry.isFile() || !entry.name.endsWith(".json")) continue;
-      const fullPath = path4.join(this.tombstonesDir, entry.name);
+      const fullPath = path5.join(this.tombstonesDir, entry.name);
       try {
-        const parsed = JSON.parse(fs6.readFileSync(fullPath, "utf8"));
+        const parsed = JSON.parse(fs7.readFileSync(fullPath, "utf8"));
         if (parsed?.sessionId) states.push(parsed);
       } catch {
       }
@@ -1020,9 +1217,9 @@ var SessionHostStorage = class {
     return states.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
   }
   removeTombstone(sessionId) {
-    const filePath = path4.join(this.tombstonesDir, `${sessionId}.json`);
+    const filePath = path5.join(this.tombstonesDir, `${sessionId}.json`);
     try {
-      fs6.unlinkSync(filePath);
+      fs7.unlinkSync(filePath);
     } catch {
     }
   }
@@ -1031,8 +1228,8 @@ var SessionHostStorage = class {
 // src/host-instance-lock.ts
 import { execFileSync as execFileSync3 } from "child_process";
 import { randomUUID as randomUUID2 } from "crypto";
-import * as fs7 from "fs";
-import * as path5 from "path";
+import * as fs8 from "fs";
+import * as path6 from "path";
 var HOST_LOCK_OWNERLESS_STALE_MS = 6e4;
 var OWNER_FILE = "owner.json";
 var HostInstanceLockedError = class extends Error {
@@ -1065,9 +1262,9 @@ function defaultIsPidAlive(pid) {
 }
 function observe(lock) {
   try {
-    const file = path5.join(lock, OWNER_FILE);
-    const stat2 = fs7.lstatSync(file, { bigint: true });
-    const v = JSON.parse(fs7.readFileSync(file, "utf8"));
+    const file = path6.join(lock, OWNER_FILE);
+    const stat2 = fs8.lstatSync(file, { bigint: true });
+    const v = JSON.parse(fs8.readFileSync(file, "utf8"));
     if (v && Number.isSafeInteger(v.pid) && v.pid > 0 && typeof v.nonce === "string" && v.nonce) {
       return { kind: "owner", identity: `${stat2.dev}:${stat2.ino}:${stat2.ctimeNs}`, owner: {
         pid: v.pid,
@@ -1079,7 +1276,7 @@ function observe(lock) {
   } catch {
   }
   try {
-    return { kind: "ownerless", mtimeMs: fs7.statSync(lock).mtimeMs };
+    return { kind: "ownerless", mtimeMs: fs8.statSync(lock).mtimeMs };
   } catch {
     return { kind: "gone" };
   }
@@ -1091,7 +1288,7 @@ function acquireHostInstanceLock(options) {
   const now = options.now ?? Date.now;
   let reclaimedPid;
   let reclaimedOwner;
-  fs7.mkdirSync(path5.dirname(lockPath), { recursive: true });
+  fs8.mkdirSync(path6.dirname(lockPath), { recursive: true });
   const provenGone = (o) => {
     if (o.kind === "gone") return true;
     if (o.kind === "ownerless") return now() - o.mtimeMs >= HOST_LOCK_OWNERLESS_STALE_MS;
@@ -1110,7 +1307,7 @@ function acquireHostInstanceLock(options) {
   };
   for (let attempt = 0; attempt < 4; attempt++) {
     try {
-      fs7.mkdirSync(lockPath, { mode: 448 });
+      fs8.mkdirSync(lockPath, { mode: 448 });
     } catch (error) {
       if (error.code !== "EEXIST") throw error;
       const seen = observe(lockPath);
@@ -1120,7 +1317,7 @@ function acquireHostInstanceLock(options) {
       }
       const guard = `${lockPath}.reclaim`;
       try {
-        fs7.mkdirSync(guard, { mode: 448 });
+        fs8.mkdirSync(guard, { mode: 448 });
       } catch {
         throw new HostInstanceLockedError(lockPath, "reclaim already in progress");
       }
@@ -1136,16 +1333,16 @@ function acquireHostInstanceLock(options) {
           }
         }
         try {
-          fs7.unlinkSync(path5.join(lockPath, OWNER_FILE));
+          fs8.unlinkSync(path6.join(lockPath, OWNER_FILE));
         } catch {
         }
         try {
-          fs7.rmdirSync(lockPath);
+          fs8.rmdirSync(lockPath);
         } catch {
         }
       } finally {
         try {
-          fs7.rmdirSync(guard);
+          fs8.rmdirSync(guard);
         } catch {
         }
       }
@@ -1153,10 +1350,10 @@ function acquireHostInstanceLock(options) {
     }
     const owner = { pid: process.pid, nonce: randomUUID2(), birth: readBirth(process.pid), acquiredAt: now() };
     try {
-      fs7.writeFileSync(path5.join(lockPath, OWNER_FILE), JSON.stringify(owner), { mode: 384 });
+      fs8.writeFileSync(path6.join(lockPath, OWNER_FILE), JSON.stringify(owner), { mode: 384 });
     } catch (error) {
       try {
-        fs7.rmdirSync(lockPath);
+        fs8.rmdirSync(lockPath);
       } catch {
       }
       throw error;
@@ -1175,15 +1372,15 @@ function acquireHostInstanceLock(options) {
         const current = observe(lockPath);
         if (current.kind !== "owner" || owned.kind !== "owner" || current.identity !== owned.identity || current.owner.nonce !== owner.nonce || current.owner.pid !== owner.pid || current.owner.birth !== owner.birth || current.owner.acquiredAt !== owner.acquiredAt) return;
         if (releaseOptions?.preserveReclaimedOwner && reclaimedOwner) {
-          fs7.writeFileSync(path5.join(lockPath, OWNER_FILE), JSON.stringify({ ...reclaimedOwner, nonce: randomUUID2() }), { mode: 384 });
+          fs8.writeFileSync(path6.join(lockPath, OWNER_FILE), JSON.stringify({ ...reclaimedOwner, nonce: randomUUID2() }), { mode: 384 });
           return;
         }
         try {
-          fs7.unlinkSync(path5.join(lockPath, OWNER_FILE));
+          fs8.unlinkSync(path6.join(lockPath, OWNER_FILE));
         } catch {
         }
         try {
-          fs7.rmdirSync(lockPath);
+          fs8.rmdirSync(lockPath);
         } catch {
         }
       }
@@ -1280,12 +1477,12 @@ function handleStopSessionIfExpected(host, payload) {
 
 // src/prior-host-identity.ts
 import { createHash as createHash3 } from "crypto";
-import * as fs8 from "fs";
-import * as path6 from "path";
-import { resolveInstanceConfigDir as resolveInstanceConfigDir2 } from "@adhdev/session-host-core";
+import * as fs9 from "fs";
+import * as path7 from "path";
+import { resolveInstanceConfigDir as resolveInstanceConfigDir3 } from "@adhdev/session-host-core";
 var INSTANCE_ARG_PREFIX = "--instance-config-key=";
 function sessionHostInstanceArg(configDir) {
-  const canonical = resolveInstanceConfigDir2({ ADHDEV_CONFIG_DIR: configDir });
+  const canonical = resolveInstanceConfigDir3({ ADHDEV_CONFIG_DIR: configDir });
   const digest2 = createHash3("sha256").update(canonical).digest("hex");
   return `${INSTANCE_ARG_PREFIX}${digest2}`;
 }
@@ -1306,7 +1503,7 @@ function isManagedSessionHostCommandLine(commandLine, configDir) {
     }
     return /^--instance-config-key=[0-9a-f]{64}$/.test(instanceTokens[0]);
   };
-  const execBase = path6.basename(tokens[0].replace(/\\/g, "/")).toLowerCase().replace(/\.exe$/, "");
+  const execBase = path7.basename(tokens[0].replace(/\\/g, "/")).toLowerCase().replace(/\.exe$/, "");
   if (execBase === "adhdev-sessiond") {
     const subcommand2 = tokens[1]?.toLowerCase();
     if (subcommand2 && subcommand2 !== "serve" && !subcommand2.startsWith("-")) return false;
@@ -1337,7 +1534,7 @@ function isManagedSessionHostCommandLine(commandLine, configDir) {
   const scriptToken = tokens[idx];
   if (!scriptToken) return false;
   const normalizedScript = scriptToken.replace(/\\/g, "/").toLowerCase();
-  const isSessionHostEntry = normalizedScript.endsWith("/session-host-daemon/dist/index.js") || normalizedScript.endsWith("/session-host-daemon/dist/index.mjs") || normalizedScript.endsWith("/session-host-daemon/index.js") || normalizedScript.endsWith("/session-host-daemon/src/index.ts") || path6.basename(normalizedScript) === "adhdev-sessiond";
+  const isSessionHostEntry = normalizedScript.endsWith("/session-host-daemon/dist/index.js") || normalizedScript.endsWith("/session-host-daemon/dist/index.mjs") || normalizedScript.endsWith("/session-host-daemon/index.js") || normalizedScript.endsWith("/session-host-daemon/src/index.ts") || path7.basename(normalizedScript) === "adhdev-sessiond";
   if (!isSessionHostEntry) return false;
   const subcommand = tokens[idx + 1]?.toLowerCase();
   if (subcommand && subcommand !== "serve" && !subcommand.startsWith("-")) return false;
@@ -1347,33 +1544,33 @@ function readVerifiedReplacementProvenance(options) {
   const now = options.nowMs ? options.nowMs() : Date.now();
   const provenanceFile = options.provenanceFile ?? options.provenanceFilePath;
   try {
-    if (!provenanceFile || !fs8.existsSync(provenanceFile)) return void 0;
-    const stat2 = fs8.lstatSync(provenanceFile);
+    if (!provenanceFile || !fs9.existsSync(provenanceFile)) return void 0;
+    const stat2 = fs9.lstatSync(provenanceFile);
     if (!stat2.isFile() || stat2.isSymbolicLink() || stat2.nlink !== 1 || (stat2.mode & 63) !== 0) {
       return void 0;
     }
     if (typeof process.getuid === "function" && stat2.uid !== process.getuid()) {
       return void 0;
     }
-    const parsed = JSON.parse(fs8.readFileSync(provenanceFile, "utf8"));
+    const parsed = JSON.parse(fs9.readFileSync(provenanceFile, "utf8"));
     if (!parsed || parsed.schemaVersion !== 1 && parsed.schema !== 1) return void 0;
     if (options.appName !== void 0 && parsed.appName !== void 0 && parsed.appName !== options.appName) {
       return void 0;
     }
-    const canonicalDir = resolveInstanceConfigDir2({ ADHDEV_CONFIG_DIR: options.instanceConfigDir });
-    if (typeof parsed.instanceConfigDir !== "string" || resolveInstanceConfigDir2({ ADHDEV_CONFIG_DIR: parsed.instanceConfigDir }) !== canonicalDir) {
+    const canonicalDir = resolveInstanceConfigDir3({ ADHDEV_CONFIG_DIR: options.instanceConfigDir });
+    if (typeof parsed.instanceConfigDir !== "string" || resolveInstanceConfigDir3({ ADHDEV_CONFIG_DIR: parsed.instanceConfigDir }) !== canonicalDir) {
       return void 0;
     }
-    if (fs8.existsSync(canonicalDir)) {
-      const provenanceFiles = fs8.readdirSync(canonicalDir).filter((entry) => entry.endsWith("-session-host-replacement.json"));
+    if (fs9.existsSync(canonicalDir)) {
+      const provenanceFiles = fs9.readdirSync(canonicalDir).filter((entry) => entry.endsWith("-session-host-replacement.json"));
       if (provenanceFiles.length > 1) return void 0;
     }
     const expectedKey = sessionHostInstanceArg(canonicalDir);
     if (parsed.instanceConfigKey !== expectedKey) return void 0;
-    const canonicalEndpointDir = fs8.existsSync(path6.dirname(options.endpointPath)) ? fs8.realpathSync(path6.dirname(options.endpointPath)) : path6.resolve(path6.dirname(options.endpointPath));
-    const canonicalEndpointPath = path6.join(canonicalEndpointDir, path6.basename(options.endpointPath));
-    const parsedEndpointDir = typeof parsed.endpointPath === "string" && fs8.existsSync(path6.dirname(parsed.endpointPath)) ? fs8.realpathSync(path6.dirname(parsed.endpointPath)) : typeof parsed.endpointPath === "string" ? path6.resolve(path6.dirname(parsed.endpointPath)) : "";
-    const parsedEndpointPath = typeof parsed.endpointPath === "string" ? path6.join(parsedEndpointDir, path6.basename(parsed.endpointPath)) : "";
+    const canonicalEndpointDir = fs9.existsSync(path7.dirname(options.endpointPath)) ? fs9.realpathSync(path7.dirname(options.endpointPath)) : path7.resolve(path7.dirname(options.endpointPath));
+    const canonicalEndpointPath = path7.join(canonicalEndpointDir, path7.basename(options.endpointPath));
+    const parsedEndpointDir = typeof parsed.endpointPath === "string" && fs9.existsSync(path7.dirname(parsed.endpointPath)) ? fs9.realpathSync(path7.dirname(parsed.endpointPath)) : typeof parsed.endpointPath === "string" ? path7.resolve(path7.dirname(parsed.endpointPath)) : "";
+    const parsedEndpointPath = typeof parsed.endpointPath === "string" ? path7.join(parsedEndpointDir, path7.basename(parsed.endpointPath)) : "";
     if (parsedEndpointPath !== canonicalEndpointPath) return void 0;
     if (typeof parsed.expectedPid !== "number" || !Number.isFinite(parsed.expectedPid) || parsed.expectedPid <= 0) {
       return void 0;
@@ -1405,21 +1602,21 @@ function readVerifiedReplacementProvenance(options) {
       }
       expectedEndpointInode = BigInt(parsed.expectedEndpointInode);
     }
-    const effectiveLeaseStateDir = options.leaseStateDir ?? path6.join(canonicalDir, "session-host");
+    const effectiveLeaseStateDir = options.leaseStateDir ?? path7.join(canonicalDir, "session-host");
     if (effectiveLeaseStateDir) {
-      const leaseFile = path6.join(effectiveLeaseStateDir, "upgrade-lease.json");
-      if (!fs8.existsSync(leaseFile)) return void 0;
-      if (fs8.existsSync(leaseFile)) {
-        const leaseStat = fs8.lstatSync(leaseFile);
+      const leaseFile = path7.join(effectiveLeaseStateDir, "upgrade-lease.json");
+      if (!fs9.existsSync(leaseFile)) return void 0;
+      if (fs9.existsSync(leaseFile)) {
+        const leaseStat = fs9.lstatSync(leaseFile);
         if (!leaseStat.isFile() || leaseStat.isSymbolicLink() || leaseStat.nlink !== 1 || (leaseStat.mode & 63) !== 0) {
           return void 0;
         }
         if (typeof process.getuid === "function" && leaseStat.uid !== process.getuid()) {
           return void 0;
         }
-        const lease = JSON.parse(fs8.readFileSync(leaseFile, "utf8"));
-        const leaseEndpointDir = typeof lease.endpoint === "string" && fs8.existsSync(path6.dirname(lease.endpoint)) ? fs8.realpathSync(path6.dirname(lease.endpoint)) : typeof lease.endpoint === "string" ? path6.resolve(path6.dirname(lease.endpoint)) : "";
-        const leaseEndpointPath = typeof lease.endpoint === "string" ? path6.join(leaseEndpointDir, path6.basename(lease.endpoint)) : "";
+        const lease = JSON.parse(fs9.readFileSync(leaseFile, "utf8"));
+        const leaseEndpointDir = typeof lease.endpoint === "string" && fs9.existsSync(path7.dirname(lease.endpoint)) ? fs9.realpathSync(path7.dirname(lease.endpoint)) : typeof lease.endpoint === "string" ? path7.resolve(path7.dirname(lease.endpoint)) : "";
+        const leaseEndpointPath = typeof lease.endpoint === "string" ? path7.join(leaseEndpointDir, path7.basename(lease.endpoint)) : "";
         if (lease.schema !== 1 || lease.held !== true || leaseEndpointPath !== canonicalEndpointPath || lease.epoch !== parsed.expectedEpoch || lease.owner !== parsed.expectedOwner || typeof lease.tokenHash !== "string" || !/^[a-f0-9]{64}$/.test(lease.tokenHash)) {
           return void 0;
         }
@@ -1460,7 +1657,7 @@ function readVerifiedReplacementProvenance(options) {
 
 // src/session-diagnostics.ts
 import { readdirSync as readdirSync3 } from "fs";
-import * as path7 from "path";
+import * as path8 from "path";
 import {
   SESSION_HOST_SUPPORTED_REQUEST_TYPES
 } from "@adhdev/session-host-core";
@@ -1469,7 +1666,7 @@ function resolveHostEntryPath() {
   const entry = process.argv[1];
   if (typeof entry !== "string" || !entry.trim()) return void 0;
   try {
-    return path7.resolve(entry);
+    return path8.resolve(entry);
   } catch {
     return entry;
   }
@@ -1618,6 +1815,12 @@ function planDuplicatePrune(sessions, filters) {
   return { duplicateGroups, keptSessionIds, duplicateRecords };
 }
 function buildPayloadFromRecord(record) {
+  const recordPin = typeof record.expectedWorkspaceIdentity === "string" && record.expectedWorkspaceIdentity.trim() ? record.expectedWorkspaceIdentity.trim() : void 0;
+  const metaPin = typeof record.meta?.bootstrapDirectoryKey === "string" && record.meta.bootstrapDirectoryKey.trim() ? record.meta.bootstrapDirectoryKey.trim() : void 0;
+  if (recordPin && metaPin && recordPin !== metaPin) {
+    throw new Error("project_path_exists: Pinned workspace identity mismatch.");
+  }
+  const expectedWorkspaceIdentity = recordPin ?? metaPin;
   return {
     sessionId: record.sessionId,
     runtimeKey: record.runtimeKey,
@@ -1625,6 +1828,7 @@ function buildPayloadFromRecord(record) {
     providerType: record.providerType,
     category: record.category,
     workspace: record.workspace,
+    ...expectedWorkspaceIdentity ? { expectedWorkspaceIdentity } : {},
     launchCommand: { ...record.launchCommand, env: replayLaunchEnv(record.launchCommand), envMode: "launch_overrides" },
     cols: resolveSessionHostCols2(typeof record.meta?.sessionHostCols === "number" ? record.meta.sessionHostCols : void 0),
     rows: resolveSessionHostRows2(typeof record.meta?.sessionHostRows === "number" ? record.meta.sessionHostRows : void 0),
@@ -1785,8 +1989,8 @@ var SessionHostServer = class extends EventEmitter {
     super();
     this.endpoint = options.endpoint || getDefaultSessionHostEndpoint(options.appName || "adhdev");
     if (options.upgradeBinding) {
-      const relative3 = options.storageRootDir && path8.relative(options.upgradeBinding.stateDir, options.storageRootDir);
-      if (this.endpoint.kind !== "unix" || !options.storageRootDir || !path8.isAbsolute(options.storageRootDir) || !path8.isAbsolute(options.upgradeBinding.stateDir) || relative3 === ".." || relative3?.startsWith(`..${path8.sep}`) || path8.isAbsolute(relative3 || "")) {
+      const relative3 = options.storageRootDir && path9.relative(options.upgradeBinding.stateDir, options.storageRootDir);
+      if (this.endpoint.kind !== "unix" || !options.storageRootDir || !path9.isAbsolute(options.storageRootDir) || !path9.isAbsolute(options.upgradeBinding.stateDir) || relative3 === ".." || relative3?.startsWith(`..${path9.sep}`) || path9.isAbsolute(relative3 || "")) {
         throw new Error("native_host_instance_storage_binding_required");
       }
     }
@@ -1838,8 +2042,8 @@ var SessionHostServer = class extends EventEmitter {
   assertNoAutomaticReplacementContext() {
     if (this.isCancelled?.()) throw new Error("session_host_start_cancelled");
     if (this.hasReplacementContext) throw new Error("session_host_live_owner_replacement_unauthorized");
-    if (this.instanceConfigDir && fs9.existsSync(this.instanceConfigDir)) {
-      if (fs9.readdirSync(this.instanceConfigDir).some((name) => name.endsWith("-session-host-replacement.json"))) {
+    if (this.instanceConfigDir && fs10.existsSync(this.instanceConfigDir)) {
+      if (fs10.readdirSync(this.instanceConfigDir).some((name) => name.endsWith("-session-host-replacement.json"))) {
         throw new Error("session_host_live_owner_replacement_unauthorized");
       }
     }
@@ -1880,7 +2084,7 @@ var SessionHostServer = class extends EventEmitter {
     }
   }
   async startAfterLock() {
-    if (this.upgradeLease && fs9.existsSync(this.endpoint.path)) {
+    if (this.upgradeLease && fs10.existsSync(this.endpoint.path)) {
       throw new Error("native_host_endpoint_owner_unproved");
     }
     await this.evictPriorEndpointOwners();
@@ -1949,10 +2153,10 @@ var SessionHostServer = class extends EventEmitter {
     }
     if (this.endpoint.kind === "unix") {
       if (this.upgradeLease) {
-        fs9.chmodSync(this.endpoint.path, 384);
+        fs10.chmodSync(this.endpoint.path, 384);
       }
       try {
-        this.endpointInode = fs9.lstatSync(this.endpoint.path, { bigint: true }).ino;
+        this.endpointInode = fs10.lstatSync(this.endpoint.path, { bigint: true }).ino;
       } catch {
         this.endpointInode = null;
       }
@@ -1998,7 +2202,7 @@ var SessionHostServer = class extends EventEmitter {
     let endpointReplaced = false;
     if (this.endpoint.kind === "unix" && this.endpointInode !== null) {
       try {
-        const currentIno = fs9.lstatSync(this.endpoint.path, { bigint: true }).ino;
+        const currentIno = fs10.lstatSync(this.endpoint.path, { bigint: true }).ino;
         endpointReplaced = currentIno !== this.endpointInode;
       } catch {
         endpointReplaced = true;
@@ -2016,8 +2220,8 @@ var SessionHostServer = class extends EventEmitter {
     }
     if (this.endpoint.kind === "unix" && !endpointReplaced) {
       try {
-        if (this.endpointInode !== null && fs9.lstatSync(this.endpoint.path, { bigint: true }).ino === this.endpointInode) {
-          fs9.unlinkSync(this.endpoint.path);
+        if (this.endpointInode !== null && fs10.lstatSync(this.endpoint.path, { bigint: true }).ino === this.endpointInode) {
+          fs10.unlinkSync(this.endpoint.path);
         }
       } catch {
       }
@@ -2051,7 +2255,22 @@ var SessionHostServer = class extends EventEmitter {
         case "release_upgrade_lease":
           if (!this.upgradeLease) throw new Error("native_host_upgrade_binding_unavailable");
           return { success: true, result: this.upgradeLease.release(request.payload) };
-        case "create_session": {
+        case "create_session":
+        case "create_session_if_workspace_identity":
+        case "create_session_if_bootstrap_valid": {
+          const expectedWorkspaceIdentity = typeof request.payload.expectedWorkspaceIdentity === "string" ? request.payload.expectedWorkspaceIdentity.trim() : "";
+          if ((request.type === "create_session_if_workspace_identity" || request.type === "create_session_if_bootstrap_valid") && !expectedWorkspaceIdentity) {
+            return { success: false, error: "project_path_exists: Expected workspace identity is required." };
+          }
+          if (request.type === "create_session_if_bootstrap_valid" && !hasHostBootstrapMarkers(request.payload)) {
+            return { success: false, error: "project_coordinator_changed: Approved bootstrap coordinator binding is required." };
+          }
+          try {
+            assertExpectedWorkspaceIdentity(request.payload.workspace || "", expectedWorkspaceIdentity || void 0);
+            assertHostBootstrapBinding(request.payload, this.instanceConfigDir || void 0);
+          } catch (error) {
+            return { success: false, error: error?.message || String(error) };
+          }
           const openFds = countOpenFds();
           if (openFds !== void 0 && openFds >= OPEN_FD_WARN_THRESHOLD) {
             this.recordHostLog("warn", `Host holds ${openFds} open descriptors with ${this.runtimes.size} live runtimes; a restart of the host clears a leak`);
@@ -2208,13 +2427,21 @@ var SessionHostServer = class extends EventEmitter {
           return { success: true, result: this.registry.getSession(request.payload.sessionId) };
         }
         case "stop_session": {
-          this.stopRequests.set(request.payload.sessionId, "stop");
+          const existing = this.registry.getSession(request.payload.sessionId);
+          if (request.payload.waitForExit === true && !this.runtimes.has(request.payload.sessionId)) {
+            if (!existing) throw new Error(`Unknown session: ${request.payload.sessionId}`);
+            return { success: true, result: existing };
+          }
+          this.stopRequests.set(request.payload.sessionId, request.payload.reason === "restart" ? "restart" : "stop");
           this.registry.setLifecycle(request.payload.sessionId, "stopping");
           this.persistNow(request.payload.sessionId);
           this.requireRuntime(request.payload.sessionId).stop();
           this.emitEvent({ type: "session_stopped", sessionId: request.payload.sessionId });
           this.recordRuntimeTransition(request.payload.sessionId, "stop_session", "stopping", void 0, true);
-          return { success: true, result: this.registry.getSession(request.payload.sessionId) };
+          if (request.payload.waitForExit === true) {
+            await this.waitForRuntimeExit(request.payload.sessionId);
+          }
+          return { success: true, result: this.registry.getSession(request.payload.sessionId) || existing };
         }
         case "stop_session_if_expected":
           return handleStopSessionIfExpected(this, request.payload);
@@ -2261,7 +2488,8 @@ var SessionHostServer = class extends EventEmitter {
         }
         case "delete_session_if_expected":
           return handleDeleteSessionIfExpected(this, request.payload);
-        case "resume_session": {
+        case "resume_session":
+        case "resume_session_if_bootstrap_valid": {
           const existing = this.registry.getSession(request.payload.sessionId);
           if (!existing) {
             return { success: false, error: `Unknown session: ${request.payload.sessionId}` };
@@ -2269,8 +2497,11 @@ var SessionHostServer = class extends EventEmitter {
           if (this.runtimes.has(request.payload.sessionId)) {
             return { success: true, result: existing };
           }
-          const resumed = this.startRuntime(existing, buildPayloadFromRecord(existing), "session_resumed");
-          this.recordRuntimeTransition(request.payload.sessionId, "resume_session", resumed.lifecycle, void 0, true);
+          const replayPayload = buildPayloadFromRecord(existing);
+          assertExpectedWorkspaceIdentity(replayPayload.workspace || "", replayPayload.expectedWorkspaceIdentity);
+          assertHostBootstrapReplayBinding(existing, this.instanceConfigDir || void 0);
+          const resumed = this.startRuntime(existing, replayPayload, "session_resumed");
+          this.recordRuntimeTransition(request.payload.sessionId, request.type, resumed.lifecycle, void 0, true);
           return { success: true, result: resumed };
         }
         case "restart_session": {
@@ -2363,7 +2594,7 @@ var SessionHostServer = class extends EventEmitter {
     }
     const startedAt = Date.now();
     const response = await this.handleRequest(envelope.request, socket);
-    if (sessionId && envelope.request.type === "create_session" && response.success) {
+    if (sessionId && (envelope.request.type === "create_session" || envelope.request.type === "create_session_if_workspace_identity" || envelope.request.type === "create_session_if_bootstrap_valid") && response.success) {
       const createdId = response.result?.sessionId;
       if (createdId && createdId !== sessionId) this.subscribeSocketToSession(socket, createdId);
     }
@@ -2574,6 +2805,9 @@ var SessionHostServer = class extends EventEmitter {
     if (!existing) {
       throw new Error(`Unknown session: ${sessionId}`);
     }
+    const preflightPayload = buildPayloadFromRecord(existing);
+    assertExpectedWorkspaceIdentity(preflightPayload.workspace || "", preflightPayload.expectedWorkspaceIdentity);
+    assertHostBootstrapReplayBinding(existing, this.instanceConfigDir || void 0);
     if (this.runtimes.has(sessionId)) {
       this.stopRequests.set(sessionId, "restart");
       this.registry.setLifecycle(sessionId, "stopping");
@@ -2583,7 +2817,10 @@ var SessionHostServer = class extends EventEmitter {
       await this.waitForRuntimeExit(sessionId);
     }
     const latest = this.registry.getSession(sessionId) || existing;
-    const restarted = this.startRuntime(latest, buildPayloadFromRecord(latest), "session_resumed");
+    const replayPayload = buildPayloadFromRecord(latest);
+    assertExpectedWorkspaceIdentity(replayPayload.workspace || "", replayPayload.expectedWorkspaceIdentity);
+    assertHostBootstrapReplayBinding(latest, this.instanceConfigDir || void 0);
+    const restarted = this.startRuntime(latest, replayPayload, "session_resumed");
     this.recordRuntimeTransition(sessionId, "restart_completed", restarted.lifecycle, void 0, true);
     return restarted;
   }
@@ -2656,6 +2893,7 @@ var SessionHostServer = class extends EventEmitter {
     const runtime = new PtySessionRuntime({
       sessionId: record.sessionId,
       payload,
+      instanceConfigDir: this.instanceConfigDir || void 0,
       onData: (data) => {
         const { seq } = this.registry.appendOutput(record.sessionId, data);
         this.schedulePersist(record.sessionId);
@@ -2737,12 +2975,12 @@ var SessionHostServer = class extends EventEmitter {
 };
 
 // src/threadpool-watchdog.ts
-import * as fs10 from "fs";
+import * as fs11 from "fs";
 import * as os2 from "os";
 var THREADPOOL_WATCHDOG_INTERVAL_MS = 15e3;
 var THREADPOOL_WATCHDOG_STALL_MS = 12e4;
 function defaultProbe(done) {
-  fs10.stat(os2.tmpdir(), () => done());
+  fs11.stat(os2.tmpdir(), () => done());
 }
 function startThreadpoolWatchdog(options) {
   const intervalMs = options.intervalMs ?? THREADPOOL_WATCHDOG_INTERVAL_MS;
@@ -2781,7 +3019,7 @@ function startThreadpoolWatchdog(options) {
 }
 function writeStderrLineSync(line) {
   try {
-    fs10.writeSync(2, `${line}
+    fs11.writeSync(2, `${line}
 `);
   } catch {
   }
@@ -2793,43 +3031,43 @@ function exitWithoutThreadpoolJoin(kill = process.kill) {
 // src/index.ts
 var SESSION_HOST_APP_NAME = process.env.ADHDEV_SESSION_HOST_NAME || "adhdev";
 var SHUTDOWN_DEADLINE_MS = 1e4;
-var INSTANCE_CONFIG_DIR = resolveInstanceConfigDir3(process.env);
+var INSTANCE_CONFIG_DIR = resolveInstanceConfigDir4(process.env);
 var INSTANCE_IPC_KEY = resolveSessionHostIpcKey(INSTANCE_CONFIG_DIR);
 function getSessionHostEndpoint() {
   return getDefaultSessionHostEndpoint2(SESSION_HOST_APP_NAME, { ipcKey: INSTANCE_IPC_KEY });
 }
 function getSessionHostStorageRoot() {
-  return path9.join(INSTANCE_CONFIG_DIR, "session-host", SESSION_HOST_APP_NAME);
+  return path10.join(INSTANCE_CONFIG_DIR, "session-host", SESSION_HOST_APP_NAME);
 }
 function getSessionHostReplacementProvenanceFile(appName, configDir = INSTANCE_CONFIG_DIR) {
   const dir = configDir;
-  if (!fs11.existsSync(dir)) fs11.mkdirSync(dir, { recursive: true });
-  return path9.join(dir, `${appName}-session-host-replacement.json`);
+  if (!fs12.existsSync(dir)) fs12.mkdirSync(dir, { recursive: true });
+  return path10.join(dir, `${appName}-session-host-replacement.json`);
 }
 function removeSessionHostReplacementProvenance(appName, configDir = INSTANCE_CONFIG_DIR) {
   try {
-    const provenanceFile = path9.join(configDir, `${appName}-session-host-replacement.json`);
-    if (fs11.existsSync(provenanceFile)) {
-      fs11.unlinkSync(provenanceFile);
+    const provenanceFile = path10.join(configDir, `${appName}-session-host-replacement.json`);
+    if (fs12.existsSync(provenanceFile)) {
+      fs12.unlinkSync(provenanceFile);
     }
   } catch {
   }
 }
 function getSessionHostPidFile(appName) {
   const dir = INSTANCE_CONFIG_DIR;
-  if (!fs11.existsSync(dir)) fs11.mkdirSync(dir, { recursive: true });
-  return path9.join(dir, `${appName}-session-host.pid`);
+  if (!fs12.existsSync(dir)) fs12.mkdirSync(dir, { recursive: true });
+  return path10.join(dir, `${appName}-session-host.pid`);
 }
 function writeSessionHostPid(appName) {
-  fs11.writeFileSync(getSessionHostPidFile(appName), String(process.pid), "utf8");
+  fs12.writeFileSync(getSessionHostPidFile(appName), String(process.pid), "utf8");
 }
 function removeSessionHostPid(appName) {
   try {
     const pidFile = getSessionHostPidFile(appName);
-    if (!fs11.existsSync(pidFile)) return;
-    const recordedPid = Number.parseInt(fs11.readFileSync(pidFile, "utf8").trim(), 10);
+    if (!fs12.existsSync(pidFile)) return;
+    const recordedPid = Number.parseInt(fs12.readFileSync(pidFile, "utf8").trim(), 10);
     if (Number.isFinite(recordedPid) && recordedPid !== process.pid) return;
-    fs11.unlinkSync(pidFile);
+    fs12.unlinkSync(pidFile);
   } catch {
   }
 }
@@ -2858,10 +3096,10 @@ async function runServer(instanceKeyArgs = []) {
   let upgradeBinding;
   const pinFile = process.env.ADHDEV_WORKER_GUARDIAN_PINS_FILE;
   if (pinFile) {
-    const stat2 = fs11.lstatSync(pinFile);
-    if (process.platform !== "darwin" || fs11.realpathSync(pinFile) !== pinFile || !stat2.isFile() || stat2.uid !== process.getuid?.() || stat2.mode & 63) throw new Error("guardian_launch_pins_untrusted");
-    const pins = JSON.parse(fs11.readFileSync(pinFile, "utf8"));
-    if (pins.nodePath !== fs11.realpathSync(process.execPath) || pins.hostEntryPath !== fs11.realpathSync(process.argv[1]) || pins.stateDir !== path9.join(INSTANCE_CONFIG_DIR, "session-host")) throw new Error("guardian_launch_executable_or_instance_mismatch");
+    const stat2 = fs12.lstatSync(pinFile);
+    if (process.platform !== "darwin" || fs12.realpathSync(pinFile) !== pinFile || !stat2.isFile() || stat2.uid !== process.getuid?.() || stat2.mode & 63) throw new Error("guardian_launch_pins_untrusted");
+    const pins = JSON.parse(fs12.readFileSync(pinFile, "utf8"));
+    if (pins.nodePath !== fs12.realpathSync(process.execPath) || pins.hostEntryPath !== fs12.realpathSync(process.argv[1]) || pins.stateDir !== path10.join(INSTANCE_CONFIG_DIR, "session-host")) throw new Error("guardian_launch_executable_or_instance_mismatch");
     upgradeBinding = resolveGuardianArtifact(pins);
   }
   const endpoint = getSessionHostEndpoint();
@@ -2947,6 +3185,35 @@ async function listRuntimes(showAll = false) {
     await client.close().catch(() => {
     });
   }
+}
+async function resumeRuntimeWithBootstrapGuard(client, runtimeRecord) {
+  let guarded = hasHostBootstrapMarkers(runtimeRecord);
+  if (!guarded) {
+    const full = await client.request({
+      type: "get_session",
+      payload: { sessionId: runtimeRecord.sessionId }
+    });
+    guarded = !full.success || !full.result || hasHostBootstrapMarkers(full.result);
+  }
+  if (guarded) {
+    const diag = await client.request({
+      type: "get_host_diagnostics",
+      payload: { includeSessions: false }
+    });
+    const supported = Array.isArray(diag.result?.supportedRequestTypes) ? diag.result.supportedRequestTypes : [];
+    if (!diag.success || !supported.includes("resume_session_if_bootstrap_valid")) {
+      return {
+        success: false,
+        error: "project_coordinator_changed: The running session host does not support guarded bootstrap replay; restart the session host or daemon before recovering."
+      };
+    }
+  }
+  return client.request({
+    type: guarded ? "resume_session_if_bootstrap_valid" : "resume_session",
+    payload: {
+      sessionId: runtimeRecord.sessionId
+    }
+  });
 }
 async function attachRuntime(target, readOnly = false, takeover = false) {
   const client = new SessionHostClient({ endpoint: getSessionHostEndpoint() });
@@ -3047,12 +3314,7 @@ async function attachRuntime(target, readOnly = false, takeover = false) {
     let runtimeRecord = resolveAttachableRuntimeRecord(listResponse.result, target);
     runtimeId = runtimeRecord.sessionId;
     if (runtimeRecord.lifecycle === "interrupted" && !readOnly) {
-      const resumeResponse = await client.request({
-        type: "resume_session",
-        payload: {
-          sessionId: runtimeId
-        }
-      });
+      const resumeResponse = await resumeRuntimeWithBootstrapGuard(client, runtimeRecord);
       if (resumeResponse.success && resumeResponse.result) {
         runtimeRecord = resumeResponse.result;
       } else {
@@ -3194,12 +3456,7 @@ async function main() {
         throw new Error(listResponse.error || "Failed to list runtimes");
       }
       const runtimeRecord = resolveRuntimeRecord(listResponse.result, target);
-      const resumeResponse = await client.request({
-        type: "resume_session",
-        payload: {
-          sessionId: runtimeRecord.sessionId
-        }
-      });
+      const resumeResponse = await resumeRuntimeWithBootstrapGuard(client, runtimeRecord);
       if (!resumeResponse.success || !resumeResponse.result) {
         throw new Error(resumeResponse.error || `Failed to resume runtime ${runtimeRecord.runtimeKey}`);
       }

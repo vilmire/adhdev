@@ -104,7 +104,7 @@ export const ASSISTANT_REMOTE_TIERS: Readonly<Partial<Record<AssistantTool, Tier
  * `github_status` reads the owner's GitHub (possibly private repos) through this machine's own `gh` login;
  * it stays local until exposing that to a remote agent is an explicit owner decision.
  */
-export const ASSISTANT_NEVER_REMOTE_TOOLS: readonly AssistantTool[] = ['staged', 'remote_assistant', 'github_status']
+export const ASSISTANT_NEVER_REMOTE_TOOLS: readonly AssistantTool[] = ['staged', 'remote_assistant', 'github_status', 'project_bootstrap']
 
 /**
  * Tier of one invocation. With no `args` it is the tool's BASE tier (what decides

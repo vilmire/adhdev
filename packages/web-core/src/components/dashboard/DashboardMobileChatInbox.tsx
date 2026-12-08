@@ -797,8 +797,7 @@ export default function DashboardMobileChatInbox({
                         </button>
                     </div>
                 </div>
-                {!isStandalone
-                    && onOpenApprovals
+                {onOpenApprovals
                     && typeof pendingProviderApprovalCount === 'number'
                     && Number.isFinite(pendingProviderApprovalCount)
                     && pendingProviderApprovalCount > 0 ? (

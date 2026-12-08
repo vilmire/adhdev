@@ -221,7 +221,7 @@ function StagedGroupCard({ group, state }: { group: AssistantStagedGroup; state:
 
 function StagedItemRow({ item, state }: { item: AssistantStagedItem; state: AssistantStagedWritesState }) {
     const { t } = useTranslation('common')
-    const busy = state.busyIds.has(item.id)
+    const busy = state.busyIds.has(item.id) || item.projectSetupWorking
     if (item.reason === 'proposed_procedure' && item.skillDraft) return <ProposedProcedureCard item={item} state={state} />
     const outcome = state.outcomes[item.id]
     const origin = KNOWN_ORIGINS.has(item.origin) ? t(`assistantStaged.origin.${item.origin}`) : item.origin
@@ -250,9 +250,9 @@ function StagedItemRow({ item, state }: { item: AssistantStagedItem; state: Assi
                         className="btn btn-sm btn-primary"
                         disabled={busy}
                         data-staged-action="apply"
-                        onClick={() => void state.resolve({ id: item.id }, 'apply')}
+                        onClick={() => void state.resolve({ id: item.id }, item.projectSetupApproved ? 'retry' : 'apply')}
                     >
-                        {t('assistantStaged.approve')}
+                        {t(item.projectSetupWorking ? 'assistantStaged.projectSetupWorking' : item.projectSetupApproved ? 'assistantStaged.retryProjectSetup' : 'assistantStaged.approve')}
                     </button>
                     <button
                         type="button"
@@ -261,11 +261,11 @@ function StagedItemRow({ item, state }: { item: AssistantStagedItem; state: Assi
                         data-staged-action="discard"
                         onClick={() => void state.resolve({ id: item.id }, 'discard')}
                     >
-                        {t('assistantStaged.reject')}
+                        {t(item.projectSetupApproved ? 'assistantStaged.dismissProjectSetup' : 'assistantStaged.reject')}
                     </button>
                 </span>
             </div>
-            {outcome && !outcome.ok && (
+            {outcome && !outcome.ok && item.kind !== 'project_bootstrap' && (
                 <div className="text-status-error" data-staged-error={outcome.code || ''}>
                     {t('assistantStaged.failed', { code: outcome.code || 'failed' })}
                 </div>

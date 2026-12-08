@@ -28,6 +28,16 @@ export interface SessionHostSnapshot {
  * truth for that mapping. The wire `type` strings and error text here are the
  * daemon IPC contract and MUST match what the session-host daemon accepts.
  */
+export interface SessionHostControlRequestOptions {
+  /** Synchronous revalidation hook run immediately before writing the RPC after connection preparation. */
+  beforeWrite?: () => void;
+}
+
+export interface StopSessionOptions {
+  waitForExit?: boolean;
+  reason?: 'stop' | 'restart';
+}
+
 export interface SessionHostControlPlane {
   getDiagnostics(payload?: GetHostDiagnosticsPayload): Promise<SessionHostDiagnostics>;
   /**
@@ -38,7 +48,7 @@ export interface SessionHostControlPlane {
    */
   resolveHostBootId(): Promise<string | null>;
   listSessions(): Promise<SessionHostRecord[]>;
-  stopSession(sessionId: string): Promise<SessionHostRecord | null>;
+  stopSession(sessionId: string, opts?: StopSessionOptions): Promise<SessionHostRecord | null>;
   /** Host CAS stop: refuses without mutating when expected assignment/boot/incarnation drift. */
   stopSessionIfExpected(sessionId: string, expected: SessionCleanupExpectedAssignment): Promise<SessionHostRecord | null>;
   deleteSession(sessionId: string, opts?: { force?: boolean }): Promise<SessionHostRecord | null>;
@@ -48,8 +58,8 @@ export interface SessionHostControlPlane {
     expected: SessionCleanupExpectedAssignment,
     opts?: { force?: boolean },
   ): Promise<{ sessionId: string; deleted: boolean; alreadyAbsent?: boolean } | null>;
-  resumeSession(sessionId: string): Promise<SessionHostRecord | null>;
-  restartSession(sessionId: string): Promise<SessionHostRecord | null>;
+  resumeSession(sessionId: string, opts?: SessionHostControlRequestOptions): Promise<SessionHostRecord | null>;
+  restartSession(sessionId: string, opts?: SessionHostControlRequestOptions): Promise<SessionHostRecord | null>;
   sendSignal(sessionId: string, signal: string): Promise<SessionHostRecord | null>;
   forceDetachClient(sessionId: string, clientId: string): Promise<SessionHostRecord | null>;
   pruneDuplicateSessions(payload?: PruneDuplicateSessionsPayload): Promise<SessionHostPruneDuplicatesResult>;
@@ -77,7 +87,11 @@ export interface SessionHostControlPlane {
  * observable behavior of both paths is preserved exactly.
  */
 export interface SessionHostControlTransport {
-  request<T>(type: SessionHostRequestType, payload: Record<string, unknown>): Promise<T>;
+  request<T>(
+    type: SessionHostRequestType,
+    payload: Record<string, unknown>,
+    options?: SessionHostControlRequestOptions,
+  ): Promise<T>;
 }
 
 /**
@@ -124,8 +138,12 @@ export function createSessionHostControlPlane(
     listSessions(): Promise<SessionHostRecord[]> {
       return transport.request<SessionHostRecord[]>('list_sessions', {});
     },
-    stopSession(sessionId: string): Promise<SessionHostRecord | null> {
-      return transport.request<SessionHostRecord | null>('stop_session', { sessionId });
+    stopSession(sessionId: string, opts?: StopSessionOptions): Promise<SessionHostRecord | null> {
+      return transport.request<SessionHostRecord | null>('stop_session', {
+        sessionId,
+        ...(opts?.waitForExit === true ? { waitForExit: true } : {}),
+        ...(opts?.reason ? { reason: opts.reason } : {}),
+      });
     },
     stopSessionIfExpected(sessionId: string, expected: SessionCleanupExpectedAssignment): Promise<SessionHostRecord | null> {
       return transport.request<SessionHostRecord | null>('stop_session_if_expected', { sessionId, expected });
@@ -143,11 +161,11 @@ export function createSessionHostControlPlane(
         { sessionId, expected, force: opts.force === true },
       );
     },
-    resumeSession(sessionId: string): Promise<SessionHostRecord | null> {
-      return transport.request<SessionHostRecord | null>('resume_session', { sessionId });
+    resumeSession(sessionId: string, opts?: SessionHostControlRequestOptions): Promise<SessionHostRecord | null> {
+      return transport.request<SessionHostRecord | null>('resume_session', { sessionId }, opts);
     },
-    restartSession(sessionId: string): Promise<SessionHostRecord | null> {
-      return transport.request<SessionHostRecord | null>('restart_session', { sessionId });
+    restartSession(sessionId: string, opts?: SessionHostControlRequestOptions): Promise<SessionHostRecord | null> {
+      return transport.request<SessionHostRecord | null>('restart_session', { sessionId }, opts);
     },
     sendSignal(sessionId: string, signal: string): Promise<SessionHostRecord | null> {
       return transport.request<SessionHostRecord | null>('send_signal', { sessionId, signal });

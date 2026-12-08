@@ -284,6 +284,14 @@ export class FsmDriver implements ISpecDriver {
         this.scheduleWakeForState();
     }
 
+    waitForTransportReady(): Promise<void> {
+        return this.adapter.waitForReady();
+    }
+
+    waitForInitialAttach(): Promise<void> {
+        return this.adapter.waitForInitialAttach();
+    }
+
 
     /** Boot-prompt dismissal (CliSpecV4.startup_dismiss). Runs on every
      *  reevaluation; the shared decision engine makes it a cheap no-op outside

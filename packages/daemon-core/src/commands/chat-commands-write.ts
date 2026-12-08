@@ -298,8 +298,11 @@ async function submitCliChat(h: CommandHelpers, args: any, input: InputEnvelope,
     const requested = typeof args?.targetSessionId === 'string' ? args.targetSessionId.trim() : '';
     reportSessionChatInput({ sessionIds: requested && requested !== sessionKey ? [sessionKey, requested] : [sessionKey], messageId, source: readCommandSource(args), outcome, unverified: readUnverifiedDashboardInput(args),
         ...(typeof input.textFallback === 'string' && !args?.assistantOwnerAction ? { text: input.textFallback } : {}) });
+    const receiptFields = chatReceipt(service, sessionKey, messageId);
+    const parkedDuplicate = outcome.kind === 'duplicate' && await service.isParked(sessionKey, messageId);
     return { ...sendChatResultFromOutcome(outcome, messageId, transport, provider?.type),
-        ...chatReceipt(service, sessionKey, messageId),
+        ...(parkedDuplicate ? { queued: true } : {}),
+        ...receiptFields,
         ...(prepared && 'expiresAt' in prepared ? { ownerActionExpiresAt: prepared.expiresAt, ownerActionRetry: 'If execution expires while queued or busy, select the current permission again. Consent is never renewed automatically.' } : {}) };
 }
 

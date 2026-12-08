@@ -152,6 +152,8 @@ export function getMeshByRepo(repoIdentity: string): LocalMeshEntry | undefined 
 }
 
 export interface CreateMeshOptions {
+    /** Internal deterministic ID for approved assistant setup. */
+    bootstrapId?: string;
     name: string;
     repoRemoteUrl?: string;
     repoIdentity?: string;
@@ -186,9 +188,18 @@ function createMeshUnlocked(opts: CreateMeshOptions): LocalMeshEntry {
     const repoIdentity = normalizeRepoIdentity(opts.repoIdentity || opts.repoRemoteUrl || '');
     if (!repoIdentity) throw new Error('Either repoRemoteUrl or repoIdentity is required');
 
+    if (opts.bootstrapId) {
+        const existing = config.meshes.find(m => m.id === opts.bootstrapId);
+        if (existing) {
+            if (existing.repoIdentity === repoIdentity && existing.name === opts.name
+                && daemonIdsEquivalent(existing.meshHost?.hostDaemonId, opts.hostDaemonId)) return existing;
+            throw new Error('Project registration ID is already in use');
+        }
+        if (config.meshes.some(m => m.repoIdentity.toLowerCase() === repoIdentity)) throw new Error('Repository already registered');
+    }
     const now = new Date().toISOString();
     const mesh: LocalMeshEntry = {
-        id: `mesh_${randomUUID().replace(/-/g, '')}`,
+        id: opts.bootstrapId ?? `mesh_${randomUUID().replace(/-/g, '')}`,
         name: opts.name.trim().slice(0, 100),
         repoIdentity,
         repoRemoteUrl: opts.repoRemoteUrl,

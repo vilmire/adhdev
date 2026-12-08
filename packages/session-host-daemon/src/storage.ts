@@ -109,9 +109,11 @@ function validRuntimeState(v: unknown): v is PersistedRuntimeState {
   if (!shape(v, ['record','snapshot','updatedAt']) || !finite(v.updatedAt)) return false;
   const r = v.record, s = v.snapshot;
   if (!shape(r, ['sessionId','runtimeKey','displayName','workspaceLabel','transport','providerType','category','workspace',
+      'expectedWorkspaceIdentity',
       'launchCommand','osPid','createdAt','startedAt','lastActivityAt','lifecycle','surfaceKind','writeOwner',
       'attachedClients','buffer','meta','termination','inputSeq','inputEpoch']) ||
       !['sessionId','runtimeKey','providerType','workspace'].every(k => nonempty(r[k])) ||
+      !optional(r, 'expectedWorkspaceIdentity', nonempty) ||
       !string(r.displayName) || !string(r.workspaceLabel) || r.transport !== 'pty' ||
       !['cli','acp','shell'].includes(r.category as string) || !lifecycle(r.lifecycle) ||
       !finite(r.createdAt) || !finite(r.lastActivityAt) || !object(r.meta) ||

@@ -30,8 +30,9 @@ import type {
   SessionHostResponse,
   SessionTermination,
 } from '@adhdev/session-host-core';
-import { PtySessionRuntime } from './runtime.js';
+import { assertExpectedWorkspaceIdentity, PtySessionRuntime } from './runtime.js';
 import { HostUpgradeLease } from './upgrade-lease.js';
+import { assertHostBootstrapBinding, assertHostBootstrapReplayBinding, hasHostBootstrapMarkers } from './bootstrap-replay-guard.js';
 import { SessionHostStorage } from './storage.js';
 import { acquireHostInstanceLock, type HostInstanceLock } from './host-instance-lock.js';
 import { resolveHostBootId } from './stop-session-if-expected.js';
@@ -413,7 +414,25 @@ export class SessionHostServer extends EventEmitter {
         case 'release_upgrade_lease':
           if (!this.upgradeLease) throw new Error('native_host_upgrade_binding_unavailable');
           return { success: true, result: this.upgradeLease.release(request.payload) };
-        case 'create_session': {
+        case 'create_session':
+        case 'create_session_if_workspace_identity':
+        case 'create_session_if_bootstrap_valid': {
+          const expectedWorkspaceIdentity = typeof request.payload.expectedWorkspaceIdentity === 'string'
+            ? request.payload.expectedWorkspaceIdentity.trim()
+            : '';
+          if ((request.type === 'create_session_if_workspace_identity' || request.type === 'create_session_if_bootstrap_valid')
+            && !expectedWorkspaceIdentity) {
+            return { success: false, error: 'project_path_exists: Expected workspace identity is required.' };
+          }
+          if (request.type === 'create_session_if_bootstrap_valid' && !hasHostBootstrapMarkers(request.payload)) {
+            return { success: false, error: 'project_coordinator_changed: Approved bootstrap coordinator binding is required.' };
+          }
+          try {
+            assertExpectedWorkspaceIdentity(request.payload.workspace || '', expectedWorkspaceIdentity || undefined);
+            assertHostBootstrapBinding(request.payload, this.instanceConfigDir || undefined);
+          } catch (error: any) {
+            return { success: false, error: error?.message || String(error) };
+          }
           const openFds = countOpenFds();
           if (openFds !== undefined && openFds >= OPEN_FD_WARN_THRESHOLD) {
             this.recordHostLog('warn', `Host holds ${openFds} open descriptors with ${this.runtimes.size} live runtimes; a restart of the host clears a leak`);
@@ -577,13 +596,21 @@ export class SessionHostServer extends EventEmitter {
           return { success: true, result: this.registry.getSession(request.payload.sessionId) };
         }
         case 'stop_session': {
-          this.stopRequests.set(request.payload.sessionId, 'stop');
+          const existing = this.registry.getSession(request.payload.sessionId);
+          if (request.payload.waitForExit === true && !this.runtimes.has(request.payload.sessionId)) {
+            if (!existing) throw new Error(`Unknown session: ${request.payload.sessionId}`);
+            return { success: true, result: existing };
+          }
+          this.stopRequests.set(request.payload.sessionId, request.payload.reason === 'restart' ? 'restart' : 'stop');
           this.registry.setLifecycle(request.payload.sessionId, 'stopping');
           this.persistNow(request.payload.sessionId);
           this.requireRuntime(request.payload.sessionId).stop();
           this.emitEvent({ type: 'session_stopped', sessionId: request.payload.sessionId });
           this.recordRuntimeTransition(request.payload.sessionId, 'stop_session', 'stopping', undefined, true);
-          return { success: true, result: this.registry.getSession(request.payload.sessionId) };
+          if (request.payload.waitForExit === true) {
+            await this.waitForRuntimeExit(request.payload.sessionId);
+          }
+          return { success: true, result: this.registry.getSession(request.payload.sessionId) || existing };
         }
         case 'stop_session_if_expected':
           return handleStopSessionIfExpected(this as any, request.payload);
@@ -639,7 +666,8 @@ export class SessionHostServer extends EventEmitter {
         }
         case 'delete_session_if_expected':
           return handleDeleteSessionIfExpected(this as any, request.payload);
-        case 'resume_session': {
+        case 'resume_session':
+        case 'resume_session_if_bootstrap_valid': {
           const existing = this.registry.getSession(request.payload.sessionId);
           if (!existing) {
             return { success: false, error: `Unknown session: ${request.payload.sessionId}` };
@@ -647,8 +675,11 @@ export class SessionHostServer extends EventEmitter {
           if (this.runtimes.has(request.payload.sessionId)) {
             return { success: true, result: existing };
           }
-          const resumed = this.startRuntime(existing, buildPayloadFromRecord(existing), 'session_resumed');
-          this.recordRuntimeTransition(request.payload.sessionId, 'resume_session', resumed.lifecycle, undefined, true);
+          const replayPayload = buildPayloadFromRecord(existing);
+          assertExpectedWorkspaceIdentity(replayPayload.workspace || '', replayPayload.expectedWorkspaceIdentity);
+          assertHostBootstrapReplayBinding(existing, this.instanceConfigDir || undefined);
+          const resumed = this.startRuntime(existing, replayPayload, 'session_resumed');
+          this.recordRuntimeTransition(request.payload.sessionId, request.type, resumed.lifecycle, undefined, true);
           return { success: true, result: resumed };
         }
         case 'restart_session': {
@@ -755,7 +786,9 @@ export class SessionHostServer extends EventEmitter {
     }
     const startedAt = Date.now();
     const response = await this.handleRequest(envelope.request, socket);
-    if (sessionId && envelope.request.type === 'create_session' && response.success) {
+    if (sessionId && (envelope.request.type === 'create_session'
+      || envelope.request.type === 'create_session_if_workspace_identity'
+      || envelope.request.type === 'create_session_if_bootstrap_valid') && response.success) {
       // sessionId may have been auto-generated — subscribe to whatever was actually created
       const createdId = (response.result as { sessionId?: string } | undefined)?.sessionId;
       if (createdId && createdId !== sessionId) this.subscribeSocketToSession(socket, createdId);
@@ -1020,6 +1053,9 @@ export class SessionHostServer extends EventEmitter {
     if (!existing) {
       throw new Error(`Unknown session: ${sessionId}`);
     }
+    const preflightPayload = buildPayloadFromRecord(existing);
+    assertExpectedWorkspaceIdentity(preflightPayload.workspace || '', preflightPayload.expectedWorkspaceIdentity);
+    assertHostBootstrapReplayBinding(existing, this.instanceConfigDir || undefined);
 
     if (this.runtimes.has(sessionId)) {
       this.stopRequests.set(sessionId, 'restart');
@@ -1031,7 +1067,10 @@ export class SessionHostServer extends EventEmitter {
     }
 
     const latest = this.registry.getSession(sessionId) || existing;
-    const restarted = this.startRuntime(latest, buildPayloadFromRecord(latest), 'session_resumed');
+    const replayPayload = buildPayloadFromRecord(latest);
+    assertExpectedWorkspaceIdentity(replayPayload.workspace || '', replayPayload.expectedWorkspaceIdentity);
+    assertHostBootstrapReplayBinding(latest, this.instanceConfigDir || undefined);
+    const restarted = this.startRuntime(latest, replayPayload, 'session_resumed');
     this.recordRuntimeTransition(sessionId, 'restart_completed', restarted.lifecycle, undefined, true);
     return restarted;
   }
@@ -1124,6 +1163,7 @@ export class SessionHostServer extends EventEmitter {
     const runtime = new PtySessionRuntime({
       sessionId: record.sessionId,
       payload,
+      instanceConfigDir: this.instanceConfigDir || undefined,
       onData: (data) => {
         const { seq } = this.registry.appendOutput(record.sessionId, data);
         this.schedulePersist(record.sessionId);

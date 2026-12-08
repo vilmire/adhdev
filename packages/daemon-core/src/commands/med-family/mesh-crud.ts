@@ -30,6 +30,7 @@ function withEffectivePolicy<T extends { policy?: unknown } | null | undefined>(
 import { resolveMeshHostStatus } from '../../mesh/mesh-host-ownership.js';
 import { daemonIdsEquivalent } from '@adhdev/mesh-shared';
 import { getMachineId } from '../../config/config.js';
+import { readRouterCommandIngress } from '../command-args.js';
 import { hydrateInlineMeshDirectTruth } from '../router.js';
 import type { MedFamilyContext, MedFamilyHandler } from './types.js';
 import { defineCommandSpecs } from '../command-registry.js';
@@ -178,7 +179,10 @@ const meshRecordHandlers: Record<string, MedFamilyHandler> = {
             const requestedHostDaemonId = typeof args?.hostDaemonId === 'string' && args.hostDaemonId.trim()
                 ? args.hostDaemonId.trim()
                 : (ctx.deps.statusInstanceId || '');
+            const bootstrapId = readRouterCommandIngress(args)?.inProcess && /^mesh_[a-f0-9]{32}$/.test(args.bootstrapId)
+                ? args.bootstrapId : undefined;
             const mesh = createMesh({
+                bootstrapId,
                 name,
                 repoIdentity,
                 repoRemoteUrl,

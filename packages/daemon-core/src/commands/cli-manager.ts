@@ -1,4 +1,11 @@
 import type { HostedBindingOwner } from '../session-host/binding-owner.js';
+import {
+    assertTrustedBootstrapLaunchTarget,
+    assertTrustedBootstrapReplayTarget,
+    BootstrapLaunchTargetError,
+    type TrustedBootstrapLaunchTarget,
+} from '../assistant/bootstrap-launch-target.js';
+import { getCoordinatorForSession } from '../mesh/coordinator-registry.js';
 import { stopExactMeshWriter } from './mesh-writer-stop.js';
 import { detectCLI } from '../detection/cli-detector.js';
 import { validateLaunchDefault } from '../launch-defaults/validate.js';
@@ -31,7 +38,7 @@ import type { ProviderInstanceManager } from '../providers/provider-instance-man
 import { ProviderLoader } from '../providers/provider-loader.js';
 import type { CliAdapter } from '../cli-adapter-types.js';
 import { drainInFlightSubmits, type SubmitDrainResult } from './cli-manager-submit-drain.js';
-import type { PtyTransportFactory } from '../cli-adapters/pty-transport.js';
+import { NodePtyTransportFactory, type PtySpawnOptions, type PtyTransportFactory } from '../cli-adapters/pty-transport.js';
 import type { SessionRegistry } from '../sessions/registry.js';
 import { LOG } from '../logging/logger.js';
 import { type AgentCommandArgs } from './command-args.js';
@@ -78,6 +85,7 @@ export interface CliManagerDeps {
     listHostedCliRuntimes?: (options?: { includeLaunchDetails?: boolean }) => Promise<HostedCliRuntimeDescriptor[]>;
     hostedRuntimeManagerTag?: string;
     getHostedBindingOwner?: () => HostedBindingOwner;
+    statusInstanceId?: string;
     verifiedRetainedEndpoint?: () => Promise<import('@adhdev/session-host-core').SessionHostEndpoint>;
 }
 
@@ -99,6 +107,14 @@ export interface CliTransportFactoryParams {
      * post-spawn WTDISPATCH stamp in register() still runs as the primary path.
      */
     initialMeta?: Record<string, unknown>;
+    /** Revalidation gate run immediately before hosted create_session or native spawn. */
+    beforeCreate?: () => void;
+    /** Revalidation gate run immediately before hosted resume_session during attachExisting. */
+    beforeResume?: (record: import('@adhdev/session-host-core').SessionHostRecord | null) => void;
+    /** Notified when attachExisting enters retryable deferral on transient failure. */
+    onAttachDeferred?: () => void;
+    /** Exact `${dev}:${ino}` workspace identity enforced at the native spawn boundary. */
+    expectedWorkspaceIdentity?: string;
 }
 
 export interface HostedCliRuntimeDescriptor {
@@ -118,6 +134,12 @@ export interface HostedCliRuntimeDescriptor {
     assistant?: boolean;
     /** Persisted coordinator mesh association; restore verifies exact host/launch evidence. */
     meshCoordinatorFor?: string;
+    /** Assistant-managed coordinator mark persisted in trusted session-host meta. */
+    managedByAssistant?: boolean;
+    /** Approved project-bootstrap binding persisted in trusted session-host meta. */
+    bootstrapRequestId?: string;
+    bootstrapDirectoryKey?: string;
+    bootstrapNodeId?: string;
     /**
      * Real spawn time (ms epoch) of the underlying session-host runtime — a PAST
      * timestamp recorded when the runtime first started. Threaded through so an
@@ -187,6 +209,7 @@ export class DaemonCliManager {
     private hostedFullRestoreState: 'pending' | 'ready' | 'failed' = 'ready';
     private hostedPartialRestoreCount = 0;
     readonly adapters = new Map<string, CliAdapter>();
+    readonly pendingProvisionalRestores = new Map<string, { promise: Promise<boolean>; cancel: () => void }>();
     readonly roleRestartInputs = new Map<string, { cliArgs?: string[]; initialModel?: string; options: CliStartOptions }>();
     deps: CliManagerDeps;
     providerLoader: ProviderLoader;
@@ -282,6 +305,10 @@ export class DaemonCliManager {
         providerSessionId?: string,
         attachExisting = false,
         initialMeta?: Record<string, unknown>,
+        beforeCreate?: () => void,
+        expectedWorkspaceIdentity?: string,
+        beforeResume?: (record: import('@adhdev/session-host-core').SessionHostRecord | null) => void,
+        onAttachDeferred?: () => void,
     ): PtyTransportFactory | undefined {
         return this.deps.createPtyTransportFactory?.({
             runtimeId,
@@ -291,6 +318,10 @@ export class DaemonCliManager {
             providerSessionId,
             attachExisting,
             ...(initialMeta && Object.keys(initialMeta).length ? { initialMeta } : {}),
+            ...(beforeCreate ? { beforeCreate } : {}),
+            ...(beforeResume ? { beforeResume } : {}),
+            ...(onAttachDeferred ? { onAttachDeferred } : {}),
+            ...(expectedWorkspaceIdentity ? { expectedWorkspaceIdentity } : {}),
         }) || undefined;
     }
 
@@ -305,6 +336,7 @@ export class DaemonCliManager {
         /** PERMISSION-MODE-DUPLICATE: see registerCliInstance's option of the same name. */
         removeSpawnArgs?: string[],
         resolvedTrustPlan?: ResolvedTrustPlan | null,
+        bootstrapTarget?: TrustedBootstrapLaunchTarget,
     ): CliAdapter {
  // cliType normalize (Resolve alias)
         const normalizedType = this.providerLoader.resolveAlias(cliType);
@@ -314,15 +346,40 @@ export class DaemonCliManager {
         if (provider && provider.category === 'cli' && provider.patterns && provider.spawn) {
             console.log(colorize('cyan', `  📦 Using provider: ${provider.name} (${provider.type})`));
             const resolvedProvider = this.providerLoader.resolve(normalizedType) || provider;
-            const transportFactory = this.getTransportFactory(
+            const beforeCreate = !attachExisting && bootstrapTarget
+                ? () => assertTrustedBootstrapLaunchTarget(bootstrapTarget, workingDir)
+                : undefined;
+            const expectedWorkspaceIdentity = !attachExisting && bootstrapTarget
+                ? bootstrapTarget.directoryKey.trim()
+                : undefined;
+            if (!attachExisting && bootstrapTarget && !expectedWorkspaceIdentity) {
+                throw new BootstrapLaunchTargetError('project_path_exists', 'The approved project folder identity is missing.');
+            }
+            const rawTransportFactory = this.getTransportFactory(
                 runtimeId,
                 normalizedType,
                 workingDir,
                 cliArgs,
                 providerSessionId,
                 attachExisting,
+                undefined,
+                beforeCreate,
+                expectedWorkspaceIdentity,
             );
-            const adapter = createCliAdapter(resolvedProvider as CliProviderModule, workingDir, cliArgs || [], extraEnv || {}, transportFactory, undefined, removeSpawnArgs, resolvedTrustPlan);
+            const baseTransportFactory: PtyTransportFactory | undefined = rawTransportFactory
+                ?? (beforeCreate || expectedWorkspaceIdentity
+                    ? new NodePtyTransportFactory({ beforeCreate, expectedWorkspaceIdentity })
+                    : undefined);
+            const transportFactory = baseTransportFactory && beforeCreate
+                ? {
+                    get attachesExistingRuntime() { return baseTransportFactory.attachesExistingRuntime; },
+                    spawn: (command: string, args: string[], spawnOptions: PtySpawnOptions) => {
+                        beforeCreate();
+                        return baseTransportFactory.spawn(command, args, spawnOptions);
+                    },
+                }
+                : baseTransportFactory;
+            const adapter = createCliAdapter(resolvedProvider as CliProviderModule, workingDir, cliArgs || [], extraEnv || {}, transportFactory, undefined, removeSpawnArgs, resolvedTrustPlan, false, beforeCreate);
             if (providerSessionId) adapter.updateRuntimeMeta?.({ providerSessionId });
             return adapter;
         }
@@ -410,6 +467,14 @@ export class DaemonCliManager {
              * record (`launchedBy: 'restore'`) and leaves the stored meta alone.
              */
             launchRecord?: SessionLaunchRecord;
+            bootstrapTarget?: TrustedBootstrapLaunchTarget;
+            waitForTransportReady?: boolean;
+            waitForInitialAttach?: boolean;
+            initialAttachTimeoutMs?: number;
+            initialAttachSignal?: AbortSignal;
+            publishAfterInit?: boolean;
+            beforePublish?: () => Promise<void> | void;
+            onAttachDeferred?: () => void;
             onProviderSessionResolved?: (info: {
                 instanceId: string;
                 providerType: string;
@@ -439,9 +504,22 @@ export class DaemonCliManager {
         const launchAutoLaunchedForQueueTaskId = typeof settings?.autoLaunchedForQueueTaskId === 'string'
             ? settings.autoLaunchedForQueueTaskId.trim()
             : '';
+        const launchManagedByAssistant = Boolean(settings?.meshCoordinatorFor && settings?.managedByAssistant === true);
+        const launchBootstrapRequestId = typeof settings?.bootstrapRequestId === 'string' ? settings.bootstrapRequestId.trim() : '';
+        const launchBootstrapDirectoryKey = typeof settings?.bootstrapDirectoryKey === 'string' ? settings.bootstrapDirectoryKey.trim() : '';
+        const launchBootstrapNodeId = typeof settings?.bootstrapNodeId === 'string' ? settings.bootstrapNodeId.trim() : '';
+        const hasLaunchBootstrapBinding = Boolean(
+            launchManagedByAssistant && launchBootstrapRequestId && launchBootstrapDirectoryKey && launchBootstrapNodeId,
+        );
         const launchRecordMeta: Record<string, unknown> = {
             ...(settings?.assistant === true ? { assistant: true } : {}),
             ...(settings?.meshCoordinatorFor ? { meshCoordinatorFor: settings.meshCoordinatorFor } : {}),
+            ...(launchManagedByAssistant ? { managedByAssistant: true } : {}),
+            ...(hasLaunchBootstrapBinding ? {
+                bootstrapRequestId: launchBootstrapRequestId,
+                bootstrapDirectoryKey: launchBootstrapDirectoryKey,
+                bootstrapNodeId: launchBootstrapNodeId,
+            } : {}),
             ...(launchMeshNodeId ? { meshNodeId: launchMeshNodeId } : {}),
             ...(launchMeshNodeFor ? { meshNodeFor: launchMeshNodeFor } : {}),
             // The daemon that owns this worker's mesh work (see the descriptor field).
@@ -465,7 +543,32 @@ export class DaemonCliManager {
         if (structuredCodex && (normalizedType !== 'codex-cli' || attachExisting || options?.providerSessionId || options?.launchMode === 'resume')) {
             throw new Error('Managed Codex transport requires a new Codex session');
         }
-        const transportFactory = structuredCodex ? undefined : this.getTransportFactory(
+        const bootstrapTarget = options?.bootstrapTarget;
+        const beforeCreate = !attachExisting && bootstrapTarget
+            ? () => assertTrustedBootstrapLaunchTarget(bootstrapTarget, resolvedDir)
+            : undefined;
+        const beforeResume = attachExisting
+            ? (hostRecord: import('@adhdev/session-host-core').SessionHostRecord | null) => {
+                const owner = this.deps.getHostedBindingOwner?.();
+                assertTrustedBootstrapReplayTarget({
+                    sessionId: key,
+                    workspace: hostRecord?.workspace || resolvedDir,
+                    expectedWorkspaceIdentity: (hostRecord as { expectedWorkspaceIdentity?: string } | null)?.expectedWorkspaceIdentity,
+                    meta: hostRecord?.meta,
+                    settings,
+                    coordinatorEntry: getCoordinatorForSession(key),
+                    namespace: owner?.namespace,
+                    localDaemonId: this.deps.statusInstanceId,
+                });
+            }
+            : undefined;
+        const expectedWorkspaceIdentity = !attachExisting && bootstrapTarget
+            ? bootstrapTarget.directoryKey.trim()
+            : undefined;
+        if (!attachExisting && bootstrapTarget && !expectedWorkspaceIdentity) {
+            throw new BootstrapLaunchTargetError('project_path_exists', 'The approved project folder identity is missing.');
+        }
+        const rawTransportFactory = structuredCodex ? undefined : this.getTransportFactory(
             key,
             normalizedType,
             resolvedDir,
@@ -475,16 +578,82 @@ export class DaemonCliManager {
             // Only seed at create time for fresh launches — an attach restores an
             // existing record whose meta is already stamped; re-seeding could clobber.
             attachExisting ? undefined : launchRecordMeta,
+            beforeCreate,
+            expectedWorkspaceIdentity,
+            beforeResume,
+            options?.onAttachDeferred,
         );
-        const cliInstance = new CliProviderInstance(provider, resolvedDir, cliArgs, key, transportFactory, { ...options, structuredCodex });
+        const baseTransportFactory: PtyTransportFactory | undefined = structuredCodex
+            ? undefined
+            : (rawTransportFactory ?? (beforeCreate || expectedWorkspaceIdentity
+                ? new NodePtyTransportFactory({ beforeCreate, expectedWorkspaceIdentity })
+                : undefined));
+        const transportFactory = baseTransportFactory && beforeCreate
+            ? {
+                get attachesExistingRuntime() { return baseTransportFactory.attachesExistingRuntime; },
+                spawn: (command: string, args: string[], spawnOptions: PtySpawnOptions) => {
+                    beforeCreate();
+                    return baseTransportFactory.spawn(command, args, spawnOptions);
+                },
+            }
+            : baseTransportFactory;
+        if (!attachExisting) assertTrustedBootstrapLaunchTarget(options?.bootstrapTarget, resolvedDir);
+        const cliInstance = new CliProviderInstance(provider, resolvedDir, cliArgs, key, transportFactory, {
+            ...options,
+            structuredCodex,
+            ...(beforeCreate || options?.waitForTransportReady
+                ? {
+                    ...(beforeCreate ? { beforeCreate } : {}),
+                    waitForTransportReady: true,
+                    ...(options?.initialAttachSignal ? { initialAttachSignal: options.initialAttachSignal } : {}),
+                }
+                : {}),
+            ...(options?.waitForInitialAttach ? {
+                waitForInitialAttach: true,
+                ...(options.initialAttachTimeoutMs ? { initialAttachTimeoutMs: options.initialAttachTimeoutMs } : {}),
+                ...(options.initialAttachSignal ? { initialAttachSignal: options.initialAttachSignal } : {}),
+            } : {}),
+        });
+        const deferPublish = Boolean(options?.publishAfterInit || options?.beforePublish);
+        let published = !deferPublish;
+        const initSettings = deferPublish && attachExisting
+            ? (() => {
+                const stripped: Record<string, any> = { ...settings };
+                delete stripped.meshCoordinatorFor;
+                delete stripped.managedByAssistant;
+                delete stripped.assistant;
+                delete stripped.bootstrapRequestId;
+                delete stripped.bootstrapDirectoryKey;
+                delete stripped.bootstrapNodeId;
+                delete stripped.meshNodeFor;
+                delete stripped.meshNodeId;
+                delete stripped.meshLastNodeId;
+                delete stripped.meshCoordinatorDaemonId;
+                delete stripped.meshActiveAttemptId;
+                delete stripped.meshActiveAttemptGeneration;
+                delete stripped.launchedByCoordinator;
+                return stripped;
+            })()
+            : settings;
         try {
             if (!attachExisting) assertMaintenanceAdmission();
             await instanceManager.addInstance(key, cliInstance, {
-                settings,
+                settings: initSettings,
                 onPtyData: (data: string) => {
+                    if (!published) return;
                     this.deps.getP2p?.()?.broadcastSessionOutput(cliInstance.instanceId, data);
                 },
-            });
+            }, deferPublish ? {
+                publishAfterInit: true,
+                ...(options?.initialAttachSignal ? { abortSignal: options.initialAttachSignal } : {}),
+                ...(options?.beforePublish ? { beforePublish: options.beforePublish } : {}),
+                ...(attachExisting ? {
+                    onPublish: () => { cliInstance.updateSettings(settings); },
+                    onCleanupBeforeDispose: () => { cliInstance.getAdapter().detach?.(); },
+                } : {}),
+            } : undefined);
+            published = true;
+            if (!attachExisting) assertTrustedBootstrapLaunchTarget(options?.bootstrapTarget, resolvedDir);
             sessionRegistry?.register({
                 sessionId: cliInstance.instanceId,
                 parentSessionId: null,
@@ -522,7 +691,15 @@ export class DaemonCliManager {
             }, attachExisting ? 'restore' : 'launch');
         } catch (spawnErr: any) {
             LOG.error('CLI', `[${cliType}] Spawn failed: ${spawnErr?.message}`);
-            instanceManager.removeInstance(key);
+            if (!deferPublish || instanceManager.getInstance(key) === cliInstance) {
+                instanceManager.removeInstance(key);
+            }
+            if (spawnErr instanceof BootstrapLaunchTargetError
+                || spawnErr?.code === 'project_coordinator_changed'
+                || spawnErr?.code === 'project_path_exists'
+                || spawnErr?.code === 'project_target_changed') {
+                throw spawnErr;
+            }
             const wrapped = new Error(`Failed to start ${provider.displayName || provider.name || cliType}: ${spawnErr?.message}`) as Error & {
                 code?: string;
                 cause?: unknown;
@@ -578,6 +755,7 @@ export class DaemonCliManager {
     }
 
     async stopSessionWithMode(key: string, mode: 'hard' | 'save'): Promise<void> {
+        this.pendingProvisionalRestores.get(key)?.cancel();
         this.roleRestartInputs.delete(key);
         const adapter = this.adapters.get(key);
         if (adapter) {
@@ -618,6 +796,7 @@ export class DaemonCliManager {
      * shutdown() could stop the new hosted runtime. The caller re-registers role state.
      */
     releaseForHostedRestart(key: string): void {
+        this.pendingProvisionalRestores.get(key)?.cancel();
         this.roleRestartInputs.delete(key);
         const adapter = this.adapters.get(key);
         if (adapter) {
@@ -638,6 +817,10 @@ export class DaemonCliManager {
     }
 
     detachAll(): void {
+        for (const pending of [...this.pendingProvisionalRestores.values()]) {
+            try { pending.cancel(); } catch { /* noop */ }
+        }
+        this.pendingProvisionalRestores.clear();
         for (const adapter of this.adapters.values()) {
             if (typeof adapter.detach === 'function') adapter.detach();
             else adapter.shutdown();
@@ -979,8 +1162,26 @@ export class DaemonCliManager {
         const replay = found ? this.roleRestartInputs.get(found.key) : undefined;
         if (isRole && !replay) return { success: false, code: 'restart_selection_unavailable',
             error: 'The role session launch arguments are unavailable; restart refused.' };
-        const { getCoordinatorForSession, registerMeshCoordinator, unregisterMeshCoordinator } = await import('../mesh/coordinator-registry.js');
+        const { registerMeshCoordinator, unregisterMeshCoordinator } = await import('../mesh/coordinator-registry.js');
         const savedCoordinatorEntry = found ? getCoordinatorForSession(found.key) : undefined;
+        if (found) {
+            const owner = this.deps.getHostedBindingOwner?.();
+            try {
+                assertTrustedBootstrapReplayTarget({
+                    sessionId: found.key,
+                    workspace: recorded?.workspace || found.adapter.workingDir || dir,
+                    settings,
+                    coordinatorEntry: savedCoordinatorEntry,
+                    namespace: owner?.namespace,
+                    localDaemonId: this.deps.statusInstanceId,
+                });
+            } catch (replayError) {
+                if (replayError instanceof BootstrapLaunchTargetError) {
+                    return { success: false, code: replayError.code, error: replayError.message };
+                }
+                throw replayError;
+            }
+        }
         if (found) await this.stopSession(found.key);
         if (savedCoordinatorEntry) {
             registerMeshCoordinator(savedCoordinatorEntry);

@@ -2043,6 +2043,9 @@
         "failed": "未完成:{{code}}"
     },
     "assistantStaged": {
+        "projectSetupWorking": "正在设置…",
+        "retryProjectSetup": "重试设置",
+        "dismissProjectSetup": "关闭",
         "badge": "{{count}} 项待批准",
         "badgeTitle": "等待你批准的助手写入",
         "title": "等待你批准",
@@ -2090,6 +2093,7 @@
             "driver_activation": "驱动程序激活",
             "driver_action_request": "破坏性驱动操作",
             "session_control": "会话控制",
+            "project_bootstrap": "新项目",
             "host_handoff": "主机迁移"
         },
         "action": {

@@ -11,6 +11,7 @@ import {
   niceLaunch,
   spawnCliChild,
 } from '@adhdev/session-host-core';
+import { assertHostBootstrapBinding } from './bootstrap-replay-guard.js';
 
 type TerminalMirrorHandle = {
   // `onProcessed` fires once this chunk has actually been parsed into the
@@ -85,9 +86,27 @@ function logTerminalMirrorBackend(message: string, level: 'info' | 'warn' = 'inf
   else console.log(`${prefix} ${message}`);
 }
 
+export function assertExpectedWorkspaceIdentity(workspace: string, expectedWorkspaceIdentity?: string): void {
+  if (!expectedWorkspaceIdentity) return;
+  const entry = fs.lstatSync(workspace, { throwIfNoEntry: false });
+  if (!entry?.isDirectory()) {
+    throw new Error('project_path_exists: The original project folder was replaced.');
+  }
+  let canonical = '';
+  try {
+    canonical = fs.realpathSync(workspace);
+  } catch {
+    throw new Error('project_path_exists: The original project folder was replaced.');
+  }
+  if (canonical !== workspace || `${entry.dev}:${entry.ino}` !== expectedWorkspaceIdentity) {
+    throw new Error('project_path_exists: The original project folder was replaced.');
+  }
+}
+
 export interface PtyRuntimeOptions {
   sessionId: string;
   payload: CreateSessionPayload;
+  instanceConfigDir?: string;
   onData: (data: string) => void;
   onExit: (exitCode: number | null, signal: number | null) => void;
 }
@@ -307,6 +326,7 @@ function getTerminalMirrorFactory(): (options: { cols: number; rows: number; scr
 export class PtySessionRuntime {
   readonly sessionId: string;
   readonly payload: CreateSessionPayload;
+  private readonly instanceConfigDir?: string;
   private cols: number;
   private rows: number;
 
@@ -327,6 +347,7 @@ export class PtySessionRuntime {
   constructor(options: PtyRuntimeOptions) {
     this.sessionId = options.sessionId;
     this.payload = options.payload;
+    this.instanceConfigDir = options.instanceConfigDir;
     this.cols = resolveSessionHostCols(options.payload.cols);
     this.rows = resolveSessionHostRows(options.payload.rows);
     this.scrollRegion = { top: 0, bot: this.rows - 1 };
@@ -341,10 +362,11 @@ export class PtySessionRuntime {
     const args = this.payload.launchCommand.args || [];
     const env = buildRuntimeEnv(process.env, this.payload.launchCommand.env);
 
+    assertExpectedWorkspaceIdentity(this.payload.workspace || '', this.payload.expectedWorkspaceIdentity);
     // Validate workspace directory — an invalid cwd causes a native crash on Windows
     // (node-pty error code 267: ERROR_DIRECTORY) that bypasses JS try/catch
     let cwd = this.payload.workspace || process.cwd();
-    if (cwd) {
+    if (cwd && !this.payload.expectedWorkspaceIdentity) {
       try {
         const stat = fs.statSync(cwd);
         if (!stat.isDirectory()) cwd = os.homedir();
@@ -352,6 +374,8 @@ export class PtySessionRuntime {
         cwd = os.homedir();
       }
     }
+    assertExpectedWorkspaceIdentity(cwd, this.payload.expectedWorkspaceIdentity);
+    assertHostBootstrapBinding(this.payload, this.instanceConfigDir);
 
     const spawnRuntime = (file: string, argv: string[]) => () => pty.spawn(file, argv, {
       name: 'xterm-256color',

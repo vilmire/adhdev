@@ -9,6 +9,8 @@ import { releaseStatusFields } from '../../assistant/release-digest.js';
 import { readTaskReportPage } from '../../assistant/task-report-continuation.js';
 import { recoverAttemptReport, verifiedNativeRead } from '../../assistant/attempt-report-recovery.js';
 import { MeshRuntimeStore } from '../../mesh/mesh-runtime-store.js';
+import { ProjectBootstrapStore } from '../../assistant/project-bootstrap.js';
+export { bootstrapProjectPorts } from './assistant-project-bootstrap.js';
 import { environmentInventory, observedInventoryMachine } from '../../assistant/environment-inventory.js';
 /**
  * Assistant project verbs (design docs/design/2026-10-07-assistant-layer.md
@@ -110,13 +112,14 @@ function authorizeAssistantArtifactCaller(args: unknown, verb: string): CommandR
         ? (args as Record<string, unknown>)
         : {};
     const routerIngress = readRouterCommandIngress(rawArgs);
+    const requiresAssistantCredential = verb === ASSISTANT_VERB.projectBootstrap;
     // A remote assistant's artifact read: tier/scope/owner-toggle were enforced by `assistant_remote_call`
     // (the only in-process caller that can carry this router-stamped source).
-    if (isExternalAgentIngress(rawArgs) && !hasForgedArtifactCallerFields(rawArgs)) return null;
+    if (!requiresAssistantCredential && isExternalAgentIngress(rawArgs) && !hasForgedArtifactCallerFields(rawArgs)) return null;
     if (routerIngress) {
         if (routerIngress.source === 'standalone' || routerIngress.source === 'p2p' || routerIngress.source === 'ws') {
             const expectedOwnerSource = routerIngress.source === 'standalone' ? 'standalone' : 'p2p';
-            if (isTrustedOwnerIngress(rawArgs, expectedOwnerSource)) {
+            if (!requiresAssistantCredential && isTrustedOwnerIngress(rawArgs, expectedOwnerSource)) {
                 return null;
             }
             return fail(
@@ -130,7 +133,7 @@ function authorizeAssistantArtifactCaller(args: unknown, verb: string): CommandR
                 `${verb} requires an authenticated owner or bound assistant session`,
             );
         }
-    } else if (isTrustedOwnerIngress(rawArgs, 'standalone') || isTrustedOwnerIngress(rawArgs, 'p2p')) {
+    } else if (!requiresAssistantCredential && (isTrustedOwnerIngress(rawArgs, 'standalone') || isTrustedOwnerIngress(rawArgs, 'p2p'))) {
         return null;
     }
 
@@ -202,7 +205,7 @@ export function remoteSendText(args: unknown, text: string): string {
 /** Gate + ports + boot-window handling shared by every verb. */
 export function assistantVerb(verb: string, run: (ports: AssistantProjectPorts, args: any, ctx: HighFamilyContext) => Promise<CommandRouterResult>): HighFamilyHandler {
     return async (ctx, args) => {
-        if (verb === ASSISTANT_VERB.artifactList || verb === ASSISTANT_VERB.artifactRead) {
+        if (verb === ASSISTANT_VERB.artifactList || verb === ASSISTANT_VERB.artifactRead || verb === ASSISTANT_VERB.projectBootstrap) {
             const authFailure = authorizeAssistantArtifactCaller(args, verb);
             if (authFailure) return authFailure;
         }
@@ -1213,6 +1216,19 @@ const artifactRead = assistantVerb(ASSISTANT_VERB.artifactRead, async (ports, ar
     return { ...wrap(p.slug, meshId, read.result), ...read.result };
 });
 
+const projectBootstrap = assistantVerb(ASSISTANT_VERB.projectBootstrap, async (ports, args) => {
+    const sessionId = readAssistantSessionId(args);
+    if (!sessionId) return fail('COMMAND_SOURCE_REJECTED', 'Project setup requires the bound assistant session.');
+    if (args.action === 'propose') {
+        const log = getAssistantServices().inputLog;
+        const turn = log.currentTurn(sessionId);
+        if (!turn?.open || !log.entries(sessionId).some(entry => entry.turnId === turn.turnId && entry.source === 'human')) {
+            return fail('project_start_requires_chat', 'Ask the owner to start the project in this chat.');
+        }
+    }
+    return new ProjectBootstrapStore().propose(ports, sessionId, args);
+});
+
 export const assistantProjectHandlers: Record<string, HighFamilyHandler> = {
     ...remoteProjectHandlers,
     [ASSISTANT_VERB.projectAttachRemote]: assistantVerb(ASSISTANT_VERB.projectAttachRemote, async (ports, args, ctx) => {
@@ -1233,6 +1249,7 @@ export const assistantProjectHandlers: Record<string, HighFamilyHandler> = {
     [ASSISTANT_VERB.projectSend]: projectSend,
     [ASSISTANT_VERB.projectRead]: projectRead,
     [ASSISTANT_VERB.projectAdd]: projectAdd,
+    [ASSISTANT_VERB.projectBootstrap]: projectBootstrap,
     [ASSISTANT_VERB.discoverRepos]: discover,
     [ASSISTANT_VERB.artifactList]: artifactList,
     [ASSISTANT_VERB.artifactRead]: artifactRead,
@@ -1247,6 +1264,7 @@ export const assistantProjectSpecs = defineCommandSpecs('high', assistantProject
     [ASSISTANT_VERB.projectSend]: { sources: [...ASSISTANT_TOOL_SOURCES] },
     [ASSISTANT_VERB.projectRead]: { sources: [...ASSISTANT_TOOL_SOURCES] },
     [ASSISTANT_VERB.projectAdd]: { sources: [...ASSISTANT_TOOL_SOURCES] },
+    [ASSISTANT_VERB.projectBootstrap]: { sources: ['ipc'] },
     [ASSISTANT_VERB.discoverRepos]: { sources: [...ASSISTANT_TOOL_SOURCES] },
     [ASSISTANT_VERB.artifactList]: { sources: [...ASSISTANT_TOOL_SOURCES] },
     [ASSISTANT_VERB.artifactRead]: { sources: [...ASSISTANT_TOOL_SOURCES] },

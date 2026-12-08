@@ -21,6 +21,7 @@ import { LOG } from '../../logging/logger.js';
 import { readStringValue } from '../router.js';
 import type { MedFamilyContext, MedFamilyHandler } from './types.js';
 import { defineCommandSpecs } from '../command-registry.js';
+import { readRouterCommandIngress } from '../command-args.js';
 
 /**
  * Outcome of the coordinator-mirror refresh: not a mesh worker (no-op), refreshed via the remote
@@ -133,6 +134,19 @@ async function forwardConversationPrefsToCoordinator(
 
 export const cliAgentHandlers: Record<string, MedFamilyHandler> = {
     launch_cli: async (ctx: MedFamilyContext, args: any) => {
+        const ingress = readRouterCommandIngress(args);
+        const trustedMeshInProcess = Boolean(ingress?.inProcess && ingress.source === 'mesh');
+        const receiptKeys = ['managedByAssistant', 'bootstrapRequestId', 'bootstrapDirectoryKey', 'bootstrapNodeId'];
+        if (!trustedMeshInProcess && args && Object.hasOwn(args, 'bootstrapTarget')) {
+            args = { ...args };
+            delete args.bootstrapTarget;
+        }
+        if (!trustedMeshInProcess && args?.settings
+            && receiptKeys.some(key => Object.hasOwn(args.settings, key))) {
+            const settings = { ...args.settings };
+            for (const key of receiptKeys) delete settings[key];
+            args.settings = settings;
+        }
         // The coordinator routing anchor (meshCoordinatorDaemonId) is stamped
         // upstream by mesh_launch_session, which resolves
         // coordinatorNode.daemonId || ctx.localDaemonId || ctx.localMachineId and

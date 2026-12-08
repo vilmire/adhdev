@@ -23,6 +23,14 @@ interface SessionHostPtyTransportFactoryOptions {
     workspace: string;
     meta?: Record<string, unknown>;
     attachExisting?: boolean;
+    /** Revalidation gate run immediately before create_session after async host/connect preparation. */
+    beforeCreate?: () => void;
+    /** Revalidation gate run immediately before attachExisting resume_session after async host/connect/lookup. */
+    beforeResume?: (record: SessionHostRecord | null) => void;
+    /** Notified once when attachExisting enters retryable deferral on a transient failure. */
+    onAttachDeferred?: () => void;
+    /** Exact `${dev}:${ino}` physical workspace identity enforced at the session-host spawn boundary. */
+    expectedWorkspaceIdentity?: string;
 }
 
 interface SessionHostRuntimeOptions extends SessionHostPtyTransportFactoryOptions {
@@ -41,6 +49,10 @@ export function shouldResumeAttachedSession(record: SessionHostRecord | null | u
 
 class SessionHostRuntimeTransport implements PtyRuntimeTransport {
     readonly ready: Promise<void>;
+    readonly initialAttachReady: Promise<void>;
+    private resolveInitialAttempt?: () => void;
+    private rejectInitialAttempt?: (error: unknown) => void;
+    private initialAttemptSettled = false;
 
     private readonly client: SessionHostClient;
     private readonly dataCallbacks = new Set<(data: string) => void>();
@@ -81,6 +93,11 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
             endpoint: options.endpoint,
             appName: options.appName,
         });
+        this.initialAttachReady = new Promise<void>((resolve, reject) => {
+            this.resolveInitialAttempt = resolve;
+            this.rejectInitialAttempt = reject;
+        });
+        this.initialAttachReady.catch(() => {});
         this.ready = this.boot();
         // A runtime that never started must END, not sit there. Nothing awaits
         // `ready` except the write queue, so a failed create_session (2026-10-01:
@@ -409,6 +426,18 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
         if (record.runtimeKey && record.startedAt) this.retainedIncarnation = { runtimeKey: record.runtimeKey, startedAt: record.startedAt };
     }
 
+    private settleInitialAttempt(): void {
+        if (this.initialAttemptSettled) return;
+        this.initialAttemptSettled = true;
+        this.resolveInitialAttempt?.();
+    }
+
+    private rejectInitialAttemptWith(error: unknown): void {
+        if (this.initialAttemptSettled) return;
+        this.initialAttemptSettled = true;
+        this.rejectInitialAttempt?.(error);
+    }
+
     private async boot(): Promise<void> {
         try {
             let attempt = 0;
@@ -417,21 +446,35 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
                     // Release admission while deferred, so an unreachable host
                     // cannot hold maintenance ownership across retry sleeps.
                     await withMaintenanceAdmission(() => this.bootOnce());
+                    this.settleInitialAttempt();
                     return;
                 } catch (error) {
-                    if (this.closed) return;
+                    if (this.closed) {
+                        this.settleInitialAttempt();
+                        return;
+                    }
                     // Reattachment must never certify a live writer dead merely
                     // because its host is slow/unreachable. Keep the same transport,
                     // identity and pending ready promise; never create a replacement.
-                    if (!this.options.attachExisting || isLostRuntimeError(error instanceof Error ? error.message : String(error))) {
+                    const errCode = (error as { code?: unknown } | null | undefined)?.code;
+                    const nonRetryableBootstrapRefusal = errCode === 'project_coordinator_changed'
+                        || errCode === 'project_path_exists'
+                        || errCode === 'project_target_changed';
+                    if (!this.options.attachExisting || nonRetryableBootstrapRefusal || isLostRuntimeError(error instanceof Error ? error.message : String(error))) {
                         this.attached = false;
                         this.ownsWrite = false;
+                        this.rejectInitialAttemptWith(error);
                         throw error;
                     }
                     LOG.warn('CLI', `[session-host:${this.options.runtimeId}] reattachment deferred: ${error instanceof Error ? error.message : String(error)}`);
+                    // Unblock serial restore loops on retryable deferral while keeping `ready`
+                    // pending and `beforeResume` armed across background retries.
+                    this.settleInitialAttempt();
+                    try { this.options.onAttachDeferred?.(); } catch { /* noop */ }
                     await this.waitForRetry(attempt++);
                 }
             }
+            this.settleInitialAttempt();
         } finally { this.booting = false; }
     }
 
@@ -490,13 +533,30 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
             if (existingRecord && !shouldResumeAttachedSession(existingRecord)) this.checkRetainedIncarnation(existingRecord);
             if (shouldResumeAttachedSession(existingRecord)) {
                 assertMaintenanceAdmission();
+                this.options.beforeResume?.(existingRecord ?? null);
                 const resumeResponse = await this.request<SessionHostRecord>({
                     type: 'resume_session',
                     payload: {
                         sessionId: this.options.runtimeId,
                     },
+                }, {
+                    beforeWrite: () => this.options.beforeResume?.(existingRecord ?? null),
                 });
                 if (!resumeResponse.success) {
+                    if (typeof resumeResponse.error === 'string' && resumeResponse.error.startsWith('project_path_exists:')) {
+                        const err = new Error(
+                            resumeResponse.error.slice('project_path_exists:'.length).trim() || 'The original project folder was replaced.',
+                        ) as Error & { code?: string };
+                        err.code = 'project_path_exists';
+                        throw err;
+                    }
+                    if (typeof resumeResponse.error === 'string' && resumeResponse.error.startsWith('project_coordinator_changed:')) {
+                        const err = new Error(
+                            resumeResponse.error.slice('project_coordinator_changed:'.length).trim() || 'The coordinator node does not match the approved project folder.',
+                        ) as Error & { code?: string };
+                        err.code = 'project_coordinator_changed';
+                        throw err;
+                    }
                     LOG.warn('CLI', `[session-host:${this.options.runtimeId}] resume failed: ${resumeResponse.error || 'unknown error'}`);
                 }
             }
@@ -508,27 +568,74 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
             this.checkRetainedIncarnation(record);
         } else {
             assertMaintenanceAdmission();
-            const createResponse = await this.request<SessionHostRecord>({
-                type: 'create_session',
-                payload: {
-                    sessionId: this.options.runtimeId,
-                    providerType: this.options.providerType,
-                    category: this.options.category || 'cli',
-                    workspace: this.options.workspace,
-                    launchCommand: {
-                        command: this.options.command,
-                        args: this.options.args,
-                        env: this.options.spawnOptions.envOverrides ?? {},
-                        envMode: 'launch_overrides',
-                    },
-                    cols: this.options.spawnOptions.cols,
-                    rows: this.options.spawnOptions.rows,
-                    clientId: this.options.clientId,
-                    clientType: 'daemon',
-                    meta: this.options.meta,
+            this.options.beforeCreate?.();
+            const baseCreatePayload = {
+                sessionId: this.options.runtimeId,
+                providerType: this.options.providerType,
+                category: this.options.category || 'cli' as const,
+                workspace: this.options.workspace,
+                launchCommand: {
+                    command: this.options.command,
+                    args: this.options.args,
+                    env: this.options.spawnOptions.envOverrides ?? {},
+                    envMode: 'launch_overrides' as const,
                 },
-            });
+                cols: this.options.spawnOptions.cols,
+                rows: this.options.spawnOptions.rows,
+                clientId: this.options.clientId,
+                clientType: 'daemon' as const,
+                meta: this.options.meta,
+            };
+            const pinnedWorkspaceIdentity = typeof this.options.expectedWorkspaceIdentity === 'string'
+                ? this.options.expectedWorkspaceIdentity.trim()
+                : '';
+            const createMeta = this.options.meta && typeof this.options.meta === 'object'
+                ? this.options.meta
+                : undefined;
+            const hasBootstrapCreateMarkers = Boolean(
+                (typeof createMeta?.bootstrapRequestId === 'string' && createMeta.bootstrapRequestId.trim())
+                || (typeof createMeta?.bootstrapDirectoryKey === 'string' && createMeta.bootstrapDirectoryKey.trim())
+                || (typeof createMeta?.bootstrapNodeId === 'string' && createMeta.bootstrapNodeId.trim()),
+            );
+            if (hasBootstrapCreateMarkers && !pinnedWorkspaceIdentity) {
+                const err = new Error('The approved project folder identity is missing.') as Error & { code?: string };
+                err.code = 'project_path_exists';
+                throw err;
+            }
+            const guardedBootstrapCreate = Boolean(pinnedWorkspaceIdentity);
+            const createResponse = await this.request<SessionHostRecord>(guardedBootstrapCreate
+                ? {
+                    type: 'create_session_if_bootstrap_valid',
+                    payload: { ...baseCreatePayload, expectedWorkspaceIdentity: pinnedWorkspaceIdentity },
+                }
+                : {
+                    type: 'create_session',
+                    payload: baseCreatePayload,
+                }, this.options.beforeCreate ? { beforeWrite: this.options.beforeCreate } : undefined);
             if (!createResponse.success || !createResponse.result) {
+                if (typeof createResponse.error === 'string' && createResponse.error.startsWith('project_path_exists:')) {
+                    const err = new Error(
+                        createResponse.error.slice('project_path_exists:'.length).trim() || 'The original project folder was replaced.',
+                    ) as Error & { code?: string };
+                    err.code = 'project_path_exists';
+                    throw err;
+                }
+                if (typeof createResponse.error === 'string' && createResponse.error.startsWith('project_coordinator_changed:')) {
+                    const err = new Error(
+                        createResponse.error.slice('project_coordinator_changed:'.length).trim() || 'The coordinator node does not match the approved project folder.',
+                    ) as Error & { code?: string };
+                    err.code = 'project_coordinator_changed';
+                    throw err;
+                }
+                if (guardedBootstrapCreate
+                    && typeof createResponse.error === 'string'
+                    && /unsupported(?: session host)? request|unknown(?: session host)? request/i.test(createResponse.error)) {
+                    const err = new Error(
+                        'The running session host does not support guarded bootstrap creation; restart the session host before launching.',
+                    ) as Error & { code?: string };
+                    err.code = 'project_target_changed';
+                    throw err;
+                }
                 throw new Error(createResponse.error || `Failed to create runtime ${this.options.runtimeId}`);
             }
             record = createResponse.result;
@@ -845,9 +952,12 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
         finally { this.cancellationListeners.delete(cancel); }
     }
 
-    private async request<T = unknown>(request: SessionHostRequest): Promise<SessionHostResponse<T>> {
+    private async request<T = unknown>(
+        request: SessionHostRequest,
+        options?: { timeoutMs?: number; beforeWrite?: () => void },
+    ): Promise<SessionHostResponse<T>> {
         this.assertOpen();
-        const response = await this.stage(this.client.request<T>(request).then(response => {
+        const response = await this.stage(this.client.request<T>(request, options).then(response => {
             // Remember late successes before the cancellation fence so teardown
             // releases an attach/ownership ACK that arrived after detach.
             if (response.success) {
@@ -855,7 +965,11 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
                     try { this.checkRetainedIncarnation(response.result as unknown as SessionHostRecord); }
                     catch (error) { this.attached = false; this.ownsWrite = false; throw error; }
                 }
-                if (request.type === 'attach_session' || request.type === 'attach_session_if_incarnation' || request.type === 'create_session') this.attached = true;
+                if (request.type === 'attach_session'
+                    || request.type === 'attach_session_if_incarnation'
+                    || request.type === 'create_session'
+                    || request.type === 'create_session_if_workspace_identity'
+                    || request.type === 'create_session_if_bootstrap_valid') this.attached = true;
                 if (request.type === 'acquire_write') this.ownsWrite = true;
             }
             return response;
@@ -867,6 +981,7 @@ class SessionHostRuntimeTransport implements PtyRuntimeTransport {
     private closeClient(destroy = false): Promise<void> {
         if (this.cleanup) return this.cleanup;
         this.closed = true;
+        this.settleInitialAttempt();
         for (const cancel of this.cancellationListeners) cancel();
         this.cancellationListeners.clear();
         this.input.connected = false;

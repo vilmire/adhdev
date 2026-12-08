@@ -94,6 +94,7 @@
     "project_send",
     "project_read",
     "project_add",
+    "project_bootstrap",
     "project_attach_remote",
     "discover_repos",
     "memory",

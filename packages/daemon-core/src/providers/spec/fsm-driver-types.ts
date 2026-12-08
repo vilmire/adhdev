@@ -112,6 +112,8 @@ export interface ISpecDriver {
      * daemon can walk in the OS process table. Optional so test doubles need not provide it.
      */
     getPid?(): number | undefined;
+    waitForTransportReady?(): Promise<void>;
+    waitForInitialAttach?(): Promise<void>;
     /**
      * BUTTON-INDEX-MISMAP (Fix C.3): click a modal button by its FSM display index and report
      * whether a button was actually matched and its confirm keys dispatched. Unlike the

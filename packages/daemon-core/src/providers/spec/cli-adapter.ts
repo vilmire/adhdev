@@ -430,6 +430,8 @@ export class SpecCliAdapter implements CliAdapter {
             return undefined;
         }
     }
+    waitForTransportReady(): Promise<void> { return this.driver.waitForTransportReady?.() ?? Promise.resolve(); }
+    waitForInitialAttach(): Promise<void> { return this.driver.waitForInitialAttach?.() ?? this.driver.waitForTransportReady?.() ?? Promise.resolve(); }
     hasQueuedSend(messageId: string): boolean { return this.driver.hasQueuedSend?.(messageId) === true; }
     claimQueuedSend(messageId: string): ClaimedQueuedSend | null { return this.driver.claimQueuedSend?.(messageId) ?? null; }
     restoreQueuedSend(claimed: ClaimedQueuedSend): void { this.driver.restoreQueuedSend?.(claimed); }

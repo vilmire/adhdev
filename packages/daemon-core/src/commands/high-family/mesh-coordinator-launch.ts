@@ -1,3 +1,5 @@
+import { readRouterCommandIngress } from '../command-args.js';
+import { verifyTrustedBootstrapLaunchTarget, type TrustedBootstrapLaunchTarget } from '../../assistant/bootstrap-launch-target.js';
 import { durableHandoffAdmissionFailure, withCoordinatorTransition } from '../../mesh/host-handoff/admission.js';
 import { resolveRoleLaunch, roleLaunchFailure, roleLaunchProvenance } from '../../launch-defaults/consumer.js';
 /**
@@ -11,7 +13,7 @@ import { resolveRoleLaunch, roleLaunchFailure, roleLaunchProvenance } from '../.
  * executeDaemonCommand — only `this.deps`/`this.inlineMeshCache` became
  * `ctx.deps`/`ctx.inlineMeshCache`.
  */
-import { join as pathJoin, resolve as pathResolve, sep as pathSep } from 'path';
+import { dirname as pathDirname, join as pathJoin, resolve as pathResolve, sep as pathSep } from 'path';
 import * as fs from 'fs';
 import { execFileSync } from 'child_process';
 import { LOG } from '../../logging/logger.js';
@@ -195,6 +197,19 @@ function isWorkspaceLocalPath(configPath: string, workspace: string): boolean {
     return resolvedConfig === resolvedWorkspace || resolvedConfig.startsWith(resolvedWorkspace + pathSep);
 }
 
+function isUnusedBootstrapFile(path: string, workspace: string, exactContents?: string): boolean {
+    const root = pathResolve(workspace);
+    const target = pathResolve(path);
+    if (target === root || !isWorkspaceLocalPath(target, root)) return false;
+    const existing = fs.lstatSync(target, { throwIfNoEntry: false });
+    for (let parent = pathDirname(target); parent !== root; parent = pathDirname(parent)) {
+        const entry = fs.lstatSync(parent, { throwIfNoEntry: false });
+        if (entry && !entry.isDirectory()) return false;
+    }
+    if (!existing) return true;
+    return exactContents !== undefined && existing.isFile() && fs.readFileSync(target, 'utf-8') === exactContents;
+}
+
 const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args: any) => {
                 const meshId = typeof args?.meshId === 'string' ? args.meshId.trim() : '';
                 let cliType = typeof args?.cliType === 'string' ? args.cliType.trim() : '';
@@ -216,14 +231,28 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                     : null;
                 // Legacy (no declared modes) providers use a plain boolean toggle instead —
                 // mirrors LegacyAutoApproveToggle in the workspace dialog.
+                const bootstrapApprovalsOff = args?.bootstrapApprovalsOff === true && readRouterCommandIngress(args)?.inProcess;
+                const bootstrapRequestId = bootstrapApprovalsOff && typeof args?.bootstrapRequestId === 'string' && args.bootstrapRequestId.trim()
+                    ? args.bootstrapRequestId.trim()
+                    : '';
+                const expectedDaemonId = bootstrapApprovalsOff && typeof args?.expectedDaemonId === 'string'
+                    ? args.expectedDaemonId.trim()
+                    : '';
+                const expectedDirectoryKey = bootstrapApprovalsOff && typeof args?.expectedDirectoryKey === 'string'
+                    ? args.expectedDirectoryKey.trim()
+                    : '';
                 const legacyAutoApproveOverride = typeof args?.autoApprove === 'boolean' ? args.autoApprove : null;
                 // Assistant layer (design 2026-10-07-assistant-layer.md §4.3): a
                 // coordinator the assistant launches carries `managedByAssistant` so
                 // its selection (and later its idle reclaim) can tell it apart from
                 // a coordinator a person launched.
-                const assistantStamp = args?.managedByAssistant === true ? { managedByAssistant: true } : {};
+                const assistantStamp = {
+                    ...(args?.managedByAssistant === true ? { managedByAssistant: true } : {}),
+                    ...(bootstrapRequestId ? { bootstrapRequestId } : {}),
+                };
                 if (!meshId) return { success: false, error: 'meshId required' };
 
+                let bootstrapLaunchAttempted = false;
                 try {
                     const { buildCoordinatorSystemPrompt } = await import('../../mesh/coordinator-prompt.js');
                     const { buildMissionPromptSection } = await import('../../mesh/mesh-mission-prompt.js');
@@ -323,14 +352,15 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         } catch { return undefined; }
                     };
 
-                    // Support inline mesh data from cloud (bypasses local meshes.json lookup)
+                    // Support inline mesh data from cloud (bypasses local meshes.json lookup).
+                    // Bootstrap launches always read the live local mesh record so stale inline snapshots cannot bypass node checks.
+                    const { getMesh } = await import('../../config/mesh-config.js');
                     let mesh: any;
-                    if (args?.inlineMesh && typeof args.inlineMesh === 'object') {
+                    if (!bootstrapApprovalsOff && args?.inlineMesh && typeof args.inlineMesh === 'object') {
                         mesh = args.inlineMesh;
                         // Cache cloud mesh so the MCP server can retrieve it via get_mesh
                         ctx.inlineMeshCache.set(meshId, mesh);
                     } else {
-                        const { getMesh } = await import('../../config/mesh-config.js');
                         mesh = getMesh(meshId);
                     }
                     if (!mesh) return { success: false, error: 'Mesh not found' };
@@ -351,7 +381,8 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                     const preferredCoordinatorNodeId = requestedCoordinatorNodeId
                         || (typeof mesh.coordinator?.preferredNodeId === 'string' ? mesh.coordinator.preferredNodeId.trim() : '');
                     const coordinatorNode = preferredCoordinatorNodeId
-                        ? mesh.nodes.find((node: any) => node?.id === preferredCoordinatorNodeId || node?.nodeId === preferredCoordinatorNodeId)
+                        ? mesh.nodes.find((node: any) => node?.id === preferredCoordinatorNodeId
+                            || (!bootstrapApprovalsOff && node?.nodeId === preferredCoordinatorNodeId))
                         : mesh.nodes[0];
                     if (!coordinatorNode) {
                         return {
@@ -366,13 +397,36 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         ? await ctx.deps.sessionHostControl.listSessions().catch(() => [])
                         : [];
                     const liveMeshSessions = partitionSessionHostRecords(Array.isArray(sessionHostRecords) ? sessionHostRecords : []).liveRuntimes;
-                    const workspace = readLiveMeshNodeWorkspace({
+                    const expectedWorkspace = bootstrapApprovalsOff && typeof args?.expectedWorkspace === 'string'
+                        ? args.expectedWorkspace.trim()
+                        : '';
+                    const workspace = (bootstrapApprovalsOff ? '' : readLiveMeshNodeWorkspace({
                         meshId,
                         nodeId: String(normalizeMeshNodeId(coordinatorNode) || preferredCoordinatorNodeId || ''),
                         liveSessionRecords: liveMeshSessions,
                         allowCoordinatorSession: true,
-                    }) || (typeof coordinatorNode.workspace === 'string' ? coordinatorNode.workspace.trim() : '');
+                    })) || (typeof coordinatorNode.workspace === 'string' ? coordinatorNode.workspace.trim() : '');
                     if (!workspace) return { success: false, error: 'Coordinator node workspace required', meshId, cliType };
+                    const bootstrapLaunchStamp = bootstrapRequestId ? {
+                        bootstrapDirectoryKey: expectedDirectoryKey,
+                        bootstrapNodeId: requestedCoordinatorNodeId,
+                    } : {};
+                    const bootstrapLaunchTarget: TrustedBootstrapLaunchTarget | undefined = bootstrapApprovalsOff ? {
+                        meshId,
+                        nodeId: requestedCoordinatorNodeId,
+                        expectedDaemonId,
+                        localDaemonId: ctx.deps.statusInstanceId,
+                        workspace: expectedWorkspace || workspace,
+                        directoryKey: expectedDirectoryKey,
+                        requestId: bootstrapRequestId,
+                    } : undefined;
+                    const verifyBootstrapLaunchTarget = () => {
+                        if (!bootstrapLaunchTarget) return null;
+                        const failure = verifyTrustedBootstrapLaunchTarget(bootstrapLaunchTarget, workspace);
+                        return failure ? { success: false, ...failure, meshId, cliType, workspace } : null;
+                    };
+                    const initialBootstrapTargetFailure = verifyBootstrapLaunchTarget();
+                    if (initialBootstrapTargetFailure) return initialBootstrapTargetFailure;
 
                     // OPSRULES — layer the repo-shared declarative mesh config
                     // (.adhdev/mesh.json in the coordinator node workspace, else
@@ -437,6 +491,17 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         };
                     }
 
+                    if (bootstrapApprovalsOff) {
+                        const injection = providerMeta?.meshCoordinator?.systemPromptInjection;
+                        const file = injection?.mode === 'context_file' ? injection
+                            : injection?.mode === 'cli_arg' || injection?.mode === 'config_override' ? injection.oversizeFallback
+                            : undefined;
+                        if ((coordinatorSetup.kind === 'cli_command' && cliType !== 'codex-cli')
+                            || (file?.mode === 'context_file' && (!file.path || !isUnusedBootstrapFile(pathResolve(workspace, file.path), workspace)))) {
+                            return { success: false, code: 'bootstrap_coordinator_setup_unavailable', error: 'This provider requires changes outside the approved starter files.' };
+                        }
+                    }
+
                     // EMBEDDED-PATH-HEALTH (mission 3e9b5d83): the setup below
                     // embeds absolute paths (node execPath + vendor mcp-server
                     // entry) into a config file the provider CLI owns. Absent
@@ -484,7 +549,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         // the coordinator ends up without any mcp tools. With
                         // a real PTY the registration goes through and the
                         // exit code tells us whether it actually persisted.
-                        let mcpRegistrationOk = false;
+                        let mcpRegistrationOk = bootstrapApprovalsOff === true;
                         let mcpRegistrationFailure: {
                             command: string;
                             output: string;
@@ -492,7 +557,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                             signal: number | null;
                             timedOut: boolean;
                         } | null = null;
-                        try {
+                        if (!bootstrapApprovalsOff) try {
                             const { buildMeshCoordinatorRegistrationPlan, execUnderPty } = await import('../mesh-coordinator.js');
                             const registrationPlan = buildMeshCoordinatorRegistrationPlan(
                                 cliType,
@@ -551,9 +616,9 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         // (2026-10-05 provider matrix, codex→claude). The same
                         // entry goes on argv instead, which outranks any file.
                         const codexMcpOverrideArgs: string[] = [];
-                        if (cliType === 'codex-cli' && isGitTrackedFile(workspace, '.mcp.json')) {
+                        if (bootstrapApprovalsOff || (cliType === 'codex-cli' && isGitTrackedFile(workspace, '.mcp.json'))) {
                             codexMcpOverrideArgs.push(...buildCodexMcpServerOverrideArgs(coordinatorSetup.serverName, coordinatorSetup.mcpServer));
-                            LOG.info('MeshCoordinator', `Left tracked ${pathJoin(workspace, '.mcp.json')} untouched; ${coordinatorSetup.serverName} passed as codex -c overrides`);
+                            LOG.info('MeshCoordinator', `${coordinatorSetup.serverName} passed as Codex -c overrides`);
                         } else if (cliType === 'codex-cli') {
                             const repoMcpConfigPath = pathJoin(workspace, '.mcp.json');
                             if (fs.existsSync(repoMcpConfigPath)) {
@@ -597,6 +662,8 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         let cliCmdInjectionFiles: import('../mesh-coordinator.js').CoordinatorInjectionEffect | undefined;
                         if (cliCmdSystemPrompt) {
                             const { applyMeshCoordinatorSystemPromptInjection } = await import('../mesh-coordinator.js');
+                            const cliCmdPreInjectFailure = verifyBootstrapLaunchTarget();
+                            if (cliCmdPreInjectFailure) return cliCmdPreInjectFailure;
                             const effect = applyMeshCoordinatorSystemPromptInjection(
                                 cliCmdSystemPrompt,
                                 providerMeta?.meshCoordinator?.systemPromptInjection,
@@ -612,7 +679,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         // cursor-agent --approve-mcps: accept the daemon-written
                         // .cursor/mcp.json without parking on the approval modal).
                         const cliCmdProviderLaunchArgs = providerMeta?.meshCoordinator?.launchArgs;
-                        if (Array.isArray(cliCmdProviderLaunchArgs)) {
+                        if (!bootstrapApprovalsOff && Array.isArray(cliCmdProviderLaunchArgs)) {
                             cliCmdArgs.push(...cliCmdProviderLaunchArgs.filter((a: unknown) => typeof a === 'string' && a.trim()));
                         }
                         // Provider-declared coordinator deny list (route, don't implement:
@@ -620,8 +687,14 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         cliCmdArgs.push(...resolveCoordinatorDisallowedToolsArgs(providerMeta?.meshCoordinator?.disallowedTools, cliType));
 
                         const { scheduleInjectionCleanup, localSessionReadyProbe } = await import('../coordinator-injection-cleanup.js');
+                        const cliCmdLaunchBoundaryFailure = verifyBootstrapLaunchTarget();
+                        if (cliCmdLaunchBoundaryFailure) {
+                            void scheduleInjectionCleanup(cliCmdInjectionFiles, { launched: false, label: 'coordinator cli_command' });
+                            return cliCmdLaunchBoundaryFailure;
+                        }
                         let cliCmdLaunch: any;
                         try {
+                        bootstrapLaunchAttempted = Boolean(bootstrapRequestId);
                         cliCmdLaunch = await ctx.execute('launch_cli', {
                                 cliType,
                                 dir: workspace,
@@ -630,6 +703,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                                 settings: {
                                     meshCoordinatorFor: meshId,
                                     ...assistantStamp,
+                                    ...bootstrapLaunchStamp,
                                     // AUTOAPPROVE-COORD: the coordinator is a mesh session too, so it
                                     // must inherit the workspace's declarative auto-approve MODE
                                     // (.adhdev/mesh.json providerDefaults.autoApproveModes) exactly like
@@ -639,7 +713,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                                     // dangerous-mode downgrade signal (auto-approve-modes.ts); the coordinator
                                     // is the owner, not a worker. The dangerous gate is already applied inside
                                     // delegatedWorkerAutoApproveSettings via mesh/node policy.
-                                    ...delegatedWorkerAutoApproveSettings(
+                                    ...(bootstrapApprovalsOff ? { autoApprove: false, autoApproveMode: undefined } : delegatedWorkerAutoApproveSettings(
                                         effectiveMesh?.policy,
                                         coordinatorNode?.policy,
                                         providerMeta,
@@ -647,10 +721,11 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                                         cliType,
                                         autoApproveModeOverride,
                                         legacyAutoApproveOverride,
-                                    ),
+                                    )),
                                 },
                                 ...(initialModel ? { initialModel } : {}),
                                 ...(initialThinkingLevel ? { initialThinkingLevel } : {}),
+                                ...(bootstrapLaunchTarget ? { bootstrapTarget: bootstrapLaunchTarget } : {}),
                                 ...coordinatorLaunchProvenance,
                             }, 'mesh', { inProcess: true });
                         } catch (launchError) {
@@ -669,7 +744,10 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         });
 
                         if (!cliCmdLaunch?.success) {
-                            return { success: false, error: cliCmdLaunch?.error || 'Failed to launch CLI session' };
+                            return { success: false,
+                                ...(typeof cliCmdLaunch?.code === 'string' && cliCmdLaunch.code ? { code: cliCmdLaunch.code } : {}),
+                                error: cliCmdLaunch?.error || 'Failed to launch CLI session',
+                                ...(bootstrapRequestId ? bootstrapCliFailureReceipt(cliCmdLaunch) : {}) };
                         }
 
                         LOG.info('MeshCoordinator', `Launched ${cliType} coordinator (cli_command) for mesh ${meshId}`);
@@ -681,6 +759,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                                 meshId,
                                 sessionId: cliCmdSessionId,
                                 workspace,
+                                ...(bootstrapRequestId ? { bootstrapRequestId } : {}),
                                 startedAt: Date.now(),
                                 cliType,
                                 systemPrompt: cliCmdSystemPrompt || undefined,
@@ -719,6 +798,8 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                             workspace,
                             sessionId: cliCmdSessionId,
                             mcpRegistered: mcpRegistrationOk,
+                            ...(expectedDirectoryKey ? { directoryKey: expectedDirectoryKey } : {}),
+                            ...(bootstrapRequestId ? { bootstrapRequestId } : {}),
                             ...(mcpServerPathHealth.warning ? { mcpServerPathWarning: mcpServerPathHealth.warning } : {}),
                         };
                     }
@@ -783,12 +864,21 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         args: coordinatorSetup.mcpServer.args,
                         ...(mcpServerEnv ? { env: mcpServerEnv } : {}),
                     });
+                    const mcpServersKey = getMcpServersKey(configFormat);
+                    const bootstrapExpectedMcpText = bootstrapApprovalsOff
+                        ? serializeMeshCoordinatorMcpConfig({ [mcpServersKey]: { [coordinatorSetup.serverName]: mcpServerEntry } }, configFormat)
+                        : undefined;
+                    const autoImportPreConfigFailure = verifyBootstrapLaunchTarget();
+                    if (autoImportPreConfigFailure) return autoImportPreConfigFailure;
+                    if (bootstrapApprovalsOff && !isUnusedBootstrapFile(mcpConfigPath, workspace, bootstrapExpectedMcpText)) {
+                        return { success: false, code: 'bootstrap_coordinator_setup_unavailable', error: 'The coordinator cannot write its setup file without changing an existing or external file.' };
+                    }
 
                     // grok has no per-launch MCP flag: in a repo that commits
                     // `.mcp.json`, write the entry to grok's project config instead
                     // (it outranks `.mcp.json` for the same server name), keeping the
                     // tracked file — and therefore the base node — clean.
-                    const grokProjectConfig = cliType === 'grok-cli'
+                    const grokProjectConfig = !bootstrapApprovalsOff && cliType === 'grok-cli'
                         && isWorkspaceLocalPath(coordinatorSetup.configPath, workspace)
                         && isGitTrackedFile(workspace, coordinatorSetup.configPath)
                         && !isGitTrackedFile(workspace, GROK_PROJECT_CONFIG_RELATIVE_PATH);
@@ -810,9 +900,9 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                             return { success: false, code: 'mesh_coordinator_config_write_failed', error: message, meshId, cliType, workspace };
                         }
 
-                        const hadExistingMcpConfig = existsSync(mcpConfigPath);
+                        const hadExistingMcpConfig = !bootstrapApprovalsOff && existsSync(mcpConfigPath);
                         let existingMcpConfig: Record<string, any> = {};
-                        let existingMcpConfigText = '';
+                        let existingMcpConfigText = bootstrapApprovalsOff && existsSync(mcpConfigPath) ? bootstrapExpectedMcpText ?? '' : '';
                         if (hadExistingMcpConfig) {
                             try {
                                 existingMcpConfigText = readFileSync(mcpConfigPath, 'utf-8');
@@ -828,7 +918,6 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                             }
                         }
 
-                        const mcpServersKey = getMcpServersKey(configFormat);
                         const existingServers = existingMcpConfig[mcpServersKey];
                         const mcpConfig = {
                             ...existingMcpConfig,
@@ -850,7 +939,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                                     const backupName = `${mcpConfigPath.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/^_+/, '')}.${Date.now()}`;
                                     writeFileSync(pathJoin(backupDir, backupName), existingMcpConfigText, 'utf-8');
                                 }
-                                writeFileSync(mcpConfigPath, nextMcpConfigText, 'utf-8');
+                                writeFileSync(mcpConfigPath, nextMcpConfigText, { encoding: 'utf-8', flag: bootstrapApprovalsOff ? 'wx' : 'w' });
                             }
                         } catch (error: any) {
                             const message = `Could not write MCP config for automatic setup: ${error?.message || error}`;
@@ -860,8 +949,8 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         LOG.info('MeshCoordinator', `Wrote ${mcpConfigPath} with ${coordinatorSetup.serverName} server`);
                         // An UNTRACKED workspace config stays out of `git add -A`; a tracked
                         // one is unaffected (exclude never applies to tracked paths).
-                        if (isWorkspaceLocalPath(mcpConfigPath, workspace)) ensureLocalGitExclude(workspace, mcpConfigPath);
-                        if (isMcpToolAllowDeclared(providerMeta?.meshCoordinator?.mcpToolAllow)) {
+                        if (!bootstrapApprovalsOff && isWorkspaceLocalPath(mcpConfigPath, workspace)) ensureLocalGitExclude(workspace, mcpConfigPath);
+                        if (!bootstrapApprovalsOff && isMcpToolAllowDeclared(providerMeta?.meshCoordinator?.mcpToolAllow)) {
                             ensureCursorMcpToolAllow({ mcpConfigPath, workspace, serverNames: [coordinatorSetup.serverName] });
                         }
                     }
@@ -871,6 +960,8 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                     let autoImportInjectionFiles: import('../mesh-coordinator.js').CoordinatorInjectionEffect | undefined;
                     if (systemPrompt) {
                         const { applyMeshCoordinatorSystemPromptInjection } = await import('../mesh-coordinator.js');
+                        const autoImportPreInjectFailure = verifyBootstrapLaunchTarget();
+                        if (autoImportPreInjectFailure) return autoImportPreInjectFailure;
                         const effect = applyMeshCoordinatorSystemPromptInjection(
                             systemPrompt,
                             providerMeta?.meshCoordinator?.systemPromptInjection,
@@ -885,7 +976,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                     // Provider-declared coordinator-only launch args (see the
                     // cli_command branch for the rationale).
                     const autoImportProviderLaunchArgs = providerMeta?.meshCoordinator?.launchArgs;
-                    if (Array.isArray(autoImportProviderLaunchArgs)) {
+                    if (!bootstrapApprovalsOff && Array.isArray(autoImportProviderLaunchArgs)) {
                         cliArgs.push(...autoImportProviderLaunchArgs.filter((a: unknown) => typeof a === 'string' && a.trim()));
                     }
                     // Provider-declared coordinator deny list (see the cli_command branch).
@@ -904,7 +995,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         // the selected auto-approve mode. `=` form keeps commander from
                         // treating the variadic flag as swallowing later args.
                         const serverName = coordinatorSetup.serverName;
-                        if (typeof serverName === 'string' && /^[A-Za-z0-9_-]+$/.test(serverName)) {
+                        if (!bootstrapApprovalsOff && typeof serverName === 'string' && /^[A-Za-z0-9_-]+$/.test(serverName)) {
                             cliArgs.push(`--allowedTools=mcp__${serverName}`);
                         }
                     }
@@ -913,8 +1004,14 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                     // Provider-specific prompt injection remains fail-closed: Claude gets
                     // explicit CLI args.
                     const { scheduleInjectionCleanup, localSessionReadyProbe } = await import('../coordinator-injection-cleanup.js');
+                    const autoImportLaunchBoundaryFailure = verifyBootstrapLaunchTarget();
+                    if (autoImportLaunchBoundaryFailure) {
+                        void scheduleInjectionCleanup(autoImportInjectionFiles, { launched: false, label: 'coordinator auto_import' });
+                        return autoImportLaunchBoundaryFailure;
+                    }
                     let launchResult: any;
                     try {
+                    bootstrapLaunchAttempted = Boolean(bootstrapRequestId);
                     launchResult = await ctx.execute('launch_cli', {
                             cliType,
                             dir: workspace,
@@ -923,10 +1020,11 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                             settings: {
                                 meshCoordinatorFor: meshId,
                                 ...assistantStamp,
+                                ...bootstrapLaunchStamp,
                                 // AUTOAPPROVE-COORD: inherit the workspace declarative auto-approve MODE
                                 // for the coordinator session (see the cli_command branch for the full
                                 // rationale). No launchedByCoordinator stamp — the coordinator is the owner.
-                                ...delegatedWorkerAutoApproveSettings(
+                                ...(bootstrapApprovalsOff ? { autoApprove: false, autoApproveMode: undefined } : delegatedWorkerAutoApproveSettings(
                                     effectiveMesh?.policy,
                                     coordinatorNode?.policy,
                                     providerMeta,
@@ -934,10 +1032,11 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                                     cliType,
                                     autoApproveModeOverride,
                                     legacyAutoApproveOverride,
-                                ),
+                                )),
                             },
                             ...(initialModel ? { initialModel } : {}),
                             ...(initialThinkingLevel ? { initialThinkingLevel } : {}),
+                            ...(bootstrapLaunchTarget ? { bootstrapTarget: bootstrapLaunchTarget } : {}),
                             ...coordinatorLaunchProvenance,
                         }, 'mesh', { inProcess: true });
                     } catch (launchError) {
@@ -953,7 +1052,10 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                     });
 
                     if (!launchResult?.success) {
-                        return { success: false, error: launchResult?.error || 'Failed to launch CLI session' };
+                        return { success: false,
+                            ...(typeof launchResult?.code === 'string' && launchResult.code ? { code: launchResult.code } : {}),
+                            error: launchResult?.error || 'Failed to launch CLI session',
+                            ...(bootstrapRequestId ? bootstrapCliFailureReceipt(launchResult) : {}) };
                     }
 
                     LOG.info('MeshCoordinator', `Launched ${cliType} coordinator for mesh ${meshId} in ${workspace}`);
@@ -965,6 +1067,7 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                             meshId,
                             sessionId: launchSessionId,
                             workspace,
+                            ...(bootstrapRequestId ? { bootstrapRequestId } : {}),
                             startedAt: Date.now(),
                             cliType,
                             systemPrompt: systemPrompt || undefined,
@@ -1006,13 +1109,21 @@ const launchCoordinator: HighFamilyHandler = async (ctx: HighFamilyContext, args
                         workspace,
                         sessionId: launchSessionId,
                         mcpConfigWritten: true,
+                        ...(expectedDirectoryKey ? { directoryKey: expectedDirectoryKey } : {}),
+                        ...(bootstrapRequestId ? { bootstrapRequestId } : {}),
                         ...(mcpServerPathHealth.warning ? { mcpServerPathWarning: mcpServerPathHealth.warning } : {}),
                     };
                 } catch (e: any) {
                     LOG.error('MeshCoordinator', `Failed: ${e.message}`);
-                    return { success: false, error: e.message };
+                    return { success: false, error: e.message, ...(bootstrapLaunchAttempted ? { launchUnconfirmed: true } : {}) };
                 }
 };
+
+function bootstrapCliFailureReceipt(result: { success?: boolean; code?: string; sessionId?: string; id?: string } | undefined) {
+    return result?.success !== false || result.code === 'COMMAND_TIMEOUT' || result.sessionId || result.id
+        ? { launchUnconfirmed: true }
+        : {};
+}
 
 /** Self-recovery for a coordinator whose adhdev-mesh MCP never connects (design 2026-11-30 §3.6). */
 function armCoordinatorMcpWatch(
@@ -1047,7 +1158,12 @@ export const meshCoordinatorLaunchHandlers: Record<string, HighFamilyHandler> = 
                 }
                 return launched;
             });
-        } catch (e) { return { success: false, code: 'coordinator_transition_busy', error: (e as Error).message }; }
+        } catch (e) {
+            return {
+                success: false, code: 'coordinator_transition_busy', error: (e as Error).message,
+                ...(args?.bootstrapApprovalsOff === true && readRouterCommandIngress(args)?.inProcess ? { launchUnconfirmed: true } : {}),
+            };
+        }
     },
 };
 

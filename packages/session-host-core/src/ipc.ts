@@ -516,7 +516,10 @@ export class SessionHostClient {
     };
   }
 
-  async request<T = unknown>(request: SessionHostRequest, options: { timeoutMs?: number } = {}): Promise<SessionHostResponse<T>> {
+  async request<T = unknown>(
+    request: SessionHostRequest,
+    options: { timeoutMs?: number; beforeWrite?: () => void } = {},
+  ): Promise<SessionHostResponse<T>> {
     const timeoutMs = Math.max(1, options.timeoutMs ?? this.requestTimeoutMs);
     const deadline = Date.now() + timeoutMs;
     const alreadyConnected = this.isConnected() && !this.connectPromise;
@@ -555,6 +558,8 @@ export class SessionHostClient {
     }
     const requestSocket = this.socket;
     if (!requestSocket) throw new Error('Session host socket unavailable');
+    // Revalidate synchronously after connection/reconnect preparation and right before writing the RPC.
+    options.beforeWrite?.();
 
     const response = await this.sendRawRequestOnSocket<T>(requestSocket, request, options.timeoutMs === undefined || alreadyConnected ? timeoutMs : Math.max(1, deadline - Date.now()));
     if (response.success) {
@@ -565,7 +570,9 @@ export class SessionHostClient {
           clientType: request.payload.clientType,
           readOnly: request.payload.readOnly === true,
         });
-      } else if (request.type === 'create_session') {
+      } else if (request.type === 'create_session'
+        || request.type === 'create_session_if_workspace_identity'
+        || request.type === 'create_session_if_bootstrap_valid') {
         const createdId = (response.result as { sessionId?: string } | undefined)?.sessionId || request.payload.sessionId;
         const clientId = typeof request.payload.clientId === 'string' ? request.payload.clientId.trim() : '';
         if (createdId && clientId) {

@@ -84,6 +84,7 @@ export async function bootSessionCore(s2: ProvidersStage): Promise<SessionCoreSt
         idleSessionLifetimeControl: cfg.sessionHost.control ?? undefined,
         verifiedRetainedEndpoint: cfg.sessionHost.verifiedRetainedEndpoint,
         getHostedBindingOwner: cfg.sessionHost.getBindingOwner,
+        ...(cfg.statusInstanceId ? { statusInstanceId: cfg.statusInstanceId } : {}),
         getInstanceManager: () => instanceManager,
         getSessionRegistry: () => sessionRegistry,
         ...(cfg.sessionHost.createPtyTransportFactory ? { createPtyTransportFactory: cfg.sessionHost.createPtyTransportFactory } : {}),

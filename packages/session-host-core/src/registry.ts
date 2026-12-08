@@ -46,6 +46,11 @@ export class SessionHostRegistry {
         } satisfies SessionAttachedClient]
       : [];
 
+    const expectedWorkspaceIdentity = typeof payload.expectedWorkspaceIdentity === 'string'
+      && payload.expectedWorkspaceIdentity.trim()
+      ? payload.expectedWorkspaceIdentity.trim()
+      : undefined;
+
     const record: SessionHostRecord = {
       sessionId,
       runtimeKey: buildRuntimeKey(
@@ -58,6 +63,7 @@ export class SessionHostRegistry {
       providerType: payload.providerType,
       category: payload.category,
       workspace: payload.workspace,
+      ...(expectedWorkspaceIdentity ? { expectedWorkspaceIdentity } : {}),
       launchCommand: payload.launchCommand,
       createdAt: now,
       lastActivityAt: now,
@@ -310,6 +316,9 @@ export class SessionHostRegistry {
   markStarted(sessionId: string, pid?: number): SessionHostRecord {
     const state = this.requireSession(sessionId);
     state.record.lifecycle = 'running';
+    // Clear predecessor termination when resuming or restarting the same session ID;
+    // the historical termination remains preserved in tombstones/<sessionId>.json.
+    delete state.record.termination;
     state.record.startedAt = state.record.startedAt || Date.now();
     if (typeof pid === 'number') state.record.osPid = pid;
     state.record.lastActivityAt = Date.now();
@@ -327,6 +336,9 @@ export class SessionHostRegistry {
   setLifecycle(sessionId: string, lifecycle: 'starting' | 'running' | 'stopping' | 'stopped' | 'failed' | 'interrupted'): SessionHostRecord {
     const state = this.requireSession(sessionId);
     state.record.lifecycle = lifecycle;
+    if (lifecycle === 'starting' || lifecycle === 'running') {
+      delete state.record.termination;
+    }
     state.record.lastActivityAt = Date.now();
     return this.cloneRecord(state.record);
   }

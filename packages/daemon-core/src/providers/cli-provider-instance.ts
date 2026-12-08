@@ -311,6 +311,10 @@ export class CliProviderInstance implements ProviderInstance {
     providerSessionId?: string;
     launchMode: 'new' | 'resume' | 'manual';
     initialThinkingLevel?: string;
+    private readonly waitForTransportReadyOnInit: boolean;
+    private readonly waitForInitialAttachOnInit: boolean;
+    private readonly initialAttachTimeoutMs: number;
+    private readonly initialAttachSignal?: AbortSignal;
     readonly startedAt = Date.now();
     onProviderSessionResolved?: (info: {
         instanceId: string;
@@ -341,6 +345,11 @@ export class CliProviderInstance implements ProviderInstance {
              *  which declare the same flag with a possibly different value. */
             removeSpawnArgs?: string[]; resolvedTrustPlan?: Parameters<typeof createCliAdapter>[7];
             structuredCodex?: boolean;
+            beforeCreate?: () => void;
+            waitForTransportReady?: boolean;
+            waitForInitialAttach?: boolean;
+            initialAttachTimeoutMs?: number;
+            initialAttachSignal?: AbortSignal;
             onProviderSessionResolved?: (info: {
                 instanceId: string;
                 providerType: string;
@@ -357,11 +366,17 @@ export class CliProviderInstance implements ProviderInstance {
         this.providerSessionId = options?.providerSessionId;
         this.launchMode = options?.launchMode || 'new';
         this.initialThinkingLevel = options?.initialThinkingLevel;
+        this.waitForTransportReadyOnInit = options?.waitForTransportReady === true;
+        this.waitForInitialAttachOnInit = options?.waitForInitialAttach === true;
+        this.initialAttachTimeoutMs = typeof options?.initialAttachTimeoutMs === 'number' && options.initialAttachTimeoutMs > 0
+            ? options.initialAttachTimeoutMs
+            : 2_000;
+        this.initialAttachSignal = options?.initialAttachSignal;
         this.onProviderSessionResolved = options?.onProviderSessionResolved;
         // FSMLOG-SESSION-ATTRIBUTION (D3): hand the resolved session id (assigned just above) to
         // the adapter so a spec-driven FSM tags its log lines with the owning session.
         if (options?.structuredCodex && (this.launchMode !== 'new' || this.providerSessionId)) throw new Error('Managed Codex transport cannot migrate or resume existing sessions');
-        this.adapter = createCliAdapter(provider as CliProviderModule, workingDir, cliArgs, options?.extraEnv || {}, transportFactory, this.instanceId, options?.removeSpawnArgs, options?.resolvedTrustPlan, options?.structuredCodex);
+        this.adapter = createCliAdapter(provider as CliProviderModule, workingDir, cliArgs, options?.extraEnv || {}, transportFactory, this.instanceId, options?.removeSpawnArgs, options?.resolvedTrustPlan, options?.structuredCodex, options?.beforeCreate);
         if (this.providerSessionId) {
             this.adapter.updateRuntimeMeta({ providerSessionId: this.providerSessionId });
         }
@@ -388,6 +403,55 @@ export class CliProviderInstance implements ProviderInstance {
 
  // PTY spawn
         await this.adapter.spawn();
+        if (this.waitForTransportReadyOnInit) {
+            const signal = this.initialAttachSignal;
+            if (signal?.aborted) {
+                try { this.adapter.detach?.(); } catch { /* noop */ }
+                throw signal.reason ?? new Error('Aborted');
+            }
+            const ready = this.adapter.waitForTransportReady?.() ?? Promise.resolve();
+            if (signal) {
+                let onAbort: (() => void) | undefined;
+                try {
+                    await Promise.race([
+                        ready,
+                        new Promise<never>((_resolve, reject) => {
+                            onAbort = () => {
+                                try { this.adapter.detach?.(); } catch { /* noop */ }
+                                reject(signal.reason ?? new Error('Aborted'));
+                            };
+                            signal.addEventListener('abort', onAbort, { once: true });
+                        }),
+                    ]);
+                } finally {
+                    if (onAbort) signal.removeEventListener('abort', onAbort);
+                }
+            } else {
+                await ready;
+            }
+        } else if (this.waitForInitialAttachOnInit) {
+            const pending = this.adapter.waitForInitialAttach?.() ?? this.adapter.waitForTransportReady?.() ?? Promise.resolve();
+            const signal = this.initialAttachSignal;
+            if (signal?.aborted) throw signal.reason ?? new Error('Aborted');
+            let timer: ReturnType<typeof setTimeout> | undefined;
+            let onAbort: (() => void) | undefined;
+            try {
+                await Promise.race([
+                    pending,
+                    new Promise<void>((resolve) => {
+                        timer = setTimeout(resolve, this.initialAttachTimeoutMs);
+                        timer.unref?.();
+                    }),
+                    ...(signal ? [new Promise<never>((_resolve, reject) => {
+                        onAbort = () => reject(signal.reason ?? new Error('Aborted'));
+                        signal.addEventListener('abort', onAbort, { once: true });
+                    })] : []),
+                ]);
+            } finally {
+                if (timer) clearTimeout(timer);
+                if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+            }
+        }
         if (!this.adapter.nativeTransport) await enforceFreshSessionLaunchIfNeeded(this);
         await applyInitialThinkingLevelViaControl(this);
         this.maybeAppendRuntimeRecoveryMessage(this.adapter.getRuntimeMetadata());

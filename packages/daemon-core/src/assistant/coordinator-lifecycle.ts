@@ -118,6 +118,12 @@ export interface AssistantCoordinatorView {
     idle: boolean;
     modalParked: boolean;
     managedByAssistant: boolean;
+    /** Workspace directory the coordinator session is bound to, when known. */
+    workspace?: string;
+    /** Durable bootstrap request receipt (`new-...`) that launched this coordinator, when applicable. */
+    bootstrapRequestId?: string;
+    bootstrapDirectoryKey?: string;
+    bootstrapNodeId?: string;
     /** Registry start time (ms) when known; ordering only. */
     startedAt?: number;
     /** Being replaced by a provider switch: never picked (design 2026-11-01 §5.1). */

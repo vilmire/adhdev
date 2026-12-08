@@ -25,7 +25,13 @@ export function sameHostedBindingOwner(a: unknown, b: unknown): boolean {
         && (!left.namespace || !right.namespace || left.namespace === right.namespace);
 }
 
-export interface PersistedBindingEvidence { namespace: string; record: Record<string, any>; terminal: boolean }
+export interface PersistedBindingEvidence {
+    namespace: string;
+    record: Record<string, any>;
+    terminal: boolean;
+    /** Distinguishes full runtime records (`runtimes/`) from compact exit tombstones (`tombstones/`). */
+    kind?: 'runtime' | 'tombstone';
+}
 
 /** Resolve the exact UUID, including storage's {record,snapshot} envelope and tombstones. */
 export function persistedBindingEvidence(sessionId: string, configDir = getConfigDir()): PersistedBindingEvidence[] {
@@ -42,7 +48,12 @@ export function persistedBindingEvidence(sessionId: string, configDir = getConfi
         catch (error) { if (['ENOENT', 'ENOTDIR'].includes((error as NodeJS.ErrnoException).code ?? '')) continue; throw error; }
         const record = value?.record ?? value;
         if (record?.sessionId !== sessionId) continue;
-        evidence.push({ namespace, record, terminal: kind === 'tombstones' || !!record.termination || ['stopped', 'failed'].includes(record.lifecycle) });
+        evidence.push({
+            namespace,
+            record,
+            terminal: kind === 'tombstones' || !!record.termination || ['stopped', 'failed'].includes(record.lifecycle),
+            kind: kind === 'tombstones' ? 'tombstone' : 'runtime',
+        });
     }
     return evidence;
 }

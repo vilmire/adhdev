@@ -26,7 +26,8 @@
  */
 
 import { getDriverService } from '../med-family/drivers.js';
-import { readCommandSource } from '../command-args.js';
+import { ProjectBootstrapStore } from '../../assistant/project-bootstrap.js';
+import { isTrustedOwnerIngress, readCommandSource } from '../command-args.js';
 import { ASSISTANT_SESSION_ID_ARG, ASSISTANT_VERB, readOptionalRecord } from '@adhdev/mesh-shared';
 import { defineCommandSpecs } from '../command-registry.js';
 import { componentsNotReadyResult, isDaemonComponentsNotReady } from '../daemon-components-port.js';
@@ -516,7 +517,18 @@ export const assistantStoreHandlers: Record<string, HighFamilyHandler> = {
     [ASSISTANT_VERB.stagedResolve]: async (ctx, args) => {
         const svc = getAssistantServices();
         const action = str(args?.action) || 'resolve';
+        const owner = isTrustedOwnerIngress(args, 'standalone') || isTrustedOwnerIngress(args, 'p2p');
+        const bootstrap = new ProjectBootstrapStore();
         if (action === 'list') {
+            if (owner && bootstrap.list().length) {
+                const { bootstrapProjectPorts } = await import('./assistant.js');
+                try {
+                    const ports = await projectPortsFor(ctx);
+                    void bootstrap.resume(ports, bootstrapProjectPorts(ports)).catch(() => undefined);
+                } catch (error) {
+                    if (!isDaemonComponentsNotReady(error)) throw error;
+                }
+            }
             let driverActions: unknown[] = [];
             if (typeof ctx.deps?.providerLoader?.getByCategory === 'function') {
                 const drivers = getDriverService(ctx);
@@ -527,7 +539,7 @@ export const assistantStoreHandlers: Record<string, HighFamilyHandler> = {
             return { success: true, memory: svc.memory.listStaged(), skills: stagedSkills, notes: svc.notes.list(),
                 skillProposals: svc.procedureSignals?.evidenceFor(stagedSkills.filter((r) => r.proposalId).map((r) => r.id)) ?? [],
                 launchDefaults: svc.launchDefaults?.list() ?? [], control: getStagedControlStore().list(), driverActivations: svc.driverStaging?.list() ?? [],
-                driverActions, memoryStatus: svc.memory.status() };
+                projectBootstraps: owner ? bootstrap.list() : [], driverActions, memoryStatus: svc.memory.status() };
         }
         if (action !== 'resolve') return invalidArgs('action must be list or resolve');
         const id = str(args?.id);
@@ -535,6 +547,16 @@ export const assistantStoreHandlers: Record<string, HighFamilyHandler> = {
         const decision = str(args?.decision);
         if (!id && !reviewTurnId) return invalidArgs('id or reviewTurnId required');
         if (id && reviewTurnId) return invalidArgs('pass id or reviewTurnId, not both');
+        if (id.startsWith('new-')) {
+            if (!owner) return { success: false, code: 'COMMAND_SOURCE_REJECTED' };
+            if (Object.keys(args ?? {}).some(key => !['action', 'id', 'decision', '_interactionId', '_meshSenderDaemonId', '_commandSource'].includes(key))) {
+                return invalidArgs('Project approval accepts only the plan ID and decision.');
+            }
+            if (decision !== 'apply' && decision !== 'discard' && decision !== 'reject' && decision !== 'retry') return invalidArgs('Choose approve, reject, or retry.');
+            const { bootstrapProjectPorts } = await import('./assistant.js');
+            const ports = await projectPortsFor(ctx);
+            return bootstrap.resolve(ports, bootstrapProjectPorts(ports), id, decision === 'reject' ? 'discard' : decision);
+        }
         if (id.startsWith('ctl-')) {
             // Session-control / host-handoff cards: the owner approves this exact card, nothing else.
             if (Object.keys(args ?? {}).some(key => !['action', 'id', 'decision', '_interactionId', '_meshSenderDaemonId', '_commandSource'].includes(key))) {

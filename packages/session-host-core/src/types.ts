@@ -100,6 +100,8 @@ export interface SessionHostRecord {
   providerType: string;
   category: SessionHostCategory;
   workspace: string;
+  /** Immutable `${dev}:${ino}` workspace identity pinned at creation and enforced across restart/resume. */
+  expectedWorkspaceIdentity?: string;
   launchCommand: SessionLaunchCommand;
   osPid?: number;
   createdAt: number;
@@ -137,12 +139,19 @@ export interface CreateSessionPayload {
   providerType: string;
   category: SessionHostCategory;
   workspace: string;
+  /** Optional `${dev}:${ino}` identity enforced immediately before native PTY spawn. */
+  expectedWorkspaceIdentity?: string;
   launchCommand: SessionLaunchCommand;
   cols?: number;
   rows?: number;
   clientId?: string;
   clientType?: SessionClientType;
   meta?: Record<string, unknown>;
+}
+
+/** Distinct request payload: older session hosts refuse the request instead of ignoring the workspace pin. */
+export interface CreateSessionIfWorkspaceIdentityPayload extends CreateSessionPayload {
+  expectedWorkspaceIdentity: string;
 }
 
 export interface AttachSessionPayload {
@@ -194,6 +203,10 @@ export interface ResizeSessionPayload {
 
 export interface StopSessionPayload {
   sessionId: string;
+  /** Wait for the underlying PTY process to exit before responding. */
+  waitForExit?: boolean;
+  /** Distinguish an intentional stop from the stop phase of a guarded restart. */
+  reason?: 'stop' | 'restart';
 }
 /**
  * Expected logical + physical identity for a cleanup stop. Captured before any
@@ -406,6 +419,10 @@ export type SessionHostRequest =
   | { type: 'acquire_upgrade_lease'; payload: HostUpgradeLeasePayload }
   | { type: 'release_upgrade_lease'; payload: HostUpgradeLeasePayload }
   | { type: 'create_session'; payload: CreateSessionPayload }
+  /** Distinct kind: old hosts must refuse instead of spawning without enforcing the workspace pin. */
+  | { type: 'create_session_if_workspace_identity'; payload: CreateSessionIfWorkspaceIdentityPayload }
+  /** Distinct kind: old/workspace-only hosts must refuse instead of spawning a bootstrap coordinator without enforcing the full host bootstrap binding. */
+  | { type: 'create_session_if_bootstrap_valid'; payload: CreateSessionIfWorkspaceIdentityPayload }
   | { type: 'attach_session'; payload: AttachSessionPayload }
   | { type: 'attach_session_if_incarnation'; payload: AttachSessionPayload & { expectedIncarnation: { sessionId: string; runtimeKey: string; startedAt: number } } }
   | { type: 'detach_session'; payload: DetachSessionPayload }
@@ -421,6 +438,8 @@ export type SessionHostRequest =
   /** Distinct kind: old hosts must refuse instead of deleting by session id alone. */
   | { type: 'delete_session_if_expected'; payload: DeleteSessionIfExpectedPayload }
   | { type: 'resume_session'; payload: ResumeSessionPayload }
+  /** Distinct kind: old hosts must refuse instead of resuming a bootstrap coordinator without enforcing approved binding. */
+  | { type: 'resume_session_if_bootstrap_valid'; payload: ResumeSessionPayload }
   | { type: 'acquire_write'; payload: AcquireWritePayload }
   | { type: 'release_write'; payload: ReleaseWritePayload }
   | { type: 'get_snapshot'; payload: GetSnapshotPayload }
@@ -443,6 +462,10 @@ export const SESSION_HOST_SUPPORTED_REQUEST_TYPES: readonly SessionHostRequestTy
   'acquire_upgrade_lease',
   'release_upgrade_lease',
   'create_session',
+  // Distinct request kind: old hosts must refuse instead of ignoring a workspace pin.
+  'create_session_if_workspace_identity',
+  // Distinct request kind: old/workspace-only hosts must refuse instead of spawning a bootstrap coordinator unguarded.
+  'create_session_if_bootstrap_valid',
   'attach_session',
   // Distinct request kind: old hosts must refuse instead of ignoring a pin.
   'attach_session_if_incarnation',
@@ -457,6 +480,8 @@ export const SESSION_HOST_SUPPORTED_REQUEST_TYPES: readonly SessionHostRequestTy
   'delete_session',
   'delete_session_if_expected',
   'resume_session',
+  // Distinct request kind: old hosts must refuse instead of resuming a bootstrap coordinator unguarded.
+  'resume_session_if_bootstrap_valid',
   'acquire_write',
   'release_write',
   'get_snapshot',

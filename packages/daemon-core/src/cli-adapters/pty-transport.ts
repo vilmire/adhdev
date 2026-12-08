@@ -101,6 +101,8 @@ export interface PtyRuntimeExitInfo {
 export interface PtyRuntimeTransport {
   readonly pid: number;
   readonly ready: Promise<void>;
+  /** Settles after the first attach attempt (resolves on success or retryable deferral; rejects on terminal refusal). */
+  readonly initialAttachReady?: Promise<void>;
   write(data: string): boolean | void | Promise<boolean | void>;
   resize(cols: number, rows: number): void;
   kill(): void;
@@ -185,14 +187,35 @@ class NodePtyRuntimeTransport implements PtyRuntimeTransport {
   }
 }
 
+export interface NodePtyTransportFactoryOptions {
+  beforeCreate?: () => void;
+  expectedWorkspaceIdentity?: string;
+}
+
 export class NodePtyTransportFactory implements PtyTransportFactory {
+  constructor(private readonly options?: NodePtyTransportFactoryOptions) {}
+
   spawn(command: string, args: string[], options: PtySpawnOptions): PtyRuntimeTransport {
+    this.options?.beforeCreate?.();
     const pty = loadNodePty();
     if (!pty) throw new Error('node-pty is not installed');
     // Validate cwd — an invalid directory causes a native crash on Windows
     // (node-pty error code 267: ERROR_DIRECTORY) that bypasses JS try/catch
     let cwd = options.cwd;
-    if (cwd) {
+    const expectedIdentity = this.options?.expectedWorkspaceIdentity;
+    if (expectedIdentity) {
+      const fs = require('fs');
+      const entry = cwd ? fs.lstatSync(cwd, { throwIfNoEntry: false }) : undefined;
+      let canonical = '';
+      if (entry?.isDirectory()) {
+        try { canonical = fs.realpathSync(cwd); } catch { canonical = ''; }
+      }
+      if (!entry?.isDirectory() || canonical !== cwd || `${entry.dev}:${entry.ino}` !== expectedIdentity) {
+        const err = new Error('The original project folder was replaced.') as Error & { code?: string };
+        err.code = 'project_path_exists';
+        throw err;
+      }
+    } else if (cwd) {
       try {
         const fs = require('fs');
         const stat = fs.statSync(cwd);
@@ -202,6 +225,7 @@ export class NodePtyTransportFactory implements PtyTransportFactory {
       }
     }
     assertMaintenanceAdmission();
+    this.options?.beforeCreate?.();
     // Start the agent already lowered (niceLaunch) so no early fork escapes the policy.
     const launch = niceLaunch(resolveWin32Executable(command), args, options.env);
     const handle = withMaintenanceEffect(() => spawnCliChild(() => pty.spawn(launch.command, launch.args, {

@@ -64,18 +64,142 @@ export class ProviderInstanceManager {
  /**
  * Instance add and initialize
  */
-    async addInstance(id: string, instance: ProviderInstance, context: InstanceContext): Promise<void> {
-        if (this.instances.has(id)) {
-            LOG.warn('InstanceMgr', `[InstanceManager] Instance ${id} already exists, disposing old one`);
-            this.instances.get(id)!.dispose();
+    async addInstance(
+        id: string,
+        instance: ProviderInstance,
+        context: InstanceContext,
+        options?: {
+            publishAfterInit?: boolean;
+            beforePublish?: () => Promise<void> | void;
+            onPublish?: () => void;
+            onCleanupBeforeDispose?: () => void;
+            abortSignal?: AbortSignal;
+        },
+    ): Promise<void> {
+        const deferPublish = Boolean(options?.publishAfterInit || options?.beforePublish);
+        let published = !deferPublish;
+        let aborted = false;
+        let disposed = false;
+        const isLive = () => published && !aborted && !disposed;
+        const cleanupProvisionalInstance = () => {
+            aborted = true;
+            if (disposed || published) return;
+            disposed = true;
+            try { options?.onCleanupBeforeDispose?.(); } catch { /* noop */ }
+            try { instance.dispose(); } catch { /* noop */ }
+        };
+        const abortSignal = deferPublish ? options?.abortSignal : undefined;
+        let onAbort: (() => void) | undefined;
+        if (deferPublish && abortSignal) {
+            if (abortSignal.aborted) {
+                cleanupProvisionalInstance();
+                throw abortSignal.reason ?? new Error('Aborted');
+            }
+            onAbort = () => cleanupProvisionalInstance();
+            abortSignal.addEventListener('abort', onAbort, { once: true });
         }
-        this.instances.set(id, instance);
-        await instance.init({
-            ...context,
-            ...(this.sessionEventPort ? { lifecycle: this.sessionEventPort } : {}),
-            ...(this.turnEvidencePort ? { turnEvidence: this.turnEvidencePort } : {}),
-            emitProviderEvent: (event) => this.emitProviderEvent(instance.type, id, event),
-        });
+        const detachAbortListener = () => {
+            if (abortSignal && onAbort) {
+                abortSignal.removeEventListener('abort', onAbort);
+                onAbort = undefined;
+            }
+        };
+        if (!deferPublish) {
+            if (this.instances.has(id)) {
+                LOG.warn('InstanceMgr', `[InstanceManager] Instance ${id} already exists, disposing old one`);
+                this.instances.get(id)!.dispose();
+            }
+            this.instances.set(id, instance);
+        }
+        const resolveLifecyclePort = () => this.sessionEventPort ?? context.lifecycle ?? null;
+        const resolveTurnEvidencePort = () => this.turnEvidencePort ?? context.turnEvidence ?? null;
+        const lifecyclePort: SessionEventPort | undefined = deferPublish
+            ? ((this.sessionEventPort || context.lifecycle) ? {
+                status: (sessionId, prev, next, cause, providerType) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.status(sessionId, prev, next, cause, providerType);
+                },
+                modal: (sessionId, modal) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.modal(sessionId, modal);
+                },
+                prompt: (sessionId, prompt, transport) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.prompt(sessionId, prompt, transport);
+                },
+                signal: (sessionId, detail) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.signal(sessionId, detail);
+                },
+                providerEvent: (sessionId, event) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.providerEvent(sessionId, event);
+                },
+                exited: (sessionId, termination, runtimeSettings) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.exited(sessionId, termination, runtimeSettings);
+                },
+                launchRecord: (sessionId) => {
+                    if (!isLive()) return undefined;
+                    return resolveLifecyclePort()?.launchRecord?.(sessionId);
+                },
+                observeLaunchModel: (sessionId, value, observedAt, opts) => {
+                    if (!isLive()) return;
+                    resolveLifecyclePort()?.observeLaunchModel?.(sessionId, value, observedAt, opts);
+                },
+            } : undefined)
+            : (this.sessionEventPort ?? context.lifecycle);
+        const turnEvidencePort: TurnEvidencePort | undefined = deferPublish
+            ? ((this.turnEvidencePort || context.turnEvidence) ? {
+                observe: (evidence, opts) => {
+                    if (!isLive()) return;
+                    resolveTurnEvidencePort()?.observe(evidence, opts);
+                },
+                confirmConsumption: (sessionId, sinceMs, opts) => {
+                    if (!isLive()) return Promise.resolve('unknown');
+                    const confirm = resolveTurnEvidencePort()?.confirmConsumption;
+                    return confirm ? confirm(sessionId, sinceMs, opts) : Promise.resolve('unknown');
+                },
+            } : undefined)
+            : (this.turnEvidencePort ?? context.turnEvidence);
+        try {
+            await instance.init({
+                ...context,
+                ...(lifecyclePort ? { lifecycle: lifecyclePort } : {}),
+                ...(turnEvidencePort ? { turnEvidence: turnEvidencePort } : {}),
+                emitProviderEvent: (event) => {
+                    if (!isLive()) return;
+                    this.emitProviderEvent(instance.type, id, event);
+                },
+            });
+            if (deferPublish && (aborted || abortSignal?.aborted)) {
+                throw abortSignal?.reason ?? new Error('Aborted');
+            }
+            if (options?.beforePublish) {
+                await options.beforePublish();
+            }
+            if (deferPublish && (aborted || abortSignal?.aborted)) {
+                throw abortSignal?.reason ?? new Error('Aborted');
+            }
+            if (deferPublish) {
+                detachAbortListener();
+                options?.onPublish?.();
+            }
+        } catch (error) {
+            detachAbortListener();
+            if (deferPublish) {
+                cleanupProvisionalInstance();
+            }
+            throw error;
+        }
+        if (deferPublish) {
+            if (this.instances.has(id)) {
+                LOG.warn('InstanceMgr', `[InstanceManager] Instance ${id} already exists, disposing old one`);
+                this.instances.get(id)!.dispose();
+            }
+            this.instances.set(id, instance);
+            published = true;
+        }
     }
 
  /**

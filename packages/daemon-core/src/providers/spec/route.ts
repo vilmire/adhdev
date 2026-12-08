@@ -76,6 +76,7 @@ export function createCliAdapter(
     removeArgs?: string[],
     resolvedTrustPlan?: ResolvedTrustPlan | null,
     structuredCodex = false,
+    beforeCreate?: () => void,
 ): ManagedCliAdapter {
     // Prefer the path provider-loader already resolved (it walks the
     // compatibility[i].spec → specs/default.json → spec.json chain).
@@ -103,7 +104,7 @@ export function createCliAdapter(
                 throw new Error('Unsupported startup arguments for Codex app-server transport');
             }
         }
-        return new CodexAppServerAdapter(workingDir, sessionId, provider.spawn.command || 'codex', cliArgs, { ...process.env, ...extraEnv }, undefined, extraEnv);
+        return new CodexAppServerAdapter(workingDir, sessionId, provider.spawn.command || 'codex', cliArgs, { ...process.env, ...extraEnv }, undefined, extraEnv, beforeCreate);
     }
     LOG.info('spec-route', `[${provider.type}] routing through SpecCliAdapter (${path.relative(dir || '', specPath) || specPath})`);
     // MANIFEST-SEND-DELAY: hand the manifest's own submit tuning to the adapter. Until

@@ -15,6 +15,7 @@ import {
   type SessionHostRecord,
 } from '@adhdev/session-host-core';
 import { resolveGuardianArtifact, type GuardianArtifactPins } from './guardian-artifact.js';
+import { hasHostBootstrapMarkers } from './bootstrap-replay-guard.js';
 import {
   SessionHostServer,
   isManagedSessionHostCommandLine,
@@ -242,6 +243,39 @@ async function listRuntimes(showAll = false): Promise<void> {
   }
 }
 
+async function resumeRuntimeWithBootstrapGuard(
+  client: SessionHostClient,
+  runtimeRecord: SessionHostRecord,
+) {
+  let guarded = hasHostBootstrapMarkers(runtimeRecord);
+  if (!guarded) {
+    const full = await client.request<SessionHostRecord>({
+      type: 'get_session',
+      payload: { sessionId: runtimeRecord.sessionId },
+    });
+    guarded = !full.success || !full.result || hasHostBootstrapMarkers(full.result);
+  }
+  if (guarded) {
+    const diag = await client.request<{ supportedRequestTypes?: string[] }>({
+      type: 'get_host_diagnostics',
+      payload: { includeSessions: false },
+    });
+    const supported = Array.isArray(diag.result?.supportedRequestTypes) ? diag.result.supportedRequestTypes : [];
+    if (!diag.success || !supported.includes('resume_session_if_bootstrap_valid')) {
+      return {
+        success: false,
+        error: 'project_coordinator_changed: The running session host does not support guarded bootstrap replay; restart the session host or daemon before recovering.',
+      };
+    }
+  }
+  return client.request<SessionHostRecord>({
+    type: guarded ? 'resume_session_if_bootstrap_valid' : 'resume_session',
+    payload: {
+      sessionId: runtimeRecord.sessionId,
+    },
+  });
+}
+
 async function attachRuntime(target: string, readOnly = false, takeover = false): Promise<void> {
   const client = new SessionHostClient({ endpoint: getSessionHostEndpoint() });
   const clientId = `local-terminal-${process.pid}-${randomUUID().slice(0, 8)}`;
@@ -346,12 +380,7 @@ async function attachRuntime(target: string, readOnly = false, takeover = false)
     runtimeId = runtimeRecord.sessionId;
 
     if (runtimeRecord.lifecycle === 'interrupted' && !readOnly) {
-      const resumeResponse = await client.request<SessionHostRecord>({
-        type: 'resume_session',
-        payload: {
-          sessionId: runtimeId,
-        },
-      });
+      const resumeResponse = await resumeRuntimeWithBootstrapGuard(client, runtimeRecord);
       if (resumeResponse.success && resumeResponse.result) {
         runtimeRecord = resumeResponse.result;
       } else {
@@ -494,12 +523,7 @@ async function main(): Promise<void> {
         throw new Error(listResponse.error || 'Failed to list runtimes');
       }
       const runtimeRecord = resolveRuntimeRecord(listResponse.result, target);
-      const resumeResponse = await client.request<SessionHostRecord>({
-        type: 'resume_session',
-        payload: {
-          sessionId: runtimeRecord.sessionId,
-        },
-      });
+      const resumeResponse = await resumeRuntimeWithBootstrapGuard(client, runtimeRecord);
       if (!resumeResponse.success || !resumeResponse.result) {
         throw new Error(resumeResponse.error || `Failed to resume runtime ${runtimeRecord.runtimeKey}`);
       }

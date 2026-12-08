@@ -99,7 +99,7 @@ export interface SessionHostControlPlane {
     /** Optional: authoritative host boot id for idle cleanup expected CAS. */
     resolveHostBootId?(): Promise<string | null> | string | null;
     listSessions(): Promise<any[]>;
-    stopSession(sessionId: string): Promise<any>;
+    stopSession(sessionId: string, opts?: import('@adhdev/session-host-core').StopSessionOptions): Promise<any>;
     /** Optional: host CAS stop — old hosts omit this and operator cleanup fails closed. */
     stopSessionIfExpected?(
         sessionId: string,
@@ -112,8 +112,8 @@ export interface SessionHostControlPlane {
         expected: import('@adhdev/session-host-core').SessionCleanupExpectedAssignment,
         opts?: { force?: boolean },
     ): Promise<{ sessionId: string; deleted: boolean; alreadyAbsent?: boolean } | null>;
-    resumeSession(sessionId: string): Promise<any>;
-    restartSession(sessionId: string): Promise<any>;
+    resumeSession(sessionId: string, opts?: import('@adhdev/session-host-core').SessionHostControlRequestOptions): Promise<any>;
+    restartSession(sessionId: string, opts?: import('@adhdev/session-host-core').SessionHostControlRequestOptions): Promise<any>;
     sendSignal(sessionId: string, signal: string): Promise<any>;
     forceDetachClient(sessionId: string, clientId: string): Promise<any>;
     pruneDuplicateSessions(payload?: { providerType?: string; workspace?: string; dryRun?: boolean }): Promise<any>;

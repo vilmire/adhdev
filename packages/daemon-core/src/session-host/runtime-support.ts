@@ -547,6 +547,13 @@ export async function listHostedCliRuntimes(endpoint: SessionHostEndpoint, optio
                 providerSessionId: typeof record.meta?.providerSessionId === 'string' ? String(record.meta.providerSessionId) : undefined,
                 assistant: record.meta?.assistant === true ? true : undefined,
                 meshCoordinatorFor: readCoordinatorMeshAssociation(record.meta?.meshCoordinatorFor),
+                managedByAssistant: record.meta?.managedByAssistant === true ? true : undefined,
+                bootstrapRequestId: typeof record.meta?.bootstrapRequestId === 'string' && record.meta.bootstrapRequestId.trim()
+                    ? String(record.meta.bootstrapRequestId).trim() : undefined,
+                bootstrapDirectoryKey: typeof record.meta?.bootstrapDirectoryKey === 'string' && record.meta.bootstrapDirectoryKey.trim()
+                    ? String(record.meta.bootstrapDirectoryKey).trim() : undefined,
+                bootstrapNodeId: typeof record.meta?.bootstrapNodeId === 'string' && record.meta.bootstrapNodeId.trim()
+                    ? String(record.meta.bootstrapNodeId).trim() : undefined,
                 startedAtMs: record.startedAt,
                 managedBy: typeof record.meta?.managedBy === 'string' ? String(record.meta.managedBy) : undefined,
                 // Session-level mesh membership (rc.20 rebound relay envelope) —

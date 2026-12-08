@@ -18,6 +18,7 @@ import {
     type PruneDuplicateSessionsPayload,
     type ReleaseWritePayload,
     type SessionHostControlPlane,
+    type SessionHostControlRequestOptions,
     type SessionHostDiagnostics,
     type SessionHostEndpoint,
     type SessionHostEvent,
@@ -25,6 +26,7 @@ import {
     type SessionHostRecord,
     type SessionHostRequestType,
     type SessionHostSnapshot,
+    type StopSessionOptions,
 } from '@adhdev/session-host-core';
 
 
@@ -64,8 +66,11 @@ export class SessionHostController implements SessionHostControlPlane {
         // the standalone daemon via @adhdev/session-host-core. Cloud keeps the
         // reconnect/event layer here and injects a persistent-client transport.
         this.plane = createSessionHostControlPlane({
-            request: <T>(type: SessionHostRequestType, payload: Record<string, unknown>) =>
-                this.request<T>({ type, payload }),
+            request: <T>(
+                type: SessionHostRequestType,
+                payload: Record<string, unknown>,
+                options?: SessionHostControlRequestOptions,
+            ) => this.request<T>({ type, payload }, options),
         });
     }
 
@@ -132,8 +137,8 @@ export class SessionHostController implements SessionHostControlPlane {
         return this.plane.listSessions();
     }
 
-    stopSession(sessionId: string): Promise<SessionHostRecord | null> {
-        return this.plane.stopSession(sessionId);
+    stopSession(sessionId: string, opts?: StopSessionOptions): Promise<SessionHostRecord | null> {
+        return this.plane.stopSession(sessionId, opts);
     }
 
     stopSessionIfExpected(
@@ -155,12 +160,12 @@ export class SessionHostController implements SessionHostControlPlane {
         return this.plane.deleteSessionIfExpected(sessionId, expected, opts);
     }
 
-    resumeSession(sessionId: string): Promise<SessionHostRecord | null> {
-        return this.plane.resumeSession(sessionId);
+    resumeSession(sessionId: string, opts?: SessionHostControlRequestOptions): Promise<SessionHostRecord | null> {
+        return this.plane.resumeSession(sessionId, opts);
     }
 
-    restartSession(sessionId: string): Promise<SessionHostRecord | null> {
-        return this.plane.restartSession(sessionId);
+    restartSession(sessionId: string, opts?: SessionHostControlRequestOptions): Promise<SessionHostRecord | null> {
+        return this.plane.restartSession(sessionId, opts);
     }
 
     sendSignal(sessionId: string, signal: string): Promise<SessionHostRecord | null> {
@@ -187,10 +192,13 @@ export class SessionHostController implements SessionHostControlPlane {
         return this.plane.getSnapshot(sessionId, sinceSeq);
     }
 
-    private async request<T>(request: {
-        type: SessionHostRequestType;
-        payload: unknown;
-    }): Promise<T> {
+    private async request<T>(
+        request: {
+            type: SessionHostRequestType;
+            payload: unknown;
+        },
+        options?: SessionHostControlRequestOptions,
+    ): Promise<T> {
         const readOnly = ['list_sessions', 'get_host_diagnostics', 'get_upgrade_lease'].includes(request.type);
         const execute = async () => {
             if (
@@ -206,7 +214,7 @@ export class SessionHostController implements SessionHostControlPlane {
             let response;
             this.inFlightRequests += 1;
             try {
-                response = await this.client.request<T>(request as any);
+                response = await this.client.request<T>(request as any, options);
             } catch (error) {
                 this.inFlightRequests = Math.max(0, this.inFlightRequests - 1);
                 this.consecutiveFailureCount += 1;

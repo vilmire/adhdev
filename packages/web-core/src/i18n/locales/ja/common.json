@@ -2043,6 +2043,9 @@
         "failed": "失敗: {{code}}"
     },
     "assistantStaged": {
+        "projectSetupWorking": "セットアップ中…",
+        "retryProjectSetup": "セットアップを再試行",
+        "dismissProjectSetup": "閉じる",
         "badge": "保留 {{count}} 件",
         "badgeTitle": "承認待ちのアシスタントの書き込み",
         "title": "承認待ち",
@@ -2090,6 +2093,7 @@
             "driver_activation": "ドライバーの有効化",
             "driver_action_request": "破壊的なドライバー操作",
             "session_control": "セッション制御",
+            "project_bootstrap": "新規プロジェクト",
             "host_handoff": "ホスト移管"
         },
         "action": {

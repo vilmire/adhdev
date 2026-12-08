@@ -98,6 +98,16 @@ export function planDuplicatePrune(
 }
 
 export function buildPayloadFromRecord(record: SessionHostRecord): CreateSessionPayload {
+  const recordPin = typeof record.expectedWorkspaceIdentity === 'string' && record.expectedWorkspaceIdentity.trim()
+    ? record.expectedWorkspaceIdentity.trim()
+    : undefined;
+  const metaPin = typeof record.meta?.bootstrapDirectoryKey === 'string' && record.meta.bootstrapDirectoryKey.trim()
+    ? record.meta.bootstrapDirectoryKey.trim()
+    : undefined;
+  if (recordPin && metaPin && recordPin !== metaPin) {
+    throw new Error('project_path_exists: Pinned workspace identity mismatch.');
+  }
+  const expectedWorkspaceIdentity = recordPin ?? metaPin;
   return {
     sessionId: record.sessionId,
     runtimeKey: record.runtimeKey,
@@ -105,6 +115,7 @@ export function buildPayloadFromRecord(record: SessionHostRecord): CreateSession
     providerType: record.providerType,
     category: record.category,
     workspace: record.workspace,
+    ...(expectedWorkspaceIdentity ? { expectedWorkspaceIdentity } : {}),
     launchCommand: { ...record.launchCommand, env: replayLaunchEnv(record.launchCommand), envMode: 'launch_overrides' },
     cols: resolveSessionHostCols(typeof record.meta?.sessionHostCols === 'number' ? record.meta.sessionHostCols as number : undefined),
     rows: resolveSessionHostRows(typeof record.meta?.sessionHostRows === 'number' ? record.meta.sessionHostRows as number : undefined),

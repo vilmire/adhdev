@@ -35,6 +35,31 @@ function readCoordinatorEvidence(sessionId: string) {
     catch { refuseCoordinatorRestore('persisted coordinator evidence unavailable or invalid'); }
 }
 
+function isCompactExitTombstone(entry: { kind?: 'runtime' | 'tombstone'; record: Record<string, any> }): boolean {
+    if (entry.kind === 'tombstone') return true;
+    const keys = Object.keys(entry.record);
+    return keys.length > 0
+        && keys.every(k => k === 'sessionId' || k === 'termination' || k === 'updatedAt')
+        && Boolean(entry.record.termination);
+}
+
+/**
+ * Select the single live runtime record for `owner.namespace`, ignoring any
+ * compact exit tombstone left behind by a predecessor incarnation of the same
+ * session ID in the same namespace. Foreign namespaces, competing runtime
+ * records, tombstone-only evidence, and terminal runtime records all return null.
+ */
+function selectExactLiveRuntimeEvidence(
+    evidence: ReturnType<typeof readCoordinatorEvidence>,
+    owner: HostedBindingOwner | undefined,
+): ReturnType<typeof readCoordinatorEvidence>[number] | null {
+    if (!owner?.namespace) return null;
+    if (evidence.some(e => e.namespace !== owner.namespace)) return null;
+    const runtimeEntries = evidence.filter(e => !isCompactExitTombstone(e));
+    if (runtimeEntries.length !== 1 || runtimeEntries[0].terminal) return null;
+    return runtimeEntries[0];
+}
+
 function hasCoordinatorLaunch(record: HostedCliRuntimeDescriptor): boolean {
     const launch = parseSessionLaunchRecord(record.launchRecord);
     return !!launch && launch.sessionId === record.runtimeId && launch.providerType === record.cliType
@@ -52,10 +77,11 @@ function verifyPersistedCoordinator(record: HostedCliRuntimeDescriptor, owner?: 
         || !hasCoordinatorLaunch(record)) refuseCoordinatorRestore('unverified coordinator launch or host owner');
     if (record.assistant === true) refuseCoordinatorRestore('conflicting assistant and coordinator roles');
     const evidence = readCoordinatorEvidence(record.runtimeId);
-    if (evidence.length !== 1 || evidence[0].namespace !== owner.namespace || evidence[0].terminal) {
+    const liveEvidence = selectExactLiveRuntimeEvidence(evidence, owner);
+    if (!liveEvidence) {
         refuseCoordinatorRestore('missing, foreign, ambiguous or terminated runtime evidence');
     }
-    const persisted = evidence[0].record;
+    const persisted = liveEvidence.record;
     if (persisted.category !== 'cli' || !['running', 'interrupted'].includes(persisted.lifecycle)
         || persisted.providerType !== record.cliType || persisted.workspace !== record.workspace
         || persisted.meta?.managedBy !== owner.managedBy || persisted.meta?.assistant === true
@@ -67,11 +93,61 @@ function verifyPersistedCoordinator(record: HostedCliRuntimeDescriptor, owner?: 
     }
 }
 
+export interface RestoredBootstrapBinding {
+    bootstrapRequestId: string;
+    bootstrapDirectoryKey: string;
+    bootstrapNodeId: string;
+}
+
 export interface CoordinatorRestorePlan {
     entry: CoordinatorRegistryEntry;
     /** Compare again after attach so another binding generation cannot be overwritten. */
     registrySnapshot: string;
     recovered: boolean;
+    /** Verified from persisted session-host runtime metadata in this host's namespace. */
+    managedByAssistant?: true;
+    /** Verified from persisted session-host runtime metadata in this host's namespace. */
+    bootstrapBinding?: RestoredBootstrapBinding;
+}
+
+function readTrimmedMeta(value: unknown): string {
+    return typeof value === 'string' ? value.trim() : '';
+}
+
+function verifyPersistedAssistantCoordinatorMeta(
+    record: HostedCliRuntimeDescriptor,
+    owner: HostedBindingOwner | undefined,
+    meshId: string,
+    evidence: ReturnType<typeof readCoordinatorEvidence>,
+    exactBootstrapRequestId?: string,
+): { managedByAssistant?: true; bootstrapBinding?: RestoredBootstrapBinding } {
+    if (!readHostedBindingOwner(owner) || !owner?.namespace) return {};
+    const liveEvidence = selectExactLiveRuntimeEvidence(evidence, owner);
+    if (!liveEvidence) return {};
+    const persisted = liveEvidence.record;
+    if (persisted.category !== 'cli' || !['running', 'interrupted'].includes(persisted.lifecycle)
+        || persisted.providerType !== record.cliType || persisted.workspace !== record.workspace
+        || persisted.meta?.managedBy !== owner.managedBy || persisted.meta?.assistant === true
+        || persisted.meta?.providerSessionId !== record.providerSessionId
+        || (Number.isFinite(record.startedAtMs) && record.startedAtMs! > 0 && persisted.startedAt !== record.startedAtMs)
+        || readCoordinatorMeshAssociation(persisted.meta?.meshCoordinatorFor) !== meshId) {
+        return {};
+    }
+    if (record.managedByAssistant !== true || persisted.meta?.managedByAssistant !== true) return {};
+    const bootstrapRequestId = readTrimmedMeta(persisted.meta?.bootstrapRequestId);
+    const bootstrapDirectoryKey = readTrimmedMeta(persisted.meta?.bootstrapDirectoryKey);
+    const bootstrapNodeId = readTrimmedMeta(persisted.meta?.bootstrapNodeId);
+    if (!bootstrapRequestId || !bootstrapDirectoryKey || !bootstrapNodeId
+        || readTrimmedMeta(record.bootstrapRequestId) !== bootstrapRequestId
+        || readTrimmedMeta(record.bootstrapDirectoryKey) !== bootstrapDirectoryKey
+        || readTrimmedMeta(record.bootstrapNodeId) !== bootstrapNodeId
+        || (exactBootstrapRequestId && exactBootstrapRequestId !== bootstrapRequestId)) {
+        return { managedByAssistant: true };
+    }
+    return {
+        managedByAssistant: true,
+        bootstrapBinding: { bootstrapRequestId, bootstrapDirectoryKey, bootstrapNodeId },
+    };
 }
 
 function meshSnapshot(meshId: string): string {
@@ -99,21 +175,35 @@ function planCoordinatorRestore(record: HostedCliRuntimeDescriptor, owner: Hoste
         refuseCoordinatorRestore('project host authority was fenced or transferred');
     }
     const evidence = readCoordinatorEvidence(record.runtimeId);
-    if (evidence.some(e => e.namespace === owner?.namespace && e.terminal)) refuseCoordinatorRestore('terminated coordinator runtime');
+    const ownedRuntimeEvidence = evidence.filter(e => e.namespace === owner?.namespace && !isCompactExitTombstone(e));
+    if (ownedRuntimeEvidence.some(e => e.terminal)
+        || (ownedRuntimeEvidence.length === 0 && evidence.some(e => e.namespace === owner?.namespace && e.terminal))) {
+        refuseCoordinatorRestore('terminated coordinator runtime');
+    }
     if (exact && ((meshId && meshId !== exact.meshId) || (exact.cliType && exact.cliType !== record.cliType)
         || (exact.workspace && exact.workspace !== record.workspace))) refuseCoordinatorRestore('registry and runtime identity disagree');
     // Existing exact bindings remain the authority for legacy records. New
     // recovery requires the mark AND validated persisted launch provenance.
     const recovered = !exact;
     if (recovered || (meshId && record.launchRecord !== undefined)) verifyPersistedCoordinator(record, owner);
+    const targetMeshId = exact ? exact.meshId : meshId!;
+    const verifiedAssistantMeta = verifyPersistedAssistantCoordinatorMeta(
+        record, owner, targetMeshId, evidence, exact?.bootstrapRequestId,
+    );
     const entry: CoordinatorRegistryEntry = exact ? { ...exact, hostOwner: owner } : {
-        sessionId: record.runtimeId, meshId: meshId!, cliType: record.cliType, workspace: record.workspace,
+        sessionId: record.runtimeId, meshId: targetMeshId, cliType: record.cliType, workspace: record.workspace,
+        ...(verifiedAssistantMeta.bootstrapBinding ? { bootstrapRequestId: verifiedAssistantMeta.bootstrapBinding.bootstrapRequestId } : {}),
         startedAt: record.startedAtMs ?? 0, hostOwner: owner,
     };
     if (listCoordinatorsForMesh(entry.meshId).some(e => e.sessionId !== record.runtimeId)) {
         refuseCoordinatorRestore('another coordinator binding already exists for this mesh');
     }
-    return { entry, registrySnapshot: meshSnapshot(entry.meshId), recovered };
+    return {
+        entry,
+        registrySnapshot: meshSnapshot(entry.meshId),
+        recovered,
+        ...verifiedAssistantMeta,
+    };
 }
 
 export function planCoordinatorRestores(records: HostedCliRuntimeDescriptor[], owner: HostedBindingOwner | undefined,

@@ -350,6 +350,7 @@ export const TOOL_ANNOTATIONS: Record<string, ToolBehaviorAnnotations> = {
   project_send: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: true },
   project_read: READ_LOCAL,
   project_add: WRITE_LOCAL_SAFE,
+  project_bootstrap: WRITE_LOCAL_SAFE,
   project_attach_remote: CONTROL_REMOTE_IDEMPOTENT,
   // Filesystem scan of this machine; returns paths and git metadata only.
   discover_repos: READ_LOCAL,

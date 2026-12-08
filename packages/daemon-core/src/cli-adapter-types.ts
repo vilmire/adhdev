@@ -315,6 +315,10 @@ export interface CliAdapter {
     stopMeshWriter?(target: import('@adhdev/session-host-core').MeshWriterStopTarget): Promise<boolean>;
     /** OS PID of the PTY child process (undefined when not running / no PTY, e.g. the codex app-server adapter). */
     getPid?(): number | undefined;
+    /** Resolves once the underlying transport (e.g. session-host create_session) has finished booting. */
+    waitForTransportReady?(): Promise<void>;
+    /** Settles after the first attach attempt (deferring retryable failures while rejecting terminal refusals). */
+    waitForInitialAttach?(): Promise<void>;
     updateRuntimeMeta?(meta: Record<string, unknown>): void;
     refreshProviderDefinition?(provider: unknown): void;
     // ── Optional auxiliary fields some daemon paths read off the status ──

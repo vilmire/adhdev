@@ -37,7 +37,8 @@ export class CodexAppServerAdapter implements CliAdapter {
     constructor(readonly workingDir: string, readonly sessionId: string, private readonly command = 'codex',
         private readonly args: string[] = [], env: NodeJS.ProcessEnv = process.env,
         /** Isolated synthetic producers supply their own argv; production always uses app-server. */
-        processArgs?: string[], private readonly envOverrides: Record<string, string> = {}) {
+        processArgs?: string[], private readonly envOverrides: Record<string, string> = {},
+        private readonly beforeCreate?: () => void) {
         this.transport = new CodexStdioTransport({ command, args: processArgs ?? [...args, 'app-server', '--listen', 'stdio://'],
             cwd: workingDir, env, onMessage: message => this.onMessage(message), onExit: (error, reason) => {
                 this.questions.invalidate(); this.approvals.clear(); this.status = this.nativeFailure || reason !== 'requested' ? 'error' : 'stopped';
@@ -50,11 +51,13 @@ export class CodexAppServerAdapter implements CliAdapter {
 
     async spawn(): Promise<void> {
         if (this.started) throw new Error('Codex managed session already started');
+        this.beforeCreate?.();
         this.started = true;
         this.transport.start();
         try {
             await this.transport.request('initialize', { clientInfo: { name: 'adhdev', title: 'ADHDev', version: '1' }, capabilities: { experimentalApi: true } });
             this.transport.write({ method: 'initialized' });
+            this.beforeCreate?.();
             const result = record(await this.transport.request('thread/start', { cwd: this.workingDir }));
             const thread = record(result?.thread);
             if (!thread || typeof thread.id !== 'string' || !thread.id) throw new Error('Invalid Codex thread/start response');

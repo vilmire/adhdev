@@ -20,9 +20,9 @@ export const ASSISTANT_MEMORY_LIMITS_COMMAND = 'assistant_memory_limits' as cons
 
 /** What the write changes: the assistant's own memory, the person's profile, a skill, a project note,
  * or this machine's launch default for a role (assistant / coordinator). */
-export type AssistantStagedKind = 'memory' | 'user' | 'skill' | 'note' | 'launchDefault' | 'driver_activation' | 'driver_action_request' | 'session_control' | 'host_handoff'
+export type AssistantStagedKind = 'memory' | 'user' | 'skill' | 'note' | 'launchDefault' | 'driver_activation' | 'driver_action_request' | 'session_control' | 'host_handoff' | 'project_bootstrap'
 export type AssistantStagedLaunchRole = 'assistant' | 'coordinator'
-export type AssistantStagedDecision = 'apply' | 'discard'
+export type AssistantStagedDecision = 'apply' | 'discard' | 'retry'
 
 export interface AssistantMemoryTargetStatus {
     used: number
@@ -89,6 +89,8 @@ export interface AssistantStagedControl {
 }
 
 export interface AssistantStagedItem {
+    projectSetupApproved?: boolean
+    projectSetupWorking?: boolean
     id: string
     kind: AssistantStagedKind
     /** Store verb that was held: add / replace / remove / create / patch / archive / record / forget. */
@@ -356,6 +358,16 @@ export function parseStagedList(raw: unknown): AssistantStagedItem[] | null {
     take(r.driverActivations, driverActivationItem)
     take(r.driverActions, driverActionItem)
     take(r.control, controlItem)
+    take(r.projectBootstraps, row => {
+        if (!/^new-[a-f0-9]{64}$/.test(s(row.id)) || !s(row.text)) return null
+        const item = base({ ...row, origin: 'assistant' }, 'project_bootstrap', 'start', s(row.name))
+        if (item) {
+            item.projectSetupApproved = row.approved === true
+            item.projectSetupWorking = row.working === true
+            item.text = [s(row.text), s(row.error)].filter(Boolean).join('\n\n')
+        }
+        return item
+    })
     return out.sort((a, b) => a.createdAt.localeCompare(b.createdAt))
 }
 

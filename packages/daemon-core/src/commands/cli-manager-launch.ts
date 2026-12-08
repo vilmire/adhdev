@@ -1,4 +1,10 @@
 import { beginAssistantSpawn } from '../assistant/assistant-launch-fence.js';
+import {
+    assertTrustedBootstrapLaunchTarget,
+    BootstrapLaunchTargetError,
+    isTrustedBootstrapLaunchTarget,
+    type TrustedBootstrapLaunchTarget,
+} from '../assistant/bootstrap-launch-target.js';
 import { validateLaunchDefault } from '../launch-defaults/validate.js';
 import { createLaunchValidationPorts } from '../launch-defaults/ports.js';
 import { assertMaintenanceAdmission, assertMaintenanceCommandIdentity, assertMaintenanceNode, withMaintenanceAdmission } from '../maintenance/cooperative-gate.js';
@@ -334,6 +340,7 @@ async function startCliPtySession(
         typeof launchSettings?.meshCoordinatorFor === 'string' && launchSettings.meshCoordinatorFor.trim()
             ? launchSettings.meshCoordinatorFor.trim()
             : undefined;
+    assertTrustedBootstrapLaunchTarget(options?.bootstrapTarget, resolvedDir);
     const isWorkerLaunch = Boolean(launchSettings?.launchedByCoordinator);
     const mcpSessionCredential = !isWorkerLaunch
         ? ensureMcpSessionCredential({
@@ -352,6 +359,7 @@ async function startCliPtySession(
         const resolvedProvider = launchProvider;
         assertMaintenanceCommandIdentity({ settings: launchSettings });
         assertMaintenanceAdmission();
+        assertTrustedBootstrapLaunchTarget(options?.bootstrapTarget, resolvedDir);
         beginAssistantSpawn(key);
         await host.registerCliInstance(
             key,
@@ -367,6 +375,7 @@ async function startCliPtySession(
                 launchMode: sessionBinding.launchMode,
                 extraEnv: effectiveExtraEnv,
                 resolvedTrustPlan: options?.resolvedTrustPlan,
+                ...(options?.bootstrapTarget ? { bootstrapTarget: options.bootstrapTarget } : {}),
                 // PERMISSION-MODE-DUPLICATE: the mode's launchArgs are already in
                 // resolvedCliArgs; the spec's own base args still need stripping.
                 ...(autoApproveLaunch.removeArgs?.length ? { removeSpawnArgs: autoApproveLaunch.removeArgs } : {}),
@@ -403,13 +412,26 @@ async function startCliPtySession(
             effectiveExtraEnv,
             autoApproveLaunch.removeArgs,
             options?.resolvedTrustPlan,
+            options?.bootstrapTarget,
         );
         try {
             assertMaintenanceCommandIdentity({ settings: launchSettings });
             assertMaintenanceAdmission();
+            assertTrustedBootstrapLaunchTarget(options?.bootstrapTarget, resolvedDir);
             beginAssistantSpawn(key);
             await adapter.spawn();
+            if (options?.bootstrapTarget) {
+                await adapter.waitForTransportReady?.();
+                assertTrustedBootstrapLaunchTarget(options.bootstrapTarget, resolvedDir);
+            }
         } catch (spawnErr: any) {
+            if (spawnErr instanceof BootstrapLaunchTargetError
+                || spawnErr?.code === 'project_coordinator_changed'
+                || spawnErr?.code === 'project_path_exists'
+                || spawnErr?.code === 'project_target_changed') {
+                try { adapter.shutdown?.(); } catch { /* best-effort */ }
+                throw spawnErr;
+            }
             LOG.error('CLI', `[${cliType}] Spawn failed: ${spawnErr?.message}`);
             LOG.warn('CLI', `[${cliType}] Spawn failure identity: ${describeLaunchIdentity(effectiveExtraEnv)}`);
             throw new Error(`Failed to start ${cliInfo.displayName}: ${spawnErr?.message}`);
@@ -534,6 +556,7 @@ export async function launchCli(host: CliLaunchHost, args: any): Promise<Command
             hint: 'Resend launch_cli with confirmExternalUntrusted=true after the user explicitly approves running JavaScript from this 3rd-party source.',
         };
     }
+    const bootstrapTarget = isTrustedBootstrapLaunchTarget(args?.bootstrapTarget) ? args.bootstrapTarget : undefined;
     let started: { runtimeSessionId: string; providerSessionId?: string };
     try {
         started = await host.startSession(
@@ -551,12 +574,20 @@ export async function launchCli(host: CliLaunchHost, args: any): Promise<Command
                 ...(delegatedSessionKey ? { presetSessionKey: delegatedSessionKey } : {}),
                 ...(!delegatedSessionKey && assistantSessionKey ? { presetSessionKey: assistantSessionKey } : {}),
                 ...(typeof args?.initialThinkingLevel === 'string' && args.initialThinkingLevel.trim() ? { initialThinkingLevel: args.initialThinkingLevel.trim() } : {}),
+                ...(bootstrapTarget ? { bootstrapTarget } : {}),
                 launchProvenance: resolveLaunchProvenance(args, settingsOverride),
             },
         );
     } catch (err) {
         if (err instanceof NewWorkHeldError) {
             return err.refusal as unknown as CommandResult;
+        }
+        if (err instanceof BootstrapLaunchTargetError) {
+            return { success: false, code: err.code, error: err.message };
+        }
+        const errCode = (err as { code?: unknown } | null | undefined)?.code;
+        if (errCode === 'project_coordinator_changed' || errCode === 'project_path_exists' || errCode === 'project_target_changed') {
+            return { success: false, code: errCode, error: (err as Error)?.message || errCode };
         }
         throw err;
     }
@@ -642,6 +673,7 @@ export type CliStartOptions = {
     /** Restart replays the original launch argv and provenance, never newer defaults. */
     restartBinding?: import('./cli-session-binding.js').CliSessionBinding;
     restartRecord?: import('../sessions/launch-record.js').SessionLaunchRecord;
+    bootstrapTarget?: TrustedBootstrapLaunchTarget;
     launchProvenance?: LaunchProvenanceArgs & { launchedBy?: SessionLaunchedBy };
 };
 

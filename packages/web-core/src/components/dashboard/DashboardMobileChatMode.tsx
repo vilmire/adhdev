@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { Dispatch, SetStateAction } from 'react'
+import { useNeedsYou } from '../../context/NeedsYouContext'
+import { AssistantStagedWritesList } from './AssistantStagedWrites'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
 import type { ProviderApprovalTarget } from '@adhdev/mesh-shared'
@@ -167,19 +169,27 @@ export default function DashboardMobileChatMode({
         if (isStandalone) return []
         return deriveProviderApprovalInbox(ides, connectionStates)
     }, [connectionStates, ides, isStandalone])
-    const pendingProviderApprovalCount = pendingProviderApprovals.length
+    const { staged } = useNeedsYou()
+    const projectPlans = (staged.items ?? []).filter(item => item.kind === 'project_bootstrap')
+    const pendingApprovalCount = pendingProviderApprovals.length + projectPlans.length
+    const assistantStatus = conversations.find(conversation => conversation.assistant)?.status
+    const { refresh: refreshStaged } = staged
+    useEffect(() => {
+        if (assistantStatus) void refreshStaged()
+    }, [assistantStatus, refreshStaged])
     const openApprovals = useCallback(() => {
         setApprovalsNowMs(Date.now())
         setApprovalsOpen(true)
-    }, [])
+        void refreshStaged()
+    }, [refreshStaged])
     const closeApprovals = useCallback(() => {
         setApprovalsOpen(false)
     }, [])
     useEffect(() => {
-        if (pendingProviderApprovalCount === 0) {
+        if (pendingApprovalCount === 0) {
             setApprovalsOpen(false)
         }
-    }, [pendingProviderApprovalCount])
+    }, [pendingApprovalCount])
     useEffect(() => {
         if (!approvalsOpen) return
         setApprovalsNowMs(Date.now())
@@ -436,7 +446,7 @@ export default function DashboardMobileChatMode({
         ],
     )
 
-    const isApprovalsSheetOpen = approvalsOpen && pendingProviderApprovalCount > 0
+    const isApprovalsSheetOpen = approvalsOpen && pendingApprovalCount > 0
 
     return (
         <div
@@ -533,8 +543,8 @@ export default function DashboardMobileChatMode({
                     isStandalone={isStandalone}
                     isConversationMuted={isConversationMuted}
                     onToggleMuteConversation={toggleMute}
-                    pendingProviderApprovalCount={pendingProviderApprovalCount}
-                    onOpenApprovals={!isStandalone && pendingProviderApprovalCount > 0 ? openApprovals : undefined}
+                    pendingProviderApprovalCount={pendingApprovalCount}
+                    onOpenApprovals={pendingApprovalCount > 0 ? openApprovals : undefined}
                 />
             )}
             <DialogShell
@@ -571,11 +581,12 @@ export default function DashboardMobileChatMode({
                         </button>
                     </div>
                     <div className="min-h-0 flex-1 overflow-y-auto p-3.5">
+                        <AssistantStagedWritesList state={staged} items={projectPlans} />
                         <PendingApprovalsInbox
                             approvals={pendingProviderApprovals}
                             onResolve={resolvePendingApproval}
                             onOpenSession={handleOpenApprovalSession}
-                            hideWhenEmpty={false}
+                            hideWhenEmpty={projectPlans.length > 0}
                             nowMs={approvalsNowMs}
                         />
                     </div>

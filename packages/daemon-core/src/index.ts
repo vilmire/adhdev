@@ -1100,6 +1100,7 @@ export {
 // Assistant input attribution for PTY input that skips the router (cloud P2P
 // `pty_input` frame): the host reports the transport's own source.
 export { reportSessionTerminalInput } from './assistant/assistant-human-input.js';
+export { hasPersistedBootstrapMarkers } from './assistant/bootstrap-launch-target.js';
 export type { MeshDirectDispatchArgs } from './commands/command-args.js';
 // Wiring-unification D2 — the one send funnel (`DaemonCliManager.input`).
 export { createSessionInputService, BUSY_DECISION } from './sessions/session-input-service.js';

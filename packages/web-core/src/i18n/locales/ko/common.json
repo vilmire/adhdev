@@ -2043,6 +2043,9 @@
         "failed": "실패: {{code}}"
     },
     "assistantStaged": {
+        "projectSetupWorking": "설정 중…",
+        "retryProjectSetup": "설정 재시도",
+        "dismissProjectSetup": "닫기",
         "badge": "대기 {{count}}건",
         "badgeTitle": "승인을 기다리는 비서의 쓰기",
         "title": "승인 대기",
@@ -2090,6 +2093,7 @@
             "driver_activation": "드라이버 활성화",
             "driver_action_request": "파괴적 드라이버 작업",
             "session_control": "세션 제어",
+            "project_bootstrap": "새 프로젝트",
             "host_handoff": "호스트 이전"
         },
         "action": {

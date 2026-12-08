@@ -2043,6 +2043,9 @@
         "failed": "Not done: {{code}}"
     },
     "assistantStaged": {
+        "projectSetupWorking": "Setting up…",
+        "retryProjectSetup": "Retry setup",
+        "dismissProjectSetup": "Dismiss",
         "badge": "{{count}} pending",
         "badgeTitle": "Assistant writes held for your approval",
         "title": "Held for your approval",
@@ -2090,6 +2093,7 @@
             "driver_activation": "Driver activation",
             "driver_action_request": "Destructive driver action",
             "session_control": "Session control",
+            "project_bootstrap": "New project",
             "host_handoff": "Host handoff"
         },
         "action": {

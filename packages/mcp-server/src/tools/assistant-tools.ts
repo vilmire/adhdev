@@ -94,7 +94,8 @@ export async function callAssistantTool(
     return { text: JSON.stringify({ success: false, code: 'assistant_execution_unavailable' }), isError: true };
   }
   const verb = ASSISTANT_TOOL_VERBS[tool];
-  const wantsSessionCredential = verb === ASSISTANT_VERB.artifactList || verb === ASSISTANT_VERB.artifactRead
+  const wantsSessionCredential = verb === ASSISTANT_VERB.projectBootstrap
+    || verb === ASSISTANT_VERB.artifactList || verb === ASSISTANT_VERB.artifactRead
     || verb === ASSISTANT_VERB.projectSend
     || verb === ASSISTANT_VERB.decisionAnswer || verb === ASSISTANT_VERB.decisionRequest || verb === ASSISTANT_VERB.fileTransfer
     || verb === ASSISTANT_VERB.sessionControl || verb === ASSISTANT_VERB.projectMoveHost || verb === ASSISTANT_VERB.approvalPolicy

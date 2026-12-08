@@ -209,8 +209,9 @@ export function createDefaultProjectPorts(ctx: ProjectPortsContext): AssistantPr
         aliases: () => lazy.assistantAliases(),
         coordinators: (meshId) => {
             const components = ctx.components();
-            const started = new Map(lazy.listCoordinatorsForMesh(meshId).map((e) => [e.sessionId, e.startedAt]));
+            const regEntries = new Map(lazy.listCoordinatorsForMesh(meshId).map((e) => [e.sessionId, e]));
             const settingsOf = new Map<string, Record<string, unknown>>();
+            const workspaceOf = new Map<string, string>();
             const terminalIds = new Set<string>();
             for (const inst of cliInstances(ctx)) {
                 const state = inst.getState?.();
@@ -221,16 +222,28 @@ export function createDefaultProjectPorts(ctx: ProjectPortsContext): AssistantPr
                     continue;
                 }
                 if (state?.settings && typeof state.settings === 'object') settingsOf.set(id, state.settings);
+                const dir = readText(state?.workspace ?? state?.dir ?? state?.cwd);
+                if (dir) workspaceOf.set(id, dir);
             }
             return lazy.listLocalCoordinatorSessions(components, meshId)
                 .filter((v) => !terminalIds.has(v.sessionId))
-                .map((v) => ({
-                    sessionId: v.sessionId,
-                    idle: v.idle,
-                    modalParked: v.modalParked,
-                    managedByAssistant: settingsOf.get(v.sessionId)?.managedByAssistant === true,
-                    ...(started.has(v.sessionId) ? { startedAt: started.get(v.sessionId) } : {}),
-                }));
+                .map((v) => {
+                    const reg = regEntries.get(v.sessionId);
+                    const settings = settingsOf.get(v.sessionId);
+                    const workspace = workspaceOf.get(v.sessionId) || readText(reg?.workspace);
+                    const bootstrapRequestId = readText(settings?.bootstrapRequestId);
+                    const bootstrapDirectoryKey = readText(settings?.bootstrapDirectoryKey);
+                    const bootstrapNodeId = readText(settings?.bootstrapNodeId);
+                    return {
+                        sessionId: v.sessionId,
+                        idle: v.idle,
+                        modalParked: v.modalParked,
+                        managedByAssistant: settings?.managedByAssistant === true,
+                        ...(workspace ? { workspace } : {}),
+                        ...(bootstrapRequestId ? { bootstrapRequestId, bootstrapDirectoryKey, bootstrapNodeId } : {}),
+                        ...(reg?.startedAt !== undefined ? { startedAt: reg.startedAt } : {}),
+                    };
+                });
         },
         isCoordinatorLive: async (sessionId): Promise<CoordinatorLiveness> => {
             const id = readText(sessionId);

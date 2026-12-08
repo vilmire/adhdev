@@ -1,4 +1,9 @@
 import { readCoordinatorMeshAssociation } from '../../session-host/coordinator-association.js';
+import {
+    assertTrustedBootstrapReplayTarget,
+    BootstrapLaunchTargetError,
+    resolveTrustedBootstrapReplayTarget,
+} from '../../assistant/bootstrap-launch-target.js';
 import { detectCLI } from '../../detection/cli-detector.js';
 import { getAssistantRegistry } from '../../assistant/assistant-registry.js';
 import { getCoordinatorForSession, registerMeshCoordinator } from '../../mesh/coordinator-registry.js';
@@ -31,6 +36,13 @@ export function toHostedCliRuntimeDescriptor(record: any): HostedCliRuntimeDescr
         runtimeId,
         assistant: record.meta?.assistant === true ? true : undefined,
         meshCoordinatorFor: readCoordinatorMeshAssociation(record.meta?.meshCoordinatorFor),
+        managedByAssistant: record.meta?.managedByAssistant === true ? true : undefined,
+        bootstrapRequestId: typeof record.meta?.bootstrapRequestId === 'string' && record.meta.bootstrapRequestId.trim()
+            ? String(record.meta.bootstrapRequestId).trim() : undefined,
+        bootstrapDirectoryKey: typeof record.meta?.bootstrapDirectoryKey === 'string' && record.meta.bootstrapDirectoryKey.trim()
+            ? String(record.meta.bootstrapDirectoryKey).trim() : undefined,
+        bootstrapNodeId: typeof record.meta?.bootstrapNodeId === 'string' && record.meta.bootstrapNodeId.trim()
+            ? String(record.meta.bootstrapNodeId).trim() : undefined,
         autoApproveMode: typeof record.meta?.autoApproveMode === 'string' ? record.meta.autoApproveMode : undefined,
         managedBy: typeof record.meta?.managedBy === 'string' ? record.meta.managedBy : undefined,
         runtimeKey: typeof record.runtimeKey === 'string' ? record.runtimeKey : undefined,
@@ -203,22 +215,81 @@ export async function restartHostedSession(deps: LowFamilyContext['deps'], args:
             error: `Recorded provider '${launch.providerType}' cannot restart: ${valid.issue.reason}` };
     }
     const savedCoordinator = getCoordinatorForSession(sessionId);
-    const record = await traceSessionHostAction('session_host_restart_session', args, async () => {
-        const nextRecord = await deps.sessionHostControl!.restartSession(sessionId);
-        const hosted = toHostedCliRuntimeDescriptor(nextRecord);
-        if (hosted) {
-            // Drop the stopped predecessor's binding first, or restore skips the record and the
-            // predecessor's auto-clean erases the key (live 2026-11-08). Termination unregisters a
-            // coordinator synchronously, so its entry is put back before the restore re-attaches it.
-            deps.cliManager.releaseForHostedRestart?.(sessionId);
-            if (savedCoordinator) registerMeshCoordinator(savedCoordinator);
-            await deps.cliManager.restoreHostedSessions([hosted]);
+    const owner = (deps.cliManager as { deps?: { getHostedBindingOwner?: () => { namespace?: string; clientId?: string } } })?.deps?.getHostedBindingOwner?.();
+    const replayEvidence = {
+        sessionId,
+        workspace: current.workspace,
+        expectedWorkspaceIdentity: (current as { expectedWorkspaceIdentity?: string }).expectedWorkspaceIdentity,
+        meta: current.meta,
+        settings,
+        coordinatorEntry: savedCoordinator,
+        namespace: owner?.namespace,
+        localDaemonId: deps.statusInstanceId,
+    };
+    const revalidateBootstrapReplay = () => assertTrustedBootstrapReplayTarget(replayEvidence);
+    let isBootstrapSession = false;
+    try {
+        isBootstrapSession = resolveTrustedBootstrapReplayTarget(replayEvidence) !== null;
+        revalidateBootstrapReplay();
+    } catch (error) {
+        if (error instanceof BootstrapLaunchTargetError) {
+            return { success: false, code: error.code, error: error.message };
         }
-        return nextRecord;
-    }, (result) => ({
-        ...summarizeSessionHostRecord(result),
-        restoredHostedSession: !!toHostedCliRuntimeDescriptor(result),
-    }));
+        throw error;
+    }
+    let record: any;
+    try {
+        record = await traceSessionHostAction('session_host_restart_session', args, async () => {
+            let nextRecord: any;
+            if (isBootstrapSession
+                && typeof deps.sessionHostControl!.stopSession === 'function'
+                && typeof deps.sessionHostControl!.resumeSession === 'function') {
+                // Two-phase bootstrap restart: wait for the old PTY to exit, then revalidate
+                // the live mesh/node/directory binding right before writing resume_session
+                // (after any reconnect) so binding changes during shutdown cannot spawn a new PTY.
+                if (['running', 'starting', 'stopping'].includes(current.lifecycle)) {
+                    let latest = await deps.sessionHostControl!.stopSession(sessionId, { waitForExit: true, reason: 'restart' });
+                    if (latest
+                        && ['running', 'starting', 'stopping'].includes(latest.lifecycle)
+                        && typeof deps.sessionHostControl!.listSessions === 'function') {
+                        const deadline = Date.now() + 5_000;
+                        while (Date.now() < deadline && latest && ['running', 'starting', 'stopping'].includes(latest.lifecycle)) {
+                            await new Promise((resolve) => setTimeout(resolve, 25));
+                            latest = (await deps.sessionHostControl!.listSessions()).find(item => item.sessionId === sessionId);
+                        }
+                    }
+                    if (latest && ['running', 'starting', 'stopping'].includes(latest.lifecycle)) {
+                        throw new BootstrapLaunchTargetError('project_coordinator_changed', 'Previous bootstrap coordinator did not exit in time; respawn refused.');
+                    }
+                }
+                revalidateBootstrapReplay();
+                nextRecord = await deps.sessionHostControl!.resumeSession(sessionId, { beforeWrite: revalidateBootstrapReplay });
+            } else {
+                revalidateBootstrapReplay();
+                nextRecord = isBootstrapSession
+                    ? await deps.sessionHostControl!.restartSession(sessionId, { beforeWrite: revalidateBootstrapReplay })
+                    : await deps.sessionHostControl!.restartSession(sessionId);
+            }
+            const hosted = toHostedCliRuntimeDescriptor(nextRecord);
+            if (hosted) {
+                // Drop the stopped predecessor's binding first, or restore skips the record and the
+                // predecessor's auto-clean erases the key (live 2026-11-08). Termination unregisters a
+                // coordinator synchronously, so its entry is put back before the restore re-attaches it.
+                deps.cliManager.releaseForHostedRestart?.(sessionId);
+                if (savedCoordinator) registerMeshCoordinator(savedCoordinator);
+                await deps.cliManager.restoreHostedSessions([hosted]);
+            }
+            return nextRecord;
+        }, (result) => ({
+            ...summarizeSessionHostRecord(result),
+            restoredHostedSession: !!toHostedCliRuntimeDescriptor(result),
+        }));
+    } catch (error) {
+        if (error instanceof BootstrapLaunchTargetError) {
+            return { success: false, code: error.code, error: error.message };
+        }
+        throw error;
+    }
     // Never report success for a restart that left nothing attached.
     if (deps.cliManager.isSessionAttached && !deps.cliManager.isSessionAttached(sessionId)) {
         return { success: false, code: 'restart_rebind_failed', error: `Session ${sessionId} restarted in the session host but did not re-attach here.`, record };
@@ -262,17 +333,53 @@ export const sessionHostHandlers: Record<string, LowFamilyHandler> = {
         if (!ctx.deps.sessionHostControl) return { success: false, error: 'Session host control unavailable' };
         const sessionId = typeof args?.sessionId === 'string' ? args.sessionId : '';
         if (!sessionId) return { success: false, error: 'sessionId required' };
-        const record = await traceSessionHostAction('session_host_resume_session', args, async () => {
-            const nextRecord = await ctx.deps.sessionHostControl!.resumeSession(sessionId);
-            const hosted = toHostedCliRuntimeDescriptor(nextRecord);
-            if (hosted) {
-                await ctx.deps.cliManager.restoreHostedSessions([hosted]);
+        const current = ctx.deps.sessionHostControl.listSessions
+            ? (await ctx.deps.sessionHostControl.listSessions()).find(item => item.sessionId === sessionId) : undefined;
+        const owner = (ctx.deps.cliManager as { deps?: { getHostedBindingOwner?: () => { namespace?: string; clientId?: string } } })?.deps?.getHostedBindingOwner?.();
+        const settings = ctx.deps.instanceManager?.getInstance(sessionId)?.getState().settings;
+        const replayEvidence = {
+            sessionId,
+            workspace: current?.workspace,
+            expectedWorkspaceIdentity: (current as { expectedWorkspaceIdentity?: string } | undefined)?.expectedWorkspaceIdentity,
+            meta: current?.meta,
+            settings,
+            coordinatorEntry: getCoordinatorForSession(sessionId),
+            namespace: owner?.namespace,
+            localDaemonId: ctx.deps.statusInstanceId,
+        };
+        const revalidateBootstrapReplay = () => assertTrustedBootstrapReplayTarget(replayEvidence);
+        let isBootstrapSession = false;
+        try {
+            isBootstrapSession = resolveTrustedBootstrapReplayTarget(replayEvidence) !== null;
+            revalidateBootstrapReplay();
+        } catch (error) {
+            if (error instanceof BootstrapLaunchTargetError) {
+                return { success: false, code: error.code, error: error.message };
             }
-            return nextRecord;
-        }, (result) => ({
-            ...summarizeSessionHostRecord(result),
-            restoredHostedSession: !!toHostedCliRuntimeDescriptor(result),
-        }));
+            throw error;
+        }
+        let record: any;
+        try {
+            record = await traceSessionHostAction('session_host_resume_session', args, async () => {
+                revalidateBootstrapReplay();
+                const nextRecord = isBootstrapSession
+                    ? await ctx.deps.sessionHostControl!.resumeSession(sessionId, { beforeWrite: revalidateBootstrapReplay })
+                    : await ctx.deps.sessionHostControl!.resumeSession(sessionId);
+                const hosted = toHostedCliRuntimeDescriptor(nextRecord);
+                if (hosted) {
+                    await ctx.deps.cliManager.restoreHostedSessions([hosted]);
+                }
+                return nextRecord;
+            }, (result) => ({
+                ...summarizeSessionHostRecord(result),
+                restoredHostedSession: !!toHostedCliRuntimeDescriptor(result),
+            }));
+        } catch (error) {
+            if (error instanceof BootstrapLaunchTargetError) {
+                return { success: false, code: error.code, error: error.message };
+            }
+            throw error;
+        }
         return { success: true, record };
     },
 

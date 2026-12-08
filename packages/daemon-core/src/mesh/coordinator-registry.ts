@@ -29,6 +29,7 @@ export interface CoordinatorRegistryEntry {
     meshId: string;
     sessionId: string;
     workspace?: string;
+    bootstrapRequestId?: string;
     startedAt: number;
     /** CLI type used to launch the coordinator (claude-cli / codex-cli / …). */
     cliType?: string;

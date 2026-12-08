@@ -140,6 +140,10 @@ export async function bootSessionHost(opts: SessionHostBootOptions): Promise<Ses
         providerType: params.providerType,
         workspace: params.workspace,
         attachExisting: params.attachExisting,
+        ...(params.beforeCreate ? { beforeCreate: params.beforeCreate } : {}),
+        ...(params.beforeResume ? { beforeResume: params.beforeResume } : {}),
+        ...(params.onAttachDeferred ? { onAttachDeferred: params.onAttachDeferred } : {}),
+        ...(params.expectedWorkspaceIdentity ? { expectedWorkspaceIdentity: params.expectedWorkspaceIdentity } : {}),
         ...(opts.appName ? { appName: opts.appName } : {}),
         meta: {
             // Launch-time record meta seeded at create time (SESSION-ACCUMULATION-LEAK

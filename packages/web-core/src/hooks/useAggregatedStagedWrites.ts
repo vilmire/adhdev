@@ -79,6 +79,14 @@ export function useAggregatedStagedWrites(options: {
 
     useEffect(() => { setOutcomes({}); void refresh() }, [refresh])
 
+    // An approved setup may outlive its transport reply and settle after reconnect.
+    const projectSetupWorking = items?.some(item => item.projectSetupWorking)
+    useEffect(() => {
+        if (!projectSetupWorking) return
+        const timer = setInterval(() => void refresh(), 3000)
+        return () => clearInterval(timer)
+    }, [projectSetupWorking, refresh])
+
     const resolve = useCallback(async (target: AssistantStagedTarget, decision: AssistantStagedDecision) => {
         const compIds = 'id' in target ? [target.id] : target.ids
         const first = splitComposite(compIds[0] ?? '')

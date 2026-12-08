@@ -2046,6 +2046,9 @@
         "failed": "No se hizo: {{code}}"
     },
     "assistantStaged": {
+        "projectSetupWorking": "Configurando…",
+        "retryProjectSetup": "Reintentar configuración",
+        "dismissProjectSetup": "Descartar",
         "badge": "{{count}} pendientes",
         "badgeTitle": "Escrituras del asistente pendientes de tu aprobación",
         "title": "Pendiente de tu aprobación",
@@ -2093,6 +2096,7 @@
             "driver_activation": "Activación del controlador",
             "driver_action_request": "Acción destructiva del controlador",
             "session_control": "Control de sesión",
+            "project_bootstrap": "Nuevo proyecto",
             "host_handoff": "Traslado de host"
         },
         "action": {

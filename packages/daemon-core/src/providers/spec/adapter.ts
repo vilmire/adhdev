@@ -180,6 +180,14 @@ export class TerminalAdapter {
         return this.pty?.pid;
     }
 
+    waitForReady(): Promise<void> {
+        return this.pty?.ready ?? Promise.resolve();
+    }
+
+    waitForInitialAttach(): Promise<void> {
+        return this.pty?.initialAttachReady ?? this.pty?.ready ?? Promise.resolve();
+    }
+
     resize(cols: number, rows: number): void {
         this.cols = cols; this.rows = rows;
         this.recordEvent('resize', `${cols}x${rows}`);

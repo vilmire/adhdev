@@ -344,7 +344,7 @@ const LEGACY_HIGH_FAMILY_COMMANDS = [
     'launch_defaults_get', 'launch_defaults_set', 'assistant_launch_defaults', 'assistant_launch_defaults_set',
     // Assistant project verbs (high-family/assistant.ts, same design §4.2–§4.4).
     'assistant_projects', 'assistant_project_status', 'assistant_project_send',
-    'assistant_project_read', 'assistant_project_add', 'assistant_discover_repos',
+    'assistant_project_read', 'assistant_project_add', 'assistant_project_bootstrap', 'assistant_discover_repos',
     'assistant_artifact_list', 'assistant_artifact_read',
     // GitHub issues/PRs/CI through this machine's gh login (high-family/assistant-github.ts).
     'assistant_github_status',

@@ -25,6 +25,7 @@ const EXPECTED_SOURCES: Record<string, string[]> = {
     assistant_project_send: ['external_agent', 'ipc', 'standalone'],
     assistant_project_read: ['external_agent', 'ipc', 'standalone'],
     assistant_project_add: ['external_agent', 'ipc', 'standalone'],
+    assistant_project_bootstrap: ['ipc'],
     assistant_project_attach_remote: ['external_agent', 'ipc', 'standalone'],
     assistant_discover_repos: ['external_agent', 'ipc', 'standalone'],
     assistant_memory: ['external_agent', 'ipc', 'standalone'],
