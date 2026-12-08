@@ -247121,6 +247121,64 @@ ${buttons.join("\n")}`;
     }
     init_logger();
     init_turn_evidence_port();
+    async function waitForPostSpawnTransport(adapter, opts) {
+      if (opts.waitForTransportReady) {
+        const { signal: signal2 } = opts;
+        if (signal2?.aborted) {
+          try {
+            adapter.detach?.();
+          } catch {
+          }
+          throw signal2.reason ?? new Error("Aborted");
+        }
+        const ready2 = adapter.waitForTransportReady?.() ?? Promise.resolve();
+        if (!signal2) {
+          await ready2;
+          return;
+        }
+        let onAbort2;
+        try {
+          await Promise.race([
+            ready2,
+            new Promise((_resolve, reject) => {
+              onAbort2 = () => {
+                try {
+                  adapter.detach?.();
+                } catch {
+                }
+                reject(signal2.reason ?? new Error("Aborted"));
+              };
+              signal2.addEventListener("abort", onAbort2, { once: true });
+            })
+          ]);
+        } finally {
+          if (onAbort2) signal2.removeEventListener("abort", onAbort2);
+        }
+        return;
+      }
+      if (!opts.waitForInitialAttach) return;
+      const pending = adapter.waitForInitialAttach?.() ?? adapter.waitForTransportReady?.() ?? Promise.resolve();
+      const { signal } = opts;
+      if (signal?.aborted) throw signal.reason ?? new Error("Aborted");
+      let timer;
+      let onAbort;
+      try {
+        await Promise.race([
+          pending,
+          new Promise((resolve85) => {
+            timer = setTimeout(resolve85, opts.initialAttachTimeoutMs);
+            timer.unref?.();
+          }),
+          ...signal ? [new Promise((_resolve, reject) => {
+            onAbort = () => reject(signal.reason ?? new Error("Aborted"));
+            signal.addEventListener("abort", onAbort, { once: true });
+          })] : []
+        ]);
+      } finally {
+        if (timer) clearTimeout(timer);
+        if (signal && onAbort) signal.removeEventListener("abort", onAbort);
+      }
+    }
     async function enforceFreshSessionLaunchIfNeeded(host2) {
       const scriptName = getForcedNewSessionScriptName(host2.provider, host2.launchMode);
       if (!scriptName) return;
@@ -247693,61 +247751,12 @@ ${buttons.join("\n")}`;
         this.applySettingsToRuntime();
         wireAdapterCallbacks(this, context2);
         await this.adapter.spawn();
-        if (this.waitForTransportReadyOnInit) {
-          const signal = this.initialAttachSignal;
-          if (signal?.aborted) {
-            try {
-              this.adapter.detach?.();
-            } catch {
-            }
-            throw signal.reason ?? new Error("Aborted");
-          }
-          const ready2 = this.adapter.waitForTransportReady?.() ?? Promise.resolve();
-          if (signal) {
-            let onAbort;
-            try {
-              await Promise.race([
-                ready2,
-                new Promise((_resolve, reject) => {
-                  onAbort = () => {
-                    try {
-                      this.adapter.detach?.();
-                    } catch {
-                    }
-                    reject(signal.reason ?? new Error("Aborted"));
-                  };
-                  signal.addEventListener("abort", onAbort, { once: true });
-                })
-              ]);
-            } finally {
-              if (onAbort) signal.removeEventListener("abort", onAbort);
-            }
-          } else {
-            await ready2;
-          }
-        } else if (this.waitForInitialAttachOnInit) {
-          const pending = this.adapter.waitForInitialAttach?.() ?? this.adapter.waitForTransportReady?.() ?? Promise.resolve();
-          const signal = this.initialAttachSignal;
-          if (signal?.aborted) throw signal.reason ?? new Error("Aborted");
-          let timer;
-          let onAbort;
-          try {
-            await Promise.race([
-              pending,
-              new Promise((resolve85) => {
-                timer = setTimeout(resolve85, this.initialAttachTimeoutMs);
-                timer.unref?.();
-              }),
-              ...signal ? [new Promise((_resolve, reject) => {
-                onAbort = () => reject(signal.reason ?? new Error("Aborted"));
-                signal.addEventListener("abort", onAbort, { once: true });
-              })] : []
-            ]);
-          } finally {
-            if (timer) clearTimeout(timer);
-            if (signal && onAbort) signal.removeEventListener("abort", onAbort);
-          }
-        }
+        await waitForPostSpawnTransport(this.adapter, {
+          waitForTransportReady: this.waitForTransportReadyOnInit,
+          waitForInitialAttach: this.waitForInitialAttachOnInit,
+          initialAttachTimeoutMs: this.initialAttachTimeoutMs,
+          signal: this.initialAttachSignal
+        });
         if (!this.adapter.nativeTransport) await enforceFreshSessionLaunchIfNeeded(this);
         await applyInitialThinkingLevelViaControl(this);
         this.maybeAppendRuntimeRecoveryMessage(this.adapter.getRuntimeMetadata());

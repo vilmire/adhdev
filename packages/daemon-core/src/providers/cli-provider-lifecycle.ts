@@ -19,6 +19,66 @@ import { isNegativeApprovalLabel } from './approval-utils.js';
 /** The CliProviderInstance members these functions read or call (compiler-checked; no cast). */
 export type LaunchStepsHost = Pick<CliProviderInstance, 'adapter' | 'applyProviderResponse' | 'initialThinkingLevel' | 'launchMode' | 'provider' | 'type'>;
 
+export interface PostSpawnWaitOptions {
+    waitForTransportReady: boolean;
+    waitForInitialAttach: boolean;
+    initialAttachTimeoutMs: number;
+    signal?: AbortSignal;
+}
+
+export async function waitForPostSpawnTransport(
+    adapter: CliProviderInstance['adapter'],
+    opts: PostSpawnWaitOptions,
+): Promise<void> {
+    if (opts.waitForTransportReady) {
+        const { signal } = opts;
+        if (signal?.aborted) {
+            try { adapter.detach?.(); } catch { /* noop */ }
+            throw signal.reason ?? new Error('Aborted');
+        }
+        const ready = adapter.waitForTransportReady?.() ?? Promise.resolve();
+        if (!signal) { await ready; return; }
+        let onAbort: (() => void) | undefined;
+        try {
+            await Promise.race([
+                ready,
+                new Promise<never>((_resolve, reject) => {
+                    onAbort = () => {
+                        try { adapter.detach?.(); } catch { /* noop */ }
+                        reject(signal.reason ?? new Error('Aborted'));
+                    };
+                    signal.addEventListener('abort', onAbort, { once: true });
+                }),
+            ]);
+        } finally {
+            if (onAbort) signal.removeEventListener('abort', onAbort);
+        }
+        return;
+    }
+    if (!opts.waitForInitialAttach) return;
+    const pending = adapter.waitForInitialAttach?.() ?? adapter.waitForTransportReady?.() ?? Promise.resolve();
+    const { signal } = opts;
+    if (signal?.aborted) throw signal.reason ?? new Error('Aborted');
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let onAbort: (() => void) | undefined;
+    try {
+        await Promise.race([
+            pending,
+            new Promise<void>((resolve) => {
+                timer = setTimeout(resolve, opts.initialAttachTimeoutMs);
+                timer.unref?.();
+            }),
+            ...(signal ? [new Promise<never>((_resolve, reject) => {
+                onAbort = () => reject(signal.reason ?? new Error('Aborted'));
+                signal.addEventListener('abort', onAbort, { once: true });
+            })] : []),
+        ]);
+    } finally {
+        if (timer) clearTimeout(timer);
+        if (signal && onAbort) signal.removeEventListener('abort', onAbort);
+    }
+}
+
 export async function enforceFreshSessionLaunchIfNeeded(host: LaunchStepsHost): Promise<void> {
     const scriptName = getForcedNewSessionScriptName(host.provider, host.launchMode);
     if (!scriptName) return;

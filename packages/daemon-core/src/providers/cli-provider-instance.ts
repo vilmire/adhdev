@@ -98,7 +98,7 @@ import {
     isTransientToolConsent, logAutoApproval, recordApprovalSelection, recordAutoApproval, resolveModalParkStatus,
 } from './cli-provider-modal-park.js';
 import {
-    antigravityClaimOwner, applyInitialThinkingLevelViaControl, dispose, enforceFreshSessionLaunchIfNeeded, wireAdapterCallbacks,
+    antigravityClaimOwner, applyInitialThinkingLevelViaControl, dispose, enforceFreshSessionLaunchIfNeeded, waitForPostSpawnTransport, wireAdapterCallbacks,
 } from './cli-provider-lifecycle.js';
 import {
     finalSummaryProvenanceDiagnostic, hasEmittedGenuineCompletionForCurrentEpoch, nativeTurnTerminalMarker, nativeTurnTerminalSummary, probeNativeTranscriptSignals,
@@ -403,55 +403,12 @@ export class CliProviderInstance implements ProviderInstance {
 
  // PTY spawn
         await this.adapter.spawn();
-        if (this.waitForTransportReadyOnInit) {
-            const signal = this.initialAttachSignal;
-            if (signal?.aborted) {
-                try { this.adapter.detach?.(); } catch { /* noop */ }
-                throw signal.reason ?? new Error('Aborted');
-            }
-            const ready = this.adapter.waitForTransportReady?.() ?? Promise.resolve();
-            if (signal) {
-                let onAbort: (() => void) | undefined;
-                try {
-                    await Promise.race([
-                        ready,
-                        new Promise<never>((_resolve, reject) => {
-                            onAbort = () => {
-                                try { this.adapter.detach?.(); } catch { /* noop */ }
-                                reject(signal.reason ?? new Error('Aborted'));
-                            };
-                            signal.addEventListener('abort', onAbort, { once: true });
-                        }),
-                    ]);
-                } finally {
-                    if (onAbort) signal.removeEventListener('abort', onAbort);
-                }
-            } else {
-                await ready;
-            }
-        } else if (this.waitForInitialAttachOnInit) {
-            const pending = this.adapter.waitForInitialAttach?.() ?? this.adapter.waitForTransportReady?.() ?? Promise.resolve();
-            const signal = this.initialAttachSignal;
-            if (signal?.aborted) throw signal.reason ?? new Error('Aborted');
-            let timer: ReturnType<typeof setTimeout> | undefined;
-            let onAbort: (() => void) | undefined;
-            try {
-                await Promise.race([
-                    pending,
-                    new Promise<void>((resolve) => {
-                        timer = setTimeout(resolve, this.initialAttachTimeoutMs);
-                        timer.unref?.();
-                    }),
-                    ...(signal ? [new Promise<never>((_resolve, reject) => {
-                        onAbort = () => reject(signal.reason ?? new Error('Aborted'));
-                        signal.addEventListener('abort', onAbort, { once: true });
-                    })] : []),
-                ]);
-            } finally {
-                if (timer) clearTimeout(timer);
-                if (signal && onAbort) signal.removeEventListener('abort', onAbort);
-            }
-        }
+        await waitForPostSpawnTransport(this.adapter, {
+            waitForTransportReady: this.waitForTransportReadyOnInit,
+            waitForInitialAttach: this.waitForInitialAttachOnInit,
+            initialAttachTimeoutMs: this.initialAttachTimeoutMs,
+            signal: this.initialAttachSignal,
+        });
         if (!this.adapter.nativeTransport) await enforceFreshSessionLaunchIfNeeded(this);
         await applyInitialThinkingLevelViaControl(this);
         this.maybeAppendRuntimeRecoveryMessage(this.adapter.getRuntimeMetadata());
