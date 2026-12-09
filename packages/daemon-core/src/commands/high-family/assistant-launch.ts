@@ -156,7 +156,11 @@ const launchAssistantOnce = async (
         ...(args?.model !== undefined ? { model: args.model } : {}),
         ...(args?.thinkingLevel !== undefined ? { thinkingLevel: args.thinkingLevel } : {}),
     });
-    if (!resolved.ok) return roleLaunchFailure(resolved);
+    if (!resolved.ok) {
+        const failure = roleLaunchFailure(resolved);
+        LOG.warn('Assistant', `${failure.code}: ${failure.error}`);
+        return failure;
+    }
     const { provider: cliType, model, thinkingLevel } = resolved.selection;
     const provenance = roleLaunchProvenance('assistant', resolved);
     const provider = ctx.deps.providerLoader.resolve?.(cliType) || ctx.deps.providerLoader.getMeta(cliType);

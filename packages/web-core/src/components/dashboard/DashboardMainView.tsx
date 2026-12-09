@@ -707,6 +707,7 @@ export default function DashboardMainView({
                     onStartAssistant={startAssistant.visible ? () => { void startAssistant.start() } : undefined}
                     startAssistantPending={startAssistant.pending}
                     startAssistantError={startAssistant.error}
+                    onDismissAssistantError={startAssistant.clearError}
                     onStartAssistantWith={startAssistant.visible ? (target) => { void startAssistant.start(target) } : undefined}
                     startAssistantMachines={startAssistant.machines}
                     startAssistantDefault={startAssistant.defaultTarget}

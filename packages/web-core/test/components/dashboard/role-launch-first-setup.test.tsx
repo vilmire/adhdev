@@ -131,4 +131,63 @@ for (const cloud of [false, true]) describe(cloud ? 'cloud upgrade without defau
         await click([...document.querySelectorAll('button')].find(button => button.textContent === 'Start mesh coordinator'))
         expect(launch).toHaveBeenCalledWith('machine-1', 'mesh-1', '', expect.objectContaining({ initialModel: null, initialThinkingLevel: null }))
     })
+
+    it('opens assistant setup when the saved default is unavailable (e.g. provider_quota_gated) on main click', async () => {
+        let revision = 10
+        let stored: any = { provider: 'codex-cli', model: 'gpt-6.1-sol', thinkingLevel: 'medium' }
+        let quotaGated = true
+        const multiMachine = {
+            ...machine,
+            availableProviders: [
+                ...machine.availableProviders!,
+                { type: 'codex-cli', name: 'Codex', displayName: 'Codex', category: 'cli', icon: '',
+                    enabled: true, installed: true, machineStatus: 'detected', modelOptions: ['gpt-6.1-sol'],
+                    thinkingLevelOptions: ['medium'], assistant: { supported: true, mcpSupported: true, toolRestriction: 'enforced' } },
+            ],
+        } as unknown as DaemonData
+        const send = vi.fn(async (_id: string, type: string, args: Record<string, any> = {}) => {
+            const wrap = (answer: any) => cloud ? { success: true, result: answer } : answer
+            if (type === 'launch_defaults_get') {
+                return wrap({ success: true, result: 'get', documentRevision: revision,
+                    roles: { assistant: {
+                        stored,
+                        effective: quotaGated
+                            ? { ok: false, code: 'launch_default_unavailable', reason: 'provider_quota_gated', value: stored.provider }
+                            : { ok: true, selection: stored },
+                    } } })
+            }
+            if (type === 'launch_defaults_set') {
+                stored = { provider: args.provider, model: args.model, thinkingLevel: args.thinkingLevel }
+                quotaGated = false
+                revision++
+                return wrap({ success: true, result: 'applied', durable: true })
+            }
+            if (type === 'launch_assistant') {
+                return wrap({ success: true, sessionId: 'assistant-recovered' })
+            }
+            return wrap({ success: true, meshes: [] })
+        })
+        function Probe() {
+            const state = useStartAssistant({ machineEntries: [multiMachine], conversations: [], sendDaemonCommand: send })
+            return <>
+                <button data-testid="start" onClick={() => void state.start()}>Start</button>
+                {state.setupMachineId && <AssistantLaunchSetupDialog machine={multiMachine} sendDaemonCommand={send}
+                    onClose={() => state.closeSetup?.()}
+                    onStart={target => { state.closeSetup?.(); void state.start(target) }} />}
+            </>
+        }
+        await act(async () => { root.render(<Probe />) })
+        await click(container.querySelector('[data-testid="start"]'))
+        expect(send.mock.calls.some(call => call[1] === 'launch_assistant')).toBe(false)
+        const status = document.querySelector('[data-launch-default-status="launch_default_unavailable"]')
+        expect(status?.textContent).toContain('provider_quota_gated')
+        await saveDefault()
+        const start = [...document.querySelectorAll('button')].find(button => button.textContent === 'Start assistant')!
+        expect(start.disabled).toBe(false)
+        await click(start)
+        expect(send).toHaveBeenLastCalledWith('machine-1', 'launch_assistant', {
+            cliType: 'claude-cli', model: 'opus', thinkingLevel: 'medium',
+        })
+        expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
 })

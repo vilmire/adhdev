@@ -59,6 +59,7 @@ export interface DashboardHeaderProps {
     onStartAssistant?: () => void;
     startAssistantPending?: boolean;
     startAssistantError?: string | null;
+    onDismissAssistantError?: () => void;
     /** The split button's dropdown: launch a chosen CLI/machine for this session. */
     onStartAssistantWith?: (target: AssistantLaunchTarget) => void;
     startAssistantMachines?: AssistantMachineOption[];
@@ -263,6 +264,7 @@ export default function DashboardHeader({
     onStartAssistant,
     startAssistantPending = false,
     startAssistantError = null,
+    onDismissAssistantError,
     onStartAssistantWith,
     startAssistantMachines,
     startAssistantDefault = null,
@@ -449,6 +451,7 @@ export default function DashboardHeader({
                                     defaultTarget={startAssistantDefault}
                                     pending={startAssistantPending}
                                     error={startAssistantError}
+                                    onDismissError={onDismissAssistantError}
                                 />
                             )}
                         </div>

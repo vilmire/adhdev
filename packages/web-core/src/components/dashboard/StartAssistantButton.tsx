@@ -34,6 +34,10 @@ export interface StartAssistantButtonProps {
     defaultTarget?: AssistantLaunchTarget | null
     pending?: boolean
     error?: string | null
+    /** Called when the user dismisses the error popover. */
+    onDismissError?: () => void
+    /** Suppress the floating error popover (e.g. mobile card renders the error inline). */
+    hideErrorPopover?: boolean
     /** Wrapper classes (default: the header's left gap). */
     className?: string
 }
@@ -67,14 +71,20 @@ export default function StartAssistantButton({
     defaultTarget = null,
     pending = false,
     error = null,
+    onDismissError,
+    hideErrorPopover = false,
     className = 'ml-2',
 }: StartAssistantButtonProps) {
     const { t } = useTranslation('common')
     const [open, setOpen] = useState(false)
     const [selected, setSelected] = useState<AssistantLaunchTarget | null>(null)
     const [position, setPosition] = useState<MenuPosition | null>(null)
+    const [dismissedError, setDismissedError] = useState<string | null>(null)
+    const [errorPosition, setErrorPosition] = useState<{ top: number; left: number } | null>(null)
+    const groupRef = useRef<HTMLSpanElement | null>(null)
     const toggleRef = useRef<HTMLButtonElement | null>(null)
     const menuRef = useRef<HTMLDivElement | null>(null)
+    const errorRef = useRef<HTMLDivElement | null>(null)
     const showMachines = machines.length > 1
     const hasMenu = !!onStartWith && machines.some(m => m.clis.length > 0)
     const cliLabel = defaultTarget
@@ -151,6 +161,47 @@ export default function StartAssistantButton({
         next?.focus()
     }
 
+    useEffect(() => {
+        if (!error) setDismissedError(null)
+    }, [error])
+
+    const showErrorPopover = !!error && !open && !hideErrorPopover && dismissedError !== error
+
+    const dismissError = useCallback(() => {
+        if (error) setDismissedError(error)
+        onDismissError?.()
+    }, [error, onDismissError])
+
+    useLayoutEffect(() => {
+        if (!showErrorPopover || typeof window === 'undefined') { setErrorPosition(null); return }
+        const rect = groupRef.current?.getBoundingClientRect()
+        if (!rect) return
+        const popoverWidth = Math.min(340, Math.max(220, window.innerWidth - MENU_EDGE * 2))
+        const left = Math.max(MENU_EDGE, Math.min(rect.left, window.innerWidth - popoverWidth - MENU_EDGE))
+        setErrorPosition({ top: rect.bottom + MENU_GAP, left })
+    }, [showErrorPopover, error])
+
+    useEffect(() => {
+        if (!showErrorPopover || typeof window === 'undefined') return
+        const onKeyDown = (event: KeyboardEvent) => {
+            if (event.key !== 'Escape') return
+            event.stopPropagation()
+            dismissError()
+        }
+        const onPointerDown = (event: MouseEvent | PointerEvent) => {
+            const target = event.target as Node | null
+            if (!target) return
+            if (groupRef.current?.contains(target) || errorRef.current?.contains(target)) return
+            dismissError()
+        }
+        window.addEventListener('keydown', onKeyDown, true)
+        document.addEventListener('mousedown', onPointerDown, true)
+        return () => {
+            window.removeEventListener('keydown', onKeyDown, true)
+            document.removeEventListener('mousedown', onPointerDown, true)
+        }
+    }, [showErrorPopover, dismissError])
+
     const mainTitle = error
         ? t('dashboard.assistant.startFailed', { error })
         : defaultLabel
@@ -158,12 +209,16 @@ export default function StartAssistantButton({
             : t('dashboard.assistant.startHint')
 
     return (
-        <span className={cn(className, 'inline-flex items-stretch')} data-testid="dashboard-start-assistant-group">
+        <span ref={groupRef} className={cn(className, 'inline-flex items-stretch')} data-testid="dashboard-start-assistant-group">
             <button
                 type="button"
                 onClick={onStart}
                 disabled={pending}
-                className={cn('btn btn-secondary btn-sm inline-flex items-center gap-1.5', hasMenu && 'rounded-r-none')}
+                className={cn(
+                    'btn btn-secondary btn-sm inline-flex items-center gap-1.5',
+                    hasMenu && 'rounded-r-none',
+                    error && 'border-status-error/60',
+                )}
                 title={mainTitle}
                 aria-label={t('dashboard.assistant.start')}
                 data-testid="dashboard-start-assistant"
@@ -308,6 +363,29 @@ export default function StartAssistantButton({
                             </button>
                         </div>
                     )}
+                </div>,
+                document.body,
+            )}
+            {showErrorPopover && typeof document !== 'undefined' && createPortal(
+                <div
+                    ref={errorRef}
+                    role="alert"
+                    data-testid="dashboard-start-assistant-error"
+                    className="fixed z-[var(--z-popover)] flex max-w-[340px] items-start gap-2 rounded-xl border border-status-error/40 bg-bg-card px-3 py-2 text-xs text-status-error shadow-xl backdrop-blur-xl"
+                    style={errorPosition ?? { top: MENU_EDGE, left: MENU_EDGE }}
+                >
+                    <span className="min-w-0 flex-1 break-words leading-snug">
+                        {t('dashboard.assistant.startFailed', { error })}
+                    </span>
+                    <button
+                        type="button"
+                        onClick={dismissError}
+                        aria-label={t('common.close')}
+                        data-testid="dashboard-start-assistant-error-dismiss"
+                        className="shrink-0 rounded px-1 text-text-muted hover:bg-bg-secondary hover:text-text-primary"
+                    >
+                        ×
+                    </button>
                 </div>,
                 document.body,
             )}

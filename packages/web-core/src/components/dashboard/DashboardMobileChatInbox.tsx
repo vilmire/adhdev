@@ -633,6 +633,7 @@ function MobileStartAssistantCard({ startAssistant }: { startAssistant: StartAss
                     defaultTarget={startAssistant.defaultTarget}
                     pending={startAssistant.pending}
                     error={startAssistant.error}
+                    hideErrorPopover
                 />
                 {startAssistant.error && (
                     <span className="text-xxs text-[color:var(--status-error)]" role="alert">

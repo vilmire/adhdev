@@ -473,4 +473,22 @@ describe('assistant in the dashboard header', () => {
         await act(async () => { await state!.start() })
         expect(state!.error).toBe('assistant_mcp_unsupported')
     })
+
+    it('desktop StartAssistantButton renders a visible, dismissible alert popover when launch fails', () => {
+        const onDismiss = vi.fn()
+        renderHeader(conversation(), {
+            onStartAssistant: vi.fn(),
+            onStartAssistantWith: vi.fn(),
+            startAssistantError: "assistant launch provider 'codex-cli' unavailable: provider_quota_gated",
+            onDismissAssistantError: onDismiss,
+        })
+        const alert = document.querySelector('[data-testid="dashboard-start-assistant-error"]')
+        expect(alert?.getAttribute('role')).toBe('alert')
+        expect(alert?.textContent).toContain('provider_quota_gated')
+        act(() => {
+            document.querySelector<HTMLButtonElement>('[data-testid="dashboard-start-assistant-error-dismiss"]')!.click()
+        })
+        expect(onDismiss).toHaveBeenCalledTimes(1)
+        expect(document.querySelector('[data-testid="dashboard-start-assistant-error"]')).toBeNull()
+    })
 })

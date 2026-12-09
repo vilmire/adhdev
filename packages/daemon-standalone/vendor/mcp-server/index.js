@@ -227232,7 +227232,11 @@ Name the project in every answer, e.g. "[blog] done: \u2026".
         ...args?.model !== void 0 ? { model: args.model } : {},
         ...args?.thinkingLevel !== void 0 ? { thinkingLevel: args.thinkingLevel } : {}
       });
-      if (!resolved.ok) return roleLaunchFailure(resolved);
+      if (!resolved.ok) {
+        const failure9 = roleLaunchFailure(resolved);
+        LOG.warn("Assistant", `${failure9.code}: ${failure9.error}`);
+        return failure9;
+      }
       const { provider: cliType, model, thinkingLevel } = resolved.selection;
       const provenance = roleLaunchProvenance("assistant", resolved);
       const provider = ctx.deps.providerLoader.resolve?.(cliType) || ctx.deps.providerLoader.getMeta(cliType);

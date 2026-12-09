@@ -91,6 +91,7 @@ export interface StartAssistantState {
     visible: boolean
     pending: boolean
     error: string | null
+    clearError?: () => void
     setupMachineId?: string | null
     closeSetup?: () => void
     /** What the main click launches. */
@@ -106,6 +107,7 @@ export function useStartAssistant({ machineEntries, conversations, sendDaemonCom
     const closeSetup = useCallback(() => setSetupMachineId(null), [])
     const [pending, setPending] = useState(false)
     const [error, setError] = useState<string | null>(null)
+    const clearError = useCallback(() => setError(null), [])
     const inFlight = useRef(false)
     useEffect(() => { removeRetiredRoleLaunchMemory() }, [])
     const hostedCounts = useHostedProjectCounts(machineEntries, sendDaemonCommand, !hasAssistantConversation(conversations))
@@ -142,16 +144,22 @@ export function useStartAssistant({ machineEntries, conversations, sendDaemonCom
             const read = parseLaunchDefaultsRead(await sendDaemonCommand(target.machineId, 'launch_defaults_get', { role: 'assistant' }).catch(() => null))
             const effective = read.kind === 'ok' ? read.state.roles.assistant?.effective : undefined
             // Missing documents require an owner save even for explicit picks.
-            // An unset role in an existing document only blocks the main/default launch.
-            if (effective && 'code' in effective && effective.code === 'launch_default_required'
-                && (!picked || effective.reason === 'launch_defaults_read_failed')) {
+            // An unset or unavailable role default (e.g. quota-gated or uninstalled CLI)
+            // opens the setup dialog on the main click so the owner sees why and can switch.
+            if (effective && 'code' in effective && (
+                (effective.code === 'launch_default_required' && (!picked || effective.reason === 'launch_defaults_read_failed'))
+                || (effective.code === 'launch_default_unavailable' && !picked)
+            )) {
                 setSetupMachineId(target.machineId)
                 return
             }
             const res: any = await sendDaemonCommand(target.machineId, LAUNCH_ASSISTANT_COMMAND, picked ? assistantLaunchArgs(picked) : {})
             const result = res?.result || res
             if (res?.success === false || result?.success === false) {
-                if (result?.code === 'launch_default_required') { setSetupMachineId(target.machineId); return }
+                if (result?.code === 'launch_default_required' || (!picked && result?.code === 'launch_default_unavailable')) {
+                    setSetupMachineId(target.machineId)
+                    return
+                }
                 setError(String(result?.error || res?.error || result?.code || 'launch_assistant failed'))
             }
         } catch (e) {
@@ -162,5 +170,5 @@ export function useStartAssistant({ machineEntries, conversations, sendDaemonCom
         }
     }, [sendDaemonCommand, defaultTarget])
 
-    return { visible, pending, error, defaultTarget, machines: options.machines, start, setupMachineId, closeSetup }
+    return { visible, pending, error, clearError, defaultTarget, machines: options.machines, start, setupMachineId, closeSetup }
 }
