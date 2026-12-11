@@ -386,7 +386,7 @@ export async function verifyRegistryPublicationReadback({
   expectedIntegrity,
   expectedDistTag = 'latest',
   fetchRecord = fetchRegistryVersionRecord,
-  pollAttempts = 18,
+  pollAttempts = 78,
   pollDelayMs = 10_000,
   pollBackoff = false,
 }) {
@@ -471,7 +471,7 @@ export async function publishStableOssRelease({
   execNpm,
   ghApiJson = defaultGhApiJson,
   verifyEnvironment = Boolean(process.env.GH_TOKEN || process.env.GITHUB_TOKEN),
-  pollAttempts = 18,
+  pollAttempts = 78,
   pollDelayMs = 10_000,
 }) {
   assertOidcAmbientCredentials(env);
