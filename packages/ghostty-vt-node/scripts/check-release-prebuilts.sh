@@ -11,17 +11,39 @@ if [[ -n "$changes" ]]; then
   exit 1
 fi
 
-if [[ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]] || ! awk '
+if [[ "$(uname -s)-$(uname -m)" != Linux-x86_64 ]]; then
+  echo "Release load verification requires a Linux x64 runner." >&2
+  exit 1
+fi
+if awk '
   /^flags[[:space:]]*:/ {
     seen = 1
     for (i = 2; i <= NF; i++) if ($i ~ /^avx512/) avx512 = 1
   }
   END { exit !(seen && !avx512) }
 ' /proc/cpuinfo; then
-  echo "Release load verification requires a Linux x64 runner without AVX-512." >&2
-  exit 1
+  echo "Linux x64 runner without AVX-512 at $(git rev-parse HEAD)"
+else
+  # GitHub-hosted ubuntu-26.04 runners frequently land on AVX-512 VMs.
+  # Statically verify every committed Linux x64 ELF binary emits zero AVX-512 (zmm) instructions.
+  if ! command -v objdump >/dev/null 2>&1; then
+    echo "Release load verification on an AVX-512 runner requires objdump to prove zero AVX-512 instructions." >&2
+    exit 1
+  fi
+  found_elf=0
+  while IFS= read -r -d '' elf; do
+    found_elf=1
+    if objdump -d "$elf" | grep -qiE '\bzmm[0-9]'; then
+      echo "Portable Linux x64 prebuilt contains AVX-512 (zmm) instructions: $elf" >&2
+      exit 1
+    fi
+  done < <(find "$package/prebuilt" -path '*/linux-x64-*/*' -type f \( -name '*.node' -o -name '*.so' -o -name '*.so.*' \) -print0)
+  if [[ "$found_elf" -ne 1 ]]; then
+    echo "No committed Linux x64 prebuilt ELF binaries found under $package/prebuilt." >&2
+    exit 1
+  fi
+  echo "Linux x64 runner (AVX-512 host; static objdump proved 0 zmm instructions) at $(git rev-parse HEAD)"
 fi
-echo "Linux x64 runner without AVX-512 at $(git rev-parse HEAD)"
 
 # Validate all committed bytes before executing any of them.
 node "$package/scripts/prebuilt-manifest.mjs" check --all-present
