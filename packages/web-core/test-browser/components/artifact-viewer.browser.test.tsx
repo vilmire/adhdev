@@ -260,7 +260,10 @@ it('renders mobile inbox tail (📎 <title>), collapsed previews with zero fetch
             await page.screenshot({ path: `${EVIDENCE_DIR}/mobile-390x844-inbox-tail.png` })
         })
 
-        // 2. Mobile 390x844 ChatMessageList with all 5 collapsed AttachmentBubbles and ZERO network fetch
+        // 2. Mobile 390x844 ChatMessageList with all 5 collapsed AttachmentBubbles:
+        //    non-image bubbles must make ZERO network fetches; only the viewport-visible
+        //    previewable PNG may lazily fetch its inline thumbnail via IntersectionObserver
+        //    (populating the shared useArtifactRead cache).
         await act(async () => {
             root.render(
                 <MemoryRouter future={{ v7_startTransition: true, v7_relativeSplatPath: true }}>
@@ -280,7 +283,11 @@ it('renders mobile inbox tail (📎 <title>), collapsed previews with zero fetch
             )
         })
 
-        expect(sendCommand).toHaveBeenCalledTimes(0)
+        const preClickIds = sendCommand.mock.calls.map(([, , payload]) => payload?.artifactId)
+        expect(preClickIds.length).toBeLessThanOrEqual(1)
+        for (const id of preClickIds) {
+            expect(id).toBe(ARTIFACT_ATTACHMENTS.image.artifactId)
+        }
         const bubbles = [...host.querySelectorAll('[data-testid="attachment-bubble"]')]
         expect(bubbles).toHaveLength(5)
         for (const bubble of bubbles) {
