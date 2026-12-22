@@ -52736,6 +52736,13 @@ ${error.message || ""}`;
       };
     }
     function readStageWriterEnd(store5, attempt, workspace, pinned) {
+      return resolveStageWriterEnd(store5, attempt, workspace, { pinned });
+    }
+    function stageRevisionWriterEnded(store5, attempt, workspace) {
+      return !!resolveStageWriterEnd(store5, attempt, workspace, { allowConfirmedCleanupWithoutRuntime: true });
+    }
+    function resolveStageWriterEnd(store5, attempt, workspace, options) {
+      const { pinned } = options;
       if (!attempt.meshId || !attempt.taskId || !attempt.terminal || attempt.state !== "completed" || attempt.terminal.outcome !== "completed" || !["genuine", "tool_report"].includes(attempt.terminal.strength) || attempt.data.writerStop?.settledBy || attempt.data.writerStop && !attempt.data.writerStop.confirmed || attemptHasWriterConflict(store5, attempt)) return void 0;
       const checkout = canonicalWorkspace(workspace);
       if (!checkout) return void 0;
@@ -52794,7 +52801,14 @@ ${error.message || ""}`;
         };
         if (windowLedger.some((record8) => !validCleanup(record8))) return void 0;
         const pinnedCorroborated = pinned?.sha256 === sha2564 && pinned.incarnation?.startedAt === fence.startedAt && pinned.incarnation?.runtimeKey === fence.runtimeKey;
-        if (!runtimeCorroborated && !pinnedCorroborated) return void 0;
+        const terminalAt = attempt.terminal.at;
+        const report = attempt.data.report;
+        const consumedAt = attempt.consumedAt;
+        const cleanupCorroborated = options.allowConfirmedCleanupWithoutRuntime && !persisted && !attempt.prevGeneration && (fenceBoundToAttempt || consumedAt !== null && consumedAt >= attempt.acceptedAt && consumedAt <= finishedAt) && (attempt.terminal.strength !== "tool_report" || report?.generation === attempt.generation) && (!report || report.generation === attempt.generation && report.outcome === "completed" && report.at >= attempt.acceptedAt && report.at <= terminalAt) && windowLedger.some((record8) => {
+          const at = Date.parse(record8.timestamp);
+          return at >= terminalAt && at <= exit.terminatedAt;
+        });
+        if (!runtimeCorroborated && !pinnedCorroborated && !cleanupCorroborated) return void 0;
         if (fence.startedAt > unboundStartedUpperBound && !runtimeBoundToAttempt && !fenceBoundToAttempt && !pinnedCorroborated) {
           return void 0;
         }
@@ -85302,20 +85316,23 @@ ${asText(streams.stderr)}
           if (attempt && !isTerminalTurnState(attempt.state)) return true;
           const stop = attempt?.data.writerStop;
           if (stop && (!stop.confirmed || stop.settledBy)) return true;
+          if (verdict === "UNKNOWN" && kind === "send_revision" && parent.attemptId && turns && (!attempt || attempt.attemptId !== parent.attemptId || !sessionIdsEquivalent(attempt.sessionId, parent.assignedSessionId))) return true;
           if (verdict === "UNKNOWN" && parent.attemptId && attempt?.attemptId === parent.attemptId && attempt.state === "completed") {
             const observedEnd = attempt.terminal?.strength === "genuine" && ["turn_end", "transcript_final"].includes(attempt.terminal.reason);
             const stopConfirmed = stop?.confirmed === true && !stop.settledBy;
             if (!observedEnd && !stopConfirmed) {
               const nodeId = parent.assignedNodeId ?? parent.targetNodeId;
               const node = nodeId ? getMesh(parent.meshId)?.nodes?.find((n) => meshNodeIdMatches7({ id: n.id }, nodeId)) : void 0;
-              const ended = !!node?.workspace && (() => {
-                try {
-                  return !!readStageWriterEnd(s2, attempt, node.workspace);
-                } catch {
-                  return false;
-                }
-              })();
-              if (!ended) return true;
+              if (!node?.workspace) return true;
+              try {
+                if (kind !== "send_revision") return !readStageWriterEnd(s2, attempt, node.workspace);
+                const owner = components.statusInstanceId;
+                const writer = owner && daemonIdsEquivalent5(owner, node.daemonId) && stageReviewAttempt(s2, parent, owner);
+                if (!writer || parent.autoLaunch?.sessionId && !sessionIdsEquivalent(parent.autoLaunch.sessionId, writer.sessionId)) return true;
+                return !stageRevisionWriterEnded(s2, writer, node.workspace);
+              } catch {
+                return true;
+              }
             }
           }
         }
@@ -139383,15 +139400,19 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
     }
     var import_client;
     var import_stdio3;
+    var import_types24;
     var MAX_DRIVER_MESSAGE_BYTES;
+    var MAX_CANCELLED_REQUEST_IDS;
     var ManagedStdioTransport;
     var init_mcp_client_sdk = __esm2({
       "src/drivers/mcp-client-sdk.ts"() {
         "use strict";
         import_client = require("@modelcontextprotocol/sdk/client/index.js");
         import_stdio3 = require("@modelcontextprotocol/sdk/shared/stdio.js");
+        import_types24 = require("@modelcontextprotocol/sdk/types.js");
         init_mcp_client();
         MAX_DRIVER_MESSAGE_BYTES = 8 * 1024 * 1024;
+        MAX_CANCELLED_REQUEST_IDS = 1024;
         ManagedStdioTransport = class {
           constructor(child) {
             this.child = child;
@@ -139400,6 +139421,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           onerror;
           onmessage;
           buffer = new import_stdio3.ReadBuffer({ maxBufferSize: MAX_DRIVER_MESSAGE_BYTES });
+          pendingIds = /* @__PURE__ */ new Set();
+          cancelledIds = /* @__PURE__ */ new Set();
           closed = false;
           async start() {
             if (!this.child.stdin || !this.child.stdout) throw new Error("Missing driver stdio pipes");
@@ -139412,7 +139435,16 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             if (this.closed) return;
             try {
               this.buffer.append(chunk);
-              for (let message = this.buffer.readMessage(); message; message = this.buffer.readMessage()) this.onmessage?.(message);
+              for (let message = this.buffer.readMessage(); message && !this.closed; message = this.buffer.readMessage()) {
+                if ((0, import_types24.isJSONRPCResultResponse)(message) || (0, import_types24.isJSONRPCErrorResponse)(message)) {
+                  const { id: id5 } = message;
+                  if (id5 !== void 0 && this.cancelledIds.delete(id5)) continue;
+                  if (id5 === void 0 || !this.pendingIds.delete(id5)) {
+                    throw new DriverMcpError("protocol_error", "Driver responded with an unknown message ID");
+                  }
+                }
+                this.onmessage?.(message);
+              }
             } catch (error) {
               this.onerror?.(error instanceof Error ? error : new Error(String(error)));
             }
@@ -139425,7 +139457,24 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
           };
           async send(message) {
             if (this.closed || !this.child.stdin?.writable) throw new DriverMcpError("connection_closed", "Driver stdio is closed");
-            await new Promise((resolve85, reject) => this.child.stdin.write((0, import_stdio3.serializeMessage)(message), (error) => error ? reject(error) : resolve85()));
+            const requestId = (0, import_types24.isJSONRPCRequest)(message) ? message.id : void 0;
+            if (requestId !== void 0) this.pendingIds.add(requestId);
+            if ((0, import_types24.isJSONRPCNotification)(message) && message.method === "notifications/cancelled") {
+              const id5 = message.params?.requestId;
+              if ((typeof id5 === "number" || typeof id5 === "string") && this.pendingIds.delete(id5)) {
+                this.cancelledIds.add(id5);
+                if (this.cancelledIds.size > MAX_CANCELLED_REQUEST_IDS) {
+                  const oldest = this.cancelledIds.values().next();
+                  if (!oldest.done) this.cancelledIds.delete(oldest.value);
+                }
+              }
+            }
+            try {
+              await new Promise((resolve85, reject) => this.child.stdin.write((0, import_stdio3.serializeMessage)(message), (error) => error ? reject(error) : resolve85()));
+            } catch (error) {
+              if (requestId !== void 0) this.pendingIds.delete(requestId);
+              throw error;
+            }
           }
           async close() {
             if (this.closed) return;
@@ -139435,6 +139484,8 @@ ${UNTRUSTED_ARTIFACT_CLOSE_TAG}`;
             this.child.stdin?.off("error", this.onError);
             this.child.off("close", this.onClose);
             this.buffer.clear();
+            this.pendingIds.clear();
+            this.cancelledIds.clear();
             this.onclose?.();
           }
         };

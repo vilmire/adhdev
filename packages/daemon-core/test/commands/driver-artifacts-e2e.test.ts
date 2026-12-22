@@ -3,7 +3,7 @@
  * credentialed worker -> DriverService -> stdio MCP server -> artifact store.
  */
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -27,6 +27,8 @@ import { seedMeshAttempt } from '../helpers/turn-attempt-seed.js';
 import { cleanupTempDir } from '../helpers/temp-cleanup.js';
 
 const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.from('e2e-png-body')]);
+const computerPackage = fileURLToPath(new URL('../../../../../adhdev-providers/driver/computer-use/', import.meta.url));
+const timeoutBackend = fileURLToPath(new URL('../drivers/fixtures/computer-use-timeout-backend.cjs', import.meta.url));
 const MESH = 'mesh-driver-art', MISSION = 'mission-driver-art', NODE = 'node-1';
 let dir: string, ws: string, packageDir: string;
 let manifest: InstalledDriverManifest;
@@ -80,6 +82,52 @@ afterEach(async () => {
 });
 
 describe('screenshot -> shareable artifact', () => {
+    it.skipIf(!existsSync(computerPackage))('captures two fresh computer-use reads after a helper timeout and late MCP response', async () => {
+        packageDir = join(dir, 'providers', 'driver', 'computer-use');
+        cpSync(computerPackage, packageDir, { recursive: true });
+        // Set a short MCP deadline and a synthetic backend only in this isolated package.
+        const path = join(packageDir, 'provider.v1.json');
+        const raw = JSON.parse(readFileSync(path, 'utf8')) as InstalledDriverManifest;
+        raw.runtime = { ...raw.runtime, command: process.execPath, requestTimeoutMs: 1000, env: ['ADHDEV_COMPUTER_BACKEND'] };
+        writeFileSync(path, JSON.stringify(raw));
+        manifest = { ...raw, _sourceTrust: 'trusted' };
+        vi.stubEnv('ADHDEV_COMPUTER_BACKEND', timeoutBackend);
+        const token = startWorker(1);
+        const other = startWorker(2);
+        const type = manifest.type;
+        const read = (credential: string, action: string) => driverHandlers.driver_invoke!(ctx as any, { token: credential, type, action });
+        expect(await read('invalid', 'screenshot')).toMatchObject({ code: 'worker_credential_required' });
+        expect(await driverHandlers.driver_grants_set!(ctx as any, { type, grants: { screen: true, input: true, shell: true } }))
+            .toMatchObject({ success: true, activation: 'ready' });
+
+        const helperTimeout = await read(token, 'screen_info');
+        expect(helperTimeout).toMatchObject({ success: false, status: 'failed' });
+        expect(JSON.stringify(helperTimeout.output)).toContain('osascript timed out');
+        expect(await read(token, 'screen_info')).toMatchObject({
+            success: false, code: 'driver_execution_failed', error: expect.stringContaining('Request timed out'),
+        });
+        expect(await read(other, 'screenshot')).toMatchObject({ code: 'lease_held' });
+        const runtimeDir = join(dir, 'drivers', 'runtime', type);
+        const pid = Number(readFileSync(join(runtimeDir, 'fixture-pid'), 'utf8'));
+        writeFileSync(join(runtimeDir, 'finish-helper'), '');
+
+        const first = await read(token, 'screenshot');
+        const second = await read(token, 'screenshot');
+        expect([first.error, second.error]).toEqual([undefined, undefined]);
+        expect(first.invocationId).not.toBe(second.invocationId);
+        for (const shot of [first, second]) {
+            expect(shot).toMatchObject({ success: true, artifacts: [{ artifactId: expect.stringMatching(/^art_/), type: 'image' }] });
+        }
+        const captures = store.listBySession(worker(1).sessionId);
+        expect(new Set(captures.map(record => record.relPath)).size).toBe(2);
+        expect(captures.every(record => record.relPath && existsSync(join(ws, record.relPath)))).toBe(true);
+        expect(store.listBySession(worker(2).sessionId)).toEqual([]);
+        expect(await driverHandlers.driver_describe!(ctx as any, { type })).toMatchObject({ state: 'running' });
+        expect(Number(readFileSync(join(runtimeDir, 'fixture-pid'), 'utf8'))).toBe(pid);
+        await closeDriverService(deps);
+        expect(() => process.kill(pid, 0)).toThrow(/ESRCH/);
+    }, 10_000);
+
     it('registers the image, keeps base64 and git clean, and is shareable through report_completion, inheritance and artifact_list', async () => {
         const token = startWorker(1);
         const res = await invoke(token, 'shot', { data: PNG.toString('base64'), mime: 'image/png' });

@@ -169,6 +169,19 @@ function readConfirmedStopFence(db: WriterStore['db'], meshId: string, sessionId
  */
 export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, workspace: string,
     pinned?: { sha256: string; incarnation?: { startedAt: number; runtimeKey: string } }) {
+    return resolveStageWriterEnd(store, attempt, workspace, { pinned });
+}
+
+/** Revision dispatch checks its checkout separately. A dead-session proof is sufficient here. */
+export function stageRevisionWriterEnded(store: WriterStore, attempt: TurnAttempt, workspace: string): boolean {
+    return !!resolveStageWriterEnd(store, attempt, workspace, { allowConfirmedCleanupWithoutRuntime: true });
+}
+
+function resolveStageWriterEnd(store: WriterStore, attempt: TurnAttempt, workspace: string, options: {
+    pinned?: { sha256: string; incarnation?: { startedAt: number; runtimeKey: string } };
+    allowConfirmedCleanupWithoutRuntime?: boolean;
+}) {
+    const { pinned } = options;
     if (!attempt.meshId || !attempt.taskId || !attempt.terminal || attempt.state !== 'completed'
         || attempt.terminal.outcome !== 'completed' || !['genuine', 'tool_report'].includes(attempt.terminal.strength)
         || attempt.data.writerStop?.settledBy || (attempt.data.writerStop && !attempt.data.writerStop.confirmed)
@@ -267,7 +280,24 @@ export function readStageWriterEnd(store: WriterStore, attempt: TurnAttempt, wor
         const pinnedCorroborated = pinned?.sha256 === sha256
             && pinned.incarnation?.startedAt === fence.startedAt
             && pinned.incarnation?.runtimeKey === fence.runtimeKey;
-        if (!runtimeCorroborated && !pinnedCorroborated) return undefined;
+        // Old cleanup fences may be unbound: cleanup selected the session after its turn
+        // released the assignment. For dispatch, join the stop to that turn by its
+        // consumed session, the fence's incarnation window and a pre-stop intent.
+        // Automatic cleanup omits checkout metadata and retries can log multiple intents.
+        const terminalAt = attempt.terminal.at;
+        const report = attempt.data.report;
+        const consumedAt = attempt.consumedAt;
+        const cleanupCorroborated = options.allowConfirmedCleanupWithoutRuntime && !persisted
+            && !attempt.prevGeneration
+            && (fenceBoundToAttempt || (consumedAt !== null && consumedAt >= attempt.acceptedAt && consumedAt <= finishedAt))
+            && (attempt.terminal.strength !== 'tool_report' || report?.generation === attempt.generation)
+            && (!report || (report.generation === attempt.generation && report.outcome === 'completed'
+                && report.at >= attempt.acceptedAt && report.at <= terminalAt))
+            && windowLedger.some(record => {
+                const at = Date.parse(record.timestamp);
+                return at >= terminalAt && at <= exit.terminatedAt;
+            });
+        if (!runtimeCorroborated && !pinnedCorroborated && !cleanupCorroborated) return undefined;
         if (fence.startedAt > unboundStartedUpperBound && !runtimeBoundToAttempt && !fenceBoundToAttempt && !pinnedCorroborated) {
             return undefined;
         }

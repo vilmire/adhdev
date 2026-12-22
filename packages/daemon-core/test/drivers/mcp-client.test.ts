@@ -48,6 +48,43 @@ describe('official SDK driver MCP client', () => {
         expect(instance.state).toBe('running');
         expect(read(await instance.callTool('echo', { after: 'timeout' }))).toEqual({ after: 'timeout' });
     });
+    it('drops the late reply to a cancelled call while concurrent calls receive their own replies', async () => {
+        const instance = driver(['--late-cancel']);
+        const other = driver();
+        await Promise.all([instance.start(), other.start()]);
+        const call = instance.callTool('delay', {});
+        const rejected = expect(call).rejects.toMatchObject({ code: 'cancelled' });
+        instance.cancel(call.id);
+        await rejected;
+        const results = await Promise.all([
+            instance.callTool('delay', { delayMs: 50, from: 'first fresh call' }),
+            instance.callTool('echo', { from: 'second fresh call' }),
+            other.callTool('echo', { from: 'other connection' }),
+        ]);
+        expect(results.map(read)).toEqual([
+            { delayMs: 50, from: 'first fresh call' }, { from: 'second fresh call' }, { from: 'other connection' },
+        ]);
+        expect(instance.state).toBe('running');
+    });
+    it.each(['wrong-id', 'unsolicited'])('fails closed for %s responses without logging the body', async tool => {
+        const instance = driver(); await instance.start();
+        await expect(instance.callTool(tool, { privateBody: 'synthetic' })).rejects.toBeTruthy();
+        expect(instance.state).toBe('failed');
+        expect(instance.failure).toMatchObject({ code: 'protocol_error', message: 'Driver responded with an unknown message ID' });
+        await instance.close();
+        expect(instance.pid).toBeUndefined();
+    });
+    it('fails closed on a duplicate of a discarded late response', async () => {
+        const instance = driver(['--late-cancel', '--duplicate-late']); await instance.start();
+        const call = instance.callTool('delay', {});
+        const rejected = expect(call).rejects.toMatchObject({ code: 'cancelled' });
+        instance.cancel(call.id);
+        await rejected;
+        await expect(instance.callTool('echo', {})).rejects.toBeTruthy();
+        expect(instance.failure).toMatchObject({ code: 'protocol_error' });
+        await instance.close();
+        expect(instance.pid).toBeUndefined();
+    });
     it('bounds initialization and terminates the child on startup timeout', async () => {
         const instance = driver(['--delay-init'], { startupTimeoutMs: 150 });
         await expect(instance.start()).rejects.toMatchObject({ code: 'timeout' });

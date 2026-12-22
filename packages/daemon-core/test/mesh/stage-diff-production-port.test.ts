@@ -754,9 +754,11 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     expect(matchingBusy.error).toMatch(/^review_input_busy\b/);
     expect(state.parent.status).toBe('blocked');
     expect(state.parent.stageState.ownerGrantDecisionIds).toBeUndefined();
+    const endedAttempt = { ...openAttempt, attemptId: 'att-5', state: 'completed', data: {},
+        terminal: { strength: 'genuine', reason: 'turn_end' } };
     Object.assign(MeshRuntimeStore.getInstance(), {
         turnStore: () => ({
-            findLatestAttemptForTask: () => null,
+            findLatestAttemptForTask: () => endedAttempt,
             listOpenAttempts: () => [],
         }),
     });
@@ -780,7 +782,7 @@ it('self-check bounce and owner-authorized revise_once handle stale source-gener
     expect(state.parent.status).toBe('blocked');
     state.mesh = { id: 'mesh-test', repoIdentity: 'fixture/repo', nodes: [{ id: 'fixture-node', workspace: root, daemonId: 'host-test' }] };
 
-    // 4e: Authenticated local checkout + idle writer with matching generated manifest dispatches cleanly without re-capturing.
+    // 4e: Authenticated local checkout + a settled writer with matching generated manifest reuses it.
     const matchingOk = await rt.decide('mesh-test', 'parent', 'revise_once', undefined, { ownerDecisionId: 'owner-dec-1' });
     expect(matchingOk).toEqual({ ok: true });
     expect(collectSpy).not.toHaveBeenCalled();

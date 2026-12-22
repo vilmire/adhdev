@@ -95,9 +95,9 @@ function recoveryIngress() {
         expect(decodeStageReviewRecovery(command.mock.calls[0][1])).toEqual(request);
         return result;
     };
-    const decide = async (request: StageReviewRecoveryRequest, action: 'revise_once' | 'rereview') => JSON.parse(await meshTaskStageDecide({
+    const decide = async (request: StageReviewRecoveryRequest, action: 'revise_once' | 'rereview', ownerDecisionId?: string) => JSON.parse(await meshTaskStageDecide({
         mesh: { id: request.meshId }, transport: { command: (name: string, args: Record<string, unknown>) => host.execute(name, args, 'ipc') },
-    } as Parameters<typeof meshTaskStageDecide>[0], { task_id: request.parentTaskId, action }));
+    } as Parameters<typeof meshTaskStageDecide>[0], { task_id: request.parentTaskId, action, owner_decision_id: ownerDecisionId }));
     return { call, decide, onCommandExecuted, stop: () => host.stop() };
 }
 
@@ -747,6 +747,130 @@ describe('owner recovery of inputs before the first review child', () => {
         const { ownerDecisionId: _owner, ownerAnswerRevision: _answer, ...inspect } = request;
         return { request, inspect, failedId, writeStop, stopPath, hostRoot, endAt, runtimePath };
     }
+
+    it('resumes an approved stage revision after confirmed writer cleanup removed the runtime file', async () => {
+        const h = setupBeforeChild();
+        const ingress = recoveryIngress();
+        try {
+            const f = await ceilingFixture(h, false);
+            const parent = h.parent();
+            const attempt = h.store.turnStore().getAttempt(h.impl.attemptId)!;
+            const reportAt = attempt.acceptedAt + 80;
+            const terminalAt = reportAt + 10;
+            const completed = { ...attempt, consumedAt: attempt.acceptedAt + 50,
+                terminal: { ...attempt.terminal!, source: 'completion_flush_genuine', at: terminalAt },
+                data: { report: { generation: attempt.generation, outcome: 'completed', eventId: 'writer-report', at: reportAt } },
+            } as const;
+            h.store.turnStore().upsertAttempt(completed, terminalAt);
+            parent.stageState = { ...parent.stageState!, round: 9, reviewRevisions: 8, blockedReason: 'review_unresolved',
+                lastVerdict: 'changes_requested', stageHeads: [{ round: 9, rootSha: f.request.expectedHeadSha }] };
+            h.store.updateQueueEntry(parent);
+            h.store.db.prepare('DELETE FROM mesh_local_records WHERE event_id = ?').run('native-end');
+            h.store.localRecordStore().insert({ eventId: 'cleanup-intent', meshId: parent.meshId, nodeId: h.nodeId,
+                sessionId: attempt.sessionId, kind: 'session_stopped', atMs: f.endAt - 5,
+                payload: { source: 'mesh_cleanup_sessions', intentional: true, reason: 'operator_cleanup',
+                    action: 'stop_session', workspace: h.ws } });
+            const expected = { sessionId: attempt.sessionId, hostBootId: 'fixture-host:1000', runtimeKey: 'writer-runtime',
+                startedAt: attempt.acceptedAt + 20, taskId: null, attemptId: null, generation: null, dispatchNonce: null };
+            const stopId = reserveSessionStop(h.store.db, parent.meshId, attempt.sessionId, undefined, expected);
+            markSessionStopSent(h.store.db, attempt.sessionId, stopId);
+            const dead = JSON.parse(fs.readFileSync(f.stopPath, 'utf8'));
+            dead.termination.requestedStop = 'stop';
+            const writeTombstone = (value = dead) => fs.writeFileSync(f.stopPath, JSON.stringify(value));
+            writeTombstone();
+            expect(fs.existsSync(f.runtimePath)).toBe(false);
+
+            const active = (row = h.parent()) => h.ports.queue.stageDispatchActive!(row, 'send_revision', 9);
+            // A stop intent and clean exit do not settle an outstanding stop RPC.
+            const refused = await ingress.decide(f.request, 'revise_once', f.request.ownerDecisionId);
+            expect(refused).toMatchObject({ success: false, error: expect.stringContaining('stage_revision_writer_active') });
+            expect(h.parent()).toMatchObject({ status: 'blocked', stageState: { reviewRevisions: 8 } });
+            expect(h.parent().stageState!.ownerGrantDecisionIds ?? []).not.toContain(f.request.ownerDecisionId);
+            confirmSessionStop(h.store.db, attempt.sessionId, stopId);
+
+            expect(active(), 'operator cleanup').toBe(false);
+            const updateCleanup = (nodeId: string | null, workspace?: string) => h.store.db.prepare(
+                'UPDATE mesh_local_records SET node_id = ?, payload_json = ? WHERE event_id = ?',
+            ).run(nodeId, JSON.stringify({ source: 'mesh_cleanup_sessions', intentional: true, reason: 'operator_cleanup',
+                action: 'stop_session', workspace }), 'cleanup-intent');
+            updateCleanup(null);
+            expect(active(), 'automatic cleanup without node or checkout metadata').toBe(false);
+            h.store.localRecordStore().insert({ eventId: 'cleanup-retry', meshId: parent.meshId,
+                sessionId: attempt.sessionId, kind: 'session_stopped', atMs: f.endAt - 2,
+                payload: { source: 'mesh_cleanup_sessions', intentional: true, reason: 'operator_cleanup', action: 'stop_session' } });
+            expect(active(), 'retried automatic cleanup').toBe(false);
+            expect(h.ports.queue.stageDispatchActive!(h.parent(), 'create_review_child', 9), 'review still needs checkout proof').toBe(true);
+            updateCleanup('foreign-node');
+            expect(active(), 'conflicting cleanup node even with a matching retry').toBe(true);
+            updateCleanup(null, testConfigDir);
+            expect(active(), 'conflicting cleanup checkout even with a matching retry').toBe(true);
+            updateCleanup(null);
+
+            fs.unlinkSync(f.stopPath);
+            expect(active(), 'unknown host exit').toBe(true);
+            writeTombstone({ ...dead, termination: { ...dead.termination, terminatedAt: reportAt } });
+            expect(active(), 'exit predates terminal attempt and cleanup intent').toBe(true);
+            writeTombstone();
+
+            h.workerState.status = 'generating';
+            expect(active(), 'locally generating').toBe(true);
+            h.workerState.status = 'reaped';
+            fs.mkdirSync(path.dirname(f.runtimePath), { recursive: true });
+            fs.writeFileSync(f.runtimePath, JSON.stringify({ record: { sessionId: attempt.sessionId, lifecycle: 'running' } }));
+            expect(active(), 'replacement runtime').toBe(true);
+            fs.unlinkSync(f.runtimePath);
+            expect(active({ ...h.parent(), assignedSessionId: 'replacement-session' }), 'replacement queue binding').toBe(true);
+
+            const updateFence = (value: object) => h.store.db.prepare('UPDATE mesh_session_stop_fences SET expected_json = ? WHERE stop_id = ?')
+                .run(JSON.stringify(value), stopId);
+            const bound = { ...expected, taskId: parent.id, attemptId: attempt.attemptId, generation: 0, dispatchNonce: parent.dispatchNonce };
+            updateFence({ ...bound, generation: 1 });
+            expect(active(), 'other stop generation').toBe(true);
+            updateFence({ ...bound, dispatchNonce: 1 });
+            expect(active(), 'other stop dispatch').toBe(true);
+            updateFence(expected);
+            h.store.turnStore().upsertAttempt({ ...completed, consumedAt: null }, terminalAt);
+            expect(active(), 'unbound fence without consumption').toBe(true);
+            updateFence(bound);
+            expect(active(), 'exact attempt-bound fence without runtime or consumption').toBe(false);
+            updateFence(expected);
+            h.store.turnStore().upsertAttempt({ ...completed, prevGeneration: { sessionId: 'prior-writer', consumed: true } }, terminalAt);
+            expect(active(), 'prior writer with unsettled provenance').toBe(true);
+            h.store.turnStore().upsertAttempt({ ...completed, data: { report: { ...completed.data.report, generation: 1 } } }, terminalAt);
+            expect(active(), 'stale report generation').toBe(true);
+            h.store.turnStore().upsertAttempt({ ...completed, terminal: null, state: 'generating' }, terminalAt);
+            expect(active(), 'open writer attempt').toBe(true);
+            h.store.turnStore().upsertAttempt({ ...completed, state: 'failed', terminal: {
+                ...completed.terminal, outcome: 'failed', reason: 'reclaim_budget_exhausted',
+            } }, terminalAt);
+            expect(active({ ...h.parent(), attemptId: 'another-attempt' }), 'unrelated failed attempt').toBe(true);
+            h.store.db.prepare('DELETE FROM turn_attempts WHERE attempt_id = ?').run(attempt.attemptId);
+            expect(active(), 'missing writer attempt').toBe(true);
+            h.store.turnStore().upsertAttempt(completed, terminalAt);
+
+            // The final transaction must recheck dispatch activity after revision preflight.
+            const dispatch = h.ports.queue.dispatchRevision!;
+            const dispatchRace = vi.spyOn(h.ports.queue, 'dispatchRevision').mockImplementation((...args) => {
+                beginTaskDispatchInFlight(parent.meshId, parent.id);
+                try { return dispatch(...args); }
+                finally { __resetTaskDispatchInFlightForTests(); }
+            });
+            try {
+                expect(await ingress.decide(f.request, 'revise_once', f.request.ownerDecisionId)).toMatchObject({
+                    success: false, error: expect.stringContaining('stage_revision_writer_active'),
+                });
+                expect(h.parent().stageState!.ownerGrantDecisionIds ?? []).not.toContain(f.request.ownerDecisionId);
+            } finally { dispatchRace.mockRestore(); }
+
+            const result = await ingress.decide(f.request, 'revise_once', f.request.ownerDecisionId);
+            expect(result, JSON.stringify(result)).toMatchObject({ success: true });
+            expect(h.parent()).toMatchObject({ status: 'pending', targetNodeId: h.nodeId, dispatchNonce: 8,
+                stageState: { phase: 'revising', round: 9, reviewRevisions: 9, ownerGrantDecisionIds: [f.request.ownerDecisionId] } });
+            expect(h.parent().assignedSessionId).toBeUndefined();
+            expect(h.parent().targetSessionId).toBeUndefined();
+            expect(h.store.turnStore().getAttempt(attempt.attemptId)).toEqual(completed);
+        } finally { ingress.stop(); h.dispose(); }
+    });
 
     it.each([false, true])('reopens a ceiling parent via public IPC and claims after restart (prior failed child: %s)', async failed => {
         const h = setupBeforeChild();

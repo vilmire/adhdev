@@ -39,7 +39,7 @@ import { commitTaskTerminal } from './mesh-task-terminal.js';
 import { isStageReviewAdmissionCeiling, isStageReviewAdmissionHold } from './mesh-queue-hold.js';
 import { endTaskDispatchInFlight, isTaskDispatchInFlight } from './mesh-task-inflight.js';
 import { findOpenQueueAttempt } from './mesh-queue-attempt-guard.js';
-import { readStageWriterEnd } from './stage-review-writer-end.js';
+import { readStageWriterEnd, stageReviewAttempt, stageRevisionWriterEnded } from './stage-review-writer-end.js';
 import { getConfigDir, getMachineId } from '../config/config.js';
 import { getMesh, listMeshes } from '../config/mesh-config.js';
 import { notifyMeshCoordinator } from './turn-ledger/deliver.js';
@@ -362,6 +362,8 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
             if (attempt && !isTerminalTurnState(attempt.state)) return true;
             const stop = attempt?.data.writerStop;
             if (stop && (!stop.confirmed || stop.settledBy)) return true;
+            if (verdict === 'UNKNOWN' && kind === 'send_revision' && parent.attemptId && turns
+                && (!attempt || attempt.attemptId !== parent.attemptId || !sessionIdsEquivalent(attempt.sessionId, parent.assignedSessionId))) return true;
             if (verdict === 'UNKNOWN' && parent.attemptId && attempt?.attemptId === parent.attemptId && attempt.state === 'completed') {
                 const observedEnd = attempt.terminal?.strength === 'genuine'
                     && ['turn_end', 'transcript_final'].includes(attempt.terminal.reason);
@@ -369,10 +371,14 @@ export function createProductionStagePorts(components: Pick<DaemonComponents, 's
                 if (!observedEnd && !stopConfirmed) {
                     const nodeId = parent.assignedNodeId ?? parent.targetNodeId;
                     const node = nodeId ? getMesh(parent.meshId)?.nodes?.find(n => meshNodeIdMatches({ id: n.id }, nodeId)) : undefined;
-                    const ended = !!node?.workspace && (() => {
-                        try { return !!readStageWriterEnd(s, attempt, node.workspace); } catch { return false; }
-                    })();
-                    if (!ended) return true;
+                    if (!node?.workspace) return true;
+                    try {
+                        if (kind !== 'send_revision') return !readStageWriterEnd(s, attempt, node.workspace);
+                        const owner = components.statusInstanceId;
+                        const writer = owner && daemonIdsEquivalent(owner, node.daemonId) && stageReviewAttempt(s, parent, owner);
+                        if (!writer || (parent.autoLaunch?.sessionId && !sessionIdsEquivalent(parent.autoLaunch.sessionId, writer.sessionId))) return true;
+                        return !stageRevisionWriterEnded(s, writer, node.workspace);
+                    } catch { return true; }
                 }
             }
         }

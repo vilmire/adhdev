@@ -5,7 +5,8 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { ReadBuffer, serializeMessage } from '@modelcontextprotocol/sdk/shared/stdio.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import type { JSONRPCMessage } from '@modelcontextprotocol/sdk/types.js';
+import { isJSONRPCErrorResponse, isJSONRPCNotification, isJSONRPCRequest, isJSONRPCResultResponse,
+    type JSONRPCMessage, type RequestId } from '@modelcontextprotocol/sdk/types.js';
 import type { ChildProcess } from 'node:child_process';
 import { DriverMcpError, type DriverCall, type DriverMcpClient } from './mcp-client.js';
 
@@ -15,12 +16,15 @@ import { DriverMcpError, type DriverCall, type DriverMcpClient } from './mcp-cli
  * so the old 1 MiB cap closed the connection on any screenshot above ~768 KiB.
  */
 export const MAX_DRIVER_MESSAGE_BYTES = 8 * 1024 * 1024;
+const MAX_CANCELLED_REQUEST_IDS = 1024;
 
 class ManagedStdioTransport implements Transport {
     onclose?: Transport['onclose'];
     onerror?: Transport['onerror'];
     onmessage?: Transport['onmessage'];
     private readonly buffer = new ReadBuffer({ maxBufferSize: MAX_DRIVER_MESSAGE_BYTES });
+    private readonly pendingIds = new Set<RequestId>();
+    private readonly cancelledIds = new Set<RequestId>();
     private closed = false;
     constructor(private readonly child: ChildProcess) {}
     async start(): Promise<void> {
@@ -34,14 +38,44 @@ class ManagedStdioTransport implements Transport {
         if (this.closed) return;
         try {
             this.buffer.append(chunk);
-            for (let message = this.buffer.readMessage(); message; message = this.buffer.readMessage()) this.onmessage?.(message);
+            for (let message = this.buffer.readMessage(); message && !this.closed; message = this.buffer.readMessage()) {
+                if (isJSONRPCResultResponse(message) || isJSONRPCErrorResponse(message)) {
+                    const { id } = message;
+                    // The SDK has already removed its handler when it sends cancellation.
+                    // A peer may still finish that request and send its one terminal reply.
+                    if (id !== undefined && this.cancelledIds.delete(id)) continue;
+                    // Check the original ID and type before the SDK can coerce it to a number.
+                    if (id === undefined || !this.pendingIds.delete(id)) {
+                        throw new DriverMcpError('protocol_error', 'Driver responded with an unknown message ID');
+                    }
+                }
+                this.onmessage?.(message);
+            }
         } catch (error) { this.onerror?.(error instanceof Error ? error : new Error(String(error))); }
     };
     private onError = (error: Error) => { if (!this.closed) this.onerror?.(error); };
     private onClose = () => { void this.close(); };
     async send(message: JSONRPCMessage): Promise<void> {
         if (this.closed || !this.child.stdin?.writable) throw new DriverMcpError('connection_closed', 'Driver stdio is closed');
-        await new Promise<void>((resolve, reject) => this.child.stdin!.write(serializeMessage(message), error => error ? reject(error) : resolve()));
+        const requestId = isJSONRPCRequest(message) ? message.id : undefined;
+        if (requestId !== undefined) this.pendingIds.add(requestId);
+        if (isJSONRPCNotification(message) && message.method === 'notifications/cancelled') {
+            const id = message.params?.requestId;
+            if ((typeof id === 'number' || typeof id === 'string') && this.pendingIds.delete(id)) {
+                this.cancelledIds.add(id);
+                // Bound memory for peers that honour cancellation and never reply.
+                if (this.cancelledIds.size > MAX_CANCELLED_REQUEST_IDS) {
+                    const oldest = this.cancelledIds.values().next();
+                    if (!oldest.done) this.cancelledIds.delete(oldest.value);
+                }
+            }
+        }
+        try {
+            await new Promise<void>((resolve, reject) => this.child.stdin!.write(serializeMessage(message), error => error ? reject(error) : resolve()));
+        } catch (error) {
+            if (requestId !== undefined) this.pendingIds.delete(requestId);
+            throw error;
+        }
     }
     async close(): Promise<void> {
         if (this.closed) return;
@@ -51,6 +85,8 @@ class ManagedStdioTransport implements Transport {
         this.child.stdin?.off('error', this.onError);
         this.child.off('close', this.onClose);
         this.buffer.clear();
+        this.pendingIds.clear();
+        this.cancelledIds.clear();
         this.onclose?.();
     }
 }
